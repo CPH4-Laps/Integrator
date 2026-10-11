@@ -1,0 +1,39 @@
+# Evidencia issue #123 paso 01
+# Comando: CP-8-10 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:41:57 -05:00
+# Rama: HEAD  Commit: 7668b06
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: direcciones fuera de example.test en tests/fixtures, scripts/fake-mail y workflows/92 (unicas)
+[correo-oculto]
+[correo-oculto]
+[correo-oculto]
+[correo-oculto]
+archivos donde aparecen:
+workflows/92-cargar-correos-fake.json
+scripts/fake-mail\generar.js
+tests/fixtures\spike-22\outlook-graph-fake.json
+tests/fixtures\README.md
+tests/fixtures\manifiesto.json
+
+PS> # Paso 2: URLs fuera de example.*
+sin resultados
+
+PS> # Paso 3: require/import del generador y del verificador
+scripts/fake-mail\verificar.js:9:const { execFileSync } = require('child_process');
+scripts/fake-mail\verificar.js:10:const path = require('path');
+scripts/fake-mail\verificar.js:12:const manifiesto = require(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'manifiesto.json'));
+scripts/fake-mail\generar.js:18:const crypto = require('crypto');
+scripts/fake-mail\generar.js:19:const fs = require('fs');
+scripts/fake-mail\generar.js:20:const path = require('path');
+
+PS> # Paso 4: red o procesos
+scripts/fake-mail\verificar.js:9:const { execFileSync } = require('child_process');
+scripts/fake-mail\verificar.js:34:  const salida = execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'sh', '-c', 'psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"'],
+
+PS> # Paso 5: package.json
+Test-Path package.json = False
+
+PS> # Paso 6: secretos en el diff del PR
+sin resultados
+rutas .cursor/.env en el diff: ninguna
