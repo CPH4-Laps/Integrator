@@ -1,0 +1,34 @@
+# Evidencia issue #98 paso 04
+# Comando: probar-extra.js (valores esperados D2 de X1-X5 y comprobacion)
+# Fecha: 2026-10-11 14:42:07 -05:00
+# Rama: HEAD  Commit: 4c5a083
+# Secretos y correos fuera de example.* enmascarados.
+
+'use strict';
+// QA CP-22-03: aplica la regla del spike a los casos frontera X1-X5 (salida real de parseRawEmail).
+const path = require('path');
+const dir = process.argv[2];
+const { adjuntosGmail } = require(path.join(dir, 'regla-has-attachments.js'));
+const salida = require(path.join(dir, 'salida-parseRawEmail.json'));
+const esperado = {
+  'X1-png-adjunto-sin-cid': { con: true, sin: true },
+  'X2-mismo-png-inline-y-adjunto': { con: true, sin: true },
+  'X3-inline-referenciado-dos-veces': { con: false, sin: false },
+  'X4-pdf-nombre-con-acentos': { con: true, sin: true, nombre: 'factura ñandú 2026.pdf' },
+  'X5-mixed-solo-inline': { con: false, sin: true, nota: 'falso positivo conocido de la regla de cabecera (como G6)' },
+};
+let fallos = 0;
+for (const [id, e] of Object.entries(esperado)) {
+  const c = salida.casos[id];
+  const json = { ...c.json_con_descarga, headers: { 'content-type': c.content_type_cabecera } };
+  const con = adjuntosGmail(json, c.binary_con_descarga, true);
+  const sin = adjuntosGmail(json, c.binary_sin_descarga, false);
+  const meta = con.attachments_meta.map((a) => `${a.nombre}:${a.mime_declarado}:${a.bytes}B:${a.inline ? 'inline' : 'adjunto'}`).join(' | ');
+  const okNombre = !e.nombre || con.attachments_meta.some((a) => a.nombre === e.nombre);
+  const ok = con.has_attachments === e.con && sin.has_attachments === e.sin && okNombre;
+  if (!ok) fallos += 1;
+  console.log(`${ok ? 'OK   ' : 'FALLO'} ${id.padEnd(34)} con_descarga=${con.has_attachments} (esp ${e.con}) sin_descarga=${sin.has_attachments} (esp ${e.sin})`);
+  console.log(`      binarios: ${meta || '(ninguno)'}${e.nota ? `  nota: ${e.nota}` : ''}`);
+}
+console.log(fallos === 0 ? 'Casos frontera QA: todos coinciden.' : `Casos frontera QA: ${fallos} fallo(s).`);
+process.exit(fallos ? 1 : 0);

@@ -1,0 +1,32 @@
+# Bug #151 / CP-8-11 pasos 1-2: argumentos invalidos sin traza de Node
+# Fecha: 2026-10-11  Rama: feat/8-generador-correos-fake  Node: v18.20.8  PowerShell 5.1
+# Script: cada caso ejecuta node y cuenta lineas con 'node:internal' o '    at ' (traza)
+
+PS> node scripts/fake-mail/generar.js --seed
+Error: --seed necesita un valor
+Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]
+exit=1  lineas=2  traza=0
+
+PS> node scripts/fake-mail/generar.js --out Z:\no-existe
+Error: Argumento desconocido: --out
+Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]
+exit=1  lineas=2  traza=0
+
+PS> node scripts/fake-mail/generar.js --seed --comprobar
+Error: --seed necesita un valor
+Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]
+exit=1  lineas=2  traza=0
+
+PS> node scripts/fake-mail/generar.js --comprobar
+ok  13 archivos coinciden con la semilla mailhub-fake-v1.
+exit=0  lineas=1  traza=0
+
+PS> git status --porcelain tests/fixtures workflows
+(vacio = sin cambios)
+
+PS> cd $env:TEMP; node <repo>/scripts/fake-mail/verificar.js   (sin docker-compose.yml: docker compose falla)
+no configuration file provided: not found
+Error: no se pudo leer la bandeja (Command failed: docker compose exec -T postgres sh -c psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB").
+Comprueba que el stack est├í levantado (docker compose ps) y ejecuta el script desde la carpeta del proyecto.
+Uso: node scripts/fake-mail/verificar.js
+exit=1  traza=0

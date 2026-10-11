@@ -1,0 +1,45 @@
+# Evidencia issue #99 paso 01
+# Comando: outlook-qa.js (script de QA para CP-22-04)
+# Fecha: 2026-10-11 14:43:23 -05:00
+# Rama: HEAD  Commit: 2906aec
+# Secretos y correos fuera de example.* enmascarados.
+
+'use strict';
+// QA CP-22-04: regla Outlook del spike #22 sobre O1-O4 y un item fake incoherente (hasAttachments true, solo inline).
+const path = require('path');
+const dir = process.argv[2];
+const { adjuntosOutlook } = require(path.join(dir, 'regla-has-attachments.js'));
+const fixture = require(path.join(dir, 'outlook-graph-fake.json'));
+const manifiesto = require(path.join(dir, 'manifiesto-spike22.json'));
+
+const linea = (id, item, esperado) => {
+  const r = adjuntosOutlook(item.json, item.binary);
+  const meta = r.attachments_meta.map((a) => `${a.nombre}:${a.inline ? 'inline' : 'adjunto'}`).join(' | ') || '(sin binarios)';
+  const ok = esperado === undefined ? 'INFO ' : r.has_attachments === esperado ? 'OK   ' : 'FALLO';
+  console.log(`${ok} ${id.padEnd(30)} hasAttachments=${item.json.hasAttachments} -> has_attachments=${r.has_attachments}${esperado === undefined ? '' : ` (manifiesto ${esperado})`}`);
+  console.log(`      binarios: ${meta}`);
+  return r;
+};
+
+console.log('Fixture del spike:');
+for (const [id, e] of Object.entries(manifiesto.outlook)) linea(id, fixture.items[id], e.esperado);
+
+console.log('');
+console.log('Escenario (c) de QA, no incluido en el manifiesto: proveedor incoherente');
+const o4 = fixture.items['O4-inline-y-pdf'];
+const q1 = {
+  json: { ...o4.json, id: 'AAMk-fake-q1', internetMessageId: '<q1@marca.example.test>', subject: 'Q1 solo logo con hasAttachments true', hasAttachments: true },
+  binary: { attachment_0: o4.binary.attachment_0 },
+};
+const r = linea('Q1-hasAttachments-true-solo-inline', q1);
+const todosInline = r.attachments_meta.length > 0 && r.attachments_meta.every((a) => a.inline);
+console.log(`      todos los binarios son inline: ${todosInline}; D2 sugeriria false; la regla devuelve ${r.has_attachments} (manda hasAttachments)`);
+
+console.log('');
+console.log('Riesgo de QA: cid que no coincide con el nombre del archivo (p. ej. correo enviado desde Gmail y recibido en Outlook)');
+const q2 = {
+  json: { ...o4.json, id: 'AAMk-fake-q2', internetMessageId: '<q2@proveedor.example.test>', subject: 'Q2 cid distinto del nombre', body: { contentType: 'html', content: '<p>Adjunto factura</p><img src="cid:ii_k9fake01">' } },
+  binary: { attachment_0: { ...o4.binary.attachment_0, fileName: 'logo.png' }, attachment_1: o4.binary.attachment_1 },
+};
+linea('Q2-cid-distinto-del-nombre', q2, true);
+console.log('      logo.png referenciado como cid:ii_k9fake01 se clasifica como adjunto en attachments_meta (no afecta a has_attachments)');

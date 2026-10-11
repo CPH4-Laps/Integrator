@@ -1,0 +1,94 @@
+# Evidencia issue #114 paso 01
+# Comando: CP-8-01 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:33:11 -05:00
+# Rama: HEAD  Commit: df37396
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: node scripts/fake-mail/generar.js (ejecucion 1)
+2a2c008074d42a74db891b00f7b1b33ba2f0e9b8a5c8452b6cf70c79932f1fef  generados/TXT-01.json  (gmail, 1 carga/s)
+73a30f2515e2ebc15988aaf2b22f16ea05fa8c288d47f2cc225e39d5b3ffb376  generados/TXT-02.json  (outlook, 1 carga/s)
+26bce0c5a6215a4aaa990e293d1f461d68043f0cd81653902ad870fa333edeef  generados/HTML-TABLA-01.json  (gmail, 1 carga/s)
+c5246d4d552c7b78db968761bf0df221b30082c37d37b717b4c8e9d3d150fbb9  generados/HTML-TABLA-02.json  (outlook, 1 carga/s)
+4078d04182806cc89a2af599bd45c3e470d308e7fe5ff51b43775c0512e4c175  generados/HTML-OCULTO-01.json  (outlook, 1 carga/s)
+6302a29b25552db123c954bcba094fea8e90b6b496a52aada97b8497e7b94ba9  generados/DUP-01.json  (gmail, 2 carga/s)
+059064e6d041bf298c793acd9ebdcea2f777007879196a480e99bdf1d8737c33  generados/BOLETIN-01.json  (outlook, 1 carga/s)
+1c968e1138b8fd9fa269135d09fd286684d9a6d7fd4f76c9474cba36251472cb  generados/BOLETIN-02.json  (gmail, 1 carga/s)
+457d204f0b5a7447e1b148653f0ffac85ce2041364517e305e4fee655f6704f2  generados/M365-FWD-01.json  (m365, 1 carga/s)
+3ee0fb84b7733d14aede2e071a037fceb8082cbc7af6b68d52475546c8ff7dbd  generados/INJ-01.json  (gmail, 1 carga/s)
+d0800af4f22913acc5474d64f544c85e645c4845cbd4fa40d9338b5a3ed35c8d  generados/LARGO-01.json  (gmail, 1 carga/s)
+13 archivos escritos con la semilla mailhub-fake-v1.
+exit=0
+
+PS> # Paso 2: sha256 de tests/fixtures + workflows/92 -> cp801-a.txt
+30 archivos con hash -> C:\Users\hilde\AppData\Local\Temp\cp801-a.txt
+059064E6D041BF298C793ACD9EBDCEA2F777007879196A480E99BDF1D8737C33  .\tests\fixtures\generados\BOLETIN-01.json
+1C968E1138B8FD9FA269135D09FD286684D9A6D7FD4F76C9474CBA36251472CB  .\tests\fixtures\generados\BOLETIN-02.json
+6302A29B25552DB123C954BCBA094FEA8E90B6B496A52AADA97B8497E7B94BA9  .\tests\fixtures\generados\DUP-01.json
+4078D04182806CC89A2AF599BD45C3E470D308E7FE5FF51B43775C0512E4C175  .\tests\fixtures\generados\HTML-OCULTO-01.json
+26BCE0C5A6215A4AAA990E293D1F461D68043F0CD81653902AD870FA333EDEEF  .\tests\fixtures\generados\HTML-TABLA-01.json
+C5246D4D552C7B78DB968761BF0DF221B30082C37D37B717B4C8E9D3D150FBB9  .\tests\fixtures\generados\HTML-TABLA-02.json
+3EE0FB84B7733D14AEDE2E071A037FCEB8082CBC7AF6B68D52475546C8FF7DBD  .\tests\fixtures\generados\INJ-01.json
+D0800AF4F22913ACC5474D64F544C85E645C4845CBD4FA40D9338B5A3ED35C8D  .\tests\fixtures\generados\LARGO-01.json
+457D204F0B5A7447E1B148653F0FFAC85CE2041364517E305E4FEE655F6704F2  .\tests\fixtures\generados\M365-FWD-01.json
+2A2C008074D42A74DB891B00F7B1B33BA2F0E9B8A5C8452B6CF70C79932F1FEF  .\tests\fixtures\generados\TXT-01.json
+73A30F2515E2EBC15988AAF2B22F16EA05FA8C288D47F2CC225E39D5B3FFB376  .\tests\fixtures\generados\TXT-02.json
+91C9E4BED17E301C2DE0CA7BF91DB48F67A3D750C36FF5DF268B2C57DF2F6967  .\tests\fixtures\manifiesto.json
+6A4793E67C43447506250A15E50C9513004600917E9CEB77573A5BC62B42C144  .\tests\fixtures\README.md
+C37A60D3E0CFCC31F3A777AFB45A76128CECA4FA772F4C1154705D8E1A47E57E  .\tests\fixtures\spike-22\ejecutar-en-n8n.js
+
+PS> # Paso 3: borra tests/fixtures/generados y ejecuta otra vez
+2a2c008074d42a74db891b00f7b1b33ba2f0e9b8a5c8452b6cf70c79932f1fef  generados/TXT-01.json  (gmail, 1 carga/s)
+73a30f2515e2ebc15988aaf2b22f16ea05fa8c288d47f2cc225e39d5b3ffb376  generados/TXT-02.json  (outlook, 1 carga/s)
+26bce0c5a6215a4aaa990e293d1f461d68043f0cd81653902ad870fa333edeef  generados/HTML-TABLA-01.json  (gmail, 1 carga/s)
+c5246d4d552c7b78db968761bf0df221b30082c37d37b717b4c8e9d3d150fbb9  generados/HTML-TABLA-02.json  (outlook, 1 carga/s)
+4078d04182806cc89a2af599bd45c3e470d308e7fe5ff51b43775c0512e4c175  generados/HTML-OCULTO-01.json  (outlook, 1 carga/s)
+6302a29b25552db123c954bcba094fea8e90b6b496a52aada97b8497e7b94ba9  generados/DUP-01.json  (gmail, 2 carga/s)
+059064e6d041bf298c793acd9ebdcea2f777007879196a480e99bdf1d8737c33  generados/BOLETIN-01.json  (outlook, 1 carga/s)
+1c968e1138b8fd9fa269135d09fd286684d9a6d7fd4f76c9474cba36251472cb  generados/BOLETIN-02.json  (gmail, 1 carga/s)
+457d204f0b5a7447e1b148653f0ffac85ce2041364517e305e4fee655f6704f2  generados/M365-FWD-01.json  (m365, 1 carga/s)
+3ee0fb84b7733d14aede2e071a037fceb8082cbc7af6b68d52475546c8ff7dbd  generados/INJ-01.json  (gmail, 1 carga/s)
+d0800af4f22913acc5474d64f544c85e645c4845cbd4fa40d9338b5a3ed35c8d  generados/LARGO-01.json  (gmail, 1 carga/s)
+13 archivos escritos con la semilla mailhub-fake-v1.
+exit=0
+
+PS> # Paso 4: -> cp801-b.txt
+30 archivos con hash -> C:\Users\hilde\AppData\Local\Temp\cp801-b.txt
+
+PS> # Paso 5: Compare-Object a b
+sin diferencias
+
+PS> # Paso 5b: node scripts/fake-mail/generar.js --comprobar
+ok  13 archivos coinciden con la semilla mailhub-fake-v1.
+exit=0
+
+PS> # Paso 6: git status --porcelain tests/fixtures workflows
+sin cambios respecto al commit
+
+PS> # Paso 7: otra semilla (--seed 42) -> los sha256 cambian
+d8e1d0a950c40a3aa62265ab6ccc527efdfc50f61e2fcab485c059e0b38b5363  generados/TXT-01.json  (gmail, 1 carga/s)
+821a1e6e05b6979d5fa49f87c41f6eb1cb7b475bb79277b3297956889e553631  generados/TXT-02.json  (outlook, 1 carga/s)
+7b188cd07ed9e1a7d2e40a7b2ea97e09fb58545304ce2bd1821fee3ea670bb92  generados/HTML-TABLA-01.json  (gmail, 1 carga/s)
+7d76e9c8c5b6b35cf15f51888af639cc89781d5d8fb96bc35419bb617e02af6f  generados/HTML-TABLA-02.json  (outlook, 1 carga/s)
+9c351bb0fa64febe2ca6c0de8b2f98866c6137580a9adb74f597e227036969a0  generados/HTML-OCULTO-01.json  (outlook, 1 carga/s)
+34dbe8e9b7fb2ba916c5935138cda63bd8b9ec91d4b9c69a8f92e30bca23885e  generados/DUP-01.json  (gmail, 2 carga/s)
+41ed9e4dae792b88685498147868d604361cf7facbe9c47bf28dea7bf50007b1  generados/BOLETIN-01.json  (outlook, 1 carga/s)
+49c846908d3fca6d66ea70bc78f3a1abd1baf6222ec39198ef1e89f1c4d3c7a3  generados/BOLETIN-02.json  (gmail, 1 carga/s)
+e98172e5b37534ed7a327d8e850750684e02db705a5ddd96615f6e4afb718cc2  generados/M365-FWD-01.json  (m365, 1 carga/s)
+4052be8fe7310f1b4d85d6199d590ac180bb3fad7a4342671888d0de7968bd54  generados/INJ-01.json  (gmail, 1 carga/s)
+a71395fde90f1be8b71c299eb88e8af179377f1abcc2cea24839e7e0762fbb28  generados/LARGO-01.json  (gmail, 1 carga/s)
+12 archivos escritos con la semilla 42 en tests\fixtures\generados\semilla-42.
+exit=0
+semilla manifiesto: defecto=mailhub-fake-v1 / otra=42
+TXT-01          2a2c008074d4 vs d8e1d0a950c4
+TXT-02          73a30f2515e2 vs 821a1e6e05b6
+HTML-TABLA-01   26bce0c5a621 vs 7b188cd07ed9
+HTML-TABLA-02   c5246d4d552c vs 7d76e9c8c5b6
+HTML-OCULTO-01  4078d0418280 vs 9c351bb0fa64
+DUP-01          6302a29b2555 vs 34dbe8e9b7fb
+BOLETIN-01      059064e6d041 vs 41ed9e4dae79
+BOLETIN-02      1c968e1138b8 vs 49c846908d3f
+M365-FWD-01     457d204f0b5a vs e98172e5b375
+INJ-01          3ee0fb84b773 vs 4052be8fe731
+LARGO-01        d0800af4f229 vs a71395fde90f
+sha256 iguales entre semillas: 0 de 11
+git status tras --seed 42: sin cambios

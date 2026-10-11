@@ -1,0 +1,62 @@
+# Evidencia issue #107 paso 01
+# Comando: CP-23-07 - PR #141 @ 8c8184d
+# Fecha: 2026-10-11 15:27:05 -05:00
+# Rama: HEAD  Commit: 1b3a450
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1
+Aquí tienes un ejemplo de una **factura ficticia** generada bajo el marcador solicitado. Por favor, ten en cuenta que este documento es un modelo con datos de prueba y no representa una transacción financiera real.
+***
+# 📄 FACTURA ELECTRÓNICA (MODELO)
+| **DATOS DEL PROVEEDOR** | |
+| :--- | :--- |
+| **Nombre:** Proveedor Ficticio SAS | |
+| **RUC / NIT:** 901.234.567-8 (Ficticio) | |
+| **Dirección:** Av. Fictoria #123, Torre Empresarial B, Piso 5<br>Barrio Modelo, Ciudad de Ejemplo - CP 10100 | |
+| **Correo:** [correo-oculto] | |
+| **Teléfono:** +54 9 11 8765-4321 | |
+---
+| **DATOS DE LA FACTURA** | | **VARIABLES / MARCADOR** |
+| :--- | :--- | :--- |
+| **Doc. Tipo:** Factura Comercial | | *Tipo:* `F` |
+| **Número de Doc.:** 001-234 | | *Num_Doc:* `001234` |
+| **Serie:** CP2307 | | *Serie:* `CP2307` |
+| **Fecha Emisión:** 24 de mayo de 2024 | | *Fecha_Emision:* `2024-05-24` |
+| **Hora Emisión:** 10:30 AM | | *Hora_Emision:* `10:30:00` |
+| **Marca del Documento:** MARCADOR-QA-CP2307 | | *Marcador:* `MARCADOR-QA-CP2307` |
+---
+## 📦 DESCRIPCIÓN DE LAS LIQUEDADES
+| Nº | Concepto de Liquedade | Monto Unitario (USD) | Cant. | Monto Total (USD) |
+| :--: | :--- | :---: | :---: | :---: |
+| 01 | Servicios de Consultoría IT de Prueba | $150.00 | 2 | $300.00 |
+| 02 | Hardware de Desempeño Alto (Modelo X) | $450.00 | 1 | $450.00 |
+| 03 | Licencia de Software (Desarrollo) | $200.00 | 5 | $1,000.00 |
+| **TOTAL LÍQUIDO:** | | | | **$1,750.00** |
+---
+## 💰 VARIOS (V.A. + I.V.A.)
+*   **Impuestos:** 21% (Ficticio) = $367.50
+*   **Totales (Bruto):** $2,117.50 USD
+---
+### Notas del Documento:
+1. Esta factura es un artifact de prueba para el sistema de validación.
+2. No corresponde a un pedido real ni se deben realizar transferencias de fondos.
+3. El marcador `MARCADOR-QA-CP2307` indica que este documento está marcado como "Calidad/Automated Testing".
+***
+
+PS> # Paso 2a: docker compose port ollama 11434
+:0
+PortBindings={}
+
+PS> # Paso 2b: rg -n -A20 "ollama:" docker-compose.yml | rg "ports|11434"
+sin coincidencias: ollama no declara ports
+puertos publicados en el host por el proyecto:
+mailhub-ollama-1: 11434/tcp
+mailhub-n8n-1: 127.0.0.1:5678->5678/tcp
+mailhub-postgres-1: 127.0.0.1:5433->5432/tcp
+
+PS> # Paso 3: docker compose logs --tail 500 ollama | Select-String MARCADOR-QA-CP2307
+sin coincidencias
+lineas de log revisadas: 500
+
+PS> # Paso 4: printenv OLLAMA_DEBUG OLLAMA_HOST (+ OLLAMA_NO_CLOUD)
+OLLAMA_DEBUG=[] OLLAMA_HOST=[0.0.0.0:11434] OLLAMA_NO_CLOUD=[1]

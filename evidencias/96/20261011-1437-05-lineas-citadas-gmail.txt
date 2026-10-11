@@ -1,0 +1,62 @@
+# Evidencia issue #96 paso 05
+# Comando: docker exec mailhub-n8n-1 sh -c "cd '/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/dist/nodes' && echo '== Google/Gmail/GmailTrigger.node.js 326-336' && sed -n '326,336p' Google/Gmail/GmailTrigger.node.js && echo '== 366-369' && sed -n '366,369p' Google/Gmail/GmailTrigger.node.js && echo '== Google/Gmail/GenericFunctions.js 113-149 (138: attachments undefined)' && sed -n '113,149p' Google/Gmail/GenericFunctions.js | cat -n | sed 's/^ *\([0-9]*\)/L\1+112/'"
+# Fecha: 2026-10-11 14:37:46 -05:00
+# Rama: HEAD  Commit: 03345ad
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+== Google/Gmail/GmailTrigger.node.js 326-336
+        const buildFetchQs = () => {
+            const qs = {};
+            if (simple) {
+                qs.format = 'metadata';
+                qs.metadataHeaders = ['From', 'To', 'Cc', 'Bcc', 'Subject'];
+            }
+            else {
+                qs.format = 'raw';
+            }
+            return qs;
+        };
+== 366-369
+            if (!simple) {
+                const dataPropertyNameDownload = options.dataPropertyAttachmentsPrefixName || 'attachment_';
+                const parsed = await GenericFunctions_1.parseRawEmail.call(this, fullMessage, dataPropertyNameDownload);
+                responseData.push(parsed);
+== Google/Gmail/GenericFunctions.js 113-149 (138: attachments undefined)
+L1+112    async function parseRawEmail(messageData, dataPropertyNameDownload) {
+L2+112        const messageEncoded = Buffer.from(messageData.raw, 'base64').toString('utf8');
+L3+112        const responseData = await (0, mailparser_1.simpleParser)(messageEncoded);
+L4+112        const headers = {};
+L5+112        for (const header of responseData.headerLines) {
+L6+112            headers[header.key] = header.line;
+L7+112        }
+L8+112        const binaryData = {};
+L9+112        if (responseData.attachments) {
+L10+112            const downloadAttachments = this.getNodeParameter('options.downloadAttachments', 0, false);
+L11+112            if (downloadAttachments) {
+L12+112                for (let i = 0; i < responseData.attachments.length; i++) {
+L13+112                    const attachment = responseData.attachments[i];
+L14+112                    binaryData[`${dataPropertyNameDownload}${i}`] = await this.helpers.prepareBinaryData(attachment.content, attachment.filename, attachment.contentType);
+L15+112                }
+L16+112            }
+L17+112        }
+L18+112        const mailBaseData = {};
+L19+112        const resolvedModeAddProperties = ['id', 'threadId', 'labelIds', 'sizeEstimate'];
+L20+112        for (const key of resolvedModeAddProperties) {
+L21+112            mailBaseData[key] = messageData[key];
+L22+112        }
+L23+112        const json = Object.assign({}, mailBaseData, responseData, {
+L24+112            headers,
+L25+112            headerLines: undefined,
+L26+112            attachments: undefined,
+L27+112            // Having data in IDataObjects that is not representable in JSON leads to
+L28+112            // inconsistencies between test executions and production executions.
+L29+112            // During a manual execution this would be stringified and during a
+L30+112            // production execution the next node would receive a date instance.
+L31+112            date: responseData.date ? responseData.date.toISOString() : responseData.date,
+L32+112        });
+L33+112        return {
+L34+112            json,
+L35+112            binary: Object.keys(binaryData).length ? binaryData : undefined,
+L36+112        };
+L37+112    }

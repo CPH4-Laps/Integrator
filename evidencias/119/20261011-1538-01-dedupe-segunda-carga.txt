@@ -1,0 +1,45 @@
+# Evidencia issue #119 paso 01
+# Comando: CP-8-06 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:38:48 -05:00
+# Rama: HEAD  Commit: 367f32b
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: conteos antes (mail_reader)
+ emails | actions | notifications
+--------+---------+---------------
+     11 |       7 |             4
+(1 row)
+
+PS> # Paso 2: segunda ejecucion de 92
+Execution was successful:
+"correos_fake": "11",
+"acciones_done": "0",
+"forward_m365": "0",
+"cuentas_fake_activas": "0"
+
+PS> # Paso 3: conteos despues
+ emails | actions | notifications
+--------+---------+---------------
+     11 |       7 |             4
+(1 row)
+
+PS> # Paso 4: duplicados por (provider, account, message_id)
+ provider | account | message_id | count
+----------+---------+------------+-------
+(0 rows)
+
+PS> # Paso 5: DUP-01 (message_id e892a8bf0d5f146d)
+ filas_dup01
+-------------
+           1
+(1 row)
+   action   | status  | count
+------------+---------+-------
+ add_labels | pending |     1
+(1 row)
+
+PS> # Extra: verificar.js tras la segunda carga
+11 escenarios revisados; cuentas fake: fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+Todo coincide con el manifiesto.
+exit=0

@@ -58,15 +58,27 @@ Después:
 
 ### Probar sin cuentas reales
 
-Abre `90 Prueba sin cuentas` y pulsa *Execute workflow*. Inserta 4 correos de ejemplo (formatos Gmail y Graph) en cuentas `demo@...`, aplica las reglas y desactiva esas cuentas para que el ejecutor no las procese. Para borrar los datos de prueba:
+Abre `90 Prueba sin cuentas` y pulsa *Execute workflow*. Inserta 4 correos de ejemplo (formatos Gmail y Graph) en las cuentas `demo.gmail@example.test`, `demo.outlook@example.test` y `demo.m365@example.test` (dominio reservado, RFC 2606), aplica las reglas y desactiva esas cuentas para que el ejecutor no las procese. Para borrar los datos de prueba:
 
 ```sql
-DELETE FROM mail.actions  WHERE account LIKE 'demo@%';
-DELETE FROM mail.emails   WHERE account LIKE 'demo@%';
-DELETE FROM mail.accounts WHERE address LIKE 'demo@%';
+DELETE FROM mail.actions  WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+DELETE FROM mail.emails   WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LIKE 'demo@%';
 ```
 
+`LIKE 'demo@%'` borra las filas de las cuentas demo antiguas (`demo@gmail.com`, `demo@outlook.com`, `demo@empresa.com`), que `90` creaba antes de pasar a `example.test`.
+
 Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con cualquier cliente en `localhost:5433`.
+
+Para una batería más completa, `92 Cargar correos fake` carga 11 escenarios deterministas (texto, facturas HTML con tablas, texto oculto, duplicado, boletines, M365 con regla de reenvío, prompt injection y cuerpo largo) en las cuentas `fake.*@example.test`. Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones. El catálogo, la verdad esperada de cada escenario y el generador están en [`tests/fixtures/README.md`](tests/fixtures/README.md):
+
+```powershell
+node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/92 (misma semilla, mismos archivos)
+# Ejecuta "92 Cargar correos fake" en la UI y después:
+node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
+```
+
+Para borrarlos, usa las mismas tres sentencias con `LIKE '%@example.test'` en lugar de `'demo@%'`.
 
 ## Añadir o quitar cuentas
 
@@ -154,7 +166,11 @@ En `06 Asistente local (Ollama)`:
 - **Chat:** pulsa *Open chat* y pregunta, por ejemplo, "¿qué facturas me llegaron esta semana?". El agente usa herramientas de solo lectura.
 - **Resumen diario:** publícalo para que a las 07:00 resuma y clasifique el correo de las últimas 24 h en urgente, facturas, informativo y publicidad. Se guarda en `mail.digests`. Pruébalo con *Generar ahora*.
 
-Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.5:7b`). Con 8 GB de RAM libres funciona en CPU, aunque lento. Si tienes GPU NVIDIA, añade `gpus: all` al servicio `ollama` en `docker-compose.yml`.
+Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.5:7b`).
+
+**GPU NVIDIA.** El servicio `ollama` reserva la GPU (`deploy.resources.reservations.devices` con `driver: nvidia`) y fija un modelo cargado a la vez, una petición en paralelo, `keep_alive` de 5 minutos, *flash attention*, caché KV `q8_0` y `OLLAMA_NO_CLOUD=1`. Necesita el driver NVIDIA de Windows y Docker Desktop con WSL2; compruébalo con `docker compose exec ollama nvidia-smi` y, tras una consulta, `docker compose exec ollama ollama ps` (columna `PROCESSOR` = `100% GPU`). Mediciones en una RTX 4050 Laptop de 6 GB: [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md).
+
+Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de él: usa `docker compose up -d` sin `--profile ai`. Para usar Ollama en CPU, anula la reserva en un `docker-compose.override.yml` local (`services: { ollama: { deploy: !reset null } }`), o instala Ollama nativo en Windows y apunta la credencial `mailhubOllama001` a `http://host.docker.internal:11434`.
 
 ## Operación
 
@@ -170,6 +186,8 @@ Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.
 
 Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`.
 
+Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`, la única carpeta que pueden leer y escribir los nodos *Read/Write Files from Disk* (`N8N_RESTRICT_FILE_ACCESS_TO`, que en n8n 2.x ya vale `~/.n8n-files` por defecto). Ahí guardarán los adjuntos los workflows de la fase 2; ningún otro servicio monta ese volumen. Los binarios que pasan entre nodos tampoco se cargan en memoria: n8n 2.x los escribe en disco por defecto (modo `filesystem` de `N8N_DEFAULT_BINARY_DATA_MODE`, no hace falta configurarlo) en `/home/node/.n8n/storage`, dentro del volumen `n8n_data`. Un volumen nuevo se crea con dueño `root`; el bootstrap se lo pasa a `node`. Si levantas el stack sin el bootstrap, ejecuta una vez `docker compose exec -u root n8n chown node:node /home/node/.n8n-files`. Para comprobarlo, `tests/n8n/prueba-volumen-binarios.json` escribe y lee un archivo fake en el volumen (impórtalo con `n8n import:workflow` y ejecútalo desde la UI).
+
 ## Limitaciones conocidas
 
 - Sin importación del histórico: solo entra el correo recibido después de activar la ingesta.
@@ -182,11 +200,13 @@ Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS
 ## Estructura
 
 ```
-docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con --profile ai), solo en 127.0.0.1
+docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai), solo en 127.0.0.1
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
+tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, set-mcp-token, validate-workflows
+tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 .cursor/mcp.json           Conexión MCP de Cursor
 ```

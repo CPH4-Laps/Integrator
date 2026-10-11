@@ -1,0 +1,16 @@
+# Evidencia issue #97 paso 02
+# Comando: node g3.js <copia de tests/fixtures/spike-22>  (regla del spike aplicada a G3-mixed-pdf)
+# Fecha: 2026-10-11 14:40:37 -05:00
+# Rama: HEAD  Commit: 34f4a88
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+claves_json: date,from,headers,html,id,labelIds,messageId,sizeEstimate,subject,text,textAsHtml,threadId,to
+headers[content-type]: Content-Type: multipart/mixed; boundary="b3"
+attachments en json: no existe
+binary_sin_descarga: null
+binary_con_descarga: {"attachment_0":{"fileName":"factura-fake.pdf","mimeType":"application/pdf","bytes":45}}
+regla con descarga: {"has_attachments":true,"attachments_meta":[{"clave":"attachment_0","nombre":"factura-fake.pdf","mime_declarado":"application/pdf","bytes":45,"inline":false,"cid":null,"es_cuerpo":false}]}
+regla sin descarga: {"has_attachments":true,"attachments_meta":[]}
+manifiesto G3: {"con_descarga":true,"sin_descarga":true}
+OK coincide con el manifiesto

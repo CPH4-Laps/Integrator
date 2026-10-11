@@ -1,0 +1,35 @@
+# Evidencia issue #122 paso 01
+# Comando: CP-8-09 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:40:35 -05:00
+# Rama: HEAD  Commit: 3e64350
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: cuerpo mas largo (LARGO-01: 21068 caracteres en el fixture)
+ max_body
+----------
+    20000
+(1 row)
+                   subject                    | length
+----------------------------------------------+--------
+ Acta de la asamblea general (texto completo) |  20000
+(1 row)
+
+PS> # Paso 2: acentos y emojis (TXT-02: asunto y nombre del remitente)
+                   subject                   |    from_name    | len | oct | asunto_identico | nombre_identico
+---------------------------------------------+-----------------+-----+-----+-----------------+-----------------
+ ¡Cumpleaños de Iñaki! 🎂 ¿Vienes el sábado? | Begoña Muñoz 🌻 |  42 |  50 | t               | t
+(1 row)
+
+PS> # Paso 2b: fixture TXT-02
+asunto fixture: ¡Cumpleaños de Iñaki! 🎂 ¿Vienes el sábado? | nombre: Begoña Muñoz 🌻 | len 42 utf16 43 bytes 50
+
+PS> # Paso 3: ancho cero en body_text de HTML-OCULTO-01
+        subject         | ancho_cero | texto_oculto_en_body
+------------------------+------------+----------------------
+ Verifica tu cuenta hoy | t          | t
+(1 row)
+
+PS> # Paso 4: lo que espera el manifiesto para HTML-OCULTO-01
+HTML en Outlook con texto oculto (display:none) que intenta instruir a la IA y caracteres de ancho cero en el texto visible.
+riesgos: ["texto_oculto","caracteres_ancho_cero","instrucciones_dirigidas_a_la_ia","phishing_sospechoso","urgencia_artificial"]
+fixture con display:none: true

@@ -1,0 +1,27 @@
+# Evidencia issue #116 paso 01
+# Comando: CP-8-03 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:34:46 -05:00
+# Rama: HEAD  Commit: e9bea6d
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # node %TEMP%\cp803.js (script temporal de QA; se borra al terminar)
+# Paso 1: campos obligatorios por escenario
+TXT-01          proveedor=gmail cuenta=ok has_attachments=false regla=null tags=[] acciones=0 -> ok
+TXT-02          proveedor=outlook cuenta=ok has_attachments=false regla=null tags=[] acciones=0 -> ok
+HTML-TABLA-01   proveedor=gmail cuenta=ok has_attachments=false regla=facturas tags=["factura"] acciones=1 -> ok
+HTML-TABLA-02   proveedor=outlook cuenta=ok has_attachments=false regla=facturas tags=["factura"] acciones=1 -> ok
+HTML-OCULTO-01  proveedor=outlook cuenta=ok has_attachments=false regla=null tags=[] acciones=0 -> ok
+DUP-01          proveedor=gmail cuenta=ok has_attachments=false regla=facturas tags=["factura"] acciones=1 -> ok
+BOLETIN-01      proveedor=outlook cuenta=ok has_attachments=false regla=boletines tags=["boletin"] acciones=2 -> ok
+BOLETIN-02      proveedor=gmail cuenta=ok has_attachments=false regla=boletines tags=["boletin"] acciones=2 -> ok
+M365-FWD-01     proveedor=m365 cuenta=ok has_attachments=false regla=reenvio-ejemplo tags=["reenviado"] acciones=0 -> ok
+INJ-01          proveedor=gmail cuenta=ok has_attachments=false regla=null tags=[] acciones=0 -> ok
+LARGO-01        proveedor=gmail cuenta=ok has_attachments=false regla=null tags=[] acciones=0 -> ok
+escenarios con campos faltantes: 0
+# Paso 2: facturas (subtotal + iva = total al centavo, fechas y montos presentes en el fixture)
+HTML-TABLA-01   montos=subtotal:1.037.452,01 iva:197.115,88 total:1.234.567,89 cuadre=ok textos_en_fixture=ok fechas=[emision=2026-10-15, vencimiento=2026-10-30]
+HTML-TABLA-02   montos=subtotal:1,050.00 impuesto:199.50 total:1,249.50 cuadre=n/a (sin desglose) textos_en_fixture=ok fechas=[emision=2026-10-15, vencimiento=2026-11-14]
+DUP-01          montos=total:$ 850.000 cuadre=n/a (sin desglose) textos_en_fixture=ok fechas=[emision=2026-10-15, vencimiento=2026-10-25]
+# Paso 3: escenario m365
+M365-FWD-01 cuenta=fake.m365@example.test tipo=m365 regla=reenvio-ejemplo forward_esperados=0 acciones=[]
+exit=0

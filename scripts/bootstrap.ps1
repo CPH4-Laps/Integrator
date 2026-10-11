@@ -49,6 +49,10 @@ do {
 } until ($ok -or (Get-Date) -gt $deadline)
 if (-not $ok) { throw 'n8n no respondio a tiempo. Revisa: docker compose logs n8n' }
 
+# /home/node/.n8n-files no existe en la imagen: el volumen mail_files nuevo queda como root:root
+# y el usuario node no podria escribir. El dueno se guarda en el volumen, asi que basta una vez.
+Invoke-Docker compose exec -T -u root n8n chown node:node /home/node/.n8n-files
+
 $credentials = @(
     @{
         id   = 'mailhubPgApp0001'

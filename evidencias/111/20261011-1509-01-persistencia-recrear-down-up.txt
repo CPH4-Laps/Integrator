@@ -1,0 +1,63 @@
+# Evidencia issue #111 paso 01
+# Comando: CP-31-04 - PR #142 @ aa53ec6
+# Fecha: 2026-10-11 15:09:14 -05:00
+# Rama: HEAD  Commit: 42d5ab5
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 4a: CreatedAt antes
+mailhub_mail_files CreatedAt=2026-10-11T19:39:38Z
+
+PS> # Paso 1
+360a7d7c64703fe24b66ca42e8b0a7547bdf77740ffc75ce603ecae629042e0b  /home/node/.n8n-files/qa-cp3104.txt
+id=8855f2425399 Up About a minute
+
+PS> # Paso 2: docker compose up -d --force-recreate n8n
+ Container mailhub-postgres-1  Running
+ Container mailhub-n8n-1  Recreate
+ Container mailhub-n8n-1  Recreated
+ Container mailhub-postgres-1  Waiting
+ Container mailhub-postgres-1  Healthy
+ Container mailhub-n8n-1  Starting
+ Container mailhub-n8n-1  Started
+healthz=200
+id=2ba35e36c6fb Up 6 seconds
+360a7d7c64703fe24b66ca42e8b0a7547bdf77740ffc75ce603ecae629042e0b  /home/node/.n8n-files/qa-cp3104.txt
+
+PS> # Paso 3: docker compose down (SIN -v) + docker compose up -d
+ Container mailhub-n8n-1  Stopping
+ Container mailhub-n8n-1  Stopped
+ Container mailhub-n8n-1  Removing
+ Container mailhub-n8n-1  Removed
+ Container mailhub-postgres-1  Stopping
+ Container mailhub-postgres-1  Stopped
+ Container mailhub-postgres-1  Removing
+ Container mailhub-postgres-1  Removed
+ Network mailhub_default  Removing
+ Network mailhub_default  Resource is still in use
+mailhub-ollama-1 Up 23 minutes
+ Container mailhub-postgres-1  Creating
+ Container mailhub-postgres-1  Created
+ Container mailhub-n8n-1  Creating
+ Container mailhub-n8n-1  Created
+ Container mailhub-postgres-1  Starting
+ Container mailhub-postgres-1  Started
+ Container mailhub-postgres-1  Waiting
+ Container mailhub-postgres-1  Healthy
+ Container mailhub-n8n-1  Starting
+ Container mailhub-n8n-1  Started
+healthz=200
+mailhub-n8n-1 id=c2077fdda406 Up 6 seconds
+mailhub-postgres-1 id=922225abd4e9 Up 12 seconds (healthy)
+mailhub-ollama-1 id=9ce5ee73c812 Up 23 minutes
+360a7d7c64703fe24b66ca42e8b0a7547bdf77740ffc75ce603ecae629042e0b  /home/node/.n8n-files/qa-cp3104.txt
+
+PS> # Paso 4b: CreatedAt despues
+mailhub_mail_files CreatedAt=2026-10-11T19:39:38Z
+
+PS> # Paso 5: advertencia sobre down -v en README/docs
+SIN COINCIDENCIAS: el README no advierte que docker compose down -v borra los volumenes (mail_files, n8n_data, pg_data)
+
+PS> # Paso 6 (limpieza)
+escritura-node.txt
+prueba-31-n8n.txt
+prueba-31.txt

@@ -1,0 +1,21 @@
+From: "Proveedor Fake" <facturacion@proveedor.example.test>
+To: fake.gmail@example.test
+Subject: G7 foto inline sin cid
+Date: Thu, 15 Oct 2026 10:00:00 -0500
+Message-ID: <g7@proveedor.example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b7"
+
+--b7
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.
+--b7
+Content-Type: image/png; name="foto.png"
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename="foto.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6
+kgAAAABJRU5ErkJggg==
+--b7--

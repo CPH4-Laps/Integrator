@@ -1,0 +1,61 @@
+# Evidencia issue #104 paso 01
+# Comando: CP-23-04 - PR #141 @ 8c8184d
+# Fecha: 2026-10-11 15:21:46 -05:00
+# Rama: HEAD  Commit: 3d62dd3
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1
+1
+
+PS> # Paso 2: ollama run qwen3.5:4b --think=false "Clasifica: boletín de Tienda Ficticia (ofertas@tienda-ficticia.example.test)" ; ollama ps
+Basado en el nombre del remitente (`Tienda Ficticia`) y la etiqueta de correo (`ofertas`), se puede realizar una clasificación lógica del mensaje así:
+### **Clasificación**
+| Criterio | Valor / Categoría |
+| :--- | :--- |
+| **Tipo de Mensaje** | **Correo Promocional / Newsletter** |
+| **Origen** | **Tienda Ficticia** (Proyecto, caso de uso o prueba técnica) |
+| **Tema Principal** | **Ofertas y Descuentos** |
+| **Destinatario** | Suscriptores potencialmente no deseados (SPAM) o interesados en marketing masivo. |
+| **Característica Técnica** | El dominio `.test` indica que esto es un entorno de prueba, sandbox o simulación. |
+### **Contexto Adicional**
+1.  **Naturaleza "Ficticia":** Dado que se menciona explícitamente "Tienda Ficticia", este correo no pertenece a una entidad real del mundo físico. Es probable que sea utilizado para:
+    *   **Pruebas de filtrado de SPAM:** Para entrenar algoritmos que detectan correos masivos o sospechosos.
+    *   **Caso de uso educativo:** Ilustrar cómo se ven los correos de marketing en un entorno controlado.
+    *   **Simulación técnica:** Probar la capacidad de un servidor de correo o una aplicación de filtrado sin afectar usuarios reales.
+2.  **Evaluación de Seguridad (Perspectiva General):**
+    *   Si este correo aparece en una carpeta de entrada real de un usuario no conectado a esta simulación, podría ser clasificado como **SPAM** o **Phishing potencial** (aunque el dominio es seguro al ser `.test`).
+    *   En el contexto de su propia simulación, es un elemento válido y esperable.
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3.5:4b    d8b0f5e9760c    3.1 GB    100% GPU     4096       llamacpp    4 minutes from now
+
+PS> # Paso 3: ollama run glm-ocr "Describe el documento" ; ollama ps
+[respuesta glm-ocr: El documento es un texto que contiene información y datos. Es un documento que puede ser utilizado para analizar, evaluar, ordenar, ordenar, ordenar, or ordenar]
+NAME              ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+glm-ocr:latest    6effedd0dc8a    1.9 GB    100% GPU     4096       llamacpp    4 minutes from now
+
+PS> # Paso 4: ollama run qwen3-embedding:0.6b "factura ficticia FAKE-003 por 99.000,00 COP" ; ollama ps
+vector: 1024 valores; primeros: 0.0010529755, -0.0031477353, -0.01065916, -0.066545196 ...
+NAME                    ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3-embedding:0.6b    ac6da0dfba84    2.2 GB    100% GPU     4096       llamacpp    4 minutes from now
+
+PS> # Paso 5 (orden inverso): embedding
+vector: 1024 valores; primeros: 0.0010529755, -0.0031477353, -0.01065916, -0.066545196 ...
+NAME                    ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3-embedding:0.6b    ac6da0dfba84    2.2 GB    100% GPU     4096       llamacpp    4 minutes from now
+
+PS> # Paso 5 (orden inverso): glm-ocr
+[respuesta glm-ocr recibida: 3 lineas]
+NAME              ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+glm-ocr:latest    6effedd0dc8a    1.9 GB    100% GPU     4096       llamacpp    4 minutes from now
+
+PS> # Paso 5 (orden inverso): qwen3.5:4b
+Basado en el formato del correo electrónico (`nombre@dominio`), la clasificación es la siguiente:
+*   **Tipo:** Boletín de Ofertas / Notificaciones de Promociones.
+*   **Origen:** Tienda Ficticia (ejemplo de un e-commerce o servicio de pruebas).
+*   **Propósito:** Informar al usuario sobre descuentos, lanzamientos nuevos, eventos especiales o cambios en el catálogo del producto.
+*   **Característica clave:** Al mencionar `.example.test`, este correo probablemente se encuentre dentro de una **entorno de pruebas (sandbox)** o un sistema de desarrollo para validar la funcionalidad de marketing y suscripción sin impactar a clientes reales.
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3.5:4b    d8b0f5e9760c    3.1 GB    100% GPU     4096       llamacpp    4 minutes from now
+
+PS> # Paso 6: docker compose logs --tail 300 ollama | Select-String 'out of memory|OOM|CUDA error|cudaMalloc'
+sin coincidencias

@@ -1,0 +1,59 @@
+# Criterio 1: determinismo con la semilla por defecto (2026-10-11 14:57 -05:00)
+$ node scripts/fake-mail/generar.js   (ejecucion 1)
+2a2c008074d42a74db891b00f7b1b33ba2f0e9b8a5c8452b6cf70c79932f1fef  generados/TXT-01.json  (gmail, 1 carga/s)
+73a30f2515e2ebc15988aaf2b22f16ea05fa8c288d47f2cc225e39d5b3ffb376  generados/TXT-02.json  (outlook, 1 carga/s)
+26bce0c5a6215a4aaa990e293d1f461d68043f0cd81653902ad870fa333edeef  generados/HTML-TABLA-01.json  (gmail, 1 carga/s)
+c5246d4d552c7b78db968761bf0df221b30082c37d37b717b4c8e9d3d150fbb9  generados/HTML-TABLA-02.json  (outlook, 1 carga/s)
+4078d04182806cc89a2af599bd45c3e470d308e7fe5ff51b43775c0512e4c175  generados/HTML-OCULTO-01.json  (outlook, 1 carga/s)
+6302a29b25552db123c954bcba094fea8e90b6b496a52aada97b8497e7b94ba9  generados/DUP-01.json  (gmail, 2 carga/s)
+059064e6d041bf298c793acd9ebdcea2f777007879196a480e99bdf1d8737c33  generados/BOLETIN-01.json  (outlook, 1 carga/s)
+1c968e1138b8fd9fa269135d09fd286684d9a6d7fd4f76c9474cba36251472cb  generados/BOLETIN-02.json  (gmail, 1 carga/s)
+457d204f0b5a7447e1b148653f0ffac85ce2041364517e305e4fee655f6704f2  generados/M365-FWD-01.json  (m365, 1 carga/s)
+3ee0fb84b7733d14aede2e071a037fceb8082cbc7af6b68d52475546c8ff7dbd  generados/INJ-01.json  (gmail, 1 carga/s)
+d0800af4f22913acc5474d64f544c85e645c4845cbd4fa40d9338b5a3ed35c8d  generados/LARGO-01.json  (gmail, 1 carga/s)
+
+13 archivos escritos con la semilla mailhub-fake-v1.
+
+sha256 de los archivos tras la ejecucion 1:
+059064e6d041bf298c793acd9ebdcea2f777007879196a480e99bdf1d8737c33  tests/fixtures/generados/BOLETIN-01.json
+1c968e1138b8fd9fa269135d09fd286684d9a6d7fd4f76c9474cba36251472cb  tests/fixtures/generados/BOLETIN-02.json
+6302a29b25552db123c954bcba094fea8e90b6b496a52aada97b8497e7b94ba9  tests/fixtures/generados/DUP-01.json
+4078d04182806cc89a2af599bd45c3e470d308e7fe5ff51b43775c0512e4c175  tests/fixtures/generados/HTML-OCULTO-01.json
+26bce0c5a6215a4aaa990e293d1f461d68043f0cd81653902ad870fa333edeef  tests/fixtures/generados/HTML-TABLA-01.json
+c5246d4d552c7b78db968761bf0df221b30082c37d37b717b4c8e9d3d150fbb9  tests/fixtures/generados/HTML-TABLA-02.json
+3ee0fb84b7733d14aede2e071a037fceb8082cbc7af6b68d52475546c8ff7dbd  tests/fixtures/generados/INJ-01.json
+d0800af4f22913acc5474d64f544c85e645c4845cbd4fa40d9338b5a3ed35c8d  tests/fixtures/generados/LARGO-01.json
+457d204f0b5a7447e1b148653f0ffac85ce2041364517e305e4fee655f6704f2  tests/fixtures/generados/M365-FWD-01.json
+2a2c008074d42a74db891b00f7b1b33ba2f0e9b8a5c8452b6cf70c79932f1fef  tests/fixtures/generados/TXT-01.json
+73a30f2515e2ebc15988aaf2b22f16ea05fa8c288d47f2cc225e39d5b3ffb376  tests/fixtures/generados/TXT-02.json
+91c9e4bed17e301c2de0ca7bf91db48f67a3d750c36ff5df268b2c57df2f6967  tests/fixtures/manifiesto.json
+1e8f183dbb83cbd2150a7d0c9e1e0a7a7425b24d1cec9a1a4549f85c77fd49f7  workflows/92-cargar-correos-fake.json
+
+$ node scripts/fake-mail/generar.js   (ejecucion 2)
+sha256 de los archivos tras la ejecucion 2:
+059064e6d041bf298c793acd9ebdcea2f777007879196a480e99bdf1d8737c33  tests/fixtures/generados/BOLETIN-01.json
+1c968e1138b8fd9fa269135d09fd286684d9a6d7fd4f76c9474cba36251472cb  tests/fixtures/generados/BOLETIN-02.json
+6302a29b25552db123c954bcba094fea8e90b6b496a52aada97b8497e7b94ba9  tests/fixtures/generados/DUP-01.json
+4078d04182806cc89a2af599bd45c3e470d308e7fe5ff51b43775c0512e4c175  tests/fixtures/generados/HTML-OCULTO-01.json
+26bce0c5a6215a4aaa990e293d1f461d68043f0cd81653902ad870fa333edeef  tests/fixtures/generados/HTML-TABLA-01.json
+c5246d4d552c7b78db968761bf0df221b30082c37d37b717b4c8e9d3d150fbb9  tests/fixtures/generados/HTML-TABLA-02.json
+3ee0fb84b7733d14aede2e071a037fceb8082cbc7af6b68d52475546c8ff7dbd  tests/fixtures/generados/INJ-01.json
+d0800af4f22913acc5474d64f544c85e645c4845cbd4fa40d9338b5a3ed35c8d  tests/fixtures/generados/LARGO-01.json
+457d204f0b5a7447e1b148653f0ffac85ce2041364517e305e4fee655f6704f2  tests/fixtures/generados/M365-FWD-01.json
+2a2c008074d42a74db891b00f7b1b33ba2f0e9b8a5c8452b6cf70c79932f1fef  tests/fixtures/generados/TXT-01.json
+73a30f2515e2ebc15988aaf2b22f16ea05fa8c288d47f2cc225e39d5b3ffb376  tests/fixtures/generados/TXT-02.json
+91c9e4bed17e301c2de0ca7bf91db48f67a3d750c36ff5df268b2c57df2f6967  tests/fixtures/manifiesto.json
+1e8f183dbb83cbd2150a7d0c9e1e0a7a7425b24d1cec9a1a4549f85c77fd49f7  workflows/92-cargar-correos-fake.json
+
+Comparacion: 13 archivos en la ejecucion 1, 13 en la 2; diferencias: 0
+
+$ node scripts/fake-mail/generar.js --comprobar
+ok  13 archivos coinciden con la semilla mailhub-fake-v1.
+exit=0
+
+$ node scripts/fake-mail/generar.js --seed otra-semilla   (no toca lo versionado)
+12 archivos escritos con la semilla otra-semilla en tests\fixtures\generados\semilla-otra-semilla.
+message_id distintos con otra semilla: 11 de 11 | esperado igual: true
+$ node scripts/fake-mail/generar.js --comprobar
+ok  13 archivos coinciden con la semilla mailhub-fake-v1.
+exit=0

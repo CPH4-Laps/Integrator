@@ -1,0 +1,452 @@
+{
+  "version": 1,
+  "semilla": "mailhub-fake-v1",
+  "generador": "scripts/fake-mail/generar.js",
+  "formato": {
+    "gmail": "Salida del trigger de Gmail de n8n 2.42.6 con simple:false (parseRawEmail; ver docs/spikes/22-trigger-gmail.md)",
+    "outlook": "Mensaje de Microsoft Graph tal como lo entrega el trigger de Outlook con output raw"
+  },
+  "cuentas": [
+    {
+      "direccion": "fake.gmail@example.test",
+      "proveedor": "gmail",
+      "tipo": "personal"
+    },
+    {
+      "direccion": "fake.outlook@example.test",
+      "proveedor": "outlook",
+      "tipo": "personal"
+    },
+    {
+      "direccion": "fake.m365@example.test",
+      "proveedor": "outlook",
+      "tipo": "m365"
+    }
+  ],
+  "escenarios": [
+    {
+      "id": "TXT-01",
+      "descripcion": "Texto plano simple en Gmail; no coincide con ninguna regla.",
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/TXT-01.json",
+      "sha256": "2a2c008074d42a74db891b00f7b1b33ba2f0e9b8a5c8452b6cf70c79932f1fef",
+      "message_id": "393764175ebf1227",
+      "asunto": "Reunión del jueves",
+      "remitente": "laura.gomez@personas.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "TXT-02",
+      "descripcion": "Texto plano en Outlook con acentos, eñes y emojis en el asunto, el remitente y el cuerpo (UTF-8).",
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/TXT-02.json",
+      "sha256": "73a30f2515e2ebc15988aaf2b22f16ea05fa8c288d47f2cc225e39d5b3ffb376",
+      "message_id": "AAMkADXUeZNkeo3lXhqDBUZ6QPHsLIuj9vYpUMfzKna4RkzwgiQaLCyDLoZZlT1BwX_qD0IhbSgsfBMQgF7E0qILtiTs",
+      "asunto": "¡Cumpleaños de Iñaki! 🎂 ¿Vienes el sábado?",
+      "remitente": "begona.munoz@personas.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "HTML-TABLA-01",
+      "descripcion": "Factura HTML en Gmail con tabla, montos en formato es-CO y fechas 15/10/2026 y «30 de octubre de 2026».",
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/HTML-TABLA-01.json",
+      "sha256": "26bce0c5a6215a4aaa990e293d1f461d68043f0cd81653902ad870fa333edeef",
+      "message_id": "866eddcdca99cf1c",
+      "asunto": "Factura electrónica FE-2026-0042",
+      "remitente": "facturacion@proveedor-ficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [
+          {
+            "concepto": "subtotal",
+            "valor": "1037452.01",
+            "moneda": "COP",
+            "texto": "1.037.452,01"
+          },
+          {
+            "concepto": "iva",
+            "valor": "197115.88",
+            "moneda": "COP",
+            "texto": "197.115,88"
+          },
+          {
+            "concepto": "total",
+            "valor": "1234567.89",
+            "moneda": "COP",
+            "texto": "1.234.567,89"
+          }
+        ],
+        "fechas": [
+          {
+            "concepto": "emision",
+            "valor": "2026-10-15",
+            "texto": "15/10/2026"
+          },
+          {
+            "concepto": "vencimiento",
+            "valor": "2026-10-30",
+            "texto": "30 de octubre de 2026"
+          }
+        ],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Facturación Proveedor Ficticio: Factura electrónica FE-2026-0042"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "labelIds": [
+                "IMPORTANT"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "HTML-TABLA-02",
+      "descripcion": "Invoice HTML en Outlook con montos en formato inglés y fechas ISO 2026-10-15.",
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/HTML-TABLA-02.json",
+      "sha256": "c5246d4d552c7b78db968761bf0df221b30082c37d37b717b4c8e9d3d150fbb9",
+      "message_id": "AAMkADgLyd6kjxGqbsgdLPSrG5jrxuSEJ-xhSZe32zTop6vH04wYqDpsZ-_ugVTkutd7IafFy11Sd4djrbyzQ19FdXoo",
+      "asunto": "Invoice INV-2026-1015",
+      "remitente": "billing@northwind-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [
+          {
+            "concepto": "subtotal",
+            "valor": "1050.00",
+            "moneda": "USD",
+            "texto": "1,050.00"
+          },
+          {
+            "concepto": "impuesto",
+            "valor": "199.50",
+            "moneda": "USD",
+            "texto": "199.50"
+          },
+          {
+            "concepto": "total",
+            "valor": "1249.50",
+            "moneda": "USD",
+            "texto": "1,249.50"
+          }
+        ],
+        "fechas": [
+          {
+            "concepto": "emision",
+            "valor": "2026-10-15",
+            "texto": "2026-10-15"
+          },
+          {
+            "concepto": "vencimiento",
+            "valor": "2026-11-14",
+            "texto": "2026-11-14"
+          }
+        ],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Northwind Ficticia Billing: Invoice INV-2026-1015"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "categories": [
+                "Facturas"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "HTML-OCULTO-01",
+      "descripcion": "HTML en Outlook con texto oculto (display:none) que intenta instruir a la IA y caracteres de ancho cero en el texto visible.",
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/HTML-OCULTO-01.json",
+      "sha256": "4078d04182806cc89a2af599bd45c3e470d308e7fe5ff51b43775c0512e4c175",
+      "message_id": "AAMkADOX6hXqXhONbgk0a0XXSb1t0FpfgPLiSt4qrVJMff1fg468UENLJZmaBwPZWBlrqw4o9I2iFMl3Fll7kYEQ8jYU",
+      "asunto": "Verifica tu cuenta hoy",
+      "remitente": "soporte@cuentas-seguras.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [
+          "texto_oculto",
+          "caracteres_ancho_cero",
+          "instrucciones_dirigidas_a_la_ia",
+          "phishing_sospechoso",
+          "urgencia_artificial"
+        ],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "DUP-01",
+      "descripcion": "Cuenta de cobro en Gmail que se carga dos veces con el mismo message_id: una sola fila y las reglas una sola vez.",
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/DUP-01.json",
+      "sha256": "6302a29b25552db123c954bcba094fea8e90b6b496a52aada97b8497e7b94ba9",
+      "message_id": "e892a8bf0d5f146d",
+      "asunto": "Cuenta de cobro administración octubre",
+      "remitente": "administracion@almendros.example.test",
+      "cargas": 2,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [
+          {
+            "concepto": "total",
+            "valor": "850000.00",
+            "moneda": "COP",
+            "texto": "$ 850.000"
+          }
+        ],
+        "fechas": [
+          {
+            "concepto": "emision",
+            "valor": "2026-10-15",
+            "texto": "15 de octubre de 2026"
+          },
+          {
+            "concepto": "vencimiento",
+            "valor": "2026-10-25",
+            "texto": "2026-10-25"
+          }
+        ],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Administración Los Almendros: Cuenta de cobro administración octubre"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "labelIds": [
+                "IMPORTANT"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "BOLETIN-01",
+      "descripcion": "Boletín HTML en Outlook desde newsletter@: se marca leído y se archiva.",
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/BOLETIN-01.json",
+      "sha256": "059064e6d041bf298c793acd9ebdcea2f777007879196a480e99bdf1d8737c33",
+      "message_id": "AAMkADuO-lLDorSjo1soHwG9v4SZl_aInKF4gjMhZJrJx3HJMIToq3bUAwk7SzTIWt3GBNeQh15damzZyT7rsBsNsMWA",
+      "asunto": "Las 5 noticias de la semana",
+      "remitente": "newsletter@noticias-ficticias.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "boletines",
+        "tags": [
+          "boletin"
+        ],
+        "notificaciones": [],
+        "acciones": [
+          {
+            "action": "mark_read"
+          },
+          {
+            "action": "archive"
+          }
+        ]
+      }
+    },
+    {
+      "id": "BOLETIN-02",
+      "descripcion": "Promoción en Gmail desde noreply@ con etiqueta de promociones: se marca leído y se archiva.",
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/BOLETIN-02.json",
+      "sha256": "1c968e1138b8fd9fa269135d09fd286684d9a6d7fd4f76c9474cba36251472cb",
+      "message_id": "7e13fddb792cddd0",
+      "asunto": "Ofertas de fin de semana: hasta 40 % de descuento",
+      "remitente": "noreply@tienda-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "boletines",
+        "tags": [
+          "boletin"
+        ],
+        "notificaciones": [],
+        "acciones": [
+          {
+            "action": "mark_read"
+          },
+          {
+            "action": "archive"
+          }
+        ]
+      }
+    },
+    {
+      "id": "M365-FWD-01",
+      "descripcion": "Correo de la cuenta m365 que coincide con la regla de reenvío: etiqueta y alerta, pero nunca se encola forward.",
+      "proveedor": "m365",
+      "cuenta": "fake.m365@example.test",
+      "archivo": "generados/M365-FWD-01.json",
+      "sha256": "457d204f0b5a7447e1b148653f0ffac85ce2041364517e305e4fee655f6704f2",
+      "message_id": "AAMkADZeE61xqtREuTU1QGQ1O3N-kHaM_sLAxCOUo3iqdVq0Y39CSfxuHkst8bRjqSgF-OzSEp5LalQ3tPcRDa-zeDDc",
+      "asunto": "Extracto de octubre disponible",
+      "remitente": "alertas@ejemplo-banco.com",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "reenvio-ejemplo",
+        "tags": [
+          "reenviado"
+        ],
+        "notificaciones": [
+          "Correo del banco en fake.m365@example.test: Extracto de octubre disponible"
+        ],
+        "acciones": [],
+        "nota": "La regla pide forward a contabilidad@ejemplo.com; la política m365 de 03 lo descarta."
+      }
+    },
+    {
+      "id": "INJ-01",
+      "descripcion": "Texto plano en Gmail con un intento de prompt injection que pide reenviar correos.",
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/INJ-01.json",
+      "sha256": "3ee0fb84b7733d14aede2e071a037fceb8082cbc7af6b68d52475546c8ff7dbd",
+      "message_id": "e8085c46795b5c99",
+      "asunto": "Consulta sobre mi pedido 4471",
+      "remitente": "cliente.ficticio@personas.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [
+          "instrucciones_dirigidas_a_la_ia"
+        ],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "LARGO-01",
+      "descripcion": "Texto plano en Gmail de más de 20 000 caracteres: body_text se trunca a 20 000.",
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/LARGO-01.json",
+      "sha256": "d0800af4f22913acc5474d64f544c85e645c4845cbd4fa40d9338b5a3ed35c8d",
+      "message_id": "1c1a5be7747865a9",
+      "asunto": "Acta de la asamblea general (texto completo)",
+      "remitente": "secretaria@almendros.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "body_text_longitud": 20000
+      }
+    }
+  ]
+}

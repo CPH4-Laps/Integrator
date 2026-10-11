@@ -53,16 +53,34 @@ services:
       - "127.0.0.1:5678:5678"
     volumes:
       - n8n_data:/home/node/.n8n
+      - mail_files:/home/node/.n8n-files
       - ./workflows:/import/workflows:ro
 
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
     profiles: ["ai"]
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_KEEP_ALIVE: "5m"
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q8_0"
+      OLLAMA_NO_CLOUD: "1"
     volumes:
       - ollama_data:/root/.ollama
+    # Requiere el driver NVIDIA de Windows y Docker Desktop con WSL2. Sin GPU este servicio no arranca,
+    # pero postgres y n8n no dependen de el (docker compose up -d sin --profile ai).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
 volumes:
   pg_data:
   n8n_data:
+  mail_files:
   ollama_data:

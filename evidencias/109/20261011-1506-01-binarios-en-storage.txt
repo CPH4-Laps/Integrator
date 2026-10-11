@@ -1,0 +1,54 @@
+# Evidencia issue #109 paso 01
+# Comando: CP-31-02 - PR #142 @ aa53ec6
+# Fecha: 2026-10-11 15:06:47 -05:00
+# Rama: HEAD  Commit: 7a6e1af
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1
+2.42.6
+
+PS> # Paso 2 (variables de binarios definidas en el contenedor; ninguna = valores por defecto)
+ninguna_variable_N8N_BINARY_definida
+N8N_RESTRICT_FILE_ACCESS_TO_no_definida
+
+PS> # Paso 3a: no existe la carpeta antigua binaryData
+ls: /home/node/.n8n/binaryData: No such file or directory
+
+PS> # Paso 3b: carga fake con binario: tests/n8n/prueba-volumen-binarios.json (mhPruebaVolum031)
+Successfully imported 1 workflow.
+"mimeType": "text/plain",
+"fileName": "prueba-31-n8n.txt",
+"id": "filesystem-v2:workflows/mhPruebaVolum031/executions/9/binary_data/7785e2be-ee11-4a6a-82b2-0d0bff25cb67",
+"fileSize": "55 B",
+"fileName": "/home/node/.n8n-files/prueba-31-n8n.txt"
+
+PS> # Paso 4
+config
+crash.journal
+n8nEventLog-1.log
+n8nEventLog-2.log
+n8nEventLog-3.log
+n8nEventLog.log
+nodes
+storage
+
+PS> # Paso 5 (en 2.42.6 la carpeta es storage, no binaryData)
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/8/binary_data/257e0cc7-57f9-4cb4-a063-893b5216f4d0
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/8/binary_data/18f34f56-189a-4fa4-8747-782006f8bfbf.metadata
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/8/binary_data/257e0cc7-57f9-4cb4-a063-893b5216f4d0.metadata
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/8/binary_data/18f34f56-189a-4fa4-8747-782006f8bfbf
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/9/binary_data/0d1d4e14-f804-48d6-b409-59a95f1c61d9
+16
+
+PS> # Origen en n8n-core (binary-data.config.js y storage.config.js)
+31:        this.localStoragePath ??= storageConfig.storagePath;
+35:        this.mode ??= executionsConfig.mode === 'queue' ? 'database' : 'filesystem';
+34:        this.storagePath = node_path_1.default.join(instanceSettings.n8nFolder, 'storage');
+
+PS> # Paso 6
+README.md:173:Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`, la única c
+README.md:173:2.x los escribe en disco por defecto (modo `filesystem` de `N8N_DEFAULT_BINARY_DATA_MODE
+README.md:173:`, no hace falta configurarlo) en `/home/node/.n8n/storage
+docs/plan-adjuntos-ia.md:44:| Volumen `mail_files` | — | — | disco | Montado solo en n8n 
+docs/plan-adjuntos-ia.md:51:hivo con nombre `sha256` (nunca con el nombre original) en `mail_files` y registra la fila en `mail.attachment
+docs/plan-adjuntos-ia.md:350:a256`, filtros (píxel, logo, tipo bloqueado), escritura en `mail_files`, filas en `mail.attachments`. | 2 |

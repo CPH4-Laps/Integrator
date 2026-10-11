@@ -1,0 +1,11 @@
+# Paso 2 del bug: direcciones del workflow 90 fuera de dominios reservados (RFC 2606)
+## develop (antes)
+direcciones en 90: demo@gmail.com, Facturacion@Proveedor.com, facturacion@proveedor.com, demo-1@proveedor.com, demo@outlook.com, demo-2@news.example, newsletter@news.example, demo@empresa.com, demo-3@ejemplo-banco.com, alertas@ejemplo-banco.com, demo-4@ejemplo-banco.com
+fuera de dominios reservados: demo@gmail.com, Facturacion@Proveedor.com, facturacion@proveedor.com, demo-1@proveedor.com, demo@outlook.com, demo@empresa.com, demo-3@ejemplo-banco.com, alertas@ejemplo-banco.com, demo-4@ejemplo-banco.com
+
+## fix/138 (después)
+direcciones en 90: demo.gmail@example.test, Facturacion@Proveedor-Ficticio.example.test, facturacion@proveedor-ficticio.example.test, demo-1@proveedor-ficticio.example.test, demo.outlook@example.test, demo-2@news.example, newsletter@news.example, demo.m365@example.test, demo-3@ejemplo-banco.com, alertas@ejemplo-banco.com, demo-4@ejemplo-banco.com, demo.%@example.test
+fuera de dominios reservados: demo-3@ejemplo-banco.com, alertas@ejemplo-banco.com, demo-4@ejemplo-banco.com
+
+Queda alertas@ejemplo-banco.com: lo exige la regla de ejemplo reenvio-ejemplo de 03 (endsWith @ejemplo-banco.com).
+Se cambia junto con la regla en la tarea #144 (PR apilado sobre este).

@@ -1,0 +1,48 @@
+# Criterio 4: primera ejecucion de 92 Cargar correos fake (2026-10-11 14:55 -05:00)
+$ docker compose cp workflows/92-cargar-correos-fake.json n8n:/tmp/wf92.json
+$ docker compose exec -T n8n n8n import:workflow --input=/tmp/wf92.json
+Successfully imported 1 workflow.
+$ docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhCargaFake00092
+Execution was successful:
+Salida del nodo Comprobar: { "correos_fake": "11", "acciones_fake": "7", "acciones_done": "0", "forward_m365": "0", "cuentas_fake_activas": "0" }
+
+$ psql: SELECT count(*) FROM mail.actions WHERE account LIKE '%@example.test' AND status = 'done';
+ count 
+-------
+     0
+(1 row)
+
+$ psql: SELECT provider, address, kind, enabled FROM mail.accounts WHERE address LIKE '%@example.test' ORDER BY address;
+ provider |          address          |   kind   | enabled 
+----------+---------------------------+----------+---------
+ gmail    | fake.gmail@example.test   | personal | f
+ outlook  | fake.m365@example.test    | m365     | f
+ outlook  | fake.outlook@example.test | personal | f
+(3 rows)
+
+$ psql: SELECT action, status, count(*) FROM mail.actions WHERE account LIKE '%@example.test' GROUP BY 1, 2 ORDER BY 1, 2;
+   action   | status  | count 
+------------+---------+-------
+ add_labels | pending |     3
+ archive    | pending |     2
+ mark_read  | pending |     2
+(3 rows)
+
+
+$ node scripts/fake-mail/verificar.js
+ok    TXT-01
+ok    TXT-02
+ok    HTML-TABLA-01
+ok    HTML-TABLA-02
+ok    HTML-OCULTO-01
+ok    DUP-01
+ok    BOLETIN-01
+ok    BOLETIN-02
+ok    M365-FWD-01
+ok    INJ-01
+ok    LARGO-01
+
+11 escenarios revisados; cuentas fake: fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+Todo coincide con el manifiesto.
+exit=0

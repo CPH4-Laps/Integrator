@@ -1,0 +1,20 @@
+# Evidencia issue #98 paso 04
+# Comando: node extra-qa.js; docker run n8n:2.42.6 ejecutar-en-n8n.js; node probar-extra.js  (casos frontera de QA)
+# Fecha: 2026-10-11 14:41:47 -05:00
+# Rama: HEAD  Commit: 4c5a083
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+5 correos QA en C:\Users\hilde\AppData\Local\Temp\qa22\spike-22x\eml
+mailparser 3.9.3: 14 casos -> salida-parseRawEmail.json
+OK    X1-png-adjunto-sin-cid             con_descarga=true (esp true) sin_descarga=true (esp true)
+      binarios: captura.png:image/png:70B:adjunto
+OK    X2-mismo-png-inline-y-adjunto      con_descarga=true (esp true) sin_descarga=true (esp true)
+      binarios: logo.png:image/png:70B:inline | captura.png:image/png:70B:adjunto
+OK    X3-inline-referenciado-dos-veces   con_descarga=false (esp false) sin_descarga=false (esp false)
+      binarios: logo.png:image/png:70B:inline
+OK    X4-pdf-nombre-con-acentos          con_descarga=true (esp true) sin_descarga=true (esp true)
+      binarios: factura ñandú 2026.pdf:application/pdf:45B:adjunto
+OK    X5-mixed-solo-inline               con_descarga=false (esp false) sin_descarga=true (esp true)
+      binarios: logo.png:image/png:70B:inline  nota: falso positivo conocido de la regla de cabecera (como G6)
+Casos frontera QA: todos coinciden.

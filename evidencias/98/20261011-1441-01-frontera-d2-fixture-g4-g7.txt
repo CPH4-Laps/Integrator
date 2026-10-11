@@ -1,0 +1,20 @@
+# Evidencia issue #98 paso 01
+# Comando: node frontera.js <copia de tests/fixtures/spike-22>  (G4, G5, G6, G7)
+# Fecha: 2026-10-11 14:41:42 -05:00
+# Rama: HEAD  Commit: 4c5a083
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+OK    G4-solo-inline-cid         con=false (manifiesto false)  sin=false (manifiesto false)
+      cabecera: Content-Type: multipart/alternative; boundary="b4" | html data: URI=true cid:=false
+      binarios: logo.png:image/png:inline  nota: D2: solo imagenes inline no cuenta
+OK    G5-inline-y-pdf            con=true (manifiesto true)  sin=true (manifiesto true)
+      cabecera: Content-Type: multipart/mixed; boundary="b5" | html data: URI=true cid:=false
+      binarios: logo.png:image/png:inline | factura-fake.pdf:application/pdf:adjunto
+OK    G6-mixed-sin-adjuntos      con=false (manifiesto false)  sin=true (manifiesto true)
+      cabecera: Content-Type: multipart/mixed; boundary="b6" | html data: URI=false cid:=false
+      binarios: (ninguno)  nota: sin binarios solo queda la cabecera: falso positivo conocido
+OK    G7-imagen-inline-sin-cid   con=true (manifiesto true)  sin=true (manifiesto true)
+      cabecera: Content-Type: multipart/mixed; boundary="b7" | html data: URI=false cid:=false
+      binarios: foto.png:image/png:adjunto  nota: imagen no referenciada en el HTML: se muestra como adjunto
+Frontera D2 del fixture: todos coinciden con el manifiesto.

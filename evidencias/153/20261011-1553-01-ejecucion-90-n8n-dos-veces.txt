@@ -1,0 +1,93 @@
+# Evidencia issue #153 paso 01
+# Comando: CP-138-02 - PR #148 @ 8e98cd5
+# Fecha: 2026-10-11 15:53:23 -05:00
+# Rama: HEAD  Commit: c8acbfa
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: linea base (mail_reader)
+           grupo            | cuentas | correos | acciones | notificaciones
+----------------------------+---------+---------+----------+----------------
+ nuevas demo.%@example.test |       0 |       0 |        0 |              0
+ antiguas demo@%            |       3 |       4 |        4 |              3
+(2 rows)
+
+PS> # Paso 2: importar 90 de la rama (8e98cd5) y ejecutarlo
+Importing 1 workflows...
+Successfully imported 1 workflow.
+Execution was successful:
+                            "address": "Facturacion@Proveedor-Ficticio.example.test",
+                            "address": "demo.gmail@example.test",
+                          "address": "[correo-oculto]"
+                            "address": "demo.outlook@example.test"
+                          "address": "[correo-oculto]"
+                            "address": "demo.m365@example.test"
+                      "address": "demo.gmail@example.test",
+                      "enabled": false
+                      "address": "demo.outlook@example.test",
+                      "enabled": false
+                      "address": "demo.m365@example.test",
+                      "enabled": false
+exit=0
+
+PS> # Paso 3: cuentas demo.%@example.test
+ provider |          address          |   kind   | enabled
+----------+---------------------------+----------+---------
+ gmail    | demo.gmail@example.test   | personal | f
+ outlook  | demo.m365@example.test    | m365     | f
+ outlook  | demo.outlook@example.test | personal | f
+(3 rows)
+
+PS> # Paso 4: correos
+          account          | provider |                  from_addr                  |         subject         | has_attachments |    tags
+---------------------------+----------+---------------------------------------------+-------------------------+-----------------+-------------
+ demo.gmail@example.test   | gmail    | [correo-oculto]                   | Extracto disponible     | f               | {reenviado}
+ demo.gmail@example.test   | gmail    | facturacion@proveedor-ficticio.example.test | Factura #123 de octubre | f               | {factura}
+ demo.m365@example.test    | outlook  | [correo-oculto]                   | Extracto disponible     | t               | {reenviado}
+ demo.outlook@example.test | outlook  | [correo-oculto]                     | Novedades de la semana  | f               | {boletin}
+(4 rows)
+
+PS> # Paso 5: acciones
+          account          |   action   | status  | attempts |      rule       |               payload
+---------------------------+------------+---------+----------+-----------------+--------------------------------------
+ demo.gmail@example.test   | add_labels | pending |        0 | facturas        | {"labelIds": ["IMPORTANT"]}
+ demo.gmail@example.test   | forward    | pending |        0 | reenvio-ejemplo | {"to": ["[correo-oculto]"]}
+ demo.outlook@example.test | archive    | pending |        0 | boletines       | {}
+ demo.outlook@example.test | mark_read  | pending |        0 | boletines       | {}
+(4 rows)
+
+PS> # Conteos tras la 1.a ejecucion
+           grupo            | cuentas | correos | acciones | notificaciones
+----------------------------+---------+---------+----------+----------------
+ nuevas demo.%@example.test |       3 |       4 |        4 |              3
+ antiguas demo@%            |       3 |       4 |        4 |              3
+(2 rows)
+
+PS> # Paso 6: segunda ejecucion de 90
+Execution was successful:
+                            "address": "Facturacion@Proveedor-Ficticio.example.test",
+                            "address": "demo.gmail@example.test",
+                          "address": "[correo-oculto]"
+                            "address": "demo.outlook@example.test"
+                          "address": "[correo-oculto]"
+                            "address": "demo.m365@example.test"
+exit=0
+
+PS> # Paso 6: conteos tras la 2.a ejecucion
+           grupo            | cuentas | correos | acciones | notificaciones
+----------------------------+---------+---------+----------+----------------
+ nuevas demo.%@example.test |       3 |       4 |        4 |              3
+ antiguas demo@%            |       3 |       4 |        4 |              3
+(2 rows)
+
+PS> # Paso 6: duplicados por (provider, account, message_id) y por (account, email_id, action)
+ tabla | clave | count
+-------+-------+-------
+(0 rows)
+
+PS> # Paso 6: cuentas tras la 2.a ejecucion
+ provider |          address          |   kind   | enabled
+----------+---------------------------+----------+---------
+ gmail    | demo.gmail@example.test   | personal | f
+ outlook  | demo.m365@example.test    | m365     | f
+ outlook  | demo.outlook@example.test | personal | f
+(3 rows)

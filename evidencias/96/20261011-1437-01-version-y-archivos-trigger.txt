@@ -1,0 +1,11 @@
+# Evidencia issue #96 paso 01
+# Comando: docker exec mailhub-n8n-1 n8n --version; docker exec mailhub-n8n-1 sh -c "find / -path '*n8n-nodes-base/dist/nodes/Google/Gmail*' -name 'GmailTrigger*.node.js' 2>/dev/null; find / -path '*n8n-nodes-base/dist/nodes/Microsoft/Outlook*' -name '*Trigger*.node.js' 2>/dev/null; ls /usr/local/lib/node_modules/n8n/node_modules/.pnpm | grep -E '^mailparser@'"
+# Fecha: 2026-10-11 14:37:44 -05:00
+# Rama: HEAD  Commit: 03345ad
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+2.42.6
+/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/dist/nodes/Google/Gmail/GmailTrigger.node.js
+/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/dist/nodes/Microsoft/Outlook/MicrosoftOutlookTrigger.node.js
+mailparser@3.9.3

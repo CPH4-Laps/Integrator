@@ -1,0 +1,15 @@
+# Evidencia issue #100 paso 04
+# Comando: docker exec mailhub-postgres-1 psql -U mail_reader -d n8n -c "SELECT provider, address, kind, enabled FROM mail.accounts WHERE address NOT LIKE '%@example.test' AND address NOT LIKE 'demo@%';"; docker exec mailhub-postgres-1 psql -U mail_reader -d n8n -c "SELECT count(*) AS cuentas_totales FROM mail.accounts;"
+# Fecha: 2026-10-11 14:45:08 -05:00
+# Rama: HEAD  Commit: 48b6814
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+ provider | address | kind | enabled 
+----------+---------+------+---------
+(0 rows)
+
+ cuentas_totales 
+-----------------
+               0
+(1 row)
