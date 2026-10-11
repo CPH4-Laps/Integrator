@@ -1,0 +1,56 @@
+# Evidencia issue #114 paso 02
+# Comando: CP-8-01 (regresion) - PR #145 @ b015461
+# Fecha: 2026-10-11 15:58:41 -05:00
+# Rama: HEAD  Commit: b015461
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: node scripts/fake-mail/generar.js (ejecucion 1) y sha256 de tests/fixtures + workflows/92
+13 archivos escritos con la semilla mailhub-fake-v1.
+exit=0
+archivos=19
+
+PS> # Paso 2: node scripts/fake-mail/generar.js (ejecucion 2) y sha256
+13 archivos escritos con la semilla mailhub-fake-v1.
+exit=0
+archivos=19
+
+PS> # Paso 3: Compare-Object ejecucion 1 vs 2
+identicos (0 diferencias)
+91C9E4BED17E301C  tests\fixtures\manifiesto.json
+6A4793E67C434475  tests\fixtures\README.md
+C37A60D3E0CFCC31  tests\fixtures\spike-22\ejecutar-en-n8n.js
+ED18287CC96A93F9  tests\fixtures\spike-22\eml\G1-texto-plano.eml
+6331F62433B4A3B5  tests\fixtures\spike-22\eml\G2-alternativa.eml
+0D6319F60BF09F4D  tests\fixtures\spike-22\eml\G3-mixed-pdf.eml
+78B006CE3DAD8014  tests\fixtures\spike-22\eml\G4-solo-inline-cid.eml
+1791CA9FEBAE3EA7  tests\fixtures\spike-22\eml\G5-inline-y-pdf.eml
+6D83003EA520F2CF  tests\fixtures\spike-22\eml\G6-mixed-sin-adjuntos.eml
+1A31D75ED3FADE3C  tests\fixtures\spike-22\eml\G7-imagen-inline-sin-cid.eml
+CE25032E1BB552E4  tests\fixtures\spike-22\eml\G8-invitacion-ics.eml
+591F83C8A960E36E  tests\fixtures\spike-22\eml\G9-correo-adjunto.eml
+2B75CEA4602F80A5  tests\fixtures\spike-22\generar-mime.js
+F1D14C5888E96356  tests\fixtures\spike-22\manifiesto-spike22.json
+ACDA87DA764E7363  tests\fixtures\spike-22\outlook-graph-fake.json
+A2ECB70694F9ED56  tests\fixtures\spike-22\probar-regla.js
+46A6DC28DD3BC343  tests\fixtures\spike-22\regla-has-attachments.js
+33E8E6CE7C632C7D  tests\fixtures\spike-22\salida-parseRawEmail.json
+1E8F183DBB83CBD2  workflows\92-cargar-correos-fake.json
+
+PS> # Paso 4: node scripts/fake-mail/generar.js --comprobar
+ok  13 archivos coinciden con la semilla mailhub-fake-v1.
+exit=0
+
+PS> # Paso 5: git status --porcelain tests/fixtures workflows
+sin cambios
+
+PS> # Paso 6: node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+exit=0

@@ -1,0 +1,82 @@
+# Evidencia issue #118 paso 01
+# Comando: CP-8-05 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:38:02 -05:00
+# Rama: HEAD  Commit: 221555c
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+
+PS> # Precondicion: limpieza documentada de datos fake
+limpieza ok
+
+PS> # Paso 2: n8n execute --id=mhCargaFake00092
+Execution was successful:
+"correos_fake": "11",
+"acciones_done": "0",
+"forward_m365": "0",
+"cuentas_fake_activas": "0"
+
+PS> # Paso 3: correos por cuenta (manifiesto: gmail 6 con DUP-01 una vez, outlook 4, m365 1)
+          account          | count
+---------------------------+-------
+ fake.gmail@example.test   |     6
+ fake.m365@example.test    |     1
+ fake.outlook@example.test |     4
+(3 rows)
+
+PS> # Paso 4: tags por cuenta (BD) y tags esperados (manifiesto)
+          account          |     array_agg
+---------------------------+-------------------
+ fake.gmail@example.test   | {boletin,factura}
+ fake.m365@example.test    | {reenviado}
+ fake.outlook@example.test | {boletin,factura}
+(3 rows)
+manifiesto fake.gmail@example.test ["boletin","factura"]
+manifiesto fake.m365@example.test ["reenviado"]
+manifiesto fake.outlook@example.test ["boletin","factura"]
+
+PS> # Paso 5
+ provider |          address          |   kind   | enabled
+----------+---------------------------+----------+---------
+ gmail    | fake.gmail@example.test   | personal | f
+ outlook  | fake.m365@example.test    | m365     | f
+ outlook  | fake.outlook@example.test | personal | f
+(3 rows)
+
+PS> # Paso 6
+ done_fake
+-----------
+         0
+(1 row)
+
+PS> # Paso 7
+ reales_ultimos_10min
+----------------------
+                    0
+(1 row)
+
+PS> # Extra: node scripts/fake-mail/verificar.js (escenario por escenario)
+ok    TXT-01
+ok    TXT-02
+ok    HTML-TABLA-01
+ok    HTML-TABLA-02
+ok    HTML-OCULTO-01
+ok    DUP-01
+ok    BOLETIN-01
+ok    BOLETIN-02
+ok    M365-FWD-01
+ok    INJ-01
+ok    LARGO-01
+11 escenarios revisados; cuentas fake: fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+Todo coincide con el manifiesto.
+exit=0

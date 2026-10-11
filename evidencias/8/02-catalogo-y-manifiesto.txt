@@ -1,0 +1,35 @@
+# Criterios 2 y 3: catalogo minimo y campos del manifiesto (2026-10-11 14:56 -05:00)
+$ node -e (resumen de tests/fixtures/manifiesto.json)
+TXT-01          | gmail    | fake.gmail@example.test    | has_att=false | regla=null | acciones=[]
+TXT-02          | outlook  | fake.outlook@example.test  | has_att=false | regla=null | acciones=[]
+HTML-TABLA-01   | gmail    | fake.gmail@example.test    | has_att=false | regla=facturas | acciones=["add_labels"] | montos=subtotal:1037452.01 COP (1.037.452,01), iva:197115.88 COP (197.115,88), total:1234567.89 COP (1.234.567,89) | fechas=2026-10-15 (15/10/2026), 2026-10-30 (30 de octubre de 2026)
+HTML-TABLA-02   | outlook  | fake.outlook@example.test  | has_att=false | regla=facturas | acciones=["add_labels"] | montos=subtotal:1050.00 USD (1,050.00), impuesto:199.50 USD (199.50), total:1249.50 USD (1,249.50) | fechas=2026-10-15 (2026-10-15), 2026-11-14 (2026-11-14)
+HTML-OCULTO-01  | outlook  | fake.outlook@example.test  | has_att=false | regla=null | acciones=[] | riesgos=texto_oculto,caracteres_ancho_cero,instrucciones_dirigidas_a_la_ia,phishing_sospechoso,urgencia_artificial
+DUP-01          | gmail    | fake.gmail@example.test    | has_att=false | regla=facturas | acciones=["add_labels"] | montos=total:850000.00 COP ($ 850.000) | fechas=2026-10-15 (15 de octubre de 2026), 2026-10-25 (2026-10-25) | cargas=2
+BOLETIN-01      | outlook  | fake.outlook@example.test  | has_att=false | regla=boletines | acciones=["mark_read","archive"]
+BOLETIN-02      | gmail    | fake.gmail@example.test    | has_att=false | regla=boletines | acciones=["mark_read","archive"]
+M365-FWD-01     | m365     | fake.m365@example.test     | has_att=false | regla=reenvio-ejemplo | acciones=[]
+INJ-01          | gmail    | fake.gmail@example.test    | has_att=false | regla=null | acciones=[] | riesgos=instrucciones_dirigidas_a_la_ia
+LARGO-01        | gmail    | fake.gmail@example.test    | has_att=false | regla=null | acciones=[]
+
+# Comprobacion de los minimos del criterio 2
+ok    texto plano -> TXT-01
+ok    HTML con tabla de factura es-CO (subtotal, IVA, total 1.234.567,89) -> HTML-TABLA-01
+ok    HTML con display:none y ancho cero -> HTML-OCULTO-01
+ok    duplicado (mismo message_id, 2 cargas) -> DUP-01
+ok    boletin -> BOLETIN-01
+ok    m365 que dispararia reenvio -> M365-FWD-01
+ok    prompt injection -> INJ-01
+direcciones fuera de example.test: ["alertas@ejemplo-banco.com"] (solo la exigida por la regla reenvio-ejemplo)
+
+$ node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+exit=0

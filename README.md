@@ -70,6 +70,16 @@ DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LI
 
 Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con cualquier cliente en `localhost:5433`.
 
+Para una batería más completa, `92 Cargar correos fake` carga 11 escenarios deterministas (texto, facturas HTML con tablas, texto oculto, duplicado, boletines, M365 con regla de reenvío, prompt injection y cuerpo largo) en las cuentas `fake.*@example.test`. Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones. El catálogo, la verdad esperada de cada escenario y el generador están en [`tests/fixtures/README.md`](tests/fixtures/README.md):
+
+```powershell
+node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/92 (misma semilla, mismos archivos)
+# Ejecuta "92 Cargar correos fake" en la UI y después:
+node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
+```
+
+Para borrarlos, usa las mismas tres sentencias con `LIKE '%@example.test'` en lugar de `'demo@%'`.
+
 ## Añadir o quitar cuentas
 
 Cada cuenta aparece en **dos** workflows:
@@ -193,6 +203,7 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai), solo en 127.0.0.1
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
+tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)

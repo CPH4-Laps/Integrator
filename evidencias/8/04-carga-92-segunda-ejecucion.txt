@@ -1,0 +1,43 @@
+# Criterio 5 e idempotencia: segunda ejecucion de 92 (DUP-01 vuelve a cargarse 2 veces mas) (2026-10-11 14:55 -05:00)
+$ docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhCargaFake00092
+Execution was successful:
+Salida del nodo Comprobar: { "correos_fake": "11", "acciones_fake": "7", "acciones_done": "0", "forward_m365": "0", "cuentas_fake_activas": "0" }
+
+$ psql: SELECT account, message_id, count(*) AS filas FROM mail.emails WHERE account LIKE '%@example.test' GROUP BY 1, 2 HAVING count(*) > 1 OR message_id IN (SELECT message_id FROM mail.emails WHERE subject LIKE 'Cuenta de cobro%') ORDER BY 1;
+         account         |    message_id    | filas 
+-------------------------+------------------+-------
+ fake.gmail@example.test | e892a8bf0d5f146d |     1
+(1 row)
+
+$ psql: SELECT action, status, count(*) FROM mail.actions WHERE account LIKE '%@example.test' GROUP BY 1, 2 ORDER BY 1, 2;
+   action   | status  | count 
+------------+---------+-------
+ add_labels | pending |     3
+ archive    | pending |     2
+ mark_read  | pending |     2
+(3 rows)
+
+$ psql: SELECT count(*) FROM mail.actions WHERE account LIKE '%@example.test' AND status = 'done';
+ count 
+-------
+     0
+(1 row)
+
+
+$ node scripts/fake-mail/verificar.js
+ok    TXT-01
+ok    TXT-02
+ok    HTML-TABLA-01
+ok    HTML-TABLA-02
+ok    HTML-OCULTO-01
+ok    DUP-01
+ok    BOLETIN-01
+ok    BOLETIN-02
+ok    M365-FWD-01
+ok    INJ-01
+ok    LARGO-01
+
+11 escenarios revisados; cuentas fake: fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+Todo coincide con el manifiesto.
+exit=0

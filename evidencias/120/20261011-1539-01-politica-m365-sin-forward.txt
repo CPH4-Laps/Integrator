@@ -1,0 +1,38 @@
+# Evidencia issue #120 paso 01
+# Comando: CP-8-07 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:39:27 -05:00
+# Rama: HEAD  Commit: abfe036
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Precondicion: regla con forward_to en workflows/03-reglas.json
+131:reenvio-ejemplo"
+188:reenvio-ejemplo",
+216: reenvía fuera (docs/setup-oauth.md, 2.3).\n  if (e.account_kind !== 'm365') {\n    for (const to of list(e.forward_to)) {\n      actions.push({ action: '
+
+PS> # Paso 1
+        address         | kind
+------------------------+------
+ fake.m365@example.test | m365
+(1 row)
+
+PS> # Paso 2
+ forward_m365
+--------------
+            0
+(1 row)
+
+PS> # Paso 3: tags y notificacion del correo m365 (las demas acciones de la regla si se aplican)
+            subject             |    tags     | notificaciones | acciones
+--------------------------------+-------------+----------------+----------
+ Extracto de octubre disponible | {reenviado} |              1 |        0
+(1 row)
+
+PS> # Paso 4: control positivo - misma regla en cuenta personal (correo demo de 90 en demo@gmail.com)
+    account     |   kind   | action  | status  |               payload
+----------------+----------+---------+---------+--------------------------------------
+ demo@gmail.com | personal | forward | pending | {"to": ["[correo-oculto]"]}
+(1 row)
+ forward_done
+--------------
+            0
+(1 row)

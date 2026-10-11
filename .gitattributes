@@ -1,0 +1,3 @@
+# Los escribe scripts/fake-mail/generar.js con LF; así el sha256 no cambia según core.autocrlf.
+tests/fixtures/manifiesto.json text eol=lf
+workflows/92-cargar-correos-fake.json text eol=lf
