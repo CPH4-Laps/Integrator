@@ -1,0 +1,55 @@
+# Evidencia issue #192 paso 01
+# Comando: CP-27-03 - PR #150 @ bb23529
+# Fecha: 2026-10-11 17:28:06 -05:00
+# Rama: HEAD  Commit: bb23529
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # recuento inicial
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
+
+PS> Get-Content b92.sql | docker compose exec -T postgres psql -U n8n -d n8n   # bloque de 92 del README
+DELETE 12
+DELETE 34
+DELETE 3
+
+PS> docker cp 02 (rama feat/27 @ bb23529) ; n8n import:workflow ; n8n publish:workflow --id=mhNormalizarGua2
+hash rama=940aeff2f1 fichero=940aeff2f1
+Importing 1 workflows...
+Successfully imported 1 workflow.
+Publishing workflow with ID: mhNormalizarGua2 (current version)
+mhNormalizarGua2  publicado  02 Normalizar y guardar
+
+PS> n8n execute --id=mhCargaFake00092   # proceso CLI: usa la versión publicada de 02
+exit=0 Execution was successful:
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
+
+PS> # has_attachments por proveedor tras la carga (mail_reader)
+ provider | has_attachments | count
+----------+-----------------+-------
+ gmail    | f               |    14
+ gmail    | t               |     8
+ outlook  | f               |     7
+ outlook  | t               |     5
+(4 rows)
+
+
+PS> node cp27.js <repo> snap27-antes.txt solo-inline   # manifiesto vs mail.emails (mail_reader); 'antes' = carga con el 02 de develop
+escenario                 cuenta                    filas  antes  ahora  esperado  resultado
+ADJ-PIXEL-01              fake.gmail@example.test   1      false  false  false     OK
+ADJ-LOGO-01               fake.gmail@example.test   1      false  false  false     OK
+ADJ-LOGO-02               fake.gmail@example.test   1      false  false  false     OK
+ADJ-LOGO-03               fake.gmail@example.test   1      false  false  false     OK
+ADJ-ICONO-01              fake.gmail@example.test   1      false  false  false     OK
+ADJ-ICONO-02              fake.gmail@example.test   1      false  false  false     OK
+ADJ-SOLO-INLINE-01        fake.gmail@example.test   1      false  false  false     OK
+ADJ-OUTLOOK-INLINE-01     fake.outlook@example.test 1      false  false  false     OK
+ADJ-OUTLOOK-INCOH-01      fake.m365@example.test    1      true   false  false     OK  (cambia)
+grupo solo-inline: 9 escenarios, 0 fallos
