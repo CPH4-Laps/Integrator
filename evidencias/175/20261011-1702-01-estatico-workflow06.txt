@@ -1,0 +1,52 @@
+# Evidencia issue #175 paso 01
+# Comando: CP-155-01 - PR #162 @ 0e41ca8
+# Fecha: 2026-10-11 17:02:26 -05:00
+# Rama: HEAD  Commit: 0e41ca8
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> git merge --no-commit --no-ff origin/chore/155-workflow06-qwen35  (sobre origin/develop)
+develop=2c63856
+Auto-merging README.md
+Automatic merge went well; stopped before committing as requested
+exit=0
+ .env.example                                       |   2 +-
+ README.md                                          |   4 +-
+ docs/mediciones/gpu-ollama.md                      |  20 ++
+ .../20261011-1608-01-workflow06-sin-llama31.png    | Bin 0 -> 80805 bytes
+ .../20261011-1608-01-workflow06-sin-llama31.txt    |  34 +++
+ .../155/20261011-1608-02-validate-workflows.png    | Bin 0 -> 37864 bytes
+ .../155/20261011-1608-02-validate-workflows.txt    |  15 ++
+ ...20261011-1610-03-probar-asistente-06-qwen35.png | Bin 0 -> 243441 bytes
+ ...20261011-1610-03-probar-asistente-06-qwen35.txt | 102 ++++++++
+ .../155/20261011-1610-04-ollama-ps-nvidia-smi.png  | Bin 0 -> 32037 bytes
+ .../155/20261011-1610-04-ollama-ps-nvidia-smi.txt  |  11 +
+ scripts/bootstrap.ps1                              |   2 +-
+ scripts/probar-asistente-06.js                     | 257 +++++++++++++++++++++
+ workflows/06-asistente-local-ollama.json           |  18 +-
+ 14 files changed, 454 insertions(+), 11 deletions(-)
+
+PS> git grep -n "llama3.1" -- workflows/ README.md .env.example scripts/bootstrap.ps1
+(sin coincidencias)
+
+PS> node: nodos lmChatOllama del 06
+id=mhResumenOllama6
+Ollama (chat) | model=qwen3.5:4b | {"think":false,"temperature":0.1,"numCtx":8192,"keepAlive":"5m"} | cred={"id":"mailhubOllama001","name":"Ollama local"}
+Ollama (resumen) | model=qwen3.5:4b | {"think":false,"temperature":0.1,"numCtx":16384,"keepAlive":"5m"} | cred={"id":"mailhubOllama001","name":"Ollama local"}
+
+PS> node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+exit=0
+
+PS> git diff --cached: ficheros sensibles, secretos, direcciones fuera de *.example.test, atribución
+ficheros .env/.cursor: 0
+lineas añadidas: 425; direcciones distintas: 15; fuera de example.test: 0
+secretos: 0
+atribucion en commits: 0
