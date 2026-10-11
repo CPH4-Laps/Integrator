@@ -1,0 +1,35 @@
+# Evidencia issue #194 paso 01
+# Comando: CP-27-05 - PR #150 @ bb23529
+# Fecha: 2026-10-11 17:28:56 -05:00
+# Rama: HEAD  Commit: bb23529
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node scripts/fake-mail/probar-normalizar.js --base origin/develop   # jsCode real de 02 con Node sobre 37 escenarios + spike #22
+TXT-01                   gmail   has_attachments=false meta=0
+ADJ-PDF-01               gmail   has_attachments=true  meta=1  factura-FE-2026-0101.pdf
+ADJ-SOLO-INLINE-01       gmail   has_attachments=false meta=1  logo-suministros.png (inline)
+ADJ-INLINE-PDF-01        gmail   has_attachments=true  meta=2  logo-suministros.png (inline), factura-FE-2026-0101.pdf
+ADJ-21-ADJUNTOS-01       gmail   has_attachments=true  meta=21  nota-01.txt, nota-02.txt, nota-03.txt, nota-04.txt, nota-05.txt, nota-06.txt, nota-07.txt,
+ADJ-NOMBRE-LARGO-01      outlook has_attachments=true  meta=1  Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia
+ADJ-CID-NOMBRE-01        outlook has_attachments=true  meta=2  firma.png (inline), orden-compra-OC-2026-077.pdf
+ok  50 casos (escenarios fake y spike #22) y 47 adjuntos coinciden con sus manifiestos; sin cambios frente a origin/develop fuera de has_attachments y attachments_meta.
+
+PS> node cp27-meta.js <repo> meta   # revisión propia de QA: attachments_meta completo y binary conservado
+ADJ-PDF-01 (gmail) has_attachments=true binary_conservado=true claves_binary=1
+  {"clave":"attachment_0","nombre":"factura-FE-2026-0101.pdf","mime_declarado":"application/pdf","bytes":2194,"inline":false,"cid":null,"es_cuerpo":false}
+ADJ-INLINE-PDF-01 (gmail) has_attachments=true binary_conservado=true claves_binary=2
+  {"clave":"attachment_0","nombre":"logo-suministros.png","mime_declarado":"image/png","bytes":4865,"inline":true,"cid":null,"es_cuerpo":false}
+  {"clave":"attachment_1","nombre":"factura-FE-2026-0101.pdf","mime_declarado":"application/pdf","bytes":2194,"inline":false,"cid":null,"es_cuerpo":false}
+ADJ-CID-NOMBRE-01 (outlook) has_attachments=true binary_conservado=true claves_binary=2
+  {"clave":"attachment_0","nombre":"firma.png","mime_declarado":"image/png","bytes":2526,"inline":true,"cid":"ii_k9fake01","es_cuerpo":false}
+  {"clave":"attachment_1","nombre":"orden-compra-OC-2026-077.pdf","mime_declarado":"application/pdf","bytes":2012,"inline":false,"cid":null,"es_cuerpo":false}
+ADJ-SOLO-INLINE-01 (gmail) has_attachments=false binary_conservado=true claves_binary=1
+  {"clave":"attachment_0","nombre":"logo-suministros.png","mime_declarado":"image/png","bytes":4865,"inline":true,"cid":null,"es_cuerpo":false}
+TXT-01 (gmail) has_attachments=false binary_conservado=true claves_binary=0
+  attachments_meta = []
+
+PS> # mail.upsert_email ignora attachments_meta: la carga de 92 con este 02 terminó sin errores
+ fake.   |        3 |     34 |      12 |             9
+PS> n8n execute --id=mhCargaFake00092   # proceso CLI: usa la versión publicada de 02
+exit=0 Execution was successful:
+ fake.   |        3 |     34 |      12 |             9
