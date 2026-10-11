@@ -1,0 +1,29 @@
+From: "Proveedor Fake" <facturacion@proveedor.example.test>
+To: fake.gmail@example.test
+Subject: G3 factura con PDF
+Date: Thu, 15 Oct 2026 10:00:00 -0500
+Message-ID: <g3@proveedor.example.test>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b3"
+
+--b3
+Content-Type: multipart/alternative; boundary="b3a"
+
+--b3a
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.
+--b3a
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<p>Hola, adjuntamos la factura fake <b>FAC-001</b>.</p>
+--b3a--
+--b3
+Content-Type: application/pdf; name="factura-fake.pdf"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="factura-fake.pdf"
+
+JVBERi0xLjQKMSAwIG9iajw8Pj5lbmRvYmoKdHJhaWxlcjw8Pj4KJSVFT0YK
+--b3--

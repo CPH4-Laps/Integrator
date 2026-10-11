@@ -1,0 +1,16 @@
+# Evidencia issue #99 paso 03
+# Comando: rg -n "hasAttachments|cid:<nombre>" docs/spikes/22-trigger-gmail.md tests/fixtures/spike-22/regla-has-attachments.js
+# Fecha: 2026-10-11 14:43:21 -05:00
+# Rama: HEAD  Commit: 2906aec
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+tests/fixtures/spike-22/regla-has-attachments.js:39:// Outlook/Graph: hasAttachments ya excluye los inline (igual que D2). Los binarios solo llegan si hasAttachments es true.
+tests/fixtures/spike-22/regla-has-attachments.js:44:    // Graph conserva src="cid:<nombre>@..." en el HTML; el binario no trae isInline ni contentId.
+tests/fixtures/spike-22/regla-has-attachments.js:48:  return { has_attachments: Boolean(m.hasAttachments), attachments_meta: meta };
+docs/spikes/22-trigger-gmail.md:21:| `NB/Microsoft/Outlook/v2/transport/index.js` | 129-153 | `downloadAttachments`: solo si `message.hasAttachments === true`. |
+docs/spikes/22-trigger-gmail.md:85:- Con `output: raw` (configuración de `01`) el JSON es el mensaje de Graph, con `hasAttachments`. Graph **excluye los adjuntos inline** de `hasAttachments`, que es justo D2.
+docs/spikes/22-trigger-gmail.md:86:- `downloadAttachments` **solo descarga si `hasAttachments === true`** (`transport/index.js:139`) y entonces descarga **todos** los de `/messages/{id}/attachments`, incluidos los inline. El binario se llama `<prefijo><i>`, con `fileName = attachment.name`, sin `isInline` ni `contentId`.
+docs/spikes/22-trigger-gmail.md:102:**Outlook:** `has_attachments = hasAttachments` (sin cambios). En `attachments_meta`, un binario es inline si su nombre aparece como `cid:<nombre>` en el HTML.
+docs/spikes/22-trigger-gmail.md:119:| O1–O4 Outlook | igual a `hasAttachments`; en O4 `image001.png` sale como inline | — |
+docs/spikes/22-trigger-gmail.md:132:- **Outlook con solo imágenes inline**: el trigger no las descarga (`hasAttachments = false`). Si D2 exige procesarlas, hace falta una llamada extra a `/messages/{id}/attachments` (issue aparte).

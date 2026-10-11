@@ -1,0 +1,710 @@
+{
+  "n8n": "2.42.6",
+  "mailparser": "3.9.3",
+  "casos": {
+    "G1-texto-plano": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: text/plain; charset=utf-8",
+      "html_tiene_data_uri": false,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": null,
+      "mailparser_attachments_descartados": [],
+      "json_con_descarga": {
+        "id": "fake-g1-texto-plano",
+        "threadId": "fake-hilo-g1-texto-plano",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 275,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G1 texto plano",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g1@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: text/plain; charset=utf-8"
+        },
+        "text": "Solo texto fake.\n",
+        "textAsHtml": "<p>Solo texto fake.</p>",
+        "subject": "G1 texto plano",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g1@proveedor.example.test>",
+        "html": false
+      }
+    },
+    "G2-alternativa": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/alternative; boundary=\"b2\"",
+      "html_tiene_data_uri": false,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": null,
+      "mailparser_attachments_descartados": [],
+      "json_con_descarga": {
+        "id": "fake-g2-alternativa",
+        "threadId": "fake-hilo-g2-alternativa",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 561,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G2 texto y html",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g2@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/alternative; boundary=\"b2\""
+        },
+        "html": "<p>Hola, adjuntamos la factura fake <b>FAC-001</b>.</p>",
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G2 texto y html",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g2@proveedor.example.test>"
+      }
+    },
+    "G3-mixed-pdf": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/mixed; boundary=\"b3\"",
+      "html_tiene_data_uri": false,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": {
+        "attachment_0": {
+          "fileName": "factura-fake.pdf",
+          "mimeType": "application/pdf",
+          "bytes": 45
+        }
+      },
+      "mailparser_attachments_descartados": [
+        {
+          "filename": "factura-fake.pdf",
+          "contentType": "application/pdf",
+          "contentDisposition": "attachment",
+          "related": false,
+          "cid": null,
+          "size": 45
+        }
+      ],
+      "json_con_descarga": {
+        "id": "fake-g3-mixed-pdf",
+        "threadId": "fake-hilo-g3-mixed-pdf",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 853,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G3 factura con PDF",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g3@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/mixed; boundary=\"b3\""
+        },
+        "html": "<p>Hola, adjuntamos la factura fake <b>FAC-001</b>.</p>",
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G3 factura con PDF",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g3@proveedor.example.test>"
+      }
+    },
+    "G4-solo-inline-cid": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/alternative; boundary=\"b4\"",
+      "html_tiene_data_uri": true,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": {
+        "attachment_0": {
+          "fileName": "logo.png",
+          "mimeType": "image/png",
+          "bytes": 70
+        }
+      },
+      "mailparser_attachments_descartados": [
+        {
+          "filename": "logo.png",
+          "contentType": "image/png",
+          "contentDisposition": "inline",
+          "related": true,
+          "cid": "logo@example.test",
+          "size": 70
+        }
+      ],
+      "json_con_descarga": {
+        "id": "fake-g4-solo-inline-cid",
+        "threadId": "fake-hilo-g4-solo-inline-cid",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 871,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G4 solo imagen inline",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g4@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/alternative; boundary=\"b4\""
+        },
+        "html": "<p>Logo:</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\" alt=\"logo\">",
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G4 solo imagen inline",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g4@proveedor.example.test>"
+      }
+    },
+    "G5-inline-y-pdf": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/mixed; boundary=\"b5\"",
+      "html_tiene_data_uri": true,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": {
+        "attachment_0": {
+          "fileName": "logo.png",
+          "mimeType": "image/png",
+          "bytes": 70
+        },
+        "attachment_1": {
+          "fileName": "factura-fake.pdf",
+          "mimeType": "application/pdf",
+          "bytes": 45
+        }
+      },
+      "mailparser_attachments_descartados": [
+        {
+          "filename": "logo.png",
+          "contentType": "image/png",
+          "contentDisposition": "inline",
+          "related": true,
+          "cid": "logo@example.test",
+          "size": 70
+        },
+        {
+          "filename": "factura-fake.pdf",
+          "contentType": "application/pdf",
+          "contentDisposition": "attachment",
+          "related": false,
+          "cid": null,
+          "size": 45
+        }
+      ],
+      "json_con_descarga": {
+        "id": "fake-g5-inline-y-pdf",
+        "threadId": "fake-hilo-g5-inline-y-pdf",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 1154,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G5 inline y PDF",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g5@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/mixed; boundary=\"b5\""
+        },
+        "html": "<p>Logo:</p><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==\" alt=\"logo\">",
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G5 inline y PDF",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g5@proveedor.example.test>"
+      }
+    },
+    "G6-mixed-sin-adjuntos": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/mixed; boundary=\"b6\"",
+      "html_tiene_data_uri": false,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": null,
+      "mailparser_attachments_descartados": [],
+      "json_con_descarga": {
+        "id": "fake-g6-mixed-sin-adjuntos",
+        "threadId": "fake-hilo-g6-mixed-sin-adjuntos",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 423,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G6 mixed sin adjuntos",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g6@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/mixed; boundary=\"b6\""
+        },
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G6 mixed sin adjuntos",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g6@proveedor.example.test>",
+        "html": false
+      }
+    },
+    "G7-imagen-inline-sin-cid": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/mixed; boundary=\"b7\"",
+      "html_tiene_data_uri": false,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": {
+        "attachment_0": {
+          "fileName": "foto.png",
+          "mimeType": "image/png",
+          "bytes": 70
+        }
+      },
+      "mailparser_attachments_descartados": [
+        {
+          "filename": "foto.png",
+          "contentType": "image/png",
+          "contentDisposition": "inline",
+          "related": false,
+          "cid": null,
+          "size": 70
+        }
+      ],
+      "json_con_descarga": {
+        "id": "fake-g7-imagen-inline-sin-cid",
+        "threadId": "fake-hilo-g7-imagen-inline-sin-cid",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 659,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G7 foto inline sin cid",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g7@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/mixed; boundary=\"b7\""
+        },
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G7 foto inline sin cid",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g7@proveedor.example.test>",
+        "html": false
+      }
+    },
+    "G8-invitacion-ics": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/alternative; boundary=\"b8\"",
+      "html_tiene_data_uri": false,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": {
+        "attachment_0": {
+          "mimeType": "text/calendar",
+          "bytes": 256
+        }
+      },
+      "mailparser_attachments_descartados": [
+        {
+          "filename": null,
+          "contentType": "text/calendar",
+          "related": false,
+          "cid": null,
+          "size": 256
+        }
+      ],
+      "json_con_descarga": {
+        "id": "fake-g8-invitacion-ics",
+        "threadId": "fake-hilo-g8-invitacion-ics",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 780,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G8 invitacion",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g8@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/alternative; boundary=\"b8\""
+        },
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G8 invitacion",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g8@proveedor.example.test>",
+        "html": false
+      }
+    },
+    "G9-correo-adjunto": {
+      "claves_json": [
+        "date",
+        "from",
+        "headers",
+        "html",
+        "id",
+        "labelIds",
+        "messageId",
+        "sizeEstimate",
+        "subject",
+        "text",
+        "textAsHtml",
+        "threadId",
+        "to"
+      ],
+      "content_type_cabecera": "Content-Type: multipart/mixed; boundary=\"b9\"",
+      "html_tiene_data_uri": false,
+      "html_tiene_cid": false,
+      "binary_sin_descarga": null,
+      "binary_con_descarga": {
+        "attachment_0": {
+          "fileName": "reenviado.eml",
+          "mimeType": "message/rfc822",
+          "bytes": 306
+        }
+      },
+      "mailparser_attachments_descartados": [
+        {
+          "filename": "reenviado.eml",
+          "contentType": "message/rfc822",
+          "contentDisposition": "attachment",
+          "related": false,
+          "cid": null,
+          "size": 306
+        }
+      ],
+      "json_con_descarga": {
+        "id": "fake-g9-correo-adjunto",
+        "threadId": "fake-hilo-g9-correo-adjunto",
+        "labelIds": [
+          "INBOX",
+          "UNREAD"
+        ],
+        "sizeEstimate": 824,
+        "headers": {
+          "from": "From: \"Proveedor Fake\" <facturacion@proveedor.example.test>",
+          "to": "To: fake.gmail@example.test",
+          "subject": "Subject: G9 correo adjunto",
+          "date": "Date: Thu, 15 Oct 2026 10:00:00 -0500",
+          "message-id": "Message-ID: <g9@proveedor.example.test>",
+          "mime-version": "MIME-Version: 1.0",
+          "content-type": "Content-Type: multipart/mixed; boundary=\"b9\""
+        },
+        "text": "Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.",
+        "textAsHtml": "<p>Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.</p>",
+        "subject": "G9 correo adjunto",
+        "date": "2026-10-15T15:00:00.000Z",
+        "to": {
+          "value": [
+            {
+              "address": "fake.gmail@example.test",
+              "name": ""
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><a href=\"mailto:fake.gmail@example.test\" class=\"mp_address_email\">fake.gmail@example.test</a></span>",
+          "text": "fake.gmail@example.test"
+        },
+        "from": {
+          "value": [
+            {
+              "address": "facturacion@proveedor.example.test",
+              "name": "Proveedor Fake"
+            }
+          ],
+          "html": "<span class=\"mp_address_group\"><span class=\"mp_address_name\">Proveedor Fake</span> &lt;<a href=\"mailto:facturacion@proveedor.example.test\" class=\"mp_address_email\">facturacion@proveedor.example.test</a>&gt;</span>",
+          "text": "\"Proveedor Fake\" <facturacion@proveedor.example.test>"
+        },
+        "messageId": "<g9@proveedor.example.test>",
+        "html": false
+      }
+    }
+  }
+}

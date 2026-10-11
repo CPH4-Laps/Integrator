@@ -1,0 +1,30 @@
+From: "Proveedor Fake" <facturacion@proveedor.example.test>
+To: fake.gmail@example.test
+Subject: G4 solo imagen inline
+Date: Thu, 15 Oct 2026 10:00:00 -0500
+Message-ID: <g4@proveedor.example.test>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b4"
+
+--b4
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hola, adjuntamos la factura fake FAC-001 por 1.234.567,89 COP.
+--b4
+Content-Type: multipart/related; boundary="b4r"
+
+--b4r
+Content-Type: text/html; charset=utf-8
+
+<p>Logo:</p><img src="cid:logo@example.test" alt="logo">
+--b4r
+Content-Type: image/png; name="logo.png"
+Content-Transfer-Encoding: base64
+Content-ID: <logo@example.test>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6
+kgAAAABJRU5ErkJggg==
+--b4r--
+--b4--

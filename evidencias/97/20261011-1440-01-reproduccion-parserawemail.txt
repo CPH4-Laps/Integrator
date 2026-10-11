@@ -1,0 +1,11 @@
+# Evidencia issue #97 paso 01
+# Comando: $w='C:\Users\hilde\AppData\Local\Temp\qa22\spike-22'; Remove-Item "$w\eml\*.eml"; node "$w\generar-mime.js"; docker run --rm -v "${w}:/work" --entrypoint node docker.n8n.io/n8nio/n8n:2.42.6 /work/ejecutar-en-n8n.js; 'blob versionado : ' + (git rev-parse HEAD:tests/fixtures/spike-22/salida-parseRawEmail.json); 'blob regenerado : ' + (git hash-object "$w\salida-parseRawEmail.json")
+# Fecha: 2026-10-11 14:40:15 -05:00
+# Rama: HEAD  Commit: 34f4a88
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+9 correos en C:\Users\hilde\AppData\Local\Temp\qa22\spike-22\eml
+mailparser 3.9.3: 9 casos -> salida-parseRawEmail.json
+blob versionado : 543eb716f7ff331b09aebaa41c83b7c0cf47c274
+blob regenerado : 543eb716f7ff331b09aebaa41c83b7c0cf47c274

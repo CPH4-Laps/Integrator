@@ -1,0 +1,52 @@
+{
+  "descripcion": "Items fake con la forma del trigger de Outlook (output raw, downloadAttachments=true): json = mensaje de Graph; binary solo si hasAttachments es true (transport.downloadAttachments).",
+  "items": {
+    "O1-sin-adjuntos": {
+      "json": {
+        "id": "AAMk-fake-o1", "conversationId": "fake-conv-o1", "internetMessageId": "<o1@tienda.example.test>",
+        "subject": "O1 sin adjuntos", "bodyPreview": "Texto fake", "hasAttachments": false, "isRead": false, "categories": [],
+        "body": { "contentType": "text", "content": "Texto fake" },
+        "from": { "emailAddress": { "name": "Tienda Fake", "address": "ventas@tienda.example.test" } },
+        "toRecipients": [{ "emailAddress": { "name": "Fake", "address": "fake.outlook@example.test" } }],
+        "receivedDateTime": "2026-10-15T15:00:00Z"
+      }
+    },
+    "O2-pdf": {
+      "json": {
+        "id": "AAMk-fake-o2", "conversationId": "fake-conv-o2", "internetMessageId": "<o2@proveedor.example.test>",
+        "subject": "O2 factura con PDF", "bodyPreview": "Adjunto factura", "hasAttachments": true, "isRead": false, "categories": [],
+        "body": { "contentType": "html", "content": "<p>Adjunto factura fake FAC-002.</p>" },
+        "from": { "emailAddress": { "name": "Proveedor Fake", "address": "facturacion@proveedor.example.test" } },
+        "toRecipients": [{ "emailAddress": { "name": "Fake", "address": "fake.outlook@example.test" } }],
+        "receivedDateTime": "2026-10-15T15:05:00Z"
+      },
+      "binary": {
+        "attachment_0": { "fileName": "factura-fake.pdf", "mimeType": "application/pdf", "fileExtension": "pdf", "fileType": "pdf", "fileSize": "45 B", "bytes": 45, "data": "filesystem-v2", "id": "filesystem-v2:fake/o2/0" }
+      }
+    },
+    "O3-solo-inline": {
+      "json": {
+        "id": "AAMk-fake-o3", "conversationId": "fake-conv-o3", "internetMessageId": "<o3@marca.example.test>",
+        "subject": "O3 firma con logo", "bodyPreview": "Saludos", "hasAttachments": false, "isRead": true, "categories": [],
+        "body": { "contentType": "html", "content": "<p>Saludos</p><img src=\"cid:image001.png@01DB0000.FAKE0000\">" },
+        "from": { "emailAddress": { "name": "Marca Fake", "address": "hola@marca.example.test" } },
+        "toRecipients": [{ "emailAddress": { "name": "Fake", "address": "fake.m365@example.test" } }],
+        "receivedDateTime": "2026-10-15T15:10:00Z"
+      }
+    },
+    "O4-inline-y-pdf": {
+      "json": {
+        "id": "AAMk-fake-o4", "conversationId": "fake-conv-o4", "internetMessageId": "<o4@proveedor.example.test>",
+        "subject": "O4 logo y PDF", "bodyPreview": "Adjunto factura", "hasAttachments": true, "isRead": false, "categories": [],
+        "body": { "contentType": "html", "content": "<p>Adjunto factura</p><img src=\"cid:image001.png@01DB0000.FAKE0000\">" },
+        "from": { "emailAddress": { "name": "Proveedor Fake", "address": "facturacion@proveedor.example.test" } },
+        "toRecipients": [{ "emailAddress": { "name": "Fake", "address": "fake.outlook@example.test" } }],
+        "receivedDateTime": "2026-10-15T15:15:00Z"
+      },
+      "binary": {
+        "attachment_0": { "fileName": "image001.png", "mimeType": "image/png", "fileExtension": "png", "fileType": "image", "fileSize": "70 B", "bytes": 70, "data": "filesystem-v2", "id": "filesystem-v2:fake/o4/0" },
+        "attachment_1": { "fileName": "factura-fake.pdf", "mimeType": "application/pdf", "fileExtension": "pdf", "fileType": "pdf", "fileSize": "45 B", "bytes": 45, "data": "filesystem-v2", "id": "filesystem-v2:fake/o4/1" }
+      }
+    }
+  }
+}

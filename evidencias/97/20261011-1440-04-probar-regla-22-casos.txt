@@ -1,0 +1,30 @@
+# Evidencia issue #97 paso 04
+# Comando: node "C:\Users\hilde\AppData\Local\Temp\qa22\spike-22\probar-regla.js"
+# Fecha: 2026-10-11 14:40:22 -05:00
+# Rama: HEAD  Commit: 34f4a88
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+OK    G1-texto-plano             con_descarga  esperado=false obtenido=false
+OK    G1-texto-plano             sin_descarga  esperado=false obtenido=false
+OK    G2-alternativa             con_descarga  esperado=false obtenido=false
+OK    G2-alternativa             sin_descarga  esperado=false obtenido=false
+OK    G3-mixed-pdf               con_descarga  esperado=true obtenido=true
+OK    G3-mixed-pdf               sin_descarga  esperado=true obtenido=true
+OK    G4-solo-inline-cid         con_descarga  esperado=false obtenido=false inline=[logo.png]
+OK    G4-solo-inline-cid         sin_descarga  esperado=false obtenido=false
+OK    G5-inline-y-pdf            con_descarga  esperado=true obtenido=true inline=[logo.png]
+OK    G5-inline-y-pdf            sin_descarga  esperado=true obtenido=true
+OK    G6-mixed-sin-adjuntos      con_descarga  esperado=false obtenido=false
+OK    G6-mixed-sin-adjuntos      sin_descarga  esperado=true obtenido=true
+OK    G7-imagen-inline-sin-cid   con_descarga  esperado=true obtenido=true
+OK    G7-imagen-inline-sin-cid   sin_descarga  esperado=true obtenido=true
+OK    G8-invitacion-ics          con_descarga  esperado=false obtenido=false
+OK    G8-invitacion-ics          sin_descarga  esperado=false obtenido=false
+OK    G9-correo-adjunto          con_descarga  esperado=true obtenido=true
+OK    G9-correo-adjunto          sin_descarga  esperado=true obtenido=true
+OK    O1-sin-adjuntos            outlook       esperado=false obtenido=false
+OK    O2-pdf                     outlook       esperado=true obtenido=true
+OK    O3-solo-inline             outlook       esperado=false obtenido=false
+OK    O4-inline-y-pdf            outlook       esperado=true obtenido=true inline=[image001.png]
+Regla del spike #22: todos los casos coinciden con el manifiesto.
