@@ -58,13 +58,15 @@ Después:
 
 ### Probar sin cuentas reales
 
-Abre `90 Prueba sin cuentas` y pulsa *Execute workflow*. Inserta 4 correos de ejemplo (formatos Gmail y Graph) en cuentas `demo@...`, aplica las reglas y desactiva esas cuentas para que el ejecutor no las procese. Para borrar los datos de prueba:
+Abre `90 Prueba sin cuentas` y pulsa *Execute workflow*. Inserta 4 correos de ejemplo (formatos Gmail y Graph) en las cuentas `demo.gmail@example.test`, `demo.outlook@example.test` y `demo.m365@example.test` (dominio reservado, RFC 2606), aplica las reglas y desactiva esas cuentas para que el ejecutor no las procese. Para borrar los datos de prueba:
 
 ```sql
-DELETE FROM mail.actions  WHERE account LIKE 'demo@%';
-DELETE FROM mail.emails   WHERE account LIKE 'demo@%';
-DELETE FROM mail.accounts WHERE address LIKE 'demo@%';
+DELETE FROM mail.actions  WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+DELETE FROM mail.emails   WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LIKE 'demo@%';
 ```
+
+`LIKE 'demo@%'` borra las filas de las cuentas demo antiguas (`demo@gmail.com`, `demo@outlook.com`, `demo@empresa.com`), que `90` creaba antes de pasar a `example.test`.
 
 Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con cualquier cliente en `localhost:5433`.
 

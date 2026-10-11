@@ -1,0 +1,41 @@
+# 90 -> 02 Normalizar -> 03 Reglas ejecutados con node con el código de cada worktree (sin importar en n8n)
+## develop (antes)
+$ node C:\Users\hilde\AppData\Local\Temp\mh\simular.js C:\Code\Davi\Integrator 90   (en Integrator-dev138)
+demo@gmail.com (personal) <- facturacion@proveedor.com | "Factura #123 de octubre" | has_attachments=false
+   regla=facturas tags=["factura"] notificaciones=["Factura de Proveedor SAS: Factura #123 de octubre"]
+   acciones=[{"action":"add_labels","payload":{"labelIds":["IMPORTANT"]}}]
+demo@outlook.com (personal) <- newsletter@news.example | "Novedades de la semana" | has_attachments=false
+   regla=boletines tags=["boletin"] notificaciones=[]
+   acciones=[{"action":"mark_read"},{"action":"archive"}]
+demo@empresa.com (m365) <- alertas@ejemplo-banco.com | "Extracto disponible" | has_attachments=true
+   regla=reenvio-ejemplo tags=["reenviado"] notificaciones=["Correo del banco en demo@empresa.com: Extracto disponible"]
+   acciones=[]
+demo@gmail.com (personal) <- alertas@ejemplo-banco.com | "Extracto disponible" | has_attachments=false
+   regla=reenvio-ejemplo tags=["reenviado"] notificaciones=["Correo del banco en demo@gmail.com: Extracto disponible"]
+   acciones=[{"action":"forward","payload":{"to":["contabilidad@ejemplo.com"]}}]
+
+dominios en cuentas, remitentes y destinatarios: gmail.com, proveedor.com, outlook.com, news.example, empresa.com, ejemplo-banco.com
+forward encolados: demo@gmail.com (personal) -> contabilidad@ejemplo.com
+(código de salida 0)
+
+## fix/138 (después): mismas reglas, etiquetas, alertas y acciones; solo cambian los dominios
+$ node C:\Users\hilde\AppData\Local\Temp\mh\simular.js C:\Code\Davi\Integrator-dev138 90   (en Integrator-dev138)
+demo.gmail@example.test (personal) <- facturacion@proveedor-ficticio.example.test | "Factura #123 de octubre" | has_attachments=false
+   regla=facturas tags=["factura"] notificaciones=["Factura de Proveedor SAS: Factura #123 de octubre"]
+   acciones=[{"action":"add_labels","payload":{"labelIds":["IMPORTANT"]}}]
+demo.outlook@example.test (personal) <- newsletter@news.example | "Novedades de la semana" | has_attachments=false
+   regla=boletines tags=["boletin"] notificaciones=[]
+   acciones=[{"action":"mark_read"},{"action":"archive"}]
+demo.m365@example.test (m365) <- alertas@ejemplo-banco.com | "Extracto disponible" | has_attachments=true
+   regla=reenvio-ejemplo tags=["reenviado"] notificaciones=["Correo del banco en demo.m365@example.test: Extracto disponible"]
+   acciones=[]
+demo.gmail@example.test (personal) <- alertas@ejemplo-banco.com | "Extracto disponible" | has_attachments=false
+   regla=reenvio-ejemplo tags=["reenviado"] notificaciones=["Correo del banco en demo.gmail@example.test: Extracto disponible"]
+   acciones=[{"action":"forward","payload":{"to":["contabilidad@ejemplo.com"]}}]
+
+dominios en cuentas, remitentes y destinatarios: example.test, proveedor-ficticio.example.test, news.example, ejemplo-banco.com
+forward encolados: demo.gmail@example.test (personal) -> contabilidad@ejemplo.com
+(código de salida 0)
+
+## Consulta de 90 "Desactivar cuentas demo"
+UPDATE mail.accounts SET enabled = false WHERE address LIKE 'demo.%@example.test' RETURNING provider, address, enabled;
