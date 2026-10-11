@@ -17,8 +17,8 @@
 // --cifrados escribe solo ADJ-ZIP-CIFRADO-01 y ADJ-PDF-CIFRADO-01 en <directorio>; se niega a hacerlo
 // fuera de un contenedor para que esos archivos nunca toquen el disco de Windows.
 //
-// Sin dependencias externas. Solo dominios example.test (RFC 2606); la única excepción es el remitente
-// de M365-FWD-01, que necesita el dominio de la regla de ejemplo "reenvio-ejemplo" de 03 Reglas.
+// Sin dependencias externas. Solo dominios example.test (RFC 2606), también el remitente de M365-FWD-01,
+// que coincide con la regla de ejemplo "reenvio-ejemplo" de 03 Reglas (@banco.example.test, #144).
 'use strict';
 
 const crypto = require('crypto');
@@ -462,8 +462,8 @@ function escenarios(azar) {
       id: 'M365-FWD-01',
       descripcion: 'Correo de la cuenta m365 que coincide con la regla de reenvío: etiqueta y alerta, pero nunca se encola forward.',
       cuenta: CUENTAS.m365,
-      // Dominio impuesto por la regla de ejemplo "reenvio-ejemplo" de 03 Reglas (endsWith @ejemplo-banco.com).
-      de: { nombre: 'Banco Ejemplo Ficticio', direccion: 'alertas@ejemplo-banco.com' },
+      // Dominio de la regla de ejemplo "reenvio-ejemplo" de 03 Reglas (endsWith @banco.example.test).
+      de: { nombre: 'Banco Ejemplo Ficticio', direccion: 'alertas@banco.example.test' },
       asunto: 'Extracto de octubre disponible',
       texto: 'Su extracto del periodo 01/10/2026 a 15/10/2026 ya está disponible en la banca en línea.\n\nBanco Ejemplo (ficticio)\n',
       esperado: {
@@ -471,7 +471,7 @@ function escenarios(azar) {
         tags: ['reenviado'],
         notificaciones: ['Correo del banco en fake.m365@example.test: Extracto de octubre disponible'],
         acciones: [],
-        nota: 'La regla pide forward a contabilidad@ejemplo.com; la política m365 de 03 lo descarta.',
+        nota: 'La regla pide forward a contabilidad@example.test; la política m365 de 03 lo descarta.',
       },
     },
     {

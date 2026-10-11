@@ -377,10 +377,10 @@
       "proveedor": "m365",
       "cuenta": "fake.m365@example.test",
       "archivo": "generados/M365-FWD-01.json",
-      "sha256": "d20e1d0675b32a4428b6f796306a8549a49f12eac0d88509a61cb1f0b5e6f996",
+      "sha256": "24b6d20c378cb7f5a56f840ac8233e81af9d74f1e53b70b84a88678b459edffa",
       "message_id": "AAMkADZeE61xqtREuTU1QGQ1O3N-kHaM_sLAxCOUo3iqdVq0Y39CSfxuHkst8bRjqSgF-OzSEp5LalQ3tPcRDa-zeDDc",
       "asunto": "Extracto de octubre disponible",
-      "remitente": "alertas@ejemplo-banco.com",
+      "remitente": "alertas@banco.example.test",
       "cargas": 1,
       "esperado": {
         "filas": 1,
@@ -398,7 +398,7 @@
           "Correo del banco en fake.m365@example.test: Extracto de octubre disponible"
         ],
         "acciones": [],
-        "nota": "La regla pide forward a contabilidad@ejemplo.com; la política m365 de 03 lo descarta."
+        "nota": "La regla pide forward a contabilidad@example.test; la política m365 de 03 lo descarta."
       }
     },
     {

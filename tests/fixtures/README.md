@@ -1,6 +1,6 @@
 # Correos fake: catálogo de escenarios y manifiesto
 
-Datos de prueba deterministas para probar ingesta, normalización, reglas y adjuntos **sin cuentas reales ni OAuth**. Todo usa dominios `example.test` (RFC 2606) y nombres inventados. La única excepción es el remitente de `M365-FWD-01` (`alertas@ejemplo-banco.com`): lo exige la regla de ejemplo `reenvio-ejemplo` de `03 Reglas`, y ese correo nunca sale de la base local.
+Datos de prueba deterministas para probar ingesta, normalización, reglas y adjuntos **sin cuentas reales ni OAuth**. Todo usa dominios `example.test` (RFC 2606) y nombres inventados, también el remitente de `M365-FWD-01` (`alertas@banco.example.test`), que coincide con la regla de ejemplo `reenvio-ejemplo` de `03 Reglas` (#144).
 
 | Archivo | Versionado | Qué es |
 | --- | --- | --- |
