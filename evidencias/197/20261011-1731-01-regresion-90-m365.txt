@@ -1,0 +1,117 @@
+# Evidencia issue #197 paso 01
+# Comando: CP-27-08 - PR #150 @ bb23529
+# Fecha: 2026-10-11 17:31:51 -05:00
+# Rama: HEAD  Commit: bb23529
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+exit=0
+
+PS> node scripts/fake-mail/generar.js --comprobar
+ok  82 archivos coinciden con la semilla mailhub-fake-v1.
+exit=0
+
+PS> node scripts/fake-mail/verificar.js
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"POSTGRES_USER\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"POSTGRES_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"POSTGRES_DB\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"MAIL_APP_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"MAIL_READER_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"POSTGRES_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"POSTGRES_DB\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"N8N_ENCRYPTION_KEY\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T17:31:41-05:00" level=warning msg="The \"POSTGRES_USER\" variable is not set. Defaulting to a blank string."
+ok    TXT-01
+ok    TXT-02
+ok    HTML-TABLA-01
+ok    HTML-TABLA-02
+ok    HTML-OCULTO-01
+ok    DUP-01
+ok    BOLETIN-01
+ok    BOLETIN-02
+ok    M365-FWD-01
+ok    INJ-01
+ok    LARGO-01
+ok    ADJ-PDF-01
+ok    ADJ-PDF-ESCANEADO-01
+ok    ADJ-PIXEL-01
+ok    ADJ-LOGO-01
+ok    ADJ-LOGO-02
+ok    ADJ-LOGO-03
+ok    ADJ-ICONO-01
+ok    ADJ-ICONO-02
+ok    ADJ-SOLO-INLINE-01
+ok    ADJ-INLINE-PDF-01
+ok    ADJ-RECIBO-01
+ok    ADJ-ICS-01
+ok    ADJ-DOCX-01
+ok    ADJ-XLSX-01
+ok    ADJ-ZIP-01
+ok    ADJ-ZIP-CIFRADO-01
+ok    ADJ-PDF-CIFRADO-01
+ok    ADJ-GRANDE-01
+ok    ADJ-21-ADJUNTOS-01
+ok    ADJ-MZ-01
+ok    ADJ-DUP-01
+ok    ADJ-NOMBRE-LARGO-01
+ok    ADJ-OUTLOOK-INLINE-01
+ok    ADJ-OUTLOOK-INCOH-01
+ok    ADJ-CID-NOMBRE-01
+ok    ADJ-MIXED-SIN-ADJ-01
+37 escenarios revisados; cuentas fake: demo.gmail@example.test (personal, enabled=false), demo.m365@example.test (m365, enabled=false), demo.outlook@example.test (personal, enabled=false), fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+Todo coincide con el manifiesto.
+exit=0
+
+PS> n8n execute --id=mhPruebaSinCta90   # 90 Prueba sin cuentas
+exit=0 Execution was successful:
+
+PS> psql -U mail_reader -f reg27.sql   # etiquetas, acciones, politica M365 y acciones por regla tras 90
+          account          | count |        tags
+---------------------------+-------+---------------------
+ demo.gmail@example.test   |     2 | {factura,reenviado}
+ demo.m365@example.test    |     1 | {reenviado}
+ demo.outlook@example.test |     1 | {boletin}
+ fake.gmail@example.test   |     7 | {boletin,factura}
+ fake.m365@example.test    |     1 | {reenviado}
+ fake.outlook@example.test |     3 | {boletin,factura}
+(6 rows)
+   action   | status  | count
+------------+---------+-------
+ add_labels | pending |     9
+ archive    | pending |     3
+ forward    | pending |     1
+ mark_read  | pending |     3
+(4 rows)
+ m365_forward
+--------------
+            0
+(1 row)
+ provider |          address          |   kind   | enabled
+----------+---------------------------+----------+---------
+ gmail    | demo.gmail@example.test   | personal | f
+ gmail    | fake.gmail@example.test   | personal | f
+ outlook  | demo.m365@example.test    | m365     | f
+ outlook  | demo.outlook@example.test | personal | f
+ outlook  | fake.m365@example.test    | m365     | f
+ outlook  | fake.outlook@example.test | personal | f
+(6 rows)
+      rule       |   action   | count
+-----------------+------------+-------
+ boletines       | archive    |     3
+ boletines       | mark_read  |     3
+ facturas        | add_labels |     9
+ reenvio-ejemplo | forward    |     1
+(4 rows)
+
+PS> Compare-Object reg27-antes.txt reg27-despues.txt   # antes = estado previo a 90 con el 02 del PR; vacio = mismas etiquetas y acciones por regla
+sin diferencias
