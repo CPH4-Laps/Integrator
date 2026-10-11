@@ -1,0 +1,20 @@
+# Evidencia issue #135 paso 01
+# Comando: CP-13-09 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:27:43 -05:00
+# Rama: HEAD  Commit: 595a195
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec mh-qa-tools sha256sum /cifrados/adjuntos/*/*   # cifrados, calculado dentro del volumen
+85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c  /cifrados/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89  /cifrados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+
+PS> node %TEMP%\qab\cp1309.js %TEMP%\qab\vol-sha.txt   # campos, estados y sha256 de todos los adjuntos
+referencia sin binario embebido: ADJ-GRANDE-01/informe-anual-grande.pdf -> fixture=generados/adjuntos/ADJ-GRANDE-01/informe-anual-grande.pdf (igual a archivo: true)
+escenarios=37 con adjuntos=25 adjuntos=48
+campos faltantes o invalidos: 0
+estado/motivo/ruta fuera de la lista de la seccion 5 y del esquema: 0
+  (estado null permitido solo si clave=null y descargado=false: 1 caso/s)
+sha256 recalculado del archivo suelto o del volumen: coinciden=48 difieren=0
+sha256 del binario attachment_N embebido en el JSON del correo: coinciden=44 difieren=0 sin binario=4 (no cargados: cifrados, 30 MiB, no descargados)
+resultado=OK
+exit=0
