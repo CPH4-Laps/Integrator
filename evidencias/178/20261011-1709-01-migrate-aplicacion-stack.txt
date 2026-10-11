@@ -1,0 +1,85 @@
+# Evidencia issue #178 paso 01
+# Comando: CP-35-01 - PR #167 @ 974bef7
+# Fecha: 2026-10-11 17:09:55 -05:00
+# Rama: HEAD  Commit: 2c63856 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: recuentos y objetos de mail antes (mail_reader)
+       k        |                                                           v
+----------------+-----------------------------------------------------------------------------------------------------------------------
+ cuentas        | 6
+ correos        | 38
+ acciones       | 16
+ notificaciones | 12
+ tablas mail    | accounts, actions, digests, emails, notifications
+ funciones mail | apply_rule_result, claim_actions, finish_action, get_email, list_accounts, request_draft, search_emails, upsert_email
+(6 rows)
+
+PS> docker exec postgres pg_dump -Fc (BD completa) ; docker cp al directorio temporal de QA   # copia propia de QA
+311
+copia QA: %TEMP%\qab\qa-pre167-20261011-170938.dump (1224 KB)
+
+PS> .\scripts\migrate.ps1 -List
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-ff05a6e3b0f5-0.sql to mailhub-postgres-1:/tmp/mailhub-mig-ff05a6e3b0f5-0.sql Copying
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-ff05a6e3b0f5-0.sql to mailhub-postgres-1:/tmp/mailhub-mig-ff05a6e3b0f5-0.sql Copied
+pendiente  001-adjuntos
+exit=0
+
+PS> .\scripts\migrate.ps1
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-0.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copying
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-0.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copied
+Migraciones pendientes: 001-adjuntos
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-1.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copying
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-1.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copied
+ mailhub-postgres-1 copy mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33.dump to C:\Code\Davi\Integrator-qa\backups\mailhub-20261011-170943-antes-de-001-adjuntos.dump Copying
+ mailhub-postgres-1 copy mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33.dump to C:\Code\Davi\Integrator-qa\backups\mailhub-20261011-170943-antes-de-001-adjuntos.dump Copied
+Copia de seguridad: C:\Code\Davi\Integrator-qa\backups\mailhub-20261011-170943-antes-de-001-adjuntos.dump (restaurar: README, seccion Operacion)
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-2.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copying
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-2.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copied
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-3.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copying
+ mailhub-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-73fb51c78d33-3.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-0.sql Copied
+ mailhub-postgres-1 copy C:\Code\Davi\Integrator-qa\sql\migrations\001-adjuntos.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-1.sql Copying
+ mailhub-postgres-1 copy C:\Code\Davi\Integrator-qa\sql\migrations\001-adjuntos.sql to mailhub-postgres-1:/tmp/mailhub-mig-73fb51c78d33-1.sql Copied
+Aplicada 001-adjuntos
+exit=0
+t=3.7s
+
+PS> # Paso 5: recuentos y objetos después ; schema_migrations ; backups\
+       k        |                                                                                           v
+----------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ cuentas        | 6
+ correos        | 38
+ acciones       | 16
+ notificaciones | 12
+ tablas mail    | accounts, actions, attachments, batch_runs, digests, emails, notifications, schema_migrations
+ funciones mail | apply_rule_result, attachments_guard, attachments_safe, claim_actions, claim_attachments, finish_action, finish_attachment, get_email, list_accounts, register_attachments, request_d.
+                |.raft, search_emails, try_lease, upsert_email
+(6 rows)
+   version    |          applied_at
+--------------+-------------------------------
+ 001-adjuntos | 2026-10-11 22:09:45.012094+00
+(1 row)
+mailhub-20261011-170943-antes-de-001-adjuntos.dump  1224 KB
+git check-ignore backups/: backups/x.dump
+
+PS> # Paso 6: salud del stack
+n8n /healthz=200
+youthful_hawking Up 5 seconds
+mailhub-prueba-av-dev-clamav-rest-1 Up About a minute (healthy)
+mailhub-prueba-av-dev-clamd-1 Up About a minute (healthy)
+mailhub-prueba-av-dev-freshclam-1 Up 2 minutes (healthy)
+mailhub-ollama-1 Up 2 hours
+mailhub-n8n-1 Up 6 minutes
+mailhub-postgres-1 Up About an hour (healthy)
+mhServidorMcp005  publicado  05 Servidor MCP
+mhReglasCorreo03  publicado  03 Reglas
+mhResumenOllama6  publicado  06 Asistente local (Ollama)
+mhNormalizarGua2  publicado  02 Normalizar y guardar
+n8n execute mhPruebaSinCta90 exit=0 Execution was successful:
+       k        |                                                                                           v
+----------------+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ cuentas        | 6
+ correos        | 38
+ acciones       | 16
+ notificaciones | 12
+ tablas mail    | accounts, actions, attachments, batch_runs, digests, emails, notifications, schema_migrations

@@ -1,0 +1,72 @@
+# Evidencia issue #184 paso 01
+# Comando: CP-35-07 - PR #167 @ 974bef7
+# Fecha: 2026-10-11 17:11:33 -05:00
+# Rama: HEAD  Commit: 974bef7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec -i postgres psql -e < cp3507.sql   # superusuario + SET ROLE mail_app, BEGIN ... ROLLBACK
+BEGIN;
+BEGIN
+SET ROLE mail_app;
+SET
+SELECT id, account, subject FROM mail.emails WHERE id = 291;
+ id  |         account         |                      subject
+-----+-------------------------+---------------------------------------------------
+ 291 | fake.gmail@example.test | Ofertas de fin de semana: hasta 40 % de descuento
+(1 row)
+INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule)
+SELECT provider, account, id, 'forward', '{"to":["contabilidad@empresa.example.test"]}', 'rule', 'qa-cp35-07' FROM mail.emails WHERE id = 291;
+INSERT 0 1
+SELECT mail.register_attachments(jsonb_build_object('email_id', 291, 'attachments', jsonb_build_array(
+  jsonb_build_object('part_index', 920, 'filename', 'qa-cp35-07.zip', 'size_bytes', 68, 'sha256', repeat('f', 64))))) AS registro;
+                   registro
+-----------------------------------------------
+ {"alerts": 0, "email_id": 291, "inserted": 1}
+(1 row)
+SELECT part_index, status FROM mail.claim_attachments('pending', 'scanning');
+ part_index |  status
+------------+----------
+        920 | scanning
+(1 row)
+-- antes de finish_attachment(infected)
+SELECT action, status, attempts, last_error FROM mail.actions WHERE email_id = 291 ORDER BY id;
+  action   | status  | attempts | last_error
+-----------+---------+----------+------------
+ mark_read | pending |        0 |
+ archive   | pending |        0 |
+ forward   | pending |        0 |
+(3 rows)
+SELECT count(*) AS alertas_antivirus FROM mail.notifications WHERE email_id = 291 AND rule = 'antivirus';
+ alertas_antivirus
+-------------------
+                 0
+(1 row)
+-- criterio 7: finish_attachment infected
+SELECT mail.finish_attachment(jsonb_build_object('id', (SELECT id FROM mail.attachments WHERE email_id = 291 AND part_index = 920), 'status', 'infected', 'av_signature', 'Prueba-QA-FAKE'));
+ finish_attachment
+-------------------
+(1 row)
+SELECT action, status, attempts, last_error FROM mail.actions WHERE email_id = 291 ORDER BY id;
+  action   | status  | attempts |       last_error
+-----------+---------+----------+-------------------------
+ mark_read | pending |        0 |
+ archive   | pending |        0 |
+ forward   | error   |       99 | bloqueado por antivirus
+(3 rows)
+SELECT rule, message FROM mail.notifications WHERE email_id = 291 AND rule = 'antivirus';
+   rule    |                        message
+-----------+--------------------------------------------------------
+ antivirus | Adjunto EN CUARENTENA: qa-cp35-07.zip (Prueba-QA-FAKE)
+(1 row)
+SELECT mail.attachments_safe(291) AS se_puede_reenviar;
+ se_puede_reenviar
+-------------------
+ f
+(1 row)
+ROLLBACK;
+ROLLBACK
+SELECT (SELECT count(*) FROM mail.attachments) AS adjuntos, (SELECT count(*) FROM mail.actions WHERE email_id = 291) AS acciones_291, (SELECT count(*) FROM mail.actions WHERE action = 'forward') AS forwards, (SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus') AS alertas_antivirus;
+ adjuntos | acciones_291 | forwards | alertas_antivirus
+----------+--------------+----------+-------------------
+        0 |            2 |        1 |                 0
+(1 row)

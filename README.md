@@ -42,7 +42,7 @@ Composio corre su SDK en local, pero los tokens OAuth y cada llamada pasan por s
 
 ```powershell
 .\scripts\new-env.ps1        # crea .env con secretos aleatorios
-.\scripts\bootstrap.ps1      # levanta Postgres + n8n, crea credenciales internas e importa los workflows
+.\scripts\bootstrap.ps1      # levanta Postgres + n8n, aplica las migraciones SQL, crea credenciales internas e importa los workflows
 .\scripts\set-mcp-token.ps1  # deja el token MCP disponible para Cursor
 ```
 
@@ -192,6 +192,8 @@ Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de �
 | Quitar los contenedores | `docker compose down` conserva los datos. **No uses `docker compose down -v`** (ni `docker volume rm mailhub_...`): borra sin aviso los volúmenes `pg_data` (correo unificado), `n8n_data` (workflows, credenciales cifradas y binarios), `mail_files` (adjuntos) y `ollama_data` (modelos descargados). Sin copia de seguridad no se recuperan |
 | Logs | `docker compose logs -f n8n` |
 | Copia de seguridad | `docker compose exec -T postgres pg_dump -U n8n n8n > backups\mailhub.sql`, más una copia de `.env` |
+| Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa en `backups\mailhub-<fecha>-antes-de-<migración>.dump`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
+| Restaurar la copia previa a una migración | Para n8n (`docker compose stop n8n`), copia el archivo con `docker compose cp backups\<archivo>.dump postgres:/tmp/restaurar.dump` y ejecuta `docker compose exec -T postgres sh -c 'dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB && pg_restore -U $POSTGRES_USER -d $POSTGRES_DB /tmp/restaurar.dump && rm /tmp/restaurar.dump'`. Después, `docker compose start n8n`. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
 | Validar JSON editados | `node scripts/validate-workflows.js` |
@@ -216,10 +218,12 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai), solo en 127.0.0.1
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
+sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 workflows/                 Workflows de n8n (se importan con el bootstrap)
-scripts/                   new-env, bootstrap, set-mcp-token, validate-workflows
+scripts/                   new-env, bootstrap, migrate, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
+tests/sql/                 Prueba de las migraciones en un Postgres efímero (node tests/sql/probar-migraciones.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 .cursor/mcp.json           Conexión MCP de Cursor
 ```
