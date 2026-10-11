@@ -229,6 +229,7 @@ config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
+tests/av/                  Prueba de los servicios de antivirus en un proyecto Docker efímero (node tests/av/probar-antivirus.js)
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
