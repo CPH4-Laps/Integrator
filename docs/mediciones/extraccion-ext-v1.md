@@ -77,7 +77,7 @@ En las 20 extracciones de ext-v1 no hubo ninguna violación del esquema (0 reint
 
 Cambios del borrador a la versión final (antes de publicar ext-v1): la línea de metadatos ya no se cita como fecha, «hoy» ya no se convierte en fecha, los montos van ordenados con el total primero y sin artículos ni movimientos, y las señales de riesgo están definidas.
 
-**Latencia frente al plan:** la sección 8.4 estima de 6 a 12 s por correo para el LLM y el objetivo de la Fase 3 es procesar 100 correos en 30 minutos o menos. Con 20,3 s por correo, solo la extracción de 100 correos tarda unos 34 minutos, sin contar OCR, visión ni cambios de modelo. Con D9 (sin boletines ni promociones) bajan los correos que pasan por el LLM, pero el margen es escaso. El coste lo marcan los tokens de salida: generar 580 tokens a 30 tokens/s lleva unos 19 s, mientras que procesar los 1 680 de entrada no llega a 1 s. Opciones para #77 y #80: citas más cortas, menos compromisos y montos, `num_predict` como tope, o probar `qwen3.5:2b`. Cualquiera de ellas sería `ext-v2` y habría que volver a medir.
+**Latencia frente al plan:** la sección 8.4 estima de 6 a 12 s por correo para el LLM y el objetivo de la Fase 3 es procesar 100 correos en 30 minutos o menos. Con 20,3 s por correo, solo la extracción de 100 correos tarda unos 34 minutos, sin contar OCR, visión ni cambios de modelo. Con D9 (sin boletines ni promociones) bajan los correos que pasan por el LLM, pero el margen es escaso. El coste lo marcan los tokens de salida: generar 580 tokens a 30 tokens/s lleva unos 19 s, mientras que procesar los 1 680 de entrada no llega a 1 s. Opciones para #77 y #80: citas más cortas, menos compromisos y montos, `num_predict` como tope, o probar `qwen3.5:2b`. Cualquiera de ellas sería `ext-v2` y habría que volver a medir. **Resultado:** el spike #171 midió estas opciones y dejó `ext-v2` en 13,0 s por correo con la misma calidad en este conjunto; ver [extraccion-ext-v2.md](extraccion-ext-v2.md).
 
 ### Limitaciones vistas
 
@@ -88,11 +88,13 @@ Cambios del borrador a la versión final (antes de publicar ext-v1): la línea d
 
 ## Cómo repetir
 
+Desde #171 la versión por defecto del script es `ext-v2`: para `ext-v1` hay que indicar `--version ext-v1`.
+
 ```powershell
-node scripts/probar-extraccion.js --solo entrada                      # sin modelo ni Docker
-node scripts/probar-extraccion.js --solo modelo --repeticiones 2      # dentro del contenedor n8n, contra Ollama
-node scripts/probar-extraccion.js --solo gramatica                    # solo la sonda
-node scripts/probar-extraccion.js --solo modelo --casos H03,H09 --mostrar H03,H09
+node scripts/probar-extraccion.js --solo entrada --version ext-v1                   # sin modelo ni Docker
+node scripts/probar-extraccion.js --solo modelo --version ext-v1 --repeticiones 2   # dentro del contenedor n8n, contra Ollama
+node scripts/probar-extraccion.js --solo gramatica                                  # solo la sonda
+node scripts/probar-extraccion.js --solo modelo --version ext-v1 --casos H03,H09 --mostrar H03,H09
 ```
 
 Evidencias: `evidencias/164/`.

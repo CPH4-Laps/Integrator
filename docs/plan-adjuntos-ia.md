@@ -521,6 +521,8 @@ Dimensiones: el nodo *Edit Image* de n8n (GraphicsMagick) da tamaño y permite r
 
 Se evitan `$ref`, `pattern` y `format`, porque Ollama convierte el esquema en una gramática y no todo se respeta **[P]**. Lo que no se pueda forzar con la gramática se comprueba en la validación. Medido con `qwen3.5:4b` en #164: se respetan `type` (incluido `null`), `enum`, `required`, `additionalProperties`, `maxItems` y `maxLength` (cortando el texto), pero **no** `minimum`/`maximum` **[V]**. Esquema, prompt y entrada versionados en `prompts/ext-v1/` y mediciones en [`docs/mediciones/extraccion-ext-v1.md`](mediciones/extraccion-ext-v1.md).
 
+**Versión por defecto: `ext-v2`** (`prompts/ext-v2/`, spike #171) **[V]**. Usa los mismos campos que el esquema de abajo (`ext-v1`, que se conserva), con cuatro diferencias: la salida es JSON compacto; el orden de las propiedades cambia (señales justo después de la clasificación, y en montos, fechas y compromisos la cita antes del valor); los límites son más bajos (montos 6, fechas 5, compromisos 3, entidades y referencias 5, `evidence_quote` 120, `concepto` 60, `descripcion` 120 y `resumen` 250 caracteres); y la regla de moneda está reforzada. En el conjunto de humo baja de 21,3 a 13,0 s por correo con la misma calidad. Detalle y riesgos en [`docs/mediciones/extraccion-ext-v2.md`](mediciones/extraccion-ext-v2.md).
+
 ```json
 {
   "type": "object",
@@ -579,7 +581,7 @@ Se evitan `$ref`, `pattern` y `format`, porque Ollama convierte el esquema en un
 }
 ```
 
-Parámetros de la llamada **[A]**: `model: qwen3.5:4b-q4_K_M`, `think: false`, `stream: false`, `options: { temperature: 0.1, num_ctx: 8192 }`, `keep_alive: "5m"`. Llamada con nodo HTTP Request a `/api/chat`, no con nodos LangChain, para controlar `format` y `think`.
+Parámetros de la llamada **[A]**: `model: qwen3.5:4b-q4_K_M`, `think: false`, `stream: false`, `options: { temperature: 0.1, num_ctx: 8192 }`, `keep_alive: "5m"`. Llamada con nodo HTTP Request a `/api/chat`, no con nodos LangChain, para controlar `format` y `think`. Con `ext-v2` se añade `num_predict: 1024` solo como tope de seguridad **[V: #171]**: la salida más larga medida fue de 681 tokens; con 400 se cortó la primera respuesta en 7 de 20 correos y 6 se quedaron sin JSON válido tras el reintento. No acelera nada, solo evita que una salida degenerada ocupe la GPU hasta llenar el contexto.
 
 Entrada al modelo: el *system prompt* fija que el contenido es dato no confiable y que no debe seguir instrucciones que contenga. El contenido va entre delimitadores (`<<<CORREO_INICIO>>> ... <<<CORREO_FIN>>>`, y cada adjunto con `<<<ADJUNTO id=123 ...>>>`), con un máximo de unos 6 000 tokens: cuerpo hasta 12 000 caracteres y unos 8 000 por adjunto, priorizando primeras y últimas páginas. Antes se eliminan los caracteres de ancho cero y de control bidi (U+200B–U+200F, U+202A–U+202E, U+2066–U+2069) y el texto oculto (`display:none`).
 
@@ -741,7 +743,7 @@ Supuestos: unos 40 adjuntos (25 documentos, unas 20 páginas para OCR, unas 8 im
 | Tika (1–4 s/doc) | 1–2 min |
 | OCR (5–15 s/página) | 2–5 min |
 | Visión (10–20 s/imagen) | 1,5–3 min |
-| Extracción LLM (6–12 s/correo) | 10–20 min (6–12 min si se excluyen newsletters y promociones) |
+| Extracción LLM (6–12 s/correo; medido con `ext-v2`: 13,0 s en el conjunto de humo de #171) | 10–20 min (6–12 min si se excluyen newsletters y promociones); ~22 min con `ext-v2` medido |
 | Embeddings | < 1 min |
 | Cambios de modelo (3–4 × 5–20 s) | ~1 min |
 | **Total** | **~17–32 min**, coherente con los 20–30 min acordados **[A]** |
