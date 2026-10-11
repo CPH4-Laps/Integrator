@@ -1,0 +1,15 @@
+# Evidencia issue #4 paso 01
+# Comando: node scripts/validate-workflows.js
+# Fecha: 2026-10-11 14:19:02 -05:00
+# Rama: chore/4-estrategia-qa  Commit: 277396d
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
