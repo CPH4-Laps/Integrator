@@ -1,0 +1,58 @@
+# Criterio 2: modo filesystem de binarios en n8n 2.42.6 (2026-10-11 14:44 -05:00)
+$ docker compose cp tests/n8n/prueba-volumen-binarios.json n8n:/tmp/prueba31.json && docker compose exec -T n8n n8n import:workflow --input=/tmp/prueba31.json
+Successfully imported 1 workflow.
+$ docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhPruebaVolum031   (extracto: binarios de los nodos)
+Execution was successful:
+                        "mimeType": "text/plain",
+                        "data": "filesystem-v2",
+                        "fileName": "prueba-31-n8n.txt",
+                        "id": "filesystem-v2:workflows/mhPruebaVolum031/executions/2/binary_data/e09275b9-055b-406b-be82-0c1b425f3289",
+                        "bytes": 55
+                      "fileName": "/home/node/.n8n-files/prueba-31-n8n.txt"
+                        "mimeType": "text/plain",
+                        "data": "filesystem-v2",
+                        "fileName": "prueba-31-n8n.txt",
+                        "id": "filesystem-v2:workflows/mhPruebaVolum031/executions/2/binary_data/e09275b9-055b-406b-be82-0c1b425f3289",
+                        "bytes": 55
+                        "mimeType": "text/plain",
+                        "data": "filesystem-v2",
+                        "directory": "/home/node/.n8n-files",
+                        "fileName": "prueba-31-n8n.txt",
+                        "id": "filesystem-v2:workflows/mhPruebaVolum031/executions/2/binary_data/49fceca5-3700-426c-95f5-a984fb3515f2",
+                        "bytes": 55
+                      "mimeType": "text/plain",
+                      "fileName": "prueba-31-n8n.txt",
+$ docker compose exec -T n8n ls -la /home/node/.n8n
+total 36
+drwxr-xr-x    4 node     node          4096 Oct 11 14:43 .
+drwxr-xr-x    1 node     node          4096 Oct 11 14:43 ..
+-rw-------    1 node     node            88 Oct 11 14:32 config
+-rw-r--r--    1 node     node             0 Oct 11 14:43 crash.journal
+-rw-r--r--    1 node     node           526 Oct 11 14:41 n8nEventLog-1.log
+-rw-r--r--    1 node     node           526 Oct 11 14:41 n8nEventLog-2.log
+-rw-r--r--    1 node     node           526 Oct 11 14:40 n8nEventLog-3.log
+-rw-r--r--    1 node     node           526 Oct 11 14:43 n8nEventLog.log
+drwxr-xr-x    2 node     node          4096 Oct 11 14:32 nodes
+drwxr-xr-x    3 node     node          4096 Oct 11 14:40 storage
+$ docker compose exec -T n8n find /home/node/.n8n/storage -type f
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/1/binary_data/97306e19-d39b-4548-a058-44589992fb2f.metadata
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/1/binary_data/10d0eaa2-b463-42ca-be3c-b7bdd2325197.metadata
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/1/binary_data/97306e19-d39b-4548-a058-44589992fb2f
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/1/binary_data/10d0eaa2-b463-42ca-be3c-b7bdd2325197
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/2/binary_data/49fceca5-3700-426c-95f5-a984fb3515f2
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/2/binary_data/e09275b9-055b-406b-be82-0c1b425f3289.metadata
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/2/binary_data/49fceca5-3700-426c-95f5-a984fb3515f2.metadata
+/home/node/.n8n/storage/workflows/mhPruebaVolum031/executions/2/binary_data/e09275b9-055b-406b-be82-0c1b425f3289
+$ docker compose exec -T n8n ls -l /home/node/.n8n-files && cat /home/node/.n8n-files/prueba-31-n8n.txt
+total 12
+-rw-r--r--    1 node     node             5 Oct 11 14:43 escritura-node.txt
+-rw-r--r--    1 node     node            55 Oct 11 14:44 prueba-31-n8n.txt
+-rw-r--r--    1 node     node            42 Oct 11 14:40 prueba-31.txt
+Archivo fake de prueba #31 para fake.gmail@example.test
+
+# Valores por defecto en el codigo de n8n 2.42.6 (dentro del contenedor)
+35:        this.mode ??= executionsConfig.mode === 'queue' ? 'database' : 'filesystem';
+41:        this.restrictFileAccessTo = '~/.n8n-files';
+34:        this.storagePath = node_path_1.default.join(instanceSettings.n8nFolder, 'storage');
+58:            this.storagePath = oldPath;
+52:        const oldPath = node_path_1.default.join(n8nFolder, 'binaryData');

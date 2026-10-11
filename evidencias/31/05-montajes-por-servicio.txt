@@ -1,0 +1,8 @@
+# Criterio 4: servicios que montan mail_files (docker compose --profile ai config, solo campo volumes) (2026-10-11 14:43 -05:00)
+n8n: volume n8n_data -> /home/node/.n8n
+n8n: volume mail_files -> /home/node/.n8n-files
+n8n: bind (ruta local) -> /import/workflows
+ollama: volume ollama_data -> /root/.ollama
+postgres: volume pg_data -> /var/lib/postgresql/data
+postgres: bind (ruta local) -> /docker-entrypoint-initdb.d/10-init.sql
+volumes declarados: mail_files, n8n_data, ollama_data, pg_data

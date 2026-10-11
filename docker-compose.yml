@@ -53,6 +53,7 @@ services:
       - "127.0.0.1:5678:5678"
     volumes:
       - n8n_data:/home/node/.n8n
+      - mail_files:/home/node/.n8n-files
       - ./workflows:/import/workflows:ro
 
   ollama:
@@ -65,4 +66,5 @@ services:
 volumes:
   pg_data:
   n8n_data:
+  mail_files:
   ollama_data:

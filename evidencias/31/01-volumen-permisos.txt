@@ -1,0 +1,17 @@
+# Criterio 1: volumen mail_files montado y escribible por node (2026-10-11 14:43 -05:00)
+$ docker compose exec -T -u root n8n chown node:node /home/node/.n8n-files   (linea del bootstrap)
+exit=0
+$ docker compose exec -T n8n ls -ld /home/node/.n8n-files
+drwxr-xr-x    2 node     node          4096 Oct 11 14:40 /home/node/.n8n-files
+$ docker compose exec -T n8n id
+uid=1000(node) gid=1000(node) groups=1000(node)
+$ docker compose exec -T n8n sh -c 'echo fake > /home/node/.n8n-files/escritura-node.txt && ls -l /home/node/.n8n-files'
+total 12
+-rw-r--r--    1 node     node             5 Oct 11 14:43 escritura-node.txt
+-rw-r--r--    1 node     node            55 Oct 11 14:40 prueba-31-n8n.txt
+-rw-r--r--    1 node     node            42 Oct 11 14:40 prueba-31.txt
+$ docker inspect mailhub-n8n-1 (montajes)
+bind  -> /import/workflows rw=false
+volume mailhub_n8n_data -> /home/node/.n8n rw=true
+volume mailhub_mail_files -> /home/node/.n8n-files rw=true
+

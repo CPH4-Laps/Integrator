@@ -1,0 +1,26 @@
+# Criterio 3: los archivos del volumen persisten tras reiniciar y recrear n8n (2026-10-11 14:44 -05:00)
+$ docker compose exec -T n8n sha256sum /home/node/.n8n-files/*   (antes)
+997890bc85c5796408ceb20b0ca75dabe6fe868136e926d24ad0f36aa424f99d  /home/node/.n8n-files/escritura-node.txt
+cab175eb6e629f6433d1d71a1e0d99251908fca80f5abf88125d6098e5da665d  /home/node/.n8n-files/prueba-31-n8n.txt
+e98688a28c63aa0c9fa428af0a37cf7801ea80a4c0cbf73a5d18b8a61a619d17  /home/node/.n8n-files/prueba-31.txt
+$ docker compose restart n8n
+Container mailhub-n8n-1  Restarting
+Container mailhub-n8n-1  Started
+$ docker compose exec -T n8n sha256sum /home/node/.n8n-files/*   (tras restart)
+997890bc85c5796408ceb20b0ca75dabe6fe868136e926d24ad0f36aa424f99d  /home/node/.n8n-files/escritura-node.txt
+cab175eb6e629f6433d1d71a1e0d99251908fca80f5abf88125d6098e5da665d  /home/node/.n8n-files/prueba-31-n8n.txt
+e98688a28c63aa0c9fa428af0a37cf7801ea80a4c0cbf73a5d18b8a61a619d17  /home/node/.n8n-files/prueba-31.txt
+$ docker compose up -d --force-recreate n8n
+Container mailhub-postgres-1  Running
+Container mailhub-n8n-1  Recreate
+Container mailhub-n8n-1  Recreated
+Container mailhub-postgres-1  Waiting
+Container mailhub-postgres-1  Healthy
+Container mailhub-n8n-1  Starting
+Container mailhub-n8n-1  Started
+$ docker compose exec -T n8n sha256sum /home/node/.n8n-files/*   (tras recrear el contenedor)
+997890bc85c5796408ceb20b0ca75dabe6fe868136e926d24ad0f36aa424f99d  /home/node/.n8n-files/escritura-node.txt
+cab175eb6e629f6433d1d71a1e0d99251908fca80f5abf88125d6098e5da665d  /home/node/.n8n-files/prueba-31-n8n.txt
+e98688a28c63aa0c9fa428af0a37cf7801ea80a4c0cbf73a5d18b8a61a619d17  /home/node/.n8n-files/prueba-31.txt
+$ docker compose exec -T n8n ls -ld /home/node/.n8n-files   (el dueno node se conserva)
+drwxr-xr-x    2 node     node          4096 Oct 11 14:43 /home/node/.n8n-files

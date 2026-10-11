@@ -170,6 +170,8 @@ Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.
 
 Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`.
 
+Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`, la única carpeta que pueden leer y escribir los nodos *Read/Write Files from Disk* (`N8N_RESTRICT_FILE_ACCESS_TO`, que en n8n 2.x ya vale `~/.n8n-files` por defecto). Ahí guardarán los adjuntos los workflows de la fase 2; ningún otro servicio monta ese volumen. Los binarios que pasan entre nodos tampoco se cargan en memoria: n8n 2.x los escribe en disco por defecto (modo `filesystem` de `N8N_DEFAULT_BINARY_DATA_MODE`, no hace falta configurarlo) en `/home/node/.n8n/storage`, dentro del volumen `n8n_data`. Un volumen nuevo se crea con dueño `root`; el bootstrap se lo pasa a `node`. Si levantas el stack sin el bootstrap, ejecuta una vez `docker compose exec -u root n8n chown node:node /home/node/.n8n-files`. Para comprobarlo, `tests/n8n/prueba-volumen-binarios.json` escribe y lee un archivo fake en el volumen (impórtalo con `n8n import:workflow` y ejecútalo desde la UI).
+
 ## Limitaciones conocidas
 
 - Sin importación del histórico: solo entra el correo recibido después de activar la ingesta.
@@ -187,6 +189,7 @@ docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con --profile ai),
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, set-mcp-token, validate-workflows
+tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 .cursor/mcp.json           Conexión MCP de Cursor
 ```
