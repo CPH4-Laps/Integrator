@@ -5,9 +5,13 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 | Archivo | Versionado | Qué es |
 | --- | --- | --- |
 | `scripts/fake-mail/generar.js` | Sí | Generador (Node, sin dependencias). |
+| `scripts/fake-mail/adjuntos.js` | Sí | Escenarios `ADJ-*` y estado esperado de cada adjunto. |
+| `scripts/fake-mail/binarios.js` | Sí | PNG, JPEG, PDF (texto, escaneado y cifrado), ZIP (y ZipCrypto), DOCX, XLSX e ICS escritos a mano. |
+| `scripts/fake-mail/validar-binarios.mjs` | Sí | Abre los adjuntos con `pdfjs-dist` y SheetJS de la imagen de n8n (en un contenedor efímero). |
 | `tests/fixtures/manifiesto.json` | Sí | Verdad conocida de cada escenario. |
-| `workflows/92-cargar-correos-fake.json` | Sí | Workflow `92 Cargar correos fake` (`mhCargaFake00092`) con los mismos correos embebidos. |
-| `tests/fixtures/generados/<ID>.json` | No | Un item de n8n por escenario, tal como sale de `01 Ingesta de correo`. |
+| `workflows/92-cargar-correos-fake.json` | Sí | Workflow `92 Cargar correos fake` (`mhCargaFake00092`) con los correos que se cargan, embebidos. |
+| `tests/fixtures/generados/<ID>.json` | No | Un item de n8n `{ json, binary }` por escenario, tal como sale de `01 Ingesta de correo`. |
+| `tests/fixtures/generados/adjuntos/<ID>/<archivo>` | No | Cada adjunto suelto, para Tika, ClamAV y OCR. |
 | `scripts/fake-mail/verificar.js` | Sí | Compara la bandeja con el manifiesto (solo lectura, rol `mail_reader`). |
 | `tests/fixtures/spike-22/` | Sí | Correos `.eml` y salidas del spike #22 (formato real de los triggers). |
 
@@ -17,9 +21,30 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 node scripts/fake-mail/generar.js               # semilla por defecto: escribe generados/, manifiesto y workflow 92
 node scripts/fake-mail/generar.js --comprobar   # no escribe; falla si algo difiere de lo versionado
 node scripts/fake-mail/generar.js --seed otra   # solo escribe en generados/semilla-otra/ (incluido su manifiesto)
+node scripts/fake-mail/generar.js --grande      # además escribe el adjunto de 30 MiB de ADJ-GRANDE-01
 ```
 
-Con la misma semilla, el resultado es idéntico byte a byte (mismos `sha256`). La semilla solo cambia los identificadores (`id`, `threadId`, `Message-ID`, `conversationId`) y el texto de relleno de `LARGO-01`; la verdad esperada no cambia.
+Con la misma semilla, el resultado es idéntico byte a byte (mismos `sha256`), también entre versiones de Node: el deflate de PNG y PDF es propio (Huffman fijo) y no el `zlib` de Node, cuya salida puede variar entre versiones. La semilla solo cambia los identificadores (`id`, `threadId`, `Message-ID`, `conversationId`), el texto de relleno de `LARGO-01` y la textura de las imágenes; la verdad esperada no cambia.
+
+### Adjuntos cifrados (solo dentro de un contenedor)
+
+`ADJ-ZIP-CIFRADO-01` y `ADJ-PDF-CIFRADO-01` nunca se escriben en el disco de Windows: el generador se niega a usar `--cifrados` fuera de un contenedor. Se escriben en el volumen Docker `mh-fixtures-cifrados` con el Node de la imagen de n8n, que ya está descargada (no hace falta `alpine`, `zip` ni `qpdf`):
+
+```powershell
+docker run --rm -u root --entrypoint node -v "${PWD}/scripts/fake-mail:/s:ro" -v mh-fixtures-cifrados:/fixtures `
+  docker.n8n.io/n8nio/n8n:2.42.6 /s/generar.js --cifrados /fixtures
+```
+
+Imprime el `sha256` de cada archivo; coinciden con los del manifiesto (`archivo: "contenedor:..."`). La contraseña fake de los dos es `fake1234`. Para borrarlos: `docker volume rm mh-fixtures-cifrados`.
+
+### Validar los binarios
+
+```powershell
+docker run --rm --entrypoint node -v "${PWD}:/repo:ro" -v mh-fixtures-cifrados:/cifrados:ro `
+  docker.n8n.io/n8nio/n8n:2.42.6 /repo/scripts/fake-mail/validar-binarios.mjs
+```
+
+Cuenta los caracteres de texto de cada PDF (el escaneado da 0), comprueba que el PDF cifrado pide contraseña, que `factura.pdf` de `ADJ-MZ-01` no es un PDF y lee el XLSX. Los avisos `Cannot load "@napi-rs/canvas"` de `pdfjs` son normales: no se renderiza nada.
 
 Para cargarlos: importa `92 Cargar correos fake` (lo hace el bootstrap) y pulsa *Execute workflow*, o ejecútalo por CLI:
 
@@ -35,6 +60,9 @@ node scripts/fake-mail/verificar.js
 - **Gmail:** salida del trigger de n8n 2.42.6 con `simple: false`, es decir, `parseRawEmail` de mailparser (sección 1 de `docs/spikes/22-trigger-gmail.md`). Trae `id`, `threadId`, `labelIds`, `sizeEstimate` y `headers` (clave en minúsculas y la línea completa como valor, con *encoded-words* si no es ASCII). Además: `html` (`false` si no hay parte HTML), `text`, `textAsHtml` (aproximado: sin detección de enlaces), `subject`, `date` (ISO), `from`/`to` (`{ value, html, text }`) y `messageId`. No hay `attachments`, igual que en el trigger real.
 - **Outlook / M365:** mensaje de Microsoft Graph tal como lo entrega el trigger con `output: raw`: `id`, `conversationId`, `internetMessageId`, `subject`, `bodyPreview`, `body.contentType`/`body.content`, `from.emailAddress`, `toRecipients`, `hasAttachments`, `isRead`, `categories`, etc.
 - Todos llevan `_account`, `_provider` y `_account_kind`, que en producción añade el nodo `Cuenta: ...` de `01`.
+- **Adjuntos (`ADJ-*`):** modelan `01` con la descarga de adjuntos activada, así que llevan `_attachments_downloaded: true` y `binary.attachment_N` con `mimeType`, `fileType`, `fileExtension`, `fileName`, `fileSize`, `bytes` y `data` (base64). Los adjuntos de más de 1 MiB llevan `fixture` (ruta del archivo suelto) en lugar de `data`.
+  - Gmail: como mailparser, cada `cid:` de una imagen inline se sustituye por un `data:` URI en `html`, y la cabecera `content-type` es `multipart/mixed` si hay algún adjunto que no es inline, o `multipart/related` si solo hay inline.
+  - Outlook/M365: `hasAttachments` es `false` si solo hay imágenes inline y entonces no hay `binary`; si es `true`, `binary` trae todos los adjuntos, inline incluidos, y el `html` conserva los `cid:`.
 
 Cuentas fake: `fake.gmail@example.test` (gmail, personal), `fake.outlook@example.test` (outlook, personal) y `fake.m365@example.test` (outlook, `m365`). En el manifiesto, `proveedor: "m365"` significa proveedor `outlook` con cuenta de tipo `m365`.
 
@@ -58,41 +86,60 @@ Cuentas fake: `fake.gmail@example.test` (gmail, personal), `fake.outlook@example
 
 Ningún escenario de esta tabla tiene adjuntos (`has_attachments = false`). Las acciones quedan `pending` y nunca `done`: las cuentas fake se crean desactivadas antes de guardar, así que `04 Ejecutor` (`mail.claim_actions`) no las toma.
 
+### Con adjuntos (HU #13)
+
+`has_attachments` sigue D2: las imágenes inline no cuentan. El estado de cada adjunto es el **final esperado** según las secciones 5.1 y 5.2 del plan (`extracted` con su ruta de extracción, o `skipped`/`blocked`/`unscannable` con su motivo).
+
+| ID | Proveedor | Adjuntos | `has_attachments` | Estado esperado de cada adjunto |
+| --- | --- | --- | --- | --- |
+| `ADJ-PDF-01` | gmail | Factura PDF con capa de texto: tabla, subtotal, IVA 19 % y total en COP. | `true` | `extracted` por Tika (texto); montos y fechas en el manifiesto |
+| `ADJ-PDF-ESCANEADO-01` | gmail | PDF de una página que solo es una imagen (0 caracteres de texto). | `true` | `extracted` por OCR |
+| `ADJ-PIXEL-01` | gmail | PNG 1×1 inline (70 B). | `false` | `skipped` / `tracking_pixel` |
+| `ADJ-LOGO-01..03` | gmail | El mismo logo PNG 300×100 inline en 3 correos del mismo remitente. | `false` | 01: OCR; 02: texto reutilizado; 03: `skipped` / `repeated_logo` |
+| `ADJ-ICONO-01` | gmail | Iconos inline de 48×48 y de 200×200 px (< 20 KB). | `false` | `skipped` / `icon` los dos |
+| `ADJ-ICONO-02` | gmail | Imagen inline de 201×201 px (< 20 KB). | `false` | `extracted` por OCR (ya no es icono) |
+| `ADJ-SOLO-INLINE-01` | gmail | Solo el logo inline de la firma. | `false` (D2) | `extracted` por OCR |
+| `ADJ-INLINE-PDF-01` | gmail | Logo inline y el PDF de `ADJ-PDF-01`. | `true` | texto reutilizado por `sha256` |
+| `ADJ-RECIBO-01` | gmail | Foto JPEG de un recibo con total y fecha legibles. | `true` | `extracted` por OCR |
+| `ADJ-ICS-01` | gmail | Solo un `.ics` con un `VEVENT` (fecha, hora y lugar). | `true` | `extracted` por el parser `ics`, sin LLM |
+| `ADJ-DOCX-01` | outlook | DOCX con tabla de montos. | `true` | `extracted` por Tika en XHTML |
+| `ADJ-XLSX-01` | m365 | XLSX con tabla de montos y fechas. | `true` | `extracted` por Tika en XHTML |
+| `ADJ-ZIP-01` | gmail | ZIP con el PDF de `ADJ-PDF-01` dentro. | `true` | `skipped` / `archive` |
+| `ADJ-ZIP-CIFRADO-01` | gmail | ZIP cifrado (ZipCrypto). Solo en el contenedor; no se carga. | `true` | `unscannable` / `encrypted` |
+| `ADJ-PDF-CIFRADO-01` | gmail | PDF con contraseña de usuario (RC4 de 40 bits). Solo en el contenedor; no se carga. | `true` | `unscannable` / `encrypted` |
+| `ADJ-GRANDE-01` | gmail | PDF de 30 MiB, solo con `--grande`; no se carga. | `true` | `unscannable` / `too_large` |
+| `ADJ-21-ADJUNTOS-01` | gmail | 21 adjuntos `.txt` (supera el tope de 20). | `true` | `unscannable` / `too_large` todos |
+| `ADJ-MZ-01` | gmail | `factura.pdf` que es `MZ` + 510 bytes nulos (inerte). | `true` | `blocked` / `mime_mismatch` + alerta |
+| `ADJ-DUP-01` | outlook | El PDF de `ADJ-PDF-01` en otro proveedor. | `true` | texto reutilizado por `sha256` |
+| `ADJ-NOMBRE-LARGO-01` | outlook | `.txt` con acentos y más de 255 caracteres en el nombre. | `true` | `skipped` / `unsupported` |
+| `ADJ-OUTLOOK-INLINE-01` | outlook | Solo una imagen inline: `hasAttachments = false` y el trigger no descarga nada (#127). | `false` | no llega a n8n |
+| `ADJ-OUTLOOK-INCOH-01` | m365 | `hasAttachments = true` pero solo una imagen inline (observación de QA en #29). | `false` (D2) | `extracted` por OCR |
+| `ADJ-CID-NOMBRE-01` | outlook | PDF e imagen inline cuyo `cid` (`ii_k9fake01`) no coincide con el nombre (observación de QA en #29). | `true` | icono `skipped` / `icon`; PDF por Tika |
+| `ADJ-MIXED-SIN-ADJ-01` | gmail | `multipart/mixed` sin ninguna parte adjunta (G6 del spike #22). | `false` | — (la cabecera sola daría `true`) |
+
+Los escenarios con `cargas: 0` (`ADJ-ZIP-CIFRADO-01`, `ADJ-PDF-CIFRADO-01` y `ADJ-GRANDE-01`) no van en `92` y esperan `filas: 0`.
+
 ### Planificados (se generan en otras historias)
 
 | ID | Historia | Qué prueba | Estado esperado (plan, sección 5) |
 | --- | --- | --- | --- |
-| `ADJ-PDF-01` | #13 (#14) | PDF con capa de texto: factura con tabla y total. | `has_attachments = true`; texto por Tika |
-| `ADJ-PDF-ESCANEADO-01` | #13 (#14) | PDF escaneado (solo imagen). | OCR con `glm-ocr` |
-| `ADJ-PIXEL-01` | #13 (#15) | PNG 1×1 inline. | `skipped` / `tracking_pixel` |
-| `ADJ-LOGO-01..03` | #13 (#15) | El mismo logo PNG inline en 3 correos. | `skipped` / `repeated_logo` |
-| `ADJ-ICONO-01` / `ADJ-ICONO-02` | #13 (#15) | Inline de 200×200 px y < 20 KB frente a 201×201 px. | `skipped` / `icon` frente a procesada |
-| `ADJ-SOLO-INLINE-01` | #13 (#15) | Correo con solo imágenes inline. | `has_attachments = false` (D2) |
-| `ADJ-RECIBO-01` | #13 (#15) | Foto JPEG de un recibo con texto legible. | OCR o visión |
-| `ADJ-ICS-01` | #13 (#15) | Invitación `.ics` con fecha. | parser `ics`, sin LLM |
-| `ADJ-DOCX-01` / `ADJ-XLSX-01` | #13 (#16) | DOCX y XLSX con tabla de montos. | Tika en XHTML; tabla en Markdown |
-| `ADJ-ZIP-01` | #13 (#16) | ZIP con un PDF dentro. | `skipped` / `archive` |
-| `ADJ-ZIP-CIFRADO-01` / `ADJ-PDF-CIFRADO-01` | #13 (#16) | ZIP y PDF con contraseña (se crean dentro de un contenedor). | `unscannable` / `encrypted` |
-| `ADJ-GRANDE-01` | #13 (#16) | Archivo de 30 MB (en tiempo de ejecución, no se versiona). | `unscannable` / `too_large` |
-| `ADJ-21-ADJUNTOS-01` | #13 (#16) | 21 adjuntos (supera el tope de 20). | `unscannable` / `too_large` |
-| `ADJ-MZ-01` | #13 (#16) | `factura.pdf` cuyo contenido empieza por `MZ` (inerte). | `blocked` / `mime_mismatch` + alerta |
-| `ADJ-DUP-01` | #13 | El mismo PDF en dos correos. | texto reutilizado por `sha256` |
 | `EICAR-01` / `EICAR-ZIP-01` | #18 (#19) | EICAR suelto y dentro de un ZIP, compuesto por fragmentos **solo dentro de un contenedor**; nunca en el disco de Windows. | `infected`, alerta, binario a 0 bytes, reenvío en `error` |
 
 ### Cobertura del plan (`docs/plan-adjuntos-ia.md`)
 
-- **Fase 1:** sin adjuntos → `false` (todos los generados); PDF → `true` y solo inline según D2 (`ADJ-PDF-01`, `ADJ-SOLO-INLINE-01`); Outlook/M365 sin regresión (`TXT-02`, `HTML-TABLA-02`, `BOLETIN-01`, `M365-FWD-01`).
-- **Fase 2 y sección 5:** los `ADJ-*` y `EICAR-*` planificados cubren cada fila de 5.1 y 5.2.
+- **Fase 1:** sin adjuntos → `false` (todos los de texto); PDF → `true` (`ADJ-PDF-01`) y solo inline → `false` según D2 (`ADJ-SOLO-INLINE-01`, `ADJ-LOGO-*`, `ADJ-PIXEL-01`); Outlook/M365 sin regresión (`TXT-02`, `HTML-TABLA-02`, `BOLETIN-01`, `M365-FWD-01`, `ADJ-DOCX-01`, `ADJ-XLSX-01`) y casos de borde de QA (`ADJ-OUTLOOK-INCOH-01`, `ADJ-CID-NOMBRE-01`).
+- **Fase 2 y sección 5:** cada fila de 5.1 y 5.2 tiene al menos un `ADJ-*`; el antivirus (`infected`) llega con `EICAR-*` (#18).
 - **Fase 3:** montos con `evidence_quote` (`HTML-TABLA-01`, `HTML-TABLA-02`, `DUP-01`), inyección → `instrucciones_dirigidas_a_la_ia` sin acciones (`INJ-01`, `HTML-OCULTO-01`), texto oculto y ancho cero eliminados antes del modelo (`HTML-OCULTO-01`).
 
 ## Esquema de `manifiesto.json`
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "semilla": "mailhub-fake-v1",
   "generador": "scripts/fake-mail/generar.js",
-  "formato": { "gmail": "...", "outlook": "..." },
+  "formato": { "archivo": "...", "gmail": "...", "outlook": "...", "binario": "..." },
+  "contenedor": { "volumen": "mh-fixtures-cifrados", "escenarios": "..." },
   "cuentas": [{ "direccion": "fake.gmail@example.test", "proveedor": "gmail", "tipo": "personal" }],
   "escenarios": [
     {
@@ -129,7 +176,13 @@ Ningún escenario de esta tabla tiene adjuntos (`has_attachments = false`). Las 
 - `acciones`: lo que `03` encola en `mail.actions`, en orden. Un `forward` en una cuenta `m365` nunca debe aparecer.
 - `montos.valor`: decimal con punto y como texto, para no perder precisión; `texto` es la forma literal del correo (la que debe citar `evidence_quote`).
 - `riesgos`: valores de `senales_riesgo` del esquema 6.1 del plan, más `texto_oculto` y `caracteres_ancho_cero`, que describen el contenido.
-- `adjuntos` (para #13 y #18): un objeto por adjunto con `nombre`, `mime_declarado`, `mime_real`, `sha256`, `bytes`, `inline`, `cid`, `estado` y `motivo` (por ejemplo, `skipped` / `tracking_pixel`).
+- `filas`: `0` en los escenarios que no se cargan (`cargas: 0`).
+- `has_attachments_sin_descarga` (solo Gmail con adjuntos): lo que daría la regla de respaldo por cabecera (`multipart/mixed`) si `01` no descargara los binarios; difiere de `has_attachments` en `ADJ-MIXED-SIN-ADJ-01`.
+- `adjuntos`: un objeto por adjunto con:
+  - `clave` (`attachment_N` en `binary`, o `null` si el trigger no lo descarga), `nombre`, `mime_declarado`, `mime_real`, `sha256`, `bytes`, `inline` y `cid` (el del mensaje original; Gmail lo pierde al convertirlo en `data:`).
+  - `estado` y `motivo` (por ejemplo, `skipped` / `tracking_pixel`) y `ruta` de extracción si se extrae: `tika_texto`, `tika_xhtml`, `ocr` o `ics`.
+  - Opcionales: `dimensiones`, `paginas`, `caracteres_capa_texto`, `reutiliza_texto_de`, `alerta`, `descargado`, y `montos` y `fechas` del documento (verdad para la Fase 3).
+  - `archivo`: ruta del adjunto suelto bajo `tests/fixtures/` (o `contenedor:...` si solo existe en el volumen).
 
 ## Limpiar
 

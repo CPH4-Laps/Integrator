@@ -1,0 +1,35 @@
+# 1) El generador escribe los cifrados solo dentro de un contenedor efímero, en el volumen mh-fixtures-cifrados
+$ docker run --rm -u root --entrypoint node -v C:\Code\Davi\Integrator-dev/scripts/fake-mail:/s:ro -v mh-fixtures-cifrados:/fixtures docker.n8n.io/n8nio/n8n:2.42.6 /s/generar.js --cifrados /fixtures
+0d6cfcce6e80474a71bcbf4c95e9a3f46e9d0614a0db4a3d4b92a0ccae1d001b  /fixtures/ADJ-ZIP-CIFRADO-01.json
+d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89  /fixtures/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+00d9bb41706793aa8bd329463c73529910c81bc10a93e345ded5e98fba13803d  /fixtures/ADJ-PDF-CIFRADO-01.json
+85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c  /fixtures/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+
+4 archivos cifrados escritos en /fixtures.
+(código de salida 0)
+
+# 2) sha256 esperados en el manifiesto (calculados en memoria en el host, Node 18; el contenedor usa Node 26)
+0d6cfcce6e80474a71bcbf4c95e9a3f46e9d0614a0db4a3d4b92a0ccae1d001b  contenedor:generados/ADJ-ZIP-CIFRADO-01.json
+d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89  contenedor:generados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+00d9bb41706793aa8bd329463c73529910c81bc10a93e345ded5e98fba13803d  contenedor:generados/ADJ-PDF-CIFRADO-01.json
+85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c  contenedor:generados/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+
+# 3) Fuera de un contenedor se niega a escribirlos (y no crea el directorio)
+$ node scripts/fake-mail/generar.js --cifrados C:\Users\hilde\AppData\Local\Temp\mh-no-debe-existir
+C:\Code\Davi\Integrator-dev\scripts\fake-mail\generar.js:768
+    throw new Error('--cifrados solo se ejecuta dentro de un contenedor: esos archivos no deben tocar el disco del host.');
+Error: --cifrados solo se ejecuta dentro de un contenedor: esos archivos no deben tocar el disco del host.
+(código de salida 1)
+existe el directorio: false
+
+# 4) Ningún archivo cifrado en el disco de Windows
+tests/fixtures/generados/ADJ-ZIP-CIFRADO-01.json existe: false
+tests/fixtures/generados/adjuntos/ADJ-PDF-CIFRADO-01 existe: false
+
+# 5) El ZIP cifrado se lee desde el volumen y se abre con zipfile de Python en memoria
+$ node C:\Users\hilde\AppData\Local\Temp\mh\zipcheck.js C:\Code\Davi\Integrator-dev\tests\fixtures\manifiesto.json
+entrada factura-FE-2026-0101.pdf cifrada True
+sin clave: File <ZipInfo filename='factura-FE-2026-0101.pdf' file_size=2194 compress_size=2206> is encrypted, password required for extraction
+con la clave fake: sha256 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1 bytes 2194
+sha256 esperado (PDF de ADJ-PDF-01): 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1
+(código de salida 0)
