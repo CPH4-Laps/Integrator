@@ -1,0 +1,61 @@
+# Evidencia issue #96 paso 06
+# Comando: docker exec mailhub-n8n-1 sh -c "cd '/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/dist/nodes' && echo '== Microsoft/Outlook/trigger/GenericFunctions.js 14-24' && sed -n '14,24p' Microsoft/Outlook/trigger/GenericFunctions.js && echo '== 63-73' && sed -n '63,73p' Microsoft/Outlook/trigger/GenericFunctions.js && echo '== Microsoft/Outlook/v2/transport/index.js 129-153 (139: hasAttachments === true)' && sed -n '129,153p' Microsoft/Outlook/v2/transport/index.js && echo '== Set/v2/helpers/utils.js 49-51' && sed -n '49,51p' Set/v2/helpers/utils.js"
+# Fecha: 2026-10-11 14:37:48 -05:00
+# Rama: HEAD  Commit: 03345ad
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+== Microsoft/Outlook/trigger/GenericFunctions.js 14-24
+        if (output === 'fields') {
+            const fields = this.getNodeParameter('fields');
+            if (options.downloadAttachments) {
+                fields.push('hasAttachments');
+            }
+            qs.$select = fields.join(',');
+        }
+        if (output === 'simple') {
+            qs.$select =
+                'id,conversationId,subject,bodyPreview,from,toRecipients,categories,hasAttachments';
+        }
+== 63-73
+        if (output === 'simple') {
+            responseData = (0, utils_1.simplifyOutputMessages)(responseData);
+        }
+        let executionData = [];
+        if (options.downloadAttachments) {
+            const prefix = options.attachmentsPrefix || 'attachment_';
+            // Poll context: 0 is the transport's fallback read, not an item index.
+            executionData = await transport_1.downloadAttachments.call(this, responseData, prefix, 0);
+        }
+        else {
+            executionData = this.helpers.returnJsonArray(responseData);
+== Microsoft/Outlook/v2/transport/index.js 129-153 (139: hasAttachments === true)
+async function downloadAttachments(messages, prefix, itemIndex) {
+    const elements = [];
+    if (!Array.isArray(messages)) {
+        messages = [messages];
+    }
+    for (const message of messages) {
+        const element = {
+            json: message,
+            binary: {},
+        };
+        if (message.hasAttachments === true) {
+            const attachments = await microsoftApiRequestAllItems.call(this, 'value', 'GET', `/messages/${message.id}/attachments`, itemIndex, {});
+            for (const [index, attachment] of attachments.entries()) {
+                const response = await microsoftApiRequest.call(this, 'GET', `/messages/${message.id}/attachments/${attachment.id}/$value`, itemIndex, undefined, {}, undefined, {}, { encoding: null, resolveWithFullResponse: true });
+                const data = Buffer.from(response.body, 'utf8');
+                element.binary[`${prefix}${index}`] = await this.helpers.prepareBinaryData(data, attachment.name, attachment.contentType);
+            }
+        }
+        if (Object.keys(element.binary).length === 0) {
+            delete element.binary;
+        }
+        elements.push(element);
+    }
+    return elements;
+}
+== Set/v2/helpers/utils.js 49-51
+    const includeBinary = (nodeVersion >= 3.4 && !options.stripBinary && options.include !== 'none') ||
+        (nodeVersion < 3.4 && !!options.includeBinary);
+    if (includeBinary && inputItem.binary !== undefined) {
