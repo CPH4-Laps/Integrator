@@ -1,0 +1,80 @@
+# Evidencia issue #137 paso 01
+# Comando: CP-13-11 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:34:25 -05:00
+# Rama: HEAD  Commit: 78a6efb
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node scripts/fake-mail/generar.js --grande  (x2, borrando generados/ entre medias) ; Get-FileHash SHA256 ; comparar
+1.a ejecucion exit=0
+2.a ejecucion exit=0
+archivos comparados: 83 / 83   distintos: 0
+30 MiB: BCF532087EDEF00A... igual en ambas: True
+ok  82 archivos coinciden con la semilla mailhub-fake-v1.
+--comprobar exit=0
+git status --porcelain: (vacio)
+
+PS> rg -n "require\(|from '|import\(" scripts/fake-mail
+scripts/fake-mail\verificar.js:9:const { execFileSync } = require('child_process');
+scripts/fake-mail\verificar.js:10:const path = require('path');
+scripts/fake-mail\verificar.js:12:const manifiesto = require(path.join(__dirname, '..', '..', 'tests', 'fixtures', 'manifiesto.json'));
+scripts/fake-mail\validar-binarios.mjs:8:import fs from 'node:fs';
+scripts/fake-mail\validar-binarios.mjs:9:import path from 'node:path';
+scripts/fake-mail\validar-binarios.mjs:10:import { pathToFileURL } from 'node:url';
+scripts/fake-mail\validar-binarios.mjs:29:const pdfjs = await import(pathToFileURL(path.join(paquete('pdfjs-dist@', 'pdfjs-dist'), 'legacy/build/pdf.mjs')).href);
+scripts/fake-mail\validar-binarios.mjs:30:const XLSX = (await import(pathToFileURL(path.join(paquete('@e965+xlsx@', '@e965/xlsx'), 'xlsx.mjs')).href));
+scripts/fake-mail\adjuntos.js:5:const b = require('./binarios');
+scripts/fake-mail\binarios.js:6:const crypto = require('crypto');
+scripts/fake-mail\generar.js:24:const crypto = require('crypto');
+scripts/fake-mail\generar.js:25:const fs = require('fs');
+scripts/fake-mail\generar.js:26:const path = require('path');
+scripts/fake-mail\generar.js:27:const { escenariosAdjuntos, MIB } = require('./adjuntos');
+
+PS> # modulos no nativos (validar-binarios.mjs se excluye: corre en la imagen de n8n con pdfjs-dist y SheetJS de esa imagen)
+modulos usados: ./adjuntos, ./binarios, child_process, crypto, fs, path
+no nativos ni relativos: 0
+package.json en la raiz: False
+
+PS> docker exec mh-qa-tools sh cp1311.sh   # pasos 3-5: exiftool, pdfinfo y dominios del texto extraible (ejecutado a las 16:31)
+--- Paso 3: exiftool en los JPEG (GPS, camara, software)
+./adjuntos/ADJ-RECIBO-01/recibo-0815.jpg:
+   etiquetas EXIF/GPS/XMP presentes: 0
+--- Paso 4: pdfinfo de todos los PDF (Author, Creator, Producer, Title)
+./adjuntos/ADJ-CID-NOMBRE-01/orden-compra-OC-2026-077.pdf:
+./adjuntos/ADJ-DUP-01/factura-FE-2026-0101.pdf:
+./adjuntos/ADJ-GRANDE-01/informe-anual-grande.pdf:
+./adjuntos/ADJ-INLINE-PDF-01/factura-FE-2026-0101.pdf:
+./adjuntos/ADJ-MZ-01/factura.pdf: (MZ, no es PDF; omitido)
+./adjuntos/ADJ-PDF-01/factura-FE-2026-0101.pdf:
+./adjuntos/ADJ-PDF-ESCANEADO-01/factura-FE-2026-0102-escaneada.pdf:
+--- Paso 5: texto extraible (PDF, DOCX, XLSX, ICS, TXT, ZIP interno, JSON de correos)
+bytes de texto analizados: 371281
+correos encontrados por dominio:
+    167 example.test
+     35 suministros-ficticios.example.test
+     34 personas.example.test
+     22 agenda-ficticia.example.test
+     21 marca-ficticia.example.test
+     14 tienda-ficticia.example.test
+     14 almendros.example.test
+     12 empresa-ficticia.example.test
+     10 proveedor-ficticio.example.test
+      7 pagos-urgentes.example.test
+      7 documentos-ficticios.example.test
+      7 almacen-ficticio.example.test
+      3 noticias-ficticias.example.test
+      3 northwind-ficticia.example.test
+      3 cuentas-seguras.example.test
+      3 climatizacion-ficticia.example.test
+      3 banco.example.test
+      2 malicioso.example.test
+correos con dominio que NO termina en example.test:
+URLs encontradas por host:
+      3 tienda-ficticia.example.test
+      1 noticias-ficticias.example.test
+      1 cuentas-seguras.example.test
+URLs con host que NO termina en example.test:
+---
+exit_code: 0
+elapsed_ms: 185244
+ended_at: 2026-10-11T21:34:01.960Z
+---
