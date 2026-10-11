@@ -1,0 +1,55 @@
+# Evidencia issue #101 paso 01
+# Comando: CP-23-01 - PR #141 @ 8c8184d
+# Fecha: 2026-10-11 15:13:58 -05:00
+# Rama: HEAD  Commit: 8c8184d
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1 (host)
+name, driver_version, memory.total [MiB]
+NVIDIA GeForce RTX 4050 Laptop GPU, 610.78, 6141 MiB
+
+PS> # Paso 2
+58:  ollama:
+59:    image: ollama/ollama:latest
+61:    profiles: ["ai"]
+77:            - driver: nvidia
+78:              count: all
+79:              capabilities: [gpu]
+
+PS> # Paso 3: docker compose --profile ai up -d (compose de la rama + develop con #142)
+ Container mailhub-postgres-1  Running
+ Container mailhub-ollama-1  Running
+ Container mailhub-n8n-1  Running
+ Container mailhub-postgres-1  Waiting
+ Container mailhub-postgres-1  Healthy
+SERVICE    STATE     STATUS
+n8n        running   Up 4 minutes
+ollama     running   Up 28 minutes
+postgres   running   Up 4 minutes (healthy)
+DeviceRequests=[{"Driver":"nvidia","Count":-1,"DeviceIDs":null,"Capabilities":[["gpu"]],"Options":null}]
+
+PS> # Paso 4
+Sun Oct 11 20:13:58 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 610.55                 KMD Version: 610.78        CUDA UMD Version: 13.3     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 4050 ...    On  |   00000000:01:00.0 Off |                  N/A |
+| N/A   49C    P8              1W /   45W |     626MiB /   6141MiB |      0%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+
+PS> # Paso 5
+name, memory.total [MiB], memory.used [MiB]
+NVIDIA GeForce RTX 4050 Laptop GPU, 6141 MiB, 626 MiB
