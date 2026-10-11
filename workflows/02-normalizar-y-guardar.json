@@ -1,0 +1,122 @@
+{
+  "id": "mhNormalizarGua2",
+  "name": "02 Normalizar y guardar",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodes": [
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0201",
+      "name": "Llamado desde ingesta",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0202",
+      "name": "Normalizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0],
+      "parameters": {
+        "jsCode": "const MAX_BODY = 20000;\nconst MAX_SNIPPET = 500;\n\nconst clip = (value, max) => (value == null ? null : String(value).slice(0, max));\n\nconst htmlToText = (html) => String(html || '')\n  .replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<br\\s*\\/?>/gi, '\\n')\n  .replace(/<\\/(p|div|tr|li|h\\d)>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/gi, ' ')\n  .replace(/&lt;/gi, '<')\n  .replace(/&gt;/gi, '>')\n  .replace(/&quot;/gi, '\"')\n  .replace(/&#39;/gi, \"'\")\n  .replace(/&amp;/gi, '&')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/\\n\\s*\\n+/g, '\\n\\n')\n  .trim();\n\nconst oneLine = (value) => (value == null ? null : String(value).replace(/\\s+/g, ' ').trim());\n\n// Acepta \"Nombre <a@b.com>, c@d.com\", el formato de mailparser ({ value: [...] }) y el de Graph ({ emailAddress }).\nfunction parseAddresses(value) {\n  if (!value) return [];\n  if (Array.isArray(value)) return value.flatMap(parseAddresses);\n  if (typeof value === 'object') {\n    if (Array.isArray(value.value)) return value.value.flatMap(parseAddresses);\n    const ea = value.emailAddress ?? value;\n    return ea.address ? [{ address: String(ea.address).toLowerCase(), name: ea.name || null }] : [];\n  }\n  return String(value).split(/,(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)/).map((part) => {\n    const match = part.match(/^\\s*\"?([^\"<]*?)\"?\\s*<([^>]+)>\\s*$/);\n    if (match) return { address: match[2].trim().toLowerCase(), name: match[1].trim() || null };\n    const address = part.trim().toLowerCase();\n    return address.includes('@') ? { address, name: null } : null;\n  }).filter(Boolean);\n}\n\nfunction toIso(value) {\n  const date = value instanceof Date ? value : new Date(value);\n  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();\n}\n\nfunction fromGmail(m) {\n  const labels = m.labelIds ?? (m.labels || []).map((label) => label.id ?? label);\n  const text = m.text ?? (m.html ? htmlToText(m.html) : null);\n  const from = parseAddresses(m.from ?? m.From)[0] || {};\n  const received = m.date ?? (m.internalDate ? Number(m.internalDate) : null);\n  return {\n    provider: 'gmail',\n    message_id: m.id,\n    internet_message_id: m.messageId ?? null,\n    thread_id: m.threadId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.to ?? m.To).map((a) => a.address),\n    cc_addrs: parseAddresses(m.cc ?? m.Cc).map((a) => a.address),\n    subject: m.subject ?? m.Subject ?? null,\n    snippet: clip(oneLine(m.snippet ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.snippet, MAX_BODY),\n    has_attachments: Array.isArray(m.attachments) && m.attachments.length > 0,\n    is_read: !labels.includes('UNREAD'),\n    labels,\n    received_at: toIso(received ?? Date.now()),\n    raw: { id: m.id, threadId: m.threadId ?? null, labelIds: labels, headers: m.headers ?? null, sizeEstimate: m.sizeEstimate ?? null },\n  };\n}\n\nfunction fromOutlook(m) {\n  const body = m.body?.content ?? null;\n  const text = body == null ? null : (String(m.body.contentType).toLowerCase() === 'html' ? htmlToText(body) : body);\n  const from = parseAddresses(m.from ?? m.sender)[0] || {};\n  const { body: _body, _account, _provider, _account_kind, ...raw } = m;\n  return {\n    provider: 'outlook',\n    message_id: m.id,\n    internet_message_id: m.internetMessageId ?? null,\n    thread_id: m.conversationId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.toRecipients).map((a) => a.address),\n    cc_addrs: parseAddresses(m.ccRecipients).map((a) => a.address),\n    subject: m.subject ?? null,\n    snippet: clip(oneLine(m.bodyPreview ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.bodyPreview, MAX_BODY),\n    has_attachments: Boolean(m.hasAttachments),\n    is_read: typeof m.isRead === 'boolean' ? m.isRead : null,\n    labels: m.categories ?? [],\n    received_at: toIso(m.receivedDateTime ?? Date.now()),\n    raw,\n  };\n}\n\nreturn $input.all().map(({ json: m }) => {\n  const provider = m._provider;\n  const account = String(m._account || '').trim().toLowerCase();\n  if (!account.includes('@') || !['gmail', 'outlook'].includes(provider)) {\n    throw new Error('Faltan _account/_provider: revisa el nodo \"Cuenta: ...\" que va después del trigger en \"01 Ingesta de correo\".');\n  }\n  const email = provider === 'gmail' ? fromGmail(m) : fromOutlook(m);\n  if (!email.message_id) {\n    throw new Error(`Correo sin id recibido para ${account}`);\n  }\n  return {\n    json: { ...email, account, account_kind: m._account_kind === 'm365' ? 'm365' : 'personal' },\n  };\n});\n"
+      }
+    },
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0203",
+      "name": "Guardar en bandeja",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [480, 0],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM mail.upsert_email($1::jsonb);",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0204",
+      "name": "Solo nuevos",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [720, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3d8f1c4-7e2a-4a0b-9c11-5d2e6f7a0204",
+              "leftValue": "={{ $json.inserted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0205",
+      "name": "Aplicar reglas",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [960, 0],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "mhReglasCorreo03",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Llamado desde ingesta": {
+      "main": [[{ "node": "Normalizar", "type": "main", "index": 0 }]]
+    },
+    "Normalizar": {
+      "main": [[{ "node": "Guardar en bandeja", "type": "main", "index": 0 }]]
+    },
+    "Guardar en bandeja": {
+      "main": [[{ "node": "Solo nuevos", "type": "main", "index": 0 }]]
+    },
+    "Solo nuevos": {
+      "main": [[{ "node": "Aplicar reglas", "type": "main", "index": 0 }]]
+    }
+  }
+}

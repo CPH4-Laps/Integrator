@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "mailhub": {
+      "url": "http://localhost:5678/mcp/mailhub",
+      "headers": {
+        "Authorization": "Bearer ${env:MAILHUB_MCP_TOKEN}"
+      }
+    }
+  }
+}
