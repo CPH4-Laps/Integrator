@@ -1,0 +1,471 @@
+#!/usr/bin/env node
+// Prueba del workflow 09 (antivirus de adjuntos, #48) y de la migración 004 (C6, #51) en un proyecto efímero
+// (mailhub-prueba-09-<hex>) levantado desde el docker-compose.yml real con perfil av y sin puertos publicados:
+// Postgres con las migraciones aplicadas por scripts/migrate.ps1, n8n con 09 importado y ClamAV con su propio
+// volumen de firmas. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
+// Los adjuntos (EICAR incluido) se generan dentro del contenedor de n8n; nunca en el disco de Windows.
+// Uso (Windows, Docker Desktop): node tests/av/probar-09.js [--semilla <volumen de firmas>] [--salida <archivo.txt>]
+'use strict';
+
+const { execFile, spawnSync } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
+const WORKFLOW = path.join(RAIZ, 'workflows', '09-antivirus-adjuntos.json');
+const PROYECTO = `mailhub-prueba-09-${crypto.randomBytes(3).toString('hex')}`;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-09-'));
+const ENV = path.join(TMP, 'prueba.env');
+const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
+const C = {
+  pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, clamd: `${PROYECTO}-clamd-1`,
+  rest: `${PROYECTO}-clamav-rest-1`, freshclam: `${PROYECTO}-freshclam-1`,
+};
+const ID09 = 'mhAntivirusAdj09';
+const DIR = '/home/node/.n8n-files/prueba-09';
+const CUENTA = 'prueba.av@example.test';
+const VACIO = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
+const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
+const SEMILLA = argumento('--semilla');
+const SALIDA = argumento('--salida');
+
+let fallos = 0;
+const lineas = [];
+function log(texto = '') {
+  const limpio = String(texto).split(TMP).join('<tmp>').split(RAIZ).join('<repo>');
+  lineas.push(limpio);
+  console.log(limpio);
+}
+function ok(condicion, texto, detalle) {
+  if (!condicion) fallos++;
+  log(`${condicion ? 'ok   ' : 'FALLO'} ${texto}${detalle !== undefined && detalle !== '' ? `: ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
+}
+
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const segundos = (t) => ((Date.now() - t) / 1000).toFixed(1);
+
+function ejecutar(cmd, args, { entrada, tiempo = 0 } = {}) {
+  return new Promise((resolver) => {
+    const hijo = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: tiempo, windowsHide: true },
+      (error, stdout, stderr) => resolver({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: stderr || '' }));
+    if (entrada !== undefined) hijo.stdin.end(entrada);
+  });
+}
+const docker = (args, opciones) => ejecutar('docker', args, opciones);
+const compose = (args, opciones) => docker(['compose', '--project-directory', RAIZ, '-f', COMPOSE, '-f', OVERRIDE,
+  '--env-file', ENV, '-p', PROYECTO, '--profile', 'av', ...args], opciones);
+
+async function salud(contenedor) {
+  const r = await docker(['inspect', '-f', '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}', contenedor]);
+  return r.status === 0 ? r.out.trim() : 'ausente';
+}
+async function esperarSalud(contenedores, maxMs = 180000) {
+  const t = Date.now();
+  const pendientes = new Set(contenedores);
+  while (pendientes.size && Date.now() - t < maxMs) {
+    for (const c of [...pendientes]) if ((await salud(c)) === 'healthy') pendientes.delete(c);
+    if (pendientes.size) await dormir(1000);
+  }
+  return { ok: pendientes.size === 0, s: segundos(t), faltan: [...pendientes] };
+}
+
+// SQL con psql dentro del contenedor (socket local). Usuario: superusuario de la prueba o mail_app / mail_reader.
+async function sql(texto, usuario = 'prueba') {
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
+  return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
+}
+async function valor(texto, usuario) {
+  const r = await sql(texto, usuario);
+  if (!r.ok) throw new Error(`SQL (${usuario || 'prueba'}): ${r.err}\n${texto}`);
+  return r.out;
+}
+const filas = async (texto, usuario) => {
+  const out = await valor(`SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, usuario);
+  return JSON.parse(out);
+};
+const lit = (obj) => `$j$${JSON.stringify(obj)}$j$::jsonb`;
+
+let secuencia = 0;
+async function correo(clave, conAdjuntos = true) {
+  secuencia++;
+  return Number(await valor(`INSERT INTO mail.emails (provider, account, message_id, from_addr, subject, body_text, has_attachments, received_at)
+    VALUES ('gmail', '${CUENTA}', 'prueba-09-${secuencia}-${clave}', 'proveedor@example.test', 'Prueba 09 ${clave}',
+            'Correo fake de la prueba del antivirus (example.test).', ${conAdjuntos}, now()) RETURNING id;`));
+}
+async function accion(emailId, tipo, extra = '') {
+  const payload = tipo === 'forward' ? `'{"to": "destino@example.test"}'` : tipo === 'add_labels' ? `'{"labels": ["prueba-09"]}'` : `'{}'`;
+  return Number(await valor(`INSERT INTO mail.actions (provider, account, email_id, action, payload, source${extra ? ', status, attempts, updated_at' : ''})
+    VALUES ('gmail', '${CUENTA}', ${emailId ?? 'NULL'}, '${tipo}', ${payload}, 'manual'${extra}) RETURNING id;`));
+}
+async function registrar(emailId, adjuntos) {
+  return JSON.parse(await valor(`SELECT mail.register_attachments(${lit({ email_id: emailId, attachments: adjuntos })});`, 'mail_app'));
+}
+const reclamarAcciones = async () => (await filas('SELECT id, action FROM mail.claim_actions(100)', 'mail_app')).map((a) => a.id);
+const adjunto = async (emailId, parte = 0) => (await filas(`SELECT id, status, status_reason, av_engine, av_signature, av_scanned_at, attempts, last_error, storage_path
+  FROM mail.attachments WHERE email_id = ${emailId} AND part_index = ${parte}`))[0];
+
+async function ejecutar09() {
+  const t = Date.now();
+  const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', `--id=${ID09}`, '--rawOutput'], { tiempo: 900000 });
+  const ms = Date.now() - t;
+  const i = r.out.indexOf('{');
+  let datos = null;
+  try { datos = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { datos = null; }
+  const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-600));
+  return { ms, datos, error, runData: datos?.data?.resultData?.runData ?? {} };
+}
+const tamanos = async () => {
+  const r = await docker(['exec', C.n8n, 'sh', '-c', `cd ${DIR} && stat -c '%s %n' *`]);
+  return Object.fromEntries(r.out.trim().split('\n').filter(Boolean).map((l) => { const [s, n] = l.split(' '); return [n, Number(s)]; }));
+};
+
+const E = {};
+let M = {};
+let MOTOR = null;
+let edadFirmasDias = null;
+
+const pasos = {
+  async preparar() {
+    log(`# Prueba del workflow 09 y la migracion 004 (#48): proyecto ${PROYECTO}`);
+    fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
+      'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
+      `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, ''].join('\n'));
+    fs.writeFileSync(OVERRIDE, 'services:\n  postgres:\n    ports: !reset []\n  n8n:\n    ports: !reset []\n');
+    const config = await compose(['config', '--format', 'json']);
+    const servicios = JSON.parse(config.out).services;
+    const publicados = Object.entries(servicios).filter(([, s]) => (s.ports || []).length).map(([n]) => n);
+    ok(config.status === 0 && publicados.length === 0, 'proyecto sin puertos publicados (postgres y n8n con ports: !reset [])', publicados.join(', '));
+    if (SEMILLA) {
+      const imagen = servicios.clamd.image;
+      const vol = `${PROYECTO}_clam_db`;
+      await docker(['volume', 'create', '--label', `com.docker.compose.project=${PROYECTO}`, '--label', 'com.docker.compose.volume=clam_db', vol]);
+      const r = await docker(['run', '--rm', '-v', `${SEMILLA}:/de:ro`, '-v', `${vol}:/a`, '--entrypoint', 'cp', imagen, '-a', '/de/.', '/a/']);
+      ok(r.status === 0, `firmas copiadas de ${SEMILLA} (sin descarga)`, r.err);
+    }
+  },
+
+  async levantar() {
+    log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)');
+    const t = Date.now();
+    const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
+    ok(up.status === 0, `stack efimero healthy en ${segundos(t)} s`, up.status === 0 ? '' : up.err.slice(-1500));
+    if (up.status !== 0) throw new Error('no arranco');
+    const m = await valor("SELECT 1;");
+    ok(m === '1', 'postgres responde');
+  },
+
+  async migrar() {
+    log('\n## Migraciones con scripts/migrate.ps1 -Container');
+    const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
+      '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
+    ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && /Aplicada 004-antivirus-reenvios/.test(r.out),
+      'aplica 001-adjuntos y 004-antivirus-reenvios', r.out.trim());
+    ok(await valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;") === '001-adjuntos,004-antivirus-reenvios',
+      'mail.schema_migrations: 001-adjuntos,004-antivirus-reenvios');
+    await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal'),
+      ('outlook', 'equipo@empresa.example.test', 'm365');`);
+  },
+
+  async sqlC6() {
+    log('\n## C6 (#51): claim_actions retiene reenvios con adjuntos no seguros; el resto igual');
+    const sin = await correo('c6-sin-adjuntos', false);
+    const pend = await correo('c6-adjunto-pendiente');
+    const noReg = await correo('c6-adjuntos-sin-registrar');
+    await registrar(pend, [{ part_index: 0, filename: 'factura.pdf', size_bytes: 10, sha256: 'a'.repeat(64), storage_path: 'c6/factura.pdf' }]);
+    const ids = {
+      fwdSin: await accion(sin, 'forward'), lblSin: await accion(sin, 'add_labels'),
+      fwdPend: await accion(pend, 'forward'), lblPend: await accion(pend, 'add_labels'), leido: await accion(pend, 'mark_read'),
+      archivar: await accion(pend, 'archive'), borrador: await accion(pend, 'draft_reply'), nuevo: await accion(null, 'draft_new'),
+      fwdNoReg: await accion(noReg, 'forward'),
+      fwdReintento: await accion(pend, 'forward', ", 'error', 1, now() - interval '10 minutes'"),
+      lblReintento: await accion(pend, 'add_labels', ", 'error', 1, now() - interval '10 minutes'"),
+    };
+    const reclamadas = new Set(await reclamarAcciones());
+    const esperadas = ['fwdSin', 'lblSin', 'lblPend', 'leido', 'archivar', 'borrador', 'nuevo', 'lblReintento'];
+    const retenidas = ['fwdPend', 'fwdNoReg', 'fwdReintento'];
+    ok(esperadas.every((k) => reclamadas.has(ids[k])), 'se reclaman igual: etiquetas, leido, archivar, borradores, draft_new, reintento de etiquetas y forward sin adjuntos',
+      esperadas.filter((k) => !reclamadas.has(ids[k])).join(', '));
+    ok(retenidas.every((k) => !reclamadas.has(ids[k])), 'no se reclaman: forward con adjunto pending, con adjuntos sin registrar ni su reintento',
+      retenidas.filter((k) => reclamadas.has(ids[k])).join(', '));
+    ok(reclamadas.size === esperadas.length, `exactamente ${esperadas.length} acciones reclamadas`, String(reclamadas.size));
+
+    const def = await valor("SELECT pg_get_functiondef('mail.claim_actions(int)'::regprocedure);");
+    ok(/a\.action <> 'forward' OR mail\.attachments_safe\(a\.email_id\)/.test(def) && /RETURNS TABLE\(id bigint, provider text, account text, action text, payload jsonb, email jsonb\)/.test(def.replace(/\s+/g, ' ')),
+      'misma firma de retorno (el JSON de 04 no cambia) y filtro C6 en el WHERE');
+    ok(await valor("SELECT has_function_privilege('mail_app', 'mail.claim_actions(int)', 'EXECUTE');") === 't', 'mail_app conserva EXECUTE sobre claim_actions');
+    await valor('DELETE FROM mail.emails WHERE id IN (' + [sin, pend, noReg].join(',') + "); DELETE FROM mail.actions WHERE action = 'draft_new';");
+  },
+
+  async sqlFunciones() {
+    log('\n## Funciones nuevas de la 004 y guardas de la 001');
+    const hace = (dias) => new Date(Date.now() - dias * 86400000).toISOString();
+    const comprobar = (p) => valor(`SELECT mail.check_av_signatures(${lit(p)});`, 'mail_app').then(JSON.parse);
+    let r = await comprobar({ av_engine: 'ClamAV 1.5.4/1/fake', db_date: hace(1), max_age_days: 3 });
+    ok(r.stale === false && r.alerted === false, 'firmas de hace 1 dia con limite 3: sin alerta', JSON.stringify(r));
+    r = await comprobar({ av_engine: 'ClamAV 1.5.4/1/fake', db_date: hace(5), max_age_days: 3 });
+    ok(r.stale === true && r.alerted === true, 'firmas de hace 5 dias: alerta antivirus_firmas_desactualizadas', JSON.stringify(r));
+    r = await comprobar({ av_engine: 'ClamAV 1.5.4/1/fake', db_date: 'no es fecha', max_age_days: 3 });
+    ok(r.stale === true && r.alerted === false, 'fecha ilegible cuenta como desactualizada, pero no repite la alerta en 24 h', JSON.stringify(r));
+    ok(await valor("SELECT count(*) || ' ' || count(*) FILTER (WHERE email_id IS NULL) FROM mail.notifications WHERE rule = 'antivirus_firmas_desactualizadas';") === '1 1',
+      'una sola alerta, sin correo asociado (email_id NULL)');
+    const fuera = await sql(`SELECT mail.check_av_signatures(${lit({ db_date: hace(1), max_age_days: 99 })});`, 'mail_app');
+    ok(!fuera.ok && /entre 0 y 30/.test(fuera.err), 'max_age_days fuera de rango: error', fuera.err);
+    const lector = await sql(`SELECT mail.check_av_signatures(${lit({})}), mail.reuse_clean_scan(1), mail.attachment_neutralized(1);`, 'mail_reader');
+    ok(!lector.ok && /permission denied/.test(lector.err), 'mail_reader no ejecuta las funciones nuevas', lector.err);
+    await valor("DELETE FROM mail.notifications WHERE rule = 'antivirus_firmas_desactualizadas';");
+
+    // Deduplicación: A limpio; B (mismo sha256) reutiliza el veredicto y copia av_scanned_at; C, con el escaneo
+    // de A de hace 25 h, ya no reutiliza (ni a través de B).
+    const e = await correo('dedupe-sql');
+    const sha = 'b'.repeat(64);
+    await registrar(e, [0, 1, 2].map((p) => ({ part_index: p, filename: `d${p}.bin`, size_bytes: 20, sha256: sha, storage_path: `sql/d${p}.bin` })));
+    const id = async (p) => (await adjunto(e, p)).id;
+    const [a, b2, c] = [await id(0), await id(1), await id(2)];
+    await valor(`UPDATE mail.attachments SET status = 'error' WHERE id = ${c};`);
+    await filas("SELECT id FROM mail.claim_attachments('pending', 'scanning', 10)", 'mail_app');
+    await valor(`SELECT mail.finish_attachment(${lit({ id: a, status: 'clean', av_engine: 'ClamAV prueba' })});`, 'mail_app');
+    ok(await valor(`SELECT mail.reuse_clean_scan(${b2});`, 'mail_app') === 't', 'reuse_clean_scan: B pasa a clean sin escanear');
+    const [fa, fb] = [await adjunto(e, 0), await adjunto(e, 1)];
+    ok(fb.status === 'clean' && fb.status_reason === 'dedupe_24h' && fb.av_scanned_at === fa.av_scanned_at && fb.av_engine === 'ClamAV prueba',
+      'B: clean/dedupe_24h con el av_scanned_at y av_engine de A', JSON.stringify(fb));
+    await valor(`UPDATE mail.attachments SET av_scanned_at = now() - interval '25 hours' WHERE id IN (${a}, ${b2});
+                 UPDATE mail.attachments SET status = 'pending' WHERE id = ${c};`);
+    await filas("SELECT id FROM mail.claim_attachments('pending', 'scanning', 10)", 'mail_app');
+    ok(await valor(`SELECT mail.reuse_clean_scan(${c});`, 'mail_app') === 'f', 'C: el escaneo de referencia tiene 25 h -> no reutiliza (encadenar no alarga la ventana)');
+    ok(await valor(`SELECT mail.reuse_clean_scan(${a});`, 'mail_app') === 'f', 'reuse_clean_scan sobre un adjunto que no esta en scanning: false');
+
+    const sinVeredicto = await sql(`UPDATE mail.attachments SET status = 'clean' WHERE id = ${c};`, 'mail_app');
+    ok(sinVeredicto.ok, 'scanning -> clean directo lo permite el trigger (es lo que hace 09 tras el veredicto)');
+    const e2 = await correo('guarda-sql');
+    await registrar(e2, [{ part_index: 0, filename: 'g.bin', size_bytes: 1, sha256: 'c'.repeat(64), storage_path: 'sql/g.bin' }]);
+    const g = (await adjunto(e2)).id;
+    const guarda = await sql(`UPDATE mail.attachments SET status = 'clean' WHERE id = ${g};`, 'mail_app');
+    ok(!guarda.ok && /sin veredicto del antivirus/.test(guarda.err), 'trigger de la 001: pending -> clean sin veredicto, rechazado', guarda.err);
+
+    await filas("SELECT id FROM mail.claim_attachments('pending', 'scanning', 10)", 'mail_app');
+    await valor(`SELECT mail.finish_attachment(${lit({ id: g, status: 'infected', av_signature: 'Prueba.Firma' })});`, 'mail_app');
+    ok(await valor(`SELECT mail.attachment_neutralized(${g});`, 'mail_app') === 't'
+      && await valor(`SELECT storage_path IS NULL FROM mail.attachments WHERE id = ${g};`) === 't', 'attachment_neutralized: infected -> storage_path NULL');
+    ok(await valor(`SELECT mail.attachment_neutralized(${g}), mail.attachment_neutralized(${a});`, 'mail_app') === 'f|f',
+      'attachment_neutralized: no repite y no toca adjuntos limpios');
+    await valor(`DELETE FROM mail.emails WHERE id IN (${e}, ${e2}); DELETE FROM mail.notifications;`);
+  },
+
+  async prepararN8n() {
+    log('\n## n8n: credencial de mail_app, workflow 09 y adjuntos fake (dentro del contenedor)');
+    await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
+    const creds = path.join(TMP, 'creds.json');
+    fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
+      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+    await docker(['cp', creds, `${C.n8n}:/tmp/creds-09.json`]);
+    let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-09.json']);
+    ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
+    await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-09.json']);
+    r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/import/workflows/09-antivirus-adjuntos.json']);
+    ok(r.status === 0, `workflow ${ID09} importado del repo`, r.status ? r.err : '');
+    r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID09}`]);
+    ok(r.status === 0, `${ID09} publicado como en bootstrap.ps1 (sub-workflow de 13)`, r.status ? r.err || r.out : '');
+
+    await docker(['exec', C.n8n, 'mkdir', '-p', '/tmp/t/tests/av', '/tmp/t/scripts/fake-mail']);
+    for (const [local, remoto] of [['tests/av/macros.js', 'tests/av/macros.js'], ['tests/av/archivos-09.js', 'tests/av/archivos-09.js'],
+      ['scripts/fake-mail/binarios.js', 'scripts/fake-mail/binarios.js'], ['scripts/fake-mail/eicar.js', 'scripts/fake-mail/eicar.js']]) {
+      await docker(['cp', path.join(RAIZ, local), `${C.n8n}:/tmp/t/${remoto}`]);
+    }
+    r = await docker(['exec', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/archivos-09.js', DIR, 'prueba-09']);
+    M = r.status === 0 ? JSON.parse(r.out) : {};
+    ok(r.status === 0 && Object.keys(M).length === 13, `13 adjuntos fake generados en el contenedor (${DIR})`, r.err);
+    ok(M['vacio.txt']?.bytes === 0 && M['vacio.txt']?.sha256 === VACIO && M['grande.bin']?.bytes > 25 * 1024 * 1024
+      && M['limpio.pdf']?.sha256 === M['limpio-copia.pdf']?.sha256, 'manifiesto: vacio de 0 bytes, grande > 25 MiB, copia con el mismo sha256');
+  },
+
+  async primeraEjecucion() {
+    log('\n## Ejecucion 1: veredictos, alertas, neutralizacion y reenvios');
+    const reg = (nombre, parte = 0, extra = {}) => ({ part_index: parte, filename: nombre, declared_mime: 'application/octet-stream',
+      size_bytes: M[nombre].bytes, sha256: M[nombre].sha256, storage_path: M[nombre].storage_path, ...extra });
+    for (const [clave, adjuntos] of Object.entries({
+      limpio: [reg('limpio.pdf')], eicar: [reg('eicar.com')], eicarZip: [reg('eicar.zip')],
+      cifrados: [reg('cifrado.zip'), reg('cifrado.pdf', 1)], macros: [reg('macros.docm')], vacio: [reg('vacio.txt')],
+      grande: [reg('grande.bin')], integridad: [reg('integridad.txt', 0, { sha256: 'd'.repeat(64) })],
+      sinBinario: [reg('limpio.pdf', 0, { storage_path: 'prueba-09/no-existe.pdf' }), reg('limpio.pdf', 1, { storage_path: 'prueba-09/con espacio.pdf' }),
+        reg('limpio.pdf', 2, { storage_path: null })],
+      reenvio: [reg('reenvio.txt')],
+    })) {
+      E[clave] = await correo(clave);
+      await registrar(E[clave], adjuntos);
+    }
+    const fwdLimpio = await accion(E.reenvio, 'forward');
+    const lblLimpio = await accion(E.reenvio, 'add_labels');
+    const fwdEicar = await accion(E.eicar, 'forward');
+    let reclamadas = await reclamarAcciones();
+    ok(reclamadas.length === 1 && reclamadas[0] === lblLimpio, 'antes de 09: solo se reclama la etiqueta; los dos forward quedan retenidos (C6)', JSON.stringify(reclamadas));
+    await valor(`UPDATE mail.actions SET status = 'done' WHERE id = ${lblLimpio};`);
+
+    const r = await ejecutar09();
+    ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s (13 adjuntos, uno de 26 MiB)`, r.error || '');
+    const v = await filas('SELECT version FROM (SELECT DISTINCT av_engine AS version FROM mail.attachments WHERE av_engine IS NOT NULL) x');
+    MOTOR = v.length === 1 ? v[0].version : null;
+    ok(/^ClamAV \d+\.\d+\.\d+\/\d+\/\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \d{4}$/.test(MOTOR || ''), `av_engine (motor/base/fecha): ${MOTOR}`);
+    const m = /\/\w{3} (\w{3}) +(\d+) (\d\d):(\d\d):(\d\d) (\d{4})$/.exec(MOTOR || '');
+    if (m) edadFirmasDias = (Date.now() - Date.parse(`${m[1]} ${m[2]} ${m[6]} ${m[3]}:${m[4]}:${m[5]} UTC`)) / 86400000;
+
+    const espera = async (clave, parte, status, reason, firma, texto) => {
+      const f = await adjunto(E[clave], parte);
+      const bien = f && f.status === status && (reason === undefined || f.status_reason === reason)
+        && (firma === undefined || (firma === null ? f.av_signature === null : firma.test(f.av_signature || '')));
+      ok(bien, texto, JSON.stringify({ status: f?.status, reason: f?.status_reason, firma: f?.av_signature, error: f?.last_error, intentos: f?.attempts }));
+      return f;
+    };
+    const limpio = await espera('limpio', 0, 'clean', null, null, 'PDF limpio -> clean');
+    ok(limpio.av_engine === MOTOR && limpio.av_scanned_at, 'PDF limpio con av_engine y av_scanned_at');
+    await espera('eicar', 0, 'infected', 'firma', /Eicar/i, 'EICAR suelto -> infected con av_signature');
+    await espera('eicarZip', 0, 'infected', 'firma', /Eicar/i, 'EICAR dentro de ZIP -> infected con av_signature');
+    await espera('cifrados', 0, 'unscannable', 'encrypted', /^Heuristics\.Encrypted\.Zip$/, 'ZIP cifrado -> unscannable/encrypted');
+    await espera('cifrados', 1, 'unscannable', 'encrypted', /^Heuristics\.Encrypted\.PDF$/, 'PDF cifrado -> unscannable/encrypted');
+    await espera('macros', 0, 'infected', 'macros', /^Heuristics\.OLE2\.ContainsMacros/, 'DOCX con macros fake -> infected/macros (D6)');
+    await espera('vacio', 0, 'clean', 'empty', null, 'archivo de 0 bytes -> clean/empty sin consultar al antivirus');
+    await espera('grande', 0, 'unscannable', 'too_large', undefined, 'archivo de 26 MiB -> unscannable/too_large (413)');
+    await espera('integridad', 0, 'error', 'integridad', undefined, 'sha256 distinto del registrado -> error/integridad');
+    await espera('sinBinario', 0, 'error', 'sin_binario', undefined, 'archivo inexistente -> error/sin_binario');
+    await espera('sinBinario', 1, 'error', 'sin_binario', undefined, 'storage_path con espacio (no pasa el filtro) -> error/sin_binario');
+    await espera('sinBinario', 2, 'error', 'sin_binario', undefined, 'storage_path NULL -> error/sin_binario');
+    ok(await valor("SELECT count(*) FROM mail.attachments WHERE status = 'scanning';") === '0', 'ningun adjunto queda en scanning');
+
+    const alertas = await filas("SELECT email_id, message FROM mail.notifications WHERE rule = 'antivirus' ORDER BY id");
+    const conAlerta = new Set(alertas.map((a) => Number(a.email_id)));
+    ok(['eicar', 'eicarZip', 'cifrados', 'macros', 'grande'].every((k) => conAlerta.has(E[k])) && alertas.length === 6,
+      '6 alertas antivirus: EICAR, EICAR en ZIP, 2 cifrados, macros y el de 26 MiB', alertas.map((a) => a.message).join(' | '));
+    ok(!['limpio', 'vacio', 'reenvio'].some((k) => conAlerta.has(E[k])), 'sin alerta para los limpios');
+
+    const t = await tamanos();
+    ok(t['eicar.com'] === 0 && t['eicar.zip'] === 0 && t['macros.docm'] === 0, 'binarios infectados sobrescritos con 0 bytes (D15)', JSON.stringify(t));
+    ok(t['cifrado.zip'] > 0 && t['cifrado.pdf'] > 0 && t['limpio.pdf'] > 0 && t['grande.bin'] > 0, 'no escaneables y limpios conservan el binario');
+    ok(await valor(`SELECT string_agg(DISTINCT coalesce(storage_path, 'NULL'), ',') FROM mail.attachments WHERE status = 'infected';`) === 'NULL',
+      'infected: storage_path NULL tras neutralizar');
+    const inicio = (nodo) => Math.min(...(r.runData[nodo] || []).map((x) => x.startTime));
+    const fin = (nodo) => Math.max(...(r.runData[nodo] || []).map((x) => x.startTime + x.executionTime));
+    ok(inicio('Por neutralizar') >= fin('Cerrar adjunto'), 'orden v1: la rama de neutralizacion empieza despues del ultimo Cerrar adjunto',
+      `cerrar termina ${fin('Cerrar adjunto')}, neutralizar empieza ${inicio('Por neutralizar')}`);
+    const escaneos = (r.runData.Escanear || []).reduce((s, x) => s + (x.data?.main?.[0]?.length || 0), 0);
+    ok(escaneos === 8, `8 peticiones a clamav-rest (13 adjuntos - vacio - integridad - 3 sin binario)`, String(escaneos));
+
+    const fi = (await filas(`SELECT status, attempts, last_error FROM mail.actions WHERE id = ${fwdEicar}`))[0];
+    ok(fi.status === 'error' && fi.attempts === 99 && fi.last_error === 'bloqueado por antivirus', 'forward del correo con EICAR -> error: bloqueado por antivirus', JSON.stringify(fi));
+    reclamadas = await reclamarAcciones();
+    ok(reclamadas.length === 1 && reclamadas[0] === fwdLimpio, 'tras 09: se reclama el forward del correo limpio y no el bloqueado', JSON.stringify(reclamadas));
+    const wf = fs.readFileSync(WORKFLOW, 'utf8');
+    ok(!/tika/i.test(wf) && /"batchSize": 1/.test(wf), '09 no llama a Tika y escanea de uno en uno (batchSize 1)');
+  },
+
+  async deduplicacion() {
+    log('\n## Ejecucion 2: deduplicacion con clamav-rest parado (no puede escanear)');
+    E.dup = await correo('dup');
+    E.control = await correo('control');
+    await registrar(E.dup, [{ part_index: 0, filename: 'limpio-copia.pdf', size_bytes: M['limpio-copia.pdf'].bytes, sha256: M['limpio-copia.pdf'].sha256, storage_path: M['limpio-copia.pdf'].storage_path }]);
+    await registrar(E.control, [{ part_index: 0, filename: 'control.txt', size_bytes: M['control.txt'].bytes, sha256: M['control.txt'].sha256, storage_path: M['control.txt'].storage_path }]);
+    await docker(['stop', '-t', '5', C.rest]);
+    const r = await ejecutar09();
+    ok(!r.error, '09 termina sin error con clamav-rest parado', r.error || '');
+    const original = await adjunto(E.limpio);
+    const dup = await adjunto(E.dup);
+    ok(dup.status === 'clean' && dup.status_reason === 'dedupe_24h' && dup.av_scanned_at === original.av_scanned_at && dup.av_engine === MOTOR,
+      'mismo sha256 limpio hace < 24 h -> clean/dedupe_24h sin reescanear', JSON.stringify(dup));
+    const control = await adjunto(E.control);
+    ok(control.status === 'pending' && control.attempts === 1 && /antivirus no disponible/.test(control.last_error || ''),
+      'control sin veredicto previo -> pending (intento 1)', JSON.stringify(control));
+    ok(!(r.runData.Escanear || []).some((x) => (x.data?.main?.[0] || []).some((it) => it.json?.statusCode === 200)), 'ninguna respuesta 200 del antivirus en esta ejecucion');
+  },
+
+  async failClosed() {
+    log('\n## Ejecuciones 3-7: clamd parado (500) y luego tambien clamav-rest (sin conexion): fail-closed');
+    E.caido = await correo('caido');
+    await registrar(E.caido, [{ part_index: 0, filename: 'caido.txt', size_bytes: M['caido.txt'].bytes, sha256: M['caido.txt'].sha256, storage_path: M['caido.txt'].storage_path }]);
+    await docker(['start', C.rest]);
+    const sano = await esperarSalud([C.rest], 120000);
+    ok(sano.ok, `clamav-rest de nuevo healthy (${sano.s} s)`);
+    await docker(['stop', '-t', '5', C.clamd]);
+    for (let n = 1; n <= 5; n++) {
+      if (n === 4) await docker(['stop', '-t', '5', C.rest]);
+      const r = await ejecutar09();
+      const f = await adjunto(E.caido);
+      const c = await adjunto(E.control);
+      const esperado = n < 5 ? 'pending' : 'error';
+      const causa = n < 4 ? /HTTP 500/ : /antivirus no disponible: (?!HTTP)/;
+      ok(!r.error && f.status === esperado && f.attempts === n && causa.test(f.last_error || ''),
+        `intento ${n} (${n < 4 ? 'clamd parado' : 'clamav-rest parado'}): ${esperado}`, `${f.status}, intentos ${f.attempts}: ${f.last_error}`);
+      if (n === 4) ok(c.status === 'error' && c.status_reason === 'antivirus_no_disponible' && c.attempts === 5, 'control: a los 5 intentos -> error', JSON.stringify(c));
+    }
+    ok(await valor(`SELECT count(*) FROM mail.attachments WHERE email_id IN (${E.caido}, ${E.control}) AND (status = 'clean' OR av_scanned_at IS NOT NULL AND status <> 'error');`) === '0',
+      'nunca clean ni veredicto con el antivirus caido');
+    await docker(['start', C.clamd]);
+    await docker(['start', C.rest]);
+    const vuelta = await esperarSalud([C.clamd, C.rest], 300000);
+    ok(vuelta.ok, `clamd y clamav-rest vuelven a healthy (${vuelta.s} s)`, vuelta.faltan.join(', '));
+  },
+
+  async firmasDesactualizadas() {
+    log('\n## Firmas desactualizadas (simulado con firmas_max_dias = 0)');
+    const antes = Number(await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus_firmas_desactualizadas';"));
+    const esperadoAntes = edadFirmasDias !== null && edadFirmasDias > 3 ? 1 : 0;
+    ok(antes === esperadoAntes, `con firmas de ${edadFirmasDias?.toFixed(2)} dias y limite 3, alertas previas: ${antes}`);
+    const wf = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8'));
+    const cfg = wf.nodes.find((n) => n.name === 'Config');
+    ok(/firmas_max_dias: 3,/.test(cfg.parameters.jsCode), 'Config de 09: firmas_max_dias 3');
+    cfg.parameters.jsCode = cfg.parameters.jsCode.replace('firmas_max_dias: 3,', 'firmas_max_dias: 0,');
+    const copia = path.join(TMP, '09-firmas-0.json');
+    fs.writeFileSync(copia, JSON.stringify(wf));
+    await docker(['cp', copia, `${C.n8n}:/tmp/09-firmas-0.json`]);
+    await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/tmp/09-firmas-0.json']);
+    let r = await ejecutar09();
+    const tras1 = await filas("SELECT email_id, message FROM mail.notifications WHERE rule = 'antivirus_firmas_desactualizadas'");
+    ok(!r.error && tras1.length === Math.max(1, antes) && tras1.every((a) => a.email_id === null),
+      'alerta antivirus_firmas_desactualizadas (sin correo asociado)', tras1.map((a) => a.message).join(' | '));
+    r = await ejecutar09();
+    ok(!r.error && Number(await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus_firmas_desactualizadas';")) === tras1.length,
+      'segunda ejecucion: no repite la alerta en 24 h');
+    await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/import/workflows/09-antivirus-adjuntos.json']);
+  },
+};
+
+async function limpiar() {
+  log('\n## Limpieza');
+  const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
+  const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+  for (const v of vols) await docker(['volume', 'rm', v]);
+  const quedan = [
+    ...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['volume', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['network', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+  ].filter(Boolean);
+  ok(down.status === 0 && quedan.length === 0, `sin contenedores, redes ni volumenes de ${PROYECTO} (${vols.length} volumenes borrados)`, quedan.join(', '));
+  fs.rmSync(TMP, { recursive: true, force: true });
+}
+
+async function main() {
+  const t = Date.now();
+  let interrumpido = false;
+  process.on('SIGINT', () => { interrumpido = true; log('Interrumpido: limpiando...'); });
+  try {
+    for (const [nombre, paso] of Object.entries(pasos)) {
+      if (interrumpido) break;
+      try { await paso(); } catch (error) {
+        ok(false, `paso ${nombre}`, error.stack || error);
+        if (['preparar', 'levantar', 'migrar', 'prepararN8n'].includes(nombre)) break;
+      }
+    }
+  } finally {
+    await limpiar();
+  }
+  log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${segundos(t)} s)`);
+  if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
+  process.exit(fallos === 0 ? 0 : 1);
+}
+
+if (spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8' }).status !== 0) {
+  console.error('Docker no responde');
+  process.exit(1);
+}
+main();
