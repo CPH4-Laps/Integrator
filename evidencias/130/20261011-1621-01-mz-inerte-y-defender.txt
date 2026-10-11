@@ -1,0 +1,53 @@
+# Evidencia issue #130 paso 01
+# Comando: CP-13-05 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:21:26 -05:00
+# Rama: HEAD  Commit: bfb8baf
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> Format-Hex tests\fixtures\generados\adjuntos\ADJ-MZ-01\factura.pdf | Select-Object -First 4
+
+
+           Ruta: C:\Code\Davi\Integrator-qa\tests\fixtures\generados\adjuntos\ADJ-MZ-01\factura.pdf
+
+           00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
+
+00000000   4D 5A 00 00 00 00 00 00 00 00 00 00 00 00 00 00  MZ..............
+00000010   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+00000020   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+00000030   00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00  ................
+
+PS> docker exec mh-qa-tools: file -b --mime-type /f/adjuntos/ADJ-MZ-01/factura.pdf ; file -b ...
+application/x-dosexec
+MS-DOS executable, MZ for MS-DOS
+
+PS> node %TEMP%\qab\cp1305.js   # e_lfanew, firma PE y entrada del manifiesto
+bytes=512 primeros 16: 4D 5A 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+e_lfanew (0x3C) = 0x0 (0)  ->  bytes en ese offset: 4d 5a 00 00
+firma PE\0\0 en e_lfanew: false
+"PE\0\0" en cualquier parte del archivo: false
+texto legible (ASCII imprimible >= 8):
+sha256=a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830
+# Paso 4: entrada del manifiesto
+{
+ "clave": "attachment_0",
+ "nombre": "factura.pdf",
+ "mime_declarado": "application/pdf",
+ "mime_real": "application/x-dosexec",
+ "sha256": "a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830",
+ "bytes": 512,
+ "inline": false,
+ "cid": null,
+ "estado": "blocked",
+ "motivo": "mime_mismatch",
+ "ruta": null,
+ "alerta": "extension_enganosa",
+ "archivo": "generados/adjuntos/ADJ-MZ-01/factura.pdf"
+}
+alerta esperada en el escenario: null
+resultado=OK
+
+PS> Get-MpComputerStatus / Get-MpThreatDetection (solo lectura)
+Defender: AMServiceEnabled=True RealTimeProtectionEnabled=True firmas=2026-10-11 06:16
+detecciones en las ultimas 24 h: 0
+detecciones que mencionan Integrator o factura.pdf: 0
+archivo sigue en disco (no puesto en cuarentena): True
