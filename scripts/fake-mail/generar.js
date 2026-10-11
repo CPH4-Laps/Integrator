@@ -811,9 +811,13 @@ function main() {
   console.log(`Los ${contenedor.size} archivos cifrados solo se escriben dentro de un contenedor (volumen ${VOLUMEN_CIFRADOS}).`);
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(`Error: ${error.message}\n${USO}`);
-  process.exitCode = 1;
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`Error: ${error.message}\n${USO}`);
+    process.exitCode = 1;
+  }
 }
+
+module.exports = { generar, SEMILLA_POR_DEFECTO };
