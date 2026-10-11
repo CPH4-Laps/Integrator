@@ -1,0 +1,82 @@
+# Evidencia issue #124 paso 02
+# Comando: CP-8-11 (repeticion) - PR #145 @ b015461
+# Fecha: 2026-10-11 15:58:26 -05:00
+# Rama: HEAD  Commit: b015461
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: node scripts/fake-mail/generar.js --seed   (sin valor)
+Error: --seed necesita un valor
+Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]
+exit=1
+lineas de traza (at / node:internal / ^): 0
+
+PS> # Paso 1b: node scripts/fake-mail/generar.js --seed --comprobar   (opcion en lugar de valor)
+Error: --seed necesita un valor
+Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]
+exit=1
+lineas de traza (at / node:internal / ^): 0
+
+PS> # Paso 2: node scripts/fake-mail/generar.js --out Z:\no-existe   (argumento desconocido)
+Error: Argumento desconocido: --out
+Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]
+exit=1
+lineas de traza (at / node:internal / ^): 0
+
+PS> # Paso 3: git status --porcelain tests/fixtures workflows
+sin cambios
+
+PS> # Paso 4: importar 92 de la rama, docker compose stop postgres y ejecutar 92
+Successfully imported 1 workflow.
+ Container mailhub-postgres-1  Stopping
+ Container mailhub-postgres-1  Stopped
+Initial database connection attempt 1 failed: getaddrinfo ENOTFOUND postgres. Retrying in 1000ms
+Initial database connection attempt 2 failed: getaddrinfo ENOTFOUND postgres. Retrying in 2000ms
+Initial database connection attempt 3 failed: getaddrinfo ENOTFOUND postgres. Retrying in 4000ms
+Initial database connection attempt 4 failed: getaddrinfo ENOTFOUND postgres. Retrying in 8000ms
+Initial database connection attempt 5 failed: getaddrinfo ENOTFOUND postgres. Retrying in 16000ms
+There was an error initializing DB
+There was an error initializing DB
+Error: There was an error initializing DB
+exit=-1
+duracion=56 s
+
+PS> # Adicional: node scripts/fake-mail/verificar.js con Postgres parado
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"MAIL_READER_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"POSTGRES_USER\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"POSTGRES_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"POSTGRES_DB\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"MAIL_APP_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"POSTGRES_PASSWORD\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"N8N_ENCRYPTION_KEY\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"POSTGRES_DB\" variable is not set. Defaulting to a blank string."
+time="2026-10-11T15:58:11-05:00" level=warning msg="The \"POSTGRES_USER\" variable is not set. Defaulting to a blank string."
+service "postgres" is not running
+Error: no se pudo leer la bandeja (Command failed: docker compose exec -T postgres sh -c psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB").
+Comprueba que el stack está levantado (docker compose ps) y ejecuta el script desde la carpeta del proyecto.
+Uso: node scripts/fake-mail/verificar.js
+exit=1
+lineas de traza (at / node:internal / ^): 0
+
+PS> # Paso 5: docker compose start postgres, esperar healthy y ejecutar 92
+ Container mailhub-postgres-1  Starting
+ Container mailhub-postgres-1  Started
+postgres=healthy
+Execution was successful:
+exit=0
+
+PS> # Paso 5b: node scripts/fake-mail/verificar.js
+ok    INJ-01
+ok    LARGO-01
+11 escenarios revisados; cuentas fake: demo.gmail@example.test (personal, enabled=false), demo.m365@example.test (m365, enabled=false), demo.outlook@example.test (personal, enabled=false), fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+Todo coincide con el manifiesto.
+exit=0
+
+PS> # Paso 6: duplicados (CP-8-06)
+ provider | account | message_id | count
+----------+---------+------------+-------
+(0 rows)
+ emails_fake | message_ids | acciones_done
+-------------+-------------+---------------
+          11 |          11 |             0
+(1 row)
