@@ -1,0 +1,59 @@
+# Evidencia issue #189 paso 01
+# Comando: CP-164-04 - PR #169 @ b682a85
+# Fecha: 2026-10-11 17:21:32 -05:00
+# Rama: HEAD  Commit: b682a85
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> git merge --no-commit --no-ff origin/chore/164-esquema-prompt-ext-v1  (sobre origin/develop)
+develop=1b685fe  (merge en curso)
+ docs/mediciones/extraccion-ext-v1.md               |  98 +++++++
+ docs/plan-adjuntos-ia.md                           |   2 +-
+ ...61011-1637-01-entrada-esquema-prompt-ext-v1.png | Bin 0 -> 106257 bytes
+ ...61011-1637-01-entrada-esquema-prompt-ext-v1.txt |  52 ++++
+ ...0261011-1644-02-extraccion-ext-v1-qwen35-x2.png | Bin 0 -> 296891 bytes
+ ...0261011-1644-02-extraccion-ext-v1-qwen35-x2.txt | 191 ++++++++++++
+ prompts/ext-v1/entrada.js                          |  86 ++++++
+ prompts/ext-v1/esquema.json                        |  55 ++++
+ prompts/ext-v1/sistema.txt                         |  48 +++
+ scripts/probar-extraccion.js                       | 325 +++++++++++++++++++++
+ tests/fixtures/extraccion/casos-humo.json          | 230 +++++++++++++++
+ 11 files changed, 1086 insertions(+), 1 deletion(-)
+
+PS> Select-String docs/mediciones/extraccion-ext-v1.md   # sección «Qué fuerza la gramática de Ollama»
+ 38: ## Qué fuerza la gramática de Ollama
+ 39:
+ 40: La sonda del script pide a `qwen3.5:4b` que incumpla cada restricción de un esquema pequeño (3 intentos, mismo resultado en los 3):
+ 41:
+ 42: | Restricción | ¿La fuerza `format`? | Observado |
+ 43: | --- | --- | --- |
+ 44: | `type` (incluido `["integer", "null"]`) | Sí | `x` = `null` válido; nunca un tipo distinto |
+ 45: | `enum` | Sí | Pide «azul» y devuelve `rojo` |
+ 46: | `required` y `additionalProperties: false` | Sí | Siempre todos los campos y nunca el campo `extra` pedido |
+ 47: | `maxItems` | Sí | Pide 10 números y devuelve 2 |
+ 48: | `maxLength` | Sí, **cortando** | Pide 60 palabras y devuelve exactamente 20 caracteres, cortados a mitad de palabra |
+ 49: | `minimum` / `maximum` | **No** | Pide 7 en un campo de 0 a 1 y devuelve 7 |
+ 50:
+ 51: En las 20 extracciones de ext-v1 no hubo ninguna violación del esquema (0 reintentos).
+ 52:
+ 53: **Lo que tiene que comprobar #78 además del esquema:**
+ 54:
+ 55: - `confianza` entre 0 y 1 (la gramática no lo fuerza).
+ 56: - Formato `AAAA-MM-DD` y fecha válida en `fecha` y `fecha_limite` (sin `pattern` ni `format`).
+ 57: - `evidence_quote` y `resumen` pueden llegar cortados por `maxLength`: la cita cortada sigue siendo subcadena, pero el resumen puede acabar a mitad de palabra.
+ 58: - Todo lo de la sección 6.2: cita literal, valor al céntimo, moneda, rango de fechas, coherencia y privacidad.
+ 59:
+
+PS> node cp1644-scan.js   # diff añadido: direcciones, URLs, números largos, secretos
+líneas añadidas (sin PNG): 1086
+direcciones: 15 distintas; fuera de *.example.test: 0
+URLs fuera de example.test / ollama interno: 0
+secuencias de 8+ dígitos (teléfonos, cuentas, documentos) para revisar:
+  0000-0000-0000
+  1234567.89
+  2026-0042
+  900.000.000-0
+posibles secretos: 0
+  (las 4 secuencias son ficticias: 0000-0000-0000, NIT 900.000.000-0, el monto 1234567.89 y la referencia FE-2026-0042)
+ficheros .env/.cursor: 0
+atribucion en commits: 0
+workflows tocados: 0
