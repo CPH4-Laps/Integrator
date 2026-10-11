@@ -8,13 +8,13 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 | `scripts/fake-mail/adjuntos.js` | Sí | Escenarios `ADJ-*` y estado esperado de cada adjunto. |
 | `scripts/fake-mail/binarios.js` | Sí | PNG, JPEG, PDF (texto, escaneado y cifrado), ZIP (y ZipCrypto), DOCX, XLSX e ICS escritos a mano. |
 | `scripts/fake-mail/validar-binarios.mjs` | Sí | Abre los adjuntos con `pdfjs-dist` y SheetJS de la imagen de n8n (en un contenedor efímero). |
+| `scripts/fake-mail/eicar.ps1` y `eicar.js` | Sí | Generan `eicar.com` y `eicar.zip` dentro del contenedor de n8n, en el volumen `mail_files` (#18). Ningún archivo contiene la firma entera. |
+| `scripts/guardia-eicar.js` | Sí | Falla si algún archivo contiene la firma EICAR completa, en claro o en base64. La ejecuta también `validate-workflows.js`. |
 | `tests/fixtures/manifiesto.json` | Sí | Verdad conocida de cada escenario. |
 | `workflows/92-cargar-correos-fake.json` | Sí | Workflow `92 Cargar correos fake` (`mhCargaFake00092`) con los correos que se cargan, embebidos. |
 | `tests/fixtures/generados/<ID>.json` | No | Un item de n8n `{ json, binary }` por escenario, tal como sale de `01 Ingesta de correo`. |
 | `tests/fixtures/generados/adjuntos/<ID>/<archivo>` | No | Cada adjunto suelto, para Tika, ClamAV y OCR. |
 | `scripts/fake-mail/verificar.js` | Sí | Compara la bandeja con el manifiesto (solo lectura, rol `mail_reader`). |
-| `scripts/fake-mail/eicar.ps1` y `eicar.js` | Sí | Generan `eicar.com` y `eicar.zip` dentro del contenedor de n8n, en el volumen `mail_files` (#18). Ningún archivo contiene la firma entera. |
-| `scripts/guardia-eicar.js` | Sí | Falla si algún archivo contiene la firma EICAR completa, en claro o en base64. La ejecuta también `validate-workflows.js`. |
 | `tests/fixtures/spike-22/` | Sí | Correos `.eml` y salidas del spike #22 (formato real de los triggers). |
 
 ## Uso
