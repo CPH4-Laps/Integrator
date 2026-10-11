@@ -1,0 +1,53 @@
+# Evidencia issue #160 paso 01
+# Comando: CP-144-02 - PR #149 @ 25ab1fb
+# Fecha: 2026-10-11 16:07:26 -05:00
+# Rama: HEAD  Commit: 4029289
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: limpieza demo.%@example.test (README.md) y linea base
+BEGIN
+DELETE 4
+DELETE 4
+DELETE 3
+COMMIT
+ cuentas | correos | acciones | notificaciones
+---------+---------+----------+----------------
+       0 |       0 |        0 |              0
+(1 row)
+
+PS> # Paso 2: importar 03 y 90 de la rama (25ab1fb), publicar 03 y ejecutar 90
+Successfully imported 1 workflow.
+exit=0
+Successfully imported 1 workflow.
+exit=0
+exit=0
+Execution was successful:
+exit=0
+
+PS> # Paso 3: correos, etiquetas y notificaciones
+          account          |                  from_addr                  |         subject         |   tags    |                        notificacion
+---------------------------+---------------------------------------------+-------------------------+-----------+-------------------------------------------------------------
+ demo.gmail@example.test   | alertas@banco.example.test                  | Extracto disponible     | {}        |
+ demo.gmail@example.test   | facturacion@proveedor-ficticio.example.test | Factura #123 de octubre | {factura} | facturas: Factura de Proveedor SAS: Factura #123 de octubre
+ demo.m365@example.test    | alertas@banco.example.test                  | Extracto disponible     | {}        |
+ demo.outlook@example.test | [correo-oculto]                     | Novedades de la semana  | {boletin} |
+(4 rows)
+
+PS> # Paso 4: acciones
+          account          |   action   | status  | attempts |   rule    |           payload
+---------------------------+------------+---------+----------+-----------+-----------------------------
+ demo.gmail@example.test   | add_labels | pending |        0 | facturas  | {"labelIds": ["IMPORTANT"]}
+ demo.outlook@example.test | archive    | pending |        0 | boletines | {}
+ demo.outlook@example.test | mark_read  | pending |        0 | boletines | {}
+(3 rows)
+
+PS> # Paso 5: segunda ejecucion de 90, conteos y duplicados
+Execution was successful:
+exit=0
+ cuentas | correos | acciones | notificaciones
+---------+---------+----------+----------------
+       3 |       4 |        3 |              1
+(1 row)
+ t | k | count
+---+---+-------
+(0 rows)

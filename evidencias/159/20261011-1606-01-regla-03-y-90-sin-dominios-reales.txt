@@ -1,0 +1,57 @@
+# Evidencia issue #159 paso 01
+# Comando: CP-144-01 - PR #149 @ 25ab1fb
+# Fecha: 2026-10-11 16:06:22 -05:00
+# Rama: HEAD  Commit: 25ab1fb
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> git merge-tree --write-tree origin/develop origin/chore/144-regla-reenvio-example-test ; git diff --stat origin/develop...origin/chore/144-regla-reenvio-example-test
+arbol fusionado=3f3dda181c87acf7833d8ea0ce472877b472a58d (exit=0)
+ README.md                                 |  2 +-
+ evidencias/144/01-regla-y-busqueda.txt    | 14 ++++++++++++
+ evidencias/144/02-simulacion-90-02-03.txt | 38 +++++++++++++++++++++++++++++++
+ evidencias/144/03-validate-workflows.txt  | 10 ++++++++
+ workflows/03-reglas.json                  |  4 ++--
+ workflows/90-prueba-sin-cuentas.json      |  2 +-
+ 6 files changed, 66 insertions(+), 4 deletions(-)
+
+PS> node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+exit=0
+
+PS> # Paso 3: git grep -n -E "ejemplo-banco\.com|ejemplo\.com" <arbol> -- workflows/03-reglas.json workflows/90-prueba-sin-cuentas.json
+coincidencias=0
+
+PS> # Paso 4: la misma busqueda en workflows/, tests/fixtures/ y scripts/ del arbol fusionado (todo es M365-FWD-01)
+scripts/fake-mail/generar.js:382:@ejemplo-banco.com
+scripts/fake-mail/generar.js:383:[correo-oculto]
+scripts/fake-mail/generar.js:391:[correo-oculto]
+tests/fixtures/README.md:3:[correo-oculto]
+tests/fixtures/manifiesto.json:377:[correo-oculto]
+tests/fixtures/manifiesto.json:395:[correo-oculto]
+workflows/92-cargar-correos-fake.json:69:[correo-oculto]
+workflows/92-cargar-correos-fake.json:69:[correo-oculto]
+workflows/92-cargar-correos-fake.json:69:[correo-oculto]
+
+PS> # Paso 5: condicion de reenvio-ejemplo y forward_to en 03; remitentes del banco en 90; politica m365
+124:rightValue": "@banco.example.test"
+202:contabilidad@example.test
+remitentes y Message-ID del banco en 90: demo-3@banco.example.test, alertas@banco.example.test, demo-4@banco.example.test
+politica m365 (03, Construir acciones):
+216:account_kind !== 'm365') {\n    for (const to of list(e.forward_to)) {\n      actions.
+lineas cambiadas de 03 en el diff: 4 (rightValue y forward_to, antes y despues)
+lineas cambiadas que mencionan m365: 0
+
+PS> # Paso 6: README y secretos
+105:reenvio-ejemplo` (remitentes `@banco.example.test`, reenvío a `contabilidad@example.test`; los dos son dominios reservados que nunca reciben correo: cámbialos o borra l
+rutas .env/.cursor: 0
+  AIza = 0
+  sk- = 0
+  -----BEGIN = 0
+  client_secret = [SECRETO-OCULTO]
