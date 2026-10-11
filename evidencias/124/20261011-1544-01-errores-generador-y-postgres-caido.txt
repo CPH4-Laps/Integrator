@@ -1,0 +1,77 @@
+# Evidencia issue #124 paso 01
+# Comando: CP-8-11 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:44:25 -05:00
+# Rama: HEAD  Commit: 1e8e357
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: node scripts/fake-mail/generar.js --seed   (sin valor; "abc" es una semilla valida por diseno)
+C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:31
+      if (!opciones.semilla) throw new Error('--seed necesita un valor');
+                             ^
+Error: --seed necesita un valor
+    at leerArgumentos (C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:31:36)
+    at main (C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:632:20)
+    at Object.<anonymous> (C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:660:1)
+    at Module._compile (node:internal/modules/cjs/loader:1364:14)
+    at Module._extensions..js (node:internal/modules/cjs/loader:1422:10)
+    at Module.load (node:internal/modules/cjs/loader:1203:32)
+    at Module._load (node:internal/modules/cjs/loader:1019:12)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:128:12)
+    at node:internal/main/run_main_module:28:49
+Node.js v18.20.8
+exit=1
+
+PS> # Paso 2: node scripts/fake-mail/generar.js --out Z:\no-existe   (no existe --out)
+C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:35
+      throw new Error(`Argumento desconocido: ${argv[i]}`);
+      ^
+Error: Argumento desconocido: --out
+    at leerArgumentos (C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:35:13)
+    at main (C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:632:20)
+    at Object.<anonymous> (C:\Code\Davi\Integrator-qa\scripts\fake-mail\generar.js:660:1)
+    at Module._compile (node:internal/modules/cjs/loader:1364:14)
+    at Module._extensions..js (node:internal/modules/cjs/loader:1422:10)
+    at Module.load (node:internal/modules/cjs/loader:1203:32)
+    at Module._load (node:internal/modules/cjs/loader:1019:12)
+    at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:128:12)
+    at node:internal/main/run_main_module:28:49
+Node.js v18.20.8
+exit=1
+
+PS> # Paso 3: git status --porcelain tests/fixtures workflows
+sin cambios
+
+PS> # Paso 4: docker compose stop postgres + ejecuta 92
+ Container mailhub-postgres-1  Stopping
+ Container mailhub-postgres-1  Stopped
+duracion: 61 s; termino antes del timeout de 240 s: True
+Initial database connection attempt 1 failed: getaddrinfo EAI_AGAIN postgres. Retrying in 1000ms
+Initial database connection attempt 2 failed: getaddrinfo ENOTFOUND postgres. Retrying in 2000ms
+Initial database connection attempt 3 failed: getaddrinfo ENOTFOUND postgres. Retrying in 4000ms
+Initial database connection attempt 4 failed: getaddrinfo EAI_AGAIN postgres. Retrying in 8000ms
+Initial database connection attempt 5 failed: getaddrinfo ENOTFOUND postgres. Retrying in 16000ms
+There was an error initializing DB
+There was an error initializing DB
+Error: There was an error initializing DB
+
+PS> # Paso 5: docker compose start postgres, espera healthy y ejecuta 92 de nuevo
+ Container mailhub-postgres-1  Starting
+ Container mailhub-postgres-1  Started
+postgres: healthy
+healthz=200
+n8n: Up 21 minutes
+duracion: 6 s; termino antes del timeout de 240 s: True
+Execution was successful:
+"correos_fake": "11",
+"acciones_done": "0",
+"forward_m365": "0",
+"cuentas_fake_activas": "0"
+
+PS> # Paso 6: duplicados (CP-8-06)
+ provider | account | message_id | count
+----------+---------+------------+-------
+(0 rows)
+ emails_fake
+-------------
+          11
+(1 row)
