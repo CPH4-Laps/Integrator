@@ -375,7 +375,7 @@ Credenciales: no hacen falta nuevas. Se reutilizan `mailhubPgApp0001` (escritura
 | C8 | `docker-compose.yml` → `postgres` | Imagen con pgvector (sección 3.4). | 4 | Búsqueda semántica. |
 | C9 (opcional) | `05` / `06` | Añadir herramientas de extracciones y búsqueda semántica (alternativa a crear `15`). | 4 | Menos workflows, pero toca piezas existentes. |
 
-Borrador de compose (**no aplicado**; las versiones se fijan al implementar):
+Borrador de compose (las versiones se fijan al implementar). **El antivirus ya está aplicado en `docker-compose.yml` (#39)** con estas diferencias: perfil `av`; `clamav-rest-api:1.6.16`; `read_only`, `cap_drop: [ALL]` y `tmpfs` en los tres servicios; `freshclam` también sin root (`user: clamav`); `clam_db` en solo lectura para `clamd`; `clamd` con `mem_limit: 2560m` y `pids_limit: 100`; healthchecks de los tres. Tika, `ai_net` y `mail_files` siguen siendo borrador.
 
 ```yaml
 services:
@@ -465,7 +465,7 @@ volumes:
   clam_db:
 ```
 
-`read_only` en `clamd` y que `/init-unprivileged` funcione con el volumen compartido están **[P]**: puede hacer falta `tmpfs` para `/run/clamav`, `/var/log/clamav` y `/tmp`.
+`read_only` en `clamd` y que `/init-unprivileged` funcione con el volumen compartido: **comprobado en #39**. Basta un `tmpfs` en `/tmp` (socket local y archivos temporales): sin `LogFile`, `clamd` y `freshclam` escriben el log en la salida estándar (`docker compose logs`) y no hace falta `/run/clamav` ni `/var/log/clamav`.
 
 ---
 
@@ -619,7 +619,9 @@ Entrada al modelo: el *system prompt* fija que el contenido es dato no confiable
 | Firma `Heuristics.OLE2.ContainsMacros` (requiere `AlertOLE2Macros yes`) | `infected` / `macros` (decisión D6) |
 | Cualquier otra firma, incluida `Heuristics.Phishing.*` | `infected` |
 | 413 o tamaño excedido | `unscannable` / `too_large` |
-| Timeout, 5xx, conexión rechazada | vuelve a `pending` (reintento con espera); a los 5 intentos → `error`. **Nunca `clean`.** |
+| Timeout, 5xx, conexión rechazada, `success: false` o `is_infected: null` | vuelve a `pending` (reintento con espera); a los 5 intentos → `error`. **Nunca `clean`.** |
+
+Regla de 09 (fail-closed, comprobada en #39): **solo** `HTTP 200` + `success === true` + `is_infected === false` es `clean`; cualquier otra combinación no lo es. Con `clamd` parado, `clamav-rest` responde 500 a todo (y su healthcheck pasa a `unhealthy`); con `clamav-rest` parado, la conexión falla. Si el `/tmp` de `clamd` se llena, el escaneo da `ERROR` y también 500. Un archivo de 0 bytes lo da por limpio `clamav-rest-api` sin consultar a `clamd` (no puede contener nada).
 
 - **Cuarentena (`infected`):** no se procesa, se crea una alerta en `mail.notifications` (`rule = 'antivirus'`, visible en la herramienta MCP `alertas_recientes`), los reenvíos de ese correo quedan bloqueados (C6 + `finish_attachment`) y el binario se **neutraliza** al momento sobrescribiéndolo con 0 bytes mediante *Read/Write Files from Disk* **[P]** (n8n 2.x no tiene nodo para borrar sin Execute Command). El original sigue en el buzón si hiciera falta revisar un falso positivo.
 - **No escaneables (`unscannable`):** alerta, sin parsing, binario conservado 7 días para revisión manual y luego neutralizado.
@@ -634,9 +636,9 @@ Propuesta: partir del `clamd.conf` que trae la imagen y cambiar solo esto.
 
 ```text
 TCPSocket 3310
-MaxThreads 4
+MaxThreads 2                 # cada escaneo usa hasta 26M + 100M de /tmp (tmpfs = RAM); ver abajo
 StreamMaxLength 26M          # ≥ tope de 08 (25 MiB) + margen
-MaxFileSize 25M              # también aplica a archivos dentro de contenedores
+MaxFileSize 100M             # = MaxScanSize; con 25M, ClamAV recortaba en silencio lo de dentro de un ZIP
 MaxScanSize 100M             # suma descomprimida por archivo (anti zip bomb)
 MaxRecursion 10
 MaxFiles 1000
@@ -652,6 +654,11 @@ EnableShutdownCommand no
 ```
 
 Alineación: n8n (25 MiB/archivo) = `APP_MAX_FILE_SIZE` (26 214 400) ≤ `StreamMaxLength` (26M).
+
+Aplicado en `config/clamav/clamd.conf` (#39) con dos cambios sobre la propuesta, medidos con `tests/av/probar-antivirus.js`:
+
+- **`MaxFileSize 100M` en vez de 25M.** `MaxFileSize` también se aplica a cada archivo de dentro de un comprimido, pero ClamAV no lo trata como límite excedido: lo **recorta** (`cli_unzip: trimming output size to maxfilesize`), analiza solo el principio y responde limpio aunque haya `AlertExceedsMax yes`. Con 25M, un ZIP de 77 KB con un ZIP interior de 30 MiB que termina en `eicar.com` daba limpio. Con `MaxFileSize` igual a `MaxScanSize` ese caso se detecta, y lo que no cabe en 100 MiB da `Heuristics.Limits.Exceeded.MaxScanSize` (`unscannable`). La entrada desde fuera sigue limitada a 25 MiB (`APP_MAX_FILE_SIZE` → 413 y `StreamMaxLength`).
+- **`MaxThreads 2` y `/tmp` de 384 MiB.** `clamd` descomprime en `/tmp` (tmpfs, cuenta como RAM). Con 4 hilos y 256 MiB, cuatro ZIP de 90 MiB a la vez llenaban `/tmp` y daban 500 (fail-closed, pero falsos rechazos). Con 2 hilos, ocho ZIP distintos de 90 MiB a la vez pasan todos (el resto espera en la cola de `clamd`), con un pico de unos 1,15 GiB y 182 MiB en `/tmp`.
 
 ### 7.5 Capas opcionales
 
@@ -699,7 +706,7 @@ Windows puede reservar parte de la VRAM si la GPU dedicada maneja la pantalla; c
 |---|---|---|
 | Postgres | 0,3–1 GB | 1,5 GB |
 | n8n + task runner | 0,5–1,5 GB | 2 GB |
-| `clamd` | 1,2–1,6 GB **[V: 1,2 GiB solo firmas]** | ~1,6 GB con `ConcurrentDatabaseReload no` (~2,4+ GB con `yes` **[V]**) → límite 3 GB |
+| `clamd` | 0,95 GiB con las firmas cargadas (medido en #39) | 1,15 GiB con 8 ZIP grandes en cola y `MaxThreads 2` (medido en #39); ~2,4+ GB con `ConcurrentDatabaseReload yes` **[V]** → `mem_limit` 2,5 GiB |
 | `freshclam` | < 0,3 GB | ~1 GB al probar las bases |
 | `clamav-rest` | 0,1 GB | 0,25 GB |
 | Tika (JVM) | 1–1,5 GB | 2,5 GB |
