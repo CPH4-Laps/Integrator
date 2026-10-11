@@ -1,0 +1,41 @@
+# Evidencia issue #102 paso 01
+# Comando: CP-23-02 - PR #141 @ 8c8184d
+# Fecha: 2026-10-11 15:16:35 -05:00
+# Rama: HEAD  Commit: e99ffde (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: ollama run qwen3.5:4b --think=false --nowordwrap "Resume en una frase: Proveedor Ficticio SAS envía la factura FAKE-001 por 1.234.567,89 COP con vencimiento el 30/10/2026 a fake.gmail@example.test."
+Proveedor Ficticio SAS emitió la factura FAKE-001 por 1.234.567,89 COP al correo fake.gmail@example.test con vencimiento el 30/10/2026.
+
+PS> # Paso 2 (CLI: contexto por defecto 4096)
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3.5:4b    d8b0f5e9760c    3.1 GB    100% GPU     4096       llamacpp    4 minutes from now
+
+PS> # Paso 3
+memory.used [MiB], memory.total [MiB]
+4306 MiB, 6141 MiB
+
+PS> # Paso 4a: ollama show qwen3.5:4b --parameters (el Modelfile no fija num_ctx)
+presence_penalty               1.5
+temperature                    1
+top_k                          20
+top_p                          0.95
+
+PS> # Paso 4b: carga con num_ctx 8192 (scripts/medir-ollama.js --solo llm --ctx 8192 --repeticiones 1)
+== qwen3.5:4b, think=false, num_ctx 8192
+┌─────────┬─────────┬─────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┐
+│ (index) │ num_ctx │ intento │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │
+├─────────┼─────────┼─────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┤
+│ 0       │ 8192    │ 1       │ '4.76'  │ 120           │ '363.9'      │ 187           │ '30.40'    │ '11.25' │
+└─────────┴─────────┴─────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┘
+┌─────────┬──────────────┬──────────┬─────────┬─────────┬──────────┐
+│ (index) │ modelo       │ gb_total │ gb_vram │ gpu     │ contexto │
+├─────────┼──────────────┼──────────┼─────────┼─────────┼──────────┤
+│ 0       │ 'qwen3.5:4b' │ 3        │ 3       │ '100 %' │ 8192     │
+└─────────┴──────────────┴──────────┴─────────┴─────────┴──────────┘
+
+PS> # Paso 4c: ollama ps y VRAM con num_ctx 8192
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3.5:4b    d8b0f5e9760c    3.2 GB    100% GPU     8192       llamacpp    4 minutes from now
+memory.used [MiB], memory.total [MiB]
+4452 MiB, 6141 MiB
