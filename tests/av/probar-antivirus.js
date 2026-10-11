@@ -186,6 +186,20 @@ const pasos = {
     ok(res.ip && res.ip !== 'conecta' && res.dns !== 'resuelve', 'clamav-rest: sin conexion a 1.1.1.1:443 ni DNS externo', JSON.stringify(res));
     const fc = await docker(['exec', C.freshclam, 'nc', '-z', '-w', '10', 'database.clamav.net', '443'], { tiempo: 30000 });
     ok(fc.status === 0, 'freshclam: conecta con database.clamav.net:443', `${fc.out}${fc.err}`.trim());
+
+    log('\n## Separacion de redes (n8n no llega a clamd)');
+    const ipClamd = (await docker(['inspect', '-f', `{{(index .NetworkSettings.Networks "${PROYECTO}_clamd_net").IPAddress}}`, C.clamd])).out.trim();
+    const sondaRed = `const net = require('net');
+      const tcp = (host, port) => new Promise((r) => { const s = net.connect({ host, port, timeout: 5000 });
+        s.on('connect', () => { s.destroy(); r('conecta'); }); s.on('timeout', () => { s.destroy(); r('timeout'); }); s.on('error', (e) => r(e.code)); });
+      (async () => console.log(JSON.stringify({ clamd: await tcp('clamd', 3310), clamdIp: await tcp('${ipClamd}', 3310), rest: await tcp('clamav-rest', 8080) })))();`;
+    const red = await docker(['run', '--rm', '-i', '--name', `${PROYECTO}-cliente-red`, '--network', RED, '--entrypoint', 'node', IMG.n8n, '-'], { entrada: sondaRed, tiempo: 60000 });
+    const rr = jsonLineas(red.out)[0] || {};
+    ok(rr.rest === 'conecta', 'desde av_net (la red de n8n) se llega a clamav-rest:8080', JSON.stringify(rr));
+    ok(rr.clamd && rr.clamd !== 'conecta' && rr.clamdIp && rr.clamdIp !== 'conecta',
+      `desde av_net no se llega a clamd:3310 ni por nombre ni por IP (${ipClamd})`, JSON.stringify(rr));
+    const fcClamd = await docker(['exec', C.freshclam, 'nc', '-z', '-w', '5', ipClamd, '3310'], { tiempo: 20000 });
+    ok(fcClamd.status !== 0, 'freshclam no llega a clamd:3310 (clamd recarga las firmas del volumen)', `${fcClamd.out}${fcClamd.err}`.trim());
   },
 
   async puertosYEndurecimiento() {

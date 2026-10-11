@@ -35,9 +35,9 @@ Fuente editable: [`img/arquitectura-adjuntos.svg`](img/arquitectura-adjuntos.svg
 
 | Componente | Imagen propuesta | Red | Recursos | Notas |
 |---|---|---|---|---|
-| `clamd` | `clamav/clamav:1.5.4_base` **[V]** | `av_net` (interna) | 3 GB RAM, 2 CPU | Motor de escaneo, TCP 3310 solo dentro de la red interna. Arranca con `CLAMAV_NO_FRESHCLAMD=true`. |
+| `clamd` | `clamav/clamav:1.5.4_base` **[V]** | `clamd_net` (interna, solo con `clamav-rest`) | 2,5 GB RAM, 2 CPU | Motor de escaneo, TCP 3310 solo para `clamav-rest`: n8n no llega a `clamd`. Arranca con `CLAMAV_NO_FRESHCLAMD=true` y recarga las firmas del volumen (`SelfCheck`). |
 | `freshclam` | misma imagen | `clam_egress` (con salida) | 1–1,5 GB RAM | Solo actualiza firmas (`CLAMAV_NO_CLAMD=true`) en el volumen compartido `clam_db`. |
-| `clamav-rest` | `benzino77/clamav-rest-api` (versión fijada, p. ej. la de `v1.6.16`) **[V]** | `av_net` | 256 MB | Traduce HTTP multipart → protocolo clamd. n8n no habla TCP clamd. |
+| `clamav-rest` | `benzino77/clamav-rest-api:1.6.16` **[V]** | `av_net` + `clamd_net` | 256 MB | Traduce HTTP multipart → protocolo clamd. n8n no habla TCP clamd. Único puente entre la red de n8n y la de `clamd`. |
 | `tika` | `apache/tika:3.3.x.x-full` **[V]** | `ai_net` (interna) | 2–2,5 GB | Texto de PDF digitales, Office, RTF; extrae imágenes de páginas escaneadas. |
 | Ollama con GPU | `ollama/ollama` (existente) + GPU | `default` | 6 GB VRAM | `glm-ocr`, `qwen3.5:4b` (texto y visión) y `qwen3-embedding:0.6b`, **un modelo cargado a la vez**. |
 | pgvector (Fase 4) | imagen propia `postgres:17-alpine` + pgvector `v0.8.7` **[V]**, o `pgvector/pgvector:pg17` | `default` | — | Ver sección 3.4. |
@@ -375,7 +375,7 @@ Credenciales: no hacen falta nuevas. Se reutilizan `mailhubPgApp0001` (escritura
 | C8 | `docker-compose.yml` → `postgres` | Imagen con pgvector (sección 3.4). | 4 | Búsqueda semántica. |
 | C9 (opcional) | `05` / `06` | Añadir herramientas de extracciones y búsqueda semántica (alternativa a crear `15`). | 4 | Menos workflows, pero toca piezas existentes. |
 
-Borrador de compose (las versiones se fijan al implementar). **El antivirus ya está aplicado en `docker-compose.yml` (#39)** con estas diferencias: perfil `av`; `clamav-rest-api:1.6.16`; `read_only`, `cap_drop: [ALL]` y `tmpfs` en los tres servicios; `freshclam` también sin root (`user: clamav`); `clam_db` en solo lectura para `clamd`; `clamd` con `mem_limit: 2560m` y `pids_limit: 100`; healthchecks de los tres. Tika, `ai_net` y `mail_files` siguen siendo borrador.
+Borrador de compose (las versiones se fijan al implementar). **El antivirus ya está aplicado en `docker-compose.yml` (#39)** con estas diferencias: perfil `av`; `clamav-rest-api:1.6.16`; `read_only`, `cap_drop: [ALL]` y `tmpfs` en los tres servicios; `freshclam` también sin root (`user: clamav`); `clam_db` en solo lectura para `clamd`; `clamd` con `mem_limit: 2560m` y `pids_limit: 100`; healthchecks de los tres; y **`clamd` en una red interna propia (`clamd_net`) que solo comparte con `clamav-rest`**, para que un `clamd` comprometido por un archivo hostil no llegue a n8n (y n8n tampoco a `clamd`). `freshclam` no comparte red con `clamd`: este recarga las firmas del volumen (`SelfCheck`, cada 10 min) sin `NotifyClamd`. Tika, `ai_net` y `mail_files` siguen siendo borrador.
 
 ```yaml
 services:

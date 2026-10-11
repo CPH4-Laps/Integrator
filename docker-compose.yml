@@ -55,12 +55,14 @@ services:
       - n8n_data:/home/node/.n8n
       - mail_files:/home/node/.n8n-files
       - ./workflows:/import/workflows:ro
-    # av_net: para llegar a clamav-rest. n8n no depende del antivirus: sin el, los adjuntos se quedan sin escanear.
+    # av_net: solo para llegar a clamav-rest (clamd esta en otra red). n8n no depende del antivirus: sin el, los
+    # adjuntos se quedan sin escanear.
     networks: [default, av_net]
 
   # Antivirus (#39, plan 2.1, 4.2 y 7). Perfil "av": docker compose --profile av up -d.
-  # freshclam es el unico con salida a Internet (solo descarga firmas). clamd y clamav-rest estan en av_net,
-  # una red interna sin salida, y ninguno publica puertos.
+  # Redes: freshclam solo en clam_egress (unico con salida a Internet; deja las firmas en clam_db y clamd las recarga
+  # del volumen con SelfCheck cada 10 min, sin NotifyClamd). n8n y clamav-rest en av_net; clamav-rest y clamd en
+  # clamd_net. av_net y clamd_net son internas (sin salida) y n8n no llega a clamd. Ninguno publica puertos.
   freshclam:
     image: clamav/clamav:1.5.4_base
     restart: unless-stopped
@@ -103,7 +105,7 @@ services:
     volumes:
       - clam_db:/var/lib/clamav:ro
       - ./config/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
-    networks: [av_net]
+    networks: [clamd_net]
     depends_on:
       freshclam:
         condition: service_healthy
@@ -138,7 +140,7 @@ services:
       CLAMD_IP: clamd
       CLAMD_PORT: "3310"
       CLAMD_TIMEOUT: "120000"
-    networks: [av_net]
+    networks: [av_net, clamd_net]
     depends_on:
       clamd:
         condition: service_healthy
@@ -185,6 +187,8 @@ services:
 networks:
   default:
   av_net:
+    internal: true
+  clamd_net:
     internal: true
   clam_egress:
 
