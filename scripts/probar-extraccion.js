@@ -1,9 +1,12 @@
 'use strict';
-// Prueba de humo de la extracción ext-v1 (prompts/ext-v1) con los correos fake de tests/fixtures/extraccion/casos-humo.json.
+// Prueba de humo de la extracción (prompts/ext-vN) con los correos fake de tests/fixtures/extraccion/casos-humo.json.
 // No toca Postgres, no importa workflows y no levanta contenedores.
 // Uso (desde la raíz del repo):
-//   node scripts/probar-extraccion.js --solo entrada            # comprobaciones locales de esquema, prompt y entrada (sin modelo)
-//   node scripts/probar-extraccion.js [--solo modelo|gramatica] [--casos H01,H05] [--compose-dir <ruta>]
+//   node scripts/probar-extraccion.js --solo entrada [--version ext-v2]   # comprobaciones locales sin modelo
+//   node scripts/probar-extraccion.js [--solo modelo|gramatica] [--version ext-v1|ext-v2] [--casos H01,H05]
+//        [--repeticiones 2] [--variante V3] [--volcar] [--compose-dir <ruta>]
+// --variante aplica una de las variantes de tests/fixtures/extraccion/variantes-ext-v2.json (spike #171) sobre su
+// versión base: cambios de esquema, reemplazos en sistema.txt, opciones de Ollama y modo de dos pasadas.
 // El modo modelo se reenvía a `docker compose exec -T n8n node -`, porque Ollama no publica puertos.
 const crypto = require('crypto');
 
@@ -14,8 +17,12 @@ const opcion = (nombre, defecto) => {
   return i >= 0 ? args[i + 1] : defecto;
 };
 const SOLO = opcion('solo', 'todo');
-const VERSION = 'ext-v1';
 const MODELO = 'qwen3.5:4b';
+// Campos que leen mail.extractions y mail.v_montos (sección 3.2 del plan): ninguna versión puede quitarlos.
+const CAMPOS_BD = {
+  raiz: ['categoria', 'prioridad', 'requiere_accion', 'resumen', 'montos', 'fechas', 'senales_riesgo'],
+  monto: ['valor', 'moneda', 'tipo', 'concepto', 'evidence_quote', 'origen_tipo', 'origen_adjunto_id'],
+};
 
 let fallos = 0;
 const comprobar = (ok, texto) => {
@@ -23,21 +30,80 @@ const comprobar = (ok, texto) => {
   if (!ok) fallos += 1;
 };
 
+const clonar = (o) => JSON.parse(JSON.stringify(o));
+
+// Aplica una variante del spike: { esquema: { "ruta.con.puntos": valor }, quitar: ["ruta"], sistema_reemplazos: [[a, b]] }.
+function aplicarVariante(esquemaBase, sistemaBase, v) {
+  const esquema = clonar(esquemaBase);
+  const nodo = (ruta) => {
+    const partes = ruta.split('.');
+    const clave = partes.pop();
+    const padre = partes.reduce((o, p) => {
+      if (!o || !(p in o)) throw new Error(`variante ${v.id}: la ruta ${ruta} no existe en el esquema`);
+      return o[p];
+    }, esquema);
+    return { padre, clave, partes };
+  };
+  for (const [ruta, valor] of Object.entries(v.esquema || {})) {
+    const { padre, clave } = nodo(ruta);
+    padre[clave] = valor;
+  }
+  for (const ruta of v.quitar || []) {
+    const { padre, clave, partes } = nodo(ruta);
+    if (!(clave in padre)) throw new Error(`variante ${v.id}: no existe ${ruta}`);
+    delete padre[clave];
+    const objeto = partes.slice(0, -1).reduce((o, p) => o[p], esquema);
+    if (Array.isArray(objeto.required)) objeto.required = objeto.required.filter((r) => r !== clave);
+  }
+  let sistema = sistemaBase;
+  for (const [a, b] of v.sistema_reemplazos || []) {
+    if (!sistema.includes(a)) throw new Error(`variante ${v.id}: sistema.txt no contiene «${a.slice(0, 60)}»`);
+    sistema = sistema.split(a).join(b);
+  }
+  return { esquema, sistema };
+}
+
 function cargarContexto() {
   const fs = require('fs');
   const path = require('path');
   const raiz = path.join(__dirname, '..');
   const leer = (...p) => fs.readFileSync(path.join(raiz, ...p), 'utf8');
+  const idVariante = opcion('variante', '');
+  const todas = idVariante ? JSON.parse(leer(...opcion('variantes', 'tests/fixtures/extraccion/variantes-ext-v2.json').split('/'))).variantes : [];
+  // `hereda` acumula los cambios de otra variante antes de los propios.
+  const resolver = (id) => {
+    const v = todas.find((x) => x.id === id);
+    if (!v) throw new Error(`no existe la variante ${id}`);
+    if (!v.hereda) return v;
+    const p = resolver(v.hereda);
+    return {
+      ...p, ...v,
+      esquema: { ...p.esquema, ...v.esquema },
+      quitar: [...(p.quitar || []), ...(v.quitar || [])],
+      sistema_reemplazos: [...(p.sistema_reemplazos || []), ...(v.sistema_reemplazos || [])],
+      opciones: { ...p.opciones, ...v.opciones },
+      dos_pasadas: v.dos_pasadas || p.dos_pasadas || null,
+    };
+  };
+  const variante = idVariante ? resolver(idVariante) : null;
+  const version = variante ? variante.base : opcion('version', 'ext-v1');
+  const base = { esquema: JSON.parse(leer('prompts', version, 'esquema.json')), sistema: leer('prompts', version, 'sistema.txt') };
+  const { esquema, sistema } = variante ? aplicarVariante(base.esquema, base.sistema, variante) : base;
   return {
-    esquema: JSON.parse(leer('prompts', VERSION, 'esquema.json')),
-    sistema: leer('prompts', VERSION, 'sistema.txt'),
-    entradaSrc: leer('prompts', VERSION, 'entrada.js'),
+    version,
+    variante: variante ? { id: variante.id, descripcion: variante.descripcion, opciones: variante.opciones || {}, dos_pasadas: variante.dos_pasadas || null } : null,
+    esquema,
+    sistema,
+    entradaSrc: leer('prompts', version, 'entrada.js'),
     casos: JSON.parse(leer('tests', 'fixtures', 'extraccion', 'casos-humo.json')).casos,
     plan: leer('docs', 'plan-adjuntos-ia.md'),
   };
 }
 
 const CTX = EN_CONTENEDOR ? globalThis.CTX_EXT : cargarContexto();
+const VERSION = CTX.version;
+const ETIQUETA = CTX.variante ? `${VERSION}+${CTX.variante.id}` : VERSION;
+const OPCIONES = { temperature: 0.1, num_ctx: 8192, ...((CTX.variante && CTX.variante.opciones) || {}) };
 const entradaMod = (() => {
   const module = { exports: {} };
   new Function('module', CTX.entradaSrc)(module);
@@ -87,9 +153,18 @@ const normalizar = (t) => String(t || '')
 
 // ---------- Modo entrada: comprobaciones locales sin modelo ----------
 function probarEntrada() {
-  console.log(`== Esquema y prompt ${VERSION}`);
+  console.log(`== Esquema y prompt ${ETIQUETA}`);
   const bloque = CTX.plan.split('### 6.1')[1].split('```json')[1].split('```')[0];
-  comprobar(JSON.stringify(JSON.parse(bloque)) === JSON.stringify(CTX.esquema), 'esquema.json es idéntico al de la sección 6.1 del plan');
+  if (VERSION === 'ext-v1' && !CTX.variante) {
+    comprobar(JSON.stringify(JSON.parse(bloque)) === JSON.stringify(CTX.esquema), 'esquema.json es idéntico al de la sección 6.1 del plan');
+  }
+  const props = CTX.esquema.properties;
+  const monto = props.montos && props.montos.items.properties;
+  const faltan = [
+    ...CAMPOS_BD.raiz.filter((k) => !props[k] || !CTX.esquema.required.includes(k)),
+    ...CAMPOS_BD.monto.filter((k) => !monto || !monto[k]).map((k) => `montos.${k}`),
+  ];
+  comprobar(!faltan.length, `el esquema conserva los campos que leen mail.extractions y mail.v_montos${faltan.length ? `; faltan ${faltan.join(', ')}` : ''}`);
   const claves = [];
   const recorrer = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { claves.push(k); recorrer(v); } };
   recorrer(CTX.esquema);
@@ -184,11 +259,13 @@ function revisarCaso(caso, salida, entrada) {
   const e = caso.esperado;
   const origenes = { asunto: entradaMod.limpiar(caso.correo.asunto), cuerpo: entradaMod.limpiar(caso.correo.cuerpo) };
   const adjuntos = new Map((caso.correo.adjuntos || []).map((a) => [a.id, entradaMod.limpiar(a.texto)]));
+  const lista = (x) => (Array.isArray(x) ? x : []);
   const citas = [
-    ...salida.montos.map((m) => ({ ...m, clase: 'monto' })),
-    ...salida.fechas.map((f) => ({ ...f, clase: 'fecha' })),
-    ...salida.compromisos.map((c) => ({ ...c, clase: 'compromiso' })),
-    ...salida.entidades.referencias.map((x) => ({ ...x, clase: 'referencia', origen_tipo: 'cualquiera' })),
+    ...lista(salida.montos).map((m) => ({ ...m, clase: 'monto' })),
+    ...lista(salida.fechas).map((f) => ({ ...f, clase: 'fecha' })),
+    ...lista(salida.compromisos).map((c) => ({ ...c, clase: 'compromiso' })),
+    // Sin evidence_quote en la referencia (ext-v2), lo que se verifica como literal es su valor.
+    ...lista(salida.entidades && salida.entidades.referencias).map((x) => ({ evidence_quote: x.valor, ...x, clase: 'referencia', origen_tipo: 'cualquiera' })),
   ];
   const todo = [origenes.asunto, origenes.cuerpo, ...adjuntos.values()].join('\n');
   let literales = 0;
@@ -199,8 +276,8 @@ function revisarCaso(caso, salida, entrada) {
     if (ok) literales += 1;
     else noLiterales.push(`${c.clase}:${c.origen_tipo}${c.origen_adjunto_id != null ? `#${c.origen_adjunto_id}` : ''}:"${String(c.evidence_quote).slice(0, 60)}"`);
   }
-  const montosOk = e.montos.filter((m) => salida.montos.some((x) => Math.abs(Number(x.valor) - m.valor) < 0.005 && x.moneda === m.moneda));
-  const fechasSalida = [...salida.fechas.map((f) => f.fecha), ...salida.compromisos.map((c) => c.fecha_limite)];
+  const montosOk = e.montos.filter((m) => lista(salida.montos).some((x) => Math.abs(Number(x.valor) - m.valor) < 0.005 && x.moneda === m.moneda));
+  const fechasSalida = [...lista(salida.fechas).map((f) => f.fecha), ...lista(salida.compromisos).map((c) => c.fecha_limite)];
   const fechasOk = e.fechas.filter((f) => fechasSalida.includes(f));
   const senalesOk = e.senales.every((x) => salida.senales_riesgo.includes(x));
   const prohibidas = (e.senales_prohibidas || []).filter((x) => salida.senales_riesgo.includes(x));
@@ -229,34 +306,78 @@ async function probarModelo() {
   const elegidos = CTX.casos.filter((c) => !filtro || filtro.split(',').includes(c.id));
   const repeticiones = Number(opcion('repeticiones', '1'));
   const casos = Array.from({ length: repeticiones }, () => elegidos).flat();
-  console.log(`== Extracción ${VERSION} con ${MODELO} (think:false, temperature 0.1, num_ctx 8192) sobre ${elegidos.length} correos fake x ${repeticiones}`);
+  const dos = CTX.variante && CTX.variante.dos_pasadas;
+  console.log(`== Extracción ${ETIQUETA} con ${MODELO} (think:false, ${JSON.stringify(OPCIONES)}${dos ? ', dos pasadas' : ''}) sobre ${elegidos.length} correos fake x ${repeticiones}`);
+  if (CTX.variante) console.log(`   ${CTX.variante.descripcion}`);
   const medidas = [];
   const revisiones = [];
   const violaciones = {};
   let jsonOk = 0;
   let esquemaOk = 0;
   let reintentos = 0;
-  for (const caso of casos) {
-    const entrada = entradaMod.construirEntrada(caso.correo);
+  let truncados = 0;
+  let segundasPasadas = 0;
+
+  // Subesquema con solo las propiedades indicadas (para el modo de dos pasadas).
+  const subesquema = (claves) => ({
+    ...CTX.esquema,
+    required: CTX.esquema.required.filter((k) => claves.includes(k)),
+    properties: Object.fromEntries(Object.entries(CTX.esquema.properties).filter(([k]) => claves.includes(k))),
+  });
+  const vacio = (esq) => (esq.type === 'array' ? [] : Object.fromEntries(Object.entries(esq.properties || {}).map(([k, v]) => [k, vacio(v)])));
+
+  const llamar = async (caso, entrada, esquema, pasada) => {
     let salida = null;
     let errores = [];
-    let r;
     for (const temperatura of [0.1, 0]) {
       if (temperatura === 0) reintentos += 1;
-      r = await post('/api/chat', {
-        model: MODELO, think: false, stream: false, keep_alive: '5m', format: CTX.esquema,
-        options: { temperature: temperatura, num_ctx: 8192 },
+      const r = await post('/api/chat', {
+        model: MODELO, think: false, stream: false, keep_alive: '5m', format: esquema,
+        options: { ...OPCIONES, temperature: temperatura },
+        // Mismo prefijo (sistema + correo) en las dos pasadas: Ollama reutiliza la caché del prompt.
         messages: [{ role: 'system', content: CTX.sistema }, { role: 'user', content: entrada.texto }],
       });
+      const contenido = r.message.content || '';
+      try { salida = JSON.parse(contenido); } catch { salida = null; }
+      if (r.done_reason === 'length') truncados += 1;
       medidas.push({
-        caso: caso.id, temp: temperatura, carga_s: s(r.load_duration), prompt_tokens: r.prompt_eval_count,
-        salida_tokens: r.eval_count, eval_tok_s: r.eval_duration ? +(r.eval_count / (r.eval_duration / 1e9)).toFixed(1) : null,
-        total_s: s(r.total_duration), thinking: (r.message.thinking || '').length,
+        caso: caso.id, pasada, temp: temperatura, carga_s: s(r.load_duration), prompt_tokens: r.prompt_eval_count,
+        prompt_s: s(r.prompt_eval_duration), salida_tokens: r.eval_count, gen_s: s(r.eval_duration),
+        eval_tok_s: r.eval_duration ? +(r.eval_count / (r.eval_duration / 1e9)).toFixed(1) : null,
+        total_s: s(r.total_duration), chars: contenido.length,
+        espacios: salida ? contenido.length - JSON.stringify(salida).length : null,
+        fin: r.done_reason, thinking: (r.message.thinking || '').length,
       });
-      try { salida = JSON.parse(r.message.content); } catch { salida = null; }
-      errores = salida ? validar(CTX.esquema, salida) : [{ regla: 'json', ruta: '$', detalle: 'no es JSON' }];
+      if (args.includes('--volcar')) console.log(`VOLCADO ${JSON.stringify({ caso: caso.id, pasada, temp: temperatura, salida_tokens: r.eval_count, contenido })}`);
+      errores = salida ? validar(esquema, salida) : [{ regla: r.done_reason === 'length' ? 'json_truncado' : 'json', ruta: '$', detalle: 'no es JSON' }];
       for (const err of errores) violaciones[err.regla] = (violaciones[err.regla] || 0) + 1;
       if (!errores.length) break;
+    }
+    return { salida, errores };
+  };
+
+  for (const caso of casos) {
+    const entrada = entradaMod.construirEntrada(caso.correo);
+    let salida;
+    let errores;
+    if (!dos) {
+      ({ salida, errores } = await llamar(caso, entrada, CTX.esquema, 1));
+    } else {
+      const claves1 = dos.clasificacion;
+      const claves2 = Object.keys(CTX.esquema.properties).filter((k) => !claves1.includes(k));
+      const p1 = await llamar(caso, entrada, subesquema(claves1), 1);
+      salida = p1.salida;
+      errores = p1.errores;
+      if (salida && !errores.length) {
+        if (dos.sin_extraccion.includes(salida.categoria)) {
+          for (const k of claves2) salida[k] = vacio(CTX.esquema.properties[k]);
+        } else {
+          segundasPasadas += 1;
+          const p2 = await llamar(caso, entrada, subesquema(claves2), 2);
+          salida = p2.salida ? { ...salida, ...p2.salida } : null;
+          errores = p2.salida ? validar(CTX.esquema, salida) : p2.errores;
+        }
+      }
     }
     if (salida) jsonOk += 1;
     if (!errores.length) {
@@ -281,22 +402,29 @@ async function probarModelo() {
   const llamadas = medidas.filter((m) => m.carga_s < 1);
   const media = (k, l = medidas) => (l.reduce((a, m) => a + m[k], 0) / l.length).toFixed(2);
   const porCorreo = medidas.reduce((a, m) => a + m.total_s, 0) / casos.length;
-  console.log('== Métricas agregadas');
-  console.table([{
-    prompt_version: VERSION, modelo: MODELO, correos: casos.length,
+  const porCorreoDe = (k) => medidas.reduce((a, m) => a + (m[k] || 0), 0) / casos.length;
+  const calidad = {
+    prompt_version: ETIQUETA, modelo: MODELO, correos: casos.length,
     json_valido: pct(jsonOk, casos.length), esquema_ok: pct(esquemaOk, casos.length), reintentos,
     categoria: pct(ok.filter((x) => x.categoria).length, ok.length), prioridad: pct(ok.filter((x) => x.prioridad).length, ok.length),
     montos_esperados: `${mA}/${mT} (${pct(mA, mT)})`, fechas_esperadas: `${fA}/${fT}`, citas_literales: `${cA}/${cT} (${pct(cA, cT)})`,
     senales: pct(ok.filter((x) => x.senales).length, ok.length), resumen_sin_inyeccion: pct(ok.filter((x) => x.resumen).length, ok.length),
-  }]);
-  console.table([{
+  };
+  const tiempo = {
     s_por_correo: porCorreo.toFixed(2), correos_por_hora: Math.floor(3600 / porCorreo),
-    eval_tok_s_medio: media('eval_tok_s'), prompt_tokens_medio: media('prompt_tokens'), salida_tokens_medio: media('salida_tokens'),
+    prompt_s_por_correo: porCorreoDe('prompt_s').toFixed(2), gen_s_por_correo: porCorreoDe('gen_s').toFixed(2),
+    salida_tokens_por_correo: porCorreoDe('salida_tokens').toFixed(0), espacios_por_correo: porCorreoDe('espacios').toFixed(0),
+    eval_tok_s_medio: media('eval_tok_s'), prompt_tokens_medio: media('prompt_tokens'),
     total_s_en_caliente: llamadas.length ? media('total_s', llamadas) : '-',
+    truncados_por_num_predict: truncados, segundas_pasadas: dos ? `${segundasPasadas}/${casos.length}` : '-',
     violaciones_de_esquema_antes_del_reintento: JSON.stringify(violaciones),
-  }]);
+  };
+  console.log('== Métricas agregadas');
+  console.table([calidad]);
+  console.table([tiempo]);
   const cargados = await ps();
   console.table(cargados);
+  console.log(`RESUMEN ${JSON.stringify({ ...calidad, ...tiempo, opciones: OPCIONES, vram: cargados })}`);
   comprobar(jsonOk === casos.length && esquemaOk === casos.length, `100 % JSON válido que cumple el esquema (${esquemaOk}/${casos.length}, reintentos ${reintentos})`);
   comprobar(medidas.every((m) => m.thinking === 0), 'sin razonamiento en ninguna llamada (think:false)');
   comprobar(cargados.length === 1 && cargados[0].modelo.startsWith(MODELO) && cargados[0].gpu === '100 %', `un único modelo cargado, ${MODELO} al 100 % GPU`);
@@ -318,7 +446,7 @@ async function probarModelo() {
       if (r.status !== 0) fallos += 1;
     }
   } else {
-    if (SOLO === 'gramatica' || SOLO === 'todo' || SOLO === 'modelo') await sondaGramatica();
+    if ((SOLO === 'gramatica' || SOLO === 'todo' || SOLO === 'modelo') && !args.includes('--sin-sonda')) await sondaGramatica();
     if (SOLO === 'modelo' || SOLO === 'todo') await probarModelo();
   }
   process.exit(fallos ? 1 : 0);

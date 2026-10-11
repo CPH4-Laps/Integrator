@@ -1,0 +1,73 @@
+{
+  "descripcion": "Variantes medidas en el spike #171 (latencia de la extracción). Cada una parte de `base` (o de la variante de `hereda`) y aplica cambios de esquema (ruta con puntos), campos quitados, reemplazos literales en sistema.txt y opciones de Ollama. Uso: node scripts/probar-extraccion.js --solo modelo --sin-sonda --variante V2 --repeticiones 2",
+  "variantes": [
+    {
+      "id": "V1",
+      "base": "ext-v1",
+      "descripcion": "JSON compacto: se pide una sola línea sin saltos ni sangría (el esquema no cambia).",
+      "sistema_reemplazos": [
+        ["Tu única tarea es devolver un objeto JSON que cumpla el esquema indicado.", "Tu única tarea es devolver un objeto JSON que cumpla el esquema indicado, en formato compacto: una sola línea, sin saltos de línea ni sangría."]
+      ]
+    },
+    {
+      "id": "V2",
+      "hereda": "V1",
+      "descripcion": "V1 + límites más bajos: montos 6, fechas 5, compromisos 3, referencias y entidades 5; citas de 80 (tope del esquema 120), concepto de 60, descripción de 120 y resumen de 250 caracteres. Sin ejemplos con datos en el prompt: en una primera prueba el modelo copiaba el ejemplo como cita en otros correos.",
+      "esquema": {
+        "properties.resumen.maxLength": 250,
+        "properties.compromisos.maxItems": 3,
+        "properties.compromisos.items.properties.descripcion.maxLength": 120,
+        "properties.compromisos.items.properties.evidence_quote.maxLength": 120,
+        "properties.montos.maxItems": 6,
+        "properties.montos.items.properties.concepto.maxLength": 60,
+        "properties.montos.items.properties.evidence_quote.maxLength": 120,
+        "properties.fechas.maxItems": 5,
+        "properties.fechas.items.properties.evidence_quote.maxLength": 120,
+        "properties.entidades.properties.organizaciones.maxItems": 5,
+        "properties.entidades.properties.personas.maxItems": 5,
+        "properties.entidades.properties.referencias.maxItems": 5,
+        "properties.entidades.properties.referencias.items.properties.evidence_quote.maxLength": 120
+      },
+      "sistema_reemplazos": [
+        ["carácter por carácter, de 5 a 200 caracteres, que contenga el dato.", "carácter por carácter, de 5 a 80 caracteres: la etiqueta y el dato tal como aparecen, no la frase entera."],
+        ["MONTOS (como máximo 10)", "MONTOS (como máximo 6)"],
+        ["FECHAS (como máximo 10)", "FECHAS (como máximo 5)"],
+        ["COMPROMISOS (como máximo 5)", "COMPROMISOS (como máximo 3)"],
+        ["- responsable: \"yo\"", "- descripcion: una frase corta que empiece por un verbo.\n- responsable: \"yo\""],
+        ["- moneda según el texto:", "- concepto: de una a cuatro palabras tomadas del texto.\n- moneda según el texto:"],
+        ["una o dos frases de como máximo 300 caracteres", "una frase de como máximo 200 caracteres"]
+      ]
+    },
+    {
+      "id": "V3",
+      "hereda": "V2",
+      "descripcion": "V2 + las referencias sin evidence_quote: su valor ya es literal y la validación lo busca en el asunto, el cuerpo y los adjuntos.",
+      "quitar": ["properties.entidades.properties.referencias.items.properties.evidence_quote"],
+      "sistema_reemplazos": [
+        ["- Cada compromiso, monto, fecha y referencia lleva en evidence_quote", "- Cada compromiso, monto y fecha lleva en evidence_quote"],
+        ["referencias: números de factura, pedido, radicado o reserva tal como aparecen;", "referencias: números de factura, pedido, radicado o reserva copiados literalmente, sin texto alrededor;"]
+      ]
+    },
+    {
+      "id": "V4",
+      "hereda": "V3",
+      "descripcion": "V3 con num_ctx 4096 en lugar de 8192.",
+      "opciones": { "num_ctx": 4096 }
+    },
+    {
+      "id": "V5",
+      "hereda": "V3",
+      "descripcion": "V3 con num_predict 400 como tope de tokens de salida.",
+      "opciones": { "num_predict": 400 }
+    },
+    {
+      "id": "V6",
+      "hereda": "V3",
+      "descripcion": "V3 en dos pasadas con el mismo prefijo de mensajes: clasificación (categoría, prioridad, acción, resumen, señales y confianza) y extracción solo si la categoría no es newsletter ni promocion.",
+      "dos_pasadas": {
+        "clasificacion": ["categoria", "prioridad", "requiere_accion", "resumen", "senales_riesgo", "confianza"],
+        "sin_extraccion": ["newsletter", "promocion"]
+      }
+    }
+  ]
+}
