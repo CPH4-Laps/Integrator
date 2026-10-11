@@ -186,7 +186,7 @@ Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de �
 | Copia de seguridad | `docker compose exec -T postgres pg_dump -U n8n n8n > backups\mailhub.sql`, más una copia de `.env` |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
-| Validar JSON editados | `node scripts/validate-workflows.js` |
+| Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md) |
 | Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
 
 Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`.
