@@ -1,0 +1,194 @@
+{
+  "id": "mhIngestaCorreo1",
+  "name": "01 Ingesta de correo",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0101",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-40, -360],
+      "parameters": {
+        "width": 760,
+        "height": 260,
+        "content": "## Una fila por cuenta\nCada cuenta = **trigger** (con su credencial) + nodo **Cuenta: ...** (con su dirección real) -> `Normalizar y guardar`.\n\n- **Añadir cuenta:** copia y pega una fila (trigger + Cuenta), elige la credencial en el trigger y escribe la dirección en `_account`. Para M365 usa `_account_kind = m365`.\n- **Quitar cuenta:** borra su fila.\n- Los triggers solo traen correo que llegue **después** de activar el workflow.\n- Outlook vigila solo la carpeta **Bandeja de entrada** (`Folders to Include`).\n- Recuerda añadir también la cuenta en **04 Ejecutor de acciones**."
+      }
+    },
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0102",
+      "name": "Gmail: tu.cuenta@gmail.com",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [0, 0],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 2,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "maxResults": 25,
+        "filters": {
+          "readStatus": "both",
+          "q": "-in:sent -in:chats"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0103",
+      "name": "Cuenta: tu.cuenta@gmail.com",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [260, 0],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1b2c3d4-0001-4000-8000-000000000101", "name": "_account", "value": "tu.cuenta@gmail.com", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000102", "name": "_provider", "value": "gmail", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000103", "name": "_account_kind", "value": "personal", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0104",
+      "name": "Outlook: tu@outlook.com",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [0, 200],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 2,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "output": "raw",
+        "filters": {
+          "readStatus": "both",
+          "foldersToInclude": ["inbox"]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0105",
+      "name": "Cuenta: tu@outlook.com",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [260, 200],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1b2c3d4-0001-4000-8000-000000000201", "name": "_account", "value": "tu@outlook.com", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000202", "name": "_provider", "value": "outlook", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000203", "name": "_account_kind", "value": "personal", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0106",
+      "name": "M365: tu@empresa.com",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [0, 400],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 2,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "output": "raw",
+        "filters": {
+          "readStatus": "both",
+          "foldersToInclude": ["inbox"]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0107",
+      "name": "Cuenta: tu@empresa.com",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [260, 400],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1b2c3d4-0001-4000-8000-000000000301", "name": "_account", "value": "tu@empresa.com", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000302", "name": "_provider", "value": "outlook", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000303", "name": "_account_kind", "value": "m365", "type": "string" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0108",
+      "name": "Normalizar y guardar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [560, 200],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "mhNormalizarGua2",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gmail: tu.cuenta@gmail.com": {
+      "main": [[{ "node": "Cuenta: tu.cuenta@gmail.com", "type": "main", "index": 0 }]]
+    },
+    "Cuenta: tu.cuenta@gmail.com": {
+      "main": [[{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]]
+    },
+    "Outlook: tu@outlook.com": {
+      "main": [[{ "node": "Cuenta: tu@outlook.com", "type": "main", "index": 0 }]]
+    },
+    "Cuenta: tu@outlook.com": {
+      "main": [[{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]]
+    },
+    "M365: tu@empresa.com": {
+      "main": [[{ "node": "Cuenta: tu@empresa.com", "type": "main", "index": 0 }]]
+    },
+    "Cuenta: tu@empresa.com": {
+      "main": [[{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]]
+    }
+  }
+}

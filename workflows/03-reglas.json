@@ -1,0 +1,268 @@
+{
+  "id": "mhReglasCorreo03",
+  "name": "03 Reglas",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodes": [
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0301",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [380, -420],
+      "parameters": {
+        "width": 820,
+        "height": 300,
+        "content": "## Reglas sobre cada correo NUEVO\n1. **Clasificar** (Switch): una salida por regla. Gana la **primera** que coincide; el resto se ignora.\n2. **Acciones: ...** (Set): qué hacer con los correos de esa regla:\n   - `tags`: etiquetas locales (solo en la bandeja unificada).\n   - `notify`: texto de alerta (`{from}`, `{subject}`, `{account}`); se consulta con la herramienta MCP `alertas_recientes`.\n   - `add_labels_gmail`: **IDs** de etiqueta Gmail (`IMPORTANT`, `STARRED` o `Label_...`). `add_labels_outlook`: nombres de categoría.\n   - `mark_read`, `archive`: en el buzón de origen.\n   - `forward_to`: reenvío. **Nunca** se aplica a cuentas `m365`.\n3. Las acciones sobre el buzón se encolan en `mail.actions` y las ejecuta **04 Ejecutor de acciones**.\n\nPara añadir una regla: añade una salida al Switch y conecta un nodo Set copiado de los existentes."
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0302",
+      "name": "Llamado tras guardar",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0303",
+      "name": "Cargar correo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [220, 0],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT e.id AS email_id, e.provider, e.account, a.kind AS account_kind,\n       e.from_addr, e.from_name, e.subject, e.snippet, e.body_text,\n       e.labels, e.has_attachments, e.is_read\n  FROM mail.emails e\n  JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account\n WHERE e.id = $1::bigint;",
+        "options": {
+          "queryReplacement": "={{ $json.email_id }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0304",
+      "name": "Clasificar",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [440, 0],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000001",
+                    "leftValue": "={{ $json.subject || '' }}",
+                    "rightValue": "factura",
+                    "operator": { "type": "string", "operation": "contains" }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000002",
+                    "leftValue": "={{ $json.subject || '' }}",
+                    "rightValue": "invoice",
+                    "operator": { "type": "string", "operation": "contains" }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000003",
+                    "leftValue": "={{ $json.subject || '' }}",
+                    "rightValue": "cuenta de cobro",
+                    "operator": { "type": "string", "operation": "contains" }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "facturas"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000011",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "newsletter",
+                    "operator": { "type": "string", "operation": "contains" }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000012",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "noreply",
+                    "operator": { "type": "string", "operation": "contains" }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000013",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "no-reply",
+                    "operator": { "type": "string", "operation": "contains" }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "boletines"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000021",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "@ejemplo-banco.com",
+                    "operator": { "type": "string", "operation": "endsWith" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reenvio-ejemplo"
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true
+        }
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0305",
+      "name": "Acciones: facturas",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, -200],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000001-0000-4000-8000-000000000001", "name": "rule", "value": "facturas", "type": "string" },
+            { "id": "d1000001-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"factura\"] }}", "type": "array" },
+            { "id": "d1000001-0000-4000-8000-000000000003", "name": "notify", "value": "Factura de {from}: {subject}", "type": "string" },
+            { "id": "d1000001-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [\"IMPORTANT\"] }}", "type": "array" },
+            { "id": "d1000001-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [\"Facturas\"] }}", "type": "array" },
+            { "id": "d1000001-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000001-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000001-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0306",
+      "name": "Acciones: boletines",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 0],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000002-0000-4000-8000-000000000001", "name": "rule", "value": "boletines", "type": "string" },
+            { "id": "d1000002-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"boletin\"] }}", "type": "array" },
+            { "id": "d1000002-0000-4000-8000-000000000003", "name": "notify", "value": "", "type": "string" },
+            { "id": "d1000002-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000002-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000002-0000-4000-8000-000000000006", "name": "mark_read", "value": true, "type": "boolean" },
+            { "id": "d1000002-0000-4000-8000-000000000007", "name": "archive", "value": true, "type": "boolean" },
+            { "id": "d1000002-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0307",
+      "name": "Acciones: reenvio-ejemplo",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 200],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000003-0000-4000-8000-000000000001", "name": "rule", "value": "reenvio-ejemplo", "type": "string" },
+            { "id": "d1000003-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"reenviado\"] }}", "type": "array" },
+            { "id": "d1000003-0000-4000-8000-000000000003", "name": "notify", "value": "Correo del banco en {account}: {subject}", "type": "string" },
+            { "id": "d1000003-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000003-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000003-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000003-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000003-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [\"contabilidad@ejemplo.com\"] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0308",
+      "name": "Construir acciones",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 0],
+      "parameters": {
+        "jsCode": "const fill = (template, e) => String(template).replace(/\\{(\\w+)\\}/g, (match, key) => ({\n  from: e.from_name || e.from_addr || '(desconocido)',\n  subject: e.subject || '(sin asunto)',\n  account: e.account,\n}[key] ?? match));\n\nconst list = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()) : []);\n\nreturn $input.all().map(({ json: e }) => {\n  const actions = [];\n  const labels = list(e.provider === 'gmail' ? e.add_labels_gmail : e.add_labels_outlook);\n\n  if (labels.length) {\n    actions.push({\n      action: 'add_labels',\n      rule: e.rule,\n      payload: e.provider === 'gmail' ? { labelIds: labels } : { categories: labels },\n    });\n  }\n  if (e.mark_read === true && e.is_read !== true) {\n    actions.push({ action: 'mark_read', rule: e.rule });\n  }\n  // Política: el correo de cuentas corporativas (m365) nunca se reenvía fuera (docs/setup-oauth.md, 2.3).\n  if (e.account_kind !== 'm365') {\n    for (const to of list(e.forward_to)) {\n      actions.push({ action: 'forward', rule: e.rule, payload: { to: [to] } });\n    }\n  }\n  // Archivar al final: en Outlook mover el mensaje cambia su id.\n  if (e.archive === true) {\n    actions.push({ action: 'archive', rule: e.rule });\n  }\n\n  return {\n    json: {\n      email_id: e.email_id,\n      tags: list(e.tags),\n      notifications: e.notify ? [{ rule: e.rule, message: fill(e.notify, e) }] : [],\n      actions,\n    },\n  };\n});\n"
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0309",
+      "name": "Guardar resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [1200, 0],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.apply_rule_result($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Llamado tras guardar": {
+      "main": [[{ "node": "Cargar correo", "type": "main", "index": 0 }]]
+    },
+    "Cargar correo": {
+      "main": [[{ "node": "Clasificar", "type": "main", "index": 0 }]]
+    },
+    "Clasificar": {
+      "main": [
+        [{ "node": "Acciones: facturas", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: boletines", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: reenvio-ejemplo", "type": "main", "index": 0 }]
+      ]
+    },
+    "Acciones: facturas": {
+      "main": [[{ "node": "Construir acciones", "type": "main", "index": 0 }]]
+    },
+    "Acciones: boletines": {
+      "main": [[{ "node": "Construir acciones", "type": "main", "index": 0 }]]
+    },
+    "Acciones: reenvio-ejemplo": {
+      "main": [[{ "node": "Construir acciones", "type": "main", "index": 0 }]]
+    },
+    "Construir acciones": {
+      "main": [[{ "node": "Guardar resultado", "type": "main", "index": 0 }]]
+    }
+  }
+}

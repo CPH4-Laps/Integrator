@@ -1,0 +1,62 @@
+// Uso: node scripts/validate-workflows.js
+// Revisa los JSON de workflows/ antes de importarlos: JSON válido, ids únicos, conexiones a nodos
+// existentes, nodos sin entrada (desconectados) y sintaxis del JavaScript de los nodos Code.
+const fs = require('fs');
+const path = require('path');
+
+const dir = path.join(__dirname, '..', 'workflows');
+const isTrigger = (type) => /trigger$/i.test(type) || type.endsWith('.manualTrigger');
+let problems = 0;
+const fail = (file, message) => {
+  problems++;
+  console.log(`ERROR ${file}: ${message}`);
+};
+
+for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+  let wf;
+  try {
+    wf = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+  } catch (error) {
+    fail(file, `JSON inválido: ${error.message}`);
+    continue;
+  }
+
+  if (!/^[A-Za-z0-9]{16}$/.test(wf.id || '')) fail(file, `id de workflow inválido: ${wf.id}`);
+  const names = new Set(wf.nodes.map((n) => n.name));
+  if (names.size !== wf.nodes.length) fail(file, 'hay nombres de nodo duplicados');
+  if (new Set(wf.nodes.map((n) => n.id)).size !== wf.nodes.length) fail(file, 'hay ids de nodo duplicados');
+
+  const hasMainInput = new Set();
+  const feedsAiNode = new Set();
+  for (const [source, outputs] of Object.entries(wf.connections)) {
+    if (!names.has(source)) fail(file, `conexión desde un nodo inexistente: ${source}`);
+    for (const [type, branches] of Object.entries(outputs)) {
+      for (const branch of branches) {
+        for (const target of branch || []) {
+          if (!names.has(target.node)) fail(file, `conexión hacia un nodo inexistente: ${target.node}`);
+          if (type === 'main') hasMainInput.add(target.node);
+          else feedsAiNode.add(source);
+        }
+      }
+    }
+  }
+
+  for (const node of wf.nodes) {
+    const sticky = node.type === 'n8n-nodes-base.stickyNote';
+    if (!sticky && !isTrigger(node.type) && !hasMainInput.has(node.name) && !feedsAiNode.has(node.name)) {
+      fail(file, `nodo desconectado (sin entrada): ${node.name}`);
+    }
+    const code = node.parameters && node.parameters.jsCode;
+    if (code) {
+      try {
+        new Function(`return (async () => {\n${code}\n})`);
+      } catch (error) {
+        fail(file, `JavaScript inválido en "${node.name}": ${error.message}`);
+      }
+    }
+  }
+
+  console.log(`ok    ${file} (${wf.id}, ${wf.nodes.length} nodos)`);
+}
+
+process.exit(problems ? 1 : 0);

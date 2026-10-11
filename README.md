@@ -1,0 +1,192 @@
+# mailhub: bandeja unificada local con n8n
+
+Conecta todas tus cuentas **Gmail**, **Outlook/Hotmail** y **Microsoft 365** a un n8n que corre en tu máquina. Con eso tienes:
+
+- **Bandeja unificada** en Postgres local, con búsqueda de texto completo en todas las cuentas.
+- **Reglas automáticas**: etiquetar, avisar, marcar como leído, archivar y reenviar.
+- **Servidor MCP** para que Cursor (o Claude) busque y lea tu correo y prepare **borradores** (nunca envía).
+- **IA 100% local** opcional con Ollama: chat sobre tu correo y resumen diario clasificado.
+
+Todo queda en `127.0.0.1`: los tokens OAuth van cifrados en tu Postgres y no hay intermediarios en la nube.
+
+```mermaid
+flowchart LR
+    gmail["Gmail"] -->|OAuth2| ingesta
+    outlook["Outlook / M365"] -->|OAuth2 Graph| ingesta
+    subgraph local [Docker en 127.0.0.1]
+        ingesta["01 Ingesta"] --> normalizar["02 Normalizar y guardar"]
+        normalizar --> pg[("Postgres: esquema mail")]
+        normalizar --> reglas["03 Reglas"]
+        reglas --> cola[("mail.actions")]
+        cola --> ejecutor["04 Ejecutor de acciones"]
+        mcp["05 Servidor MCP"] --> pg
+        mcp --> cola
+        ollama["06 Asistente local (Ollama)"] --> pg
+    end
+    ejecutor -->|"etiquetas, archivar, reenviar, borradores"| gmail
+    ejecutor --> outlook
+    cursorApp["Cursor / Claude"] -->|Bearer token| mcp
+```
+
+## Por qué n8n y no Composio
+
+Composio corre su SDK en local, pero los tokens OAuth y cada llamada pasan por su nube (`backend.composio.dev`). Solo se puede alojar uno mismo en el plan Enterprise. Como el requisito es que los datos no salgan de tu máquina, aquí se usan los nodos nativos de n8n con tus propias apps OAuth, y el MCP Server Trigger de n8n cubre lo que aportaría Composio.
+
+## Requisitos
+
+- Docker Desktop.
+- Windows PowerShell 5.1 o superior (los scripts están en `scripts/`).
+- Node.js, solo si quieres ejecutar `scripts/validate-workflows.js`.
+
+## Puesta en marcha
+
+```powershell
+.\scripts\new-env.ps1        # crea .env con secretos aleatorios
+.\scripts\bootstrap.ps1      # levanta Postgres + n8n, crea credenciales internas e importa los workflows
+.\scripts\set-mcp-token.ps1  # deja el token MCP disponible para Cursor
+```
+
+> **Guarda una copia de `N8N_ENCRYPTION_KEY`** (está en `.env`) fuera de esta máquina. Sin ella no se pueden descifrar las credenciales OAuth guardadas.
+
+Después:
+
+1. Abre <http://localhost:5678> y crea tu usuario de n8n (es local; no se envía a ningún sitio).
+2. Crea las apps OAuth y conecta cada cuenta siguiendo [docs/setup-oauth.md](docs/setup-oauth.md).
+3. Configura las cuentas en los workflows (siguiente sección) y **publícalos** (botón *Publish*, arriba a la derecha) en este orden: `04 Ejecutor de acciones` y después `01 Ingesta de correo`.
+
+`02 Normalizar y guardar`, `03 Reglas` y `05 Servidor MCP` ya quedan publicados tras el bootstrap.
+
+### Probar sin cuentas reales
+
+Abre `90 Prueba sin cuentas` y pulsa *Execute workflow*. Inserta 4 correos de ejemplo (formatos Gmail y Graph) en cuentas `demo@...`, aplica las reglas y desactiva esas cuentas para que el ejecutor no las procese. Para borrar los datos de prueba:
+
+```sql
+DELETE FROM mail.actions  WHERE account LIKE 'demo@%';
+DELETE FROM mail.emails   WHERE account LIKE 'demo@%';
+DELETE FROM mail.accounts WHERE address LIKE 'demo@%';
+```
+
+Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con cualquier cliente en `localhost:5433`.
+
+## Añadir o quitar cuentas
+
+Cada cuenta aparece en **dos** workflows:
+
+| Workflow | Qué añadir |
+| --- | --- |
+| `01 Ingesta de correo` | Copia una fila (trigger + `Cuenta: ...`), elige la credencial en el trigger y pon la dirección real en `_account`. Para cuentas de empresa, `_account_kind = m365`. |
+| `04 Ejecutor de acciones` | En el Switch `Por cuenta`, añade una salida con la dirección exacta. Copia un nodo `HTTP: ...` del mismo proveedor, elige la credencial y conéctalo a `Resultado`. |
+
+Las filas de ejemplo (`tu.cuenta@gmail.com`, `tu@outlook.com`, `tu@empresa.com`) se renombran o se borran. Tras editar un workflow publicado, vuelve a pulsar *Publish*.
+
+Detalles de la ingesta:
+
+- Solo entra correo que llegue **después** de publicar `01`. No hay importación del histórico.
+- Gmail excluye enviados y chats (`-in:sent -in:chats`). Outlook vigila solo la **Bandeja de entrada**. Ambos consultan cada 2 minutos.
+- Un mismo correo nunca se duplica: hay una clave única por proveedor, cuenta e id de mensaje.
+
+## Reglas (`03 Reglas`)
+
+El Switch `Clasificar` tiene una salida por regla y **gana la primera que coincide**. Cada salida va a un nodo `Acciones: ...` con estos campos:
+
+| Campo | Efecto |
+| --- | --- |
+| `tags` | Etiquetas locales en la bandeja unificada (`mail.emails.tags`). |
+| `notify` | Alerta con plantilla (`{from}`, `{subject}`, `{account}`). Se consulta con la herramienta MCP `alertas_recientes`. |
+| `add_labels_gmail` | **IDs** de etiqueta de Gmail: `IMPORTANT`, `STARRED` o `Label_...` para etiquetas propias. |
+| `add_labels_outlook` | Nombres de categoría de Outlook. Si no existen en tu lista de categorías, se asignan igualmente, sin color. |
+| `mark_read` / `archive` | Marcar como leído / archivar en el buzón de origen. |
+| `forward_to` | Reenviar a esas direcciones. **Nunca se aplica a cuentas `m365`.** |
+
+Para obtener el ID de una etiqueta propia de Gmail, añade temporalmente un nodo *Gmail > Label > Get Many* con la credencial de la cuenta y ejecútalo.
+
+Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (dominio ficticio `@ejemplo-banco.com`; cámbialo o bórralo).
+
+Las acciones sobre el buzón no se ejecutan en línea: se encolan en `mail.actions` y `04 Ejecutor de acciones` las procesa cada minuto, con hasta 3 reintentos. Para ver los fallos:
+
+```sql
+SELECT id, account, action, attempts, last_error, updated_at
+  FROM mail.actions WHERE status = 'error' ORDER BY id DESC;
+```
+
+## Servidor MCP (Cursor / Claude)
+
+URL: `http://localhost:5678/mcp/mailhub`, con la cabecera `Authorization: Bearer <MCP_BEARER_TOKEN>`.
+
+| Herramienta | Qué hace |
+| --- | --- |
+| `listar_cuentas` | Cuentas conectadas, con número de correos y fecha del último. |
+| `buscar_correos` | Búsqueda por texto, cuenta, remitente, etiqueta, no leídos y fechas. |
+| `leer_correo` | Correo completo en texto plano. |
+| `alertas_recientes` | Alertas generadas por las reglas. |
+| `ultimo_resumen` | Último resumen diario de Ollama. |
+| `crear_borrador_respuesta` / `crear_borrador_nuevo` | Encolan un **borrador** en la cuenta correspondiente. |
+| `estado_accion` | Indica si el borrador ya está en el buzón. |
+
+Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su única escritura posible es la función `mail.request_draft`, que valida los datos y solo crea borradores. Aunque un correo malicioso intente manipular al agente (prompt injection), este no puede enviar, borrar ni reenviar nada.
+
+**Cursor:** el proyecto incluye [.cursor/mcp.json](.cursor/mcp.json), que lee el token de la variable de usuario `MAILHUB_MCP_TOKEN`. La crea `scripts/set-mcp-token.ps1`. Reinicia Cursor y activa el servidor `mailhub` en *Cursor Settings > Tools & MCP*. Para tenerlo en todos tus proyectos, copia el bloque a `%USERPROFILE%\.cursor\mcp.json`.
+
+**Claude Desktop** (solo admite servidores por stdio, así que se usa el puente `mcp-remote`) en `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "mailhub": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:5678/mcp/mailhub", "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer <MCP_BEARER_TOKEN de .env>" }
+    }
+  }
+}
+```
+
+> Si el modelo del agente está en la nube (Cursor, Claude), el contenido de los correos que consulte **sí sale** hacia ese proveedor. Para que nada salga, usa el asistente local con Ollama.
+
+## IA 100% local con Ollama (opcional)
+
+```powershell
+.\scripts\bootstrap.ps1 -WithAI -SkipWorkflows   # levanta Ollama y descarga OLLAMA_MODEL (por defecto llama3.1:8b, unos 5 GB)
+```
+
+En `06 Asistente local (Ollama)`:
+
+- **Chat:** pulsa *Open chat* y pregunta, por ejemplo, "¿qué facturas me llegaron esta semana?". El agente usa herramientas de solo lectura.
+- **Resumen diario:** publícalo para que a las 07:00 resuma y clasifique el correo de las últimas 24 h en urgente, facturas, informativo y publicidad. Se guarda en `mail.digests`. Pruébalo con *Generar ahora*.
+
+Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.5:7b`). Con 8 GB de RAM libres funciona en CPU, aunque lento. Si tienes GPU NVIDIA, añade `gpus: all` al servicio `ollama` en `docker-compose.yml`.
+
+## Operación
+
+| Tarea | Cómo |
+| --- | --- |
+| Arrancar / parar | `docker compose up -d` / `docker compose stop` |
+| Logs | `docker compose logs -f n8n` |
+| Copia de seguridad | `docker compose exec -T postgres pg_dump -U n8n n8n > backups\mailhub.sql`, más una copia de `.env` |
+| Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
+| Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
+| Validar JSON editados | `node scripts/validate-workflows.js` |
+| Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
+
+Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`.
+
+## Limitaciones conocidas
+
+- Sin importación del histórico: solo entra el correo recibido después de activar la ingesta.
+- Outlook solo vigila la Bandeja de entrada. Lo que tus reglas de Outlook muevan a otras carpetas no entra; ajústalo en `Folders to Include` del trigger.
+- El reenvío desde Gmail se envía como texto plano sin adjuntos. Desde Outlook se usa el reenvío nativo de Graph, que sí incluye adjuntos.
+- Al archivar en Outlook el mensaje cambia de id, así que una acción posterior sobre ese mismo correo fallará. Por eso el archivado siempre se ejecuta el último.
+- Solo se guarda el cuerpo en texto plano (hasta 20.000 caracteres), no los adjuntos.
+- El correo de cuentas M365 corporativas queda copiado en tu Postgres local. Revisa que lo permita la política de tu empresa.
+
+## Estructura
+
+```
+docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con --profile ai), solo en 127.0.0.1
+.env.example               Variables; .env se genera con scripts/new-env.ps1
+sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
+workflows/                 Workflows de n8n (se importan con el bootstrap)
+scripts/                   new-env, bootstrap, set-mcp-token, validate-workflows
+docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
+.cursor/mcp.json           Conexión MCP de Cursor
+```

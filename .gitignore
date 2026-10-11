@@ -1,0 +1,12 @@
+.env
+*.local.json
+backups/
+node_modules/
+*.log
+*.tmp
+*.bak
+*.swp
+~$*
+.DS_Store
+Thumbs.db
+.cursor/
