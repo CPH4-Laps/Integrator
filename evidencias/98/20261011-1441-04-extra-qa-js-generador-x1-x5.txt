@@ -1,0 +1,39 @@
+# Evidencia issue #98 paso 04
+# Comando: extra-qa.js (generador de los correos fake X1-X5 de QA)
+# Fecha: 2026-10-11 14:41:51 -05:00
+# Rama: HEAD  Commit: 4c5a083
+# Secretos y correos fuera de example.* enmascarados.
+
+'use strict';
+// QA CP-22-03: correos MIME fake adicionales (example.test) para casos frontera de la regla del spike #22.
+// Uso: node extra-qa.js <carpeta-spike-22>  -> escribe eml/X*.eml
+const fs = require('fs');
+const path = require('path');
+
+const CRLF = '\r\n';
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n', 'latin1');
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+const b64 = (buf) => buf.toString('base64').replace(/.{1,76}/g, (l) => l + CRLF).trimEnd();
+const cab = (id, subject, ct) => [
+  'From: "Proveedor Fake QA" <qa@proveedor.example.test>', 'To: fake.gmail@example.test', `Subject: ${subject}`,
+  'Date: Fri, 16 Oct 2026 09:00:00 -0500', `Message-ID: <${id}@proveedor.example.test>`, 'MIME-Version: 1.0', `Content-Type: ${ct}`,
+].join(CRLF);
+const parte = (h, body) => h.join(CRLF) + CRLF + CRLF + body;
+const multi = (b, partes) => partes.map((p) => `--${b}${CRLF}${p}`).join(CRLF) + `${CRLF}--${b}--`;
+const texto = parte(['Content-Type: text/plain; charset=utf-8'], 'Texto fake de QA.');
+const htmlCid = (veces) => parte(['Content-Type: text/html; charset=utf-8'], '<p>Logo:</p>' + '<img src="cid:logo@example.test" alt="logo">'.repeat(veces));
+const pngInline = parte(['Content-Type: image/png; name="logo.png"', 'Content-Transfer-Encoding: base64', 'Content-ID: <logo@example.test>', 'Content-Disposition: inline; filename="logo.png"'], b64(PNG));
+const pngAdjunto = parte(['Content-Type: image/png; name="captura.png"', 'Content-Transfer-Encoding: base64', 'Content-Disposition: attachment; filename="captura.png"'], b64(PNG));
+const pdfAcentos = parte(['Content-Type: application/pdf', 'Content-Transfer-Encoding: base64', "Content-Disposition: attachment; filename*=utf-8''factura%20%C3%B1and%C3%BA%202026.pdf"], b64(PDF));
+const rel = (b, veces) => parte([`Content-Type: multipart/related; boundary="${b}"`], multi(b, [htmlCid(veces), pngInline]));
+
+const casos = {
+  'X1-png-adjunto-sin-cid': cab('x1', 'X1 PNG adjunto', 'multipart/mixed; boundary="x1"') + CRLF + CRLF + multi('x1', [texto, pngAdjunto]),
+  'X2-mismo-png-inline-y-adjunto': cab('x2', 'X2 mismo PNG inline y adjunto', 'multipart/mixed; boundary="x2"') + CRLF + CRLF + multi('x2', [rel('x2r', 1), pngAdjunto]),
+  'X3-inline-referenciado-dos-veces': cab('x3', 'X3 logo dos veces', 'multipart/alternative; boundary="x3"') + CRLF + CRLF + multi('x3', [texto, rel('x3r', 2)]),
+  'X4-pdf-nombre-con-acentos': cab('x4', 'X4 PDF con acentos', 'multipart/mixed; boundary="x4"') + CRLF + CRLF + multi('x4', [texto, pdfAcentos]),
+  'X5-mixed-solo-inline': cab('x5', 'X5 mixed con solo inline', 'multipart/mixed; boundary="x5"') + CRLF + CRLF + multi('x5', [rel('x5r', 1)]),
+};
+const dir = path.join(process.argv[2], 'eml');
+for (const [n, mime] of Object.entries(casos)) fs.writeFileSync(path.join(dir, `${n}.eml`), mime + CRLF, 'utf8');
+console.log(`${Object.keys(casos).length} correos QA en ${dir}`);
