@@ -1,0 +1,58 @@
+# Evidencia issue #152 paso 01
+# Comando: CP-138-01 - PR #148 @ 8e98cd5
+# Fecha: 2026-10-11 15:52:12 -05:00
+# Rama: HEAD  Commit: 8e98cd5
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+exit=0
+
+PS> rg -n -i -o "@gmail\.com|@outlook\.com|@empresa\.com|proveedor\.com|ejemplo-banco\.com" workflows/90-prueba-sin-cuentas.json
+  @gmail\.com = 0
+  @outlook\.com = 0
+  @empresa\.com = 0
+  proveedor\.com = 0
+  ejemplo-banco\.com = 4
+direcciones con ejemplo-banco.com (alertas@ es remitente de los 2 correos del banco):
+24:[correo-oculto]
+24:[correo-oculto]
+24:[correo-oculto]
+24:[correo-oculto]
+
+PS> # Paso 3: todas las direcciones de 90 y las que quedan fuera de dominios reservados
+direcciones (12): demo.gmail@example.test, Facturacion@Proveedor-Ficticio.example.test, facturacion@proveedor-ficticio.example.test, demo-1@proveedor-ficticio.example.test, demo.outlook@example.test, [correo-oculto], [correo-oculto], demo.m365@example.test, [correo-oculto], [correo-oculto], [correo-oculto], demo.%@example.test
+fuera de dominios reservados (3): [correo-oculto], [correo-oculto], [correo-oculto]
+
+PS> rg -n "demo@" README.md docs/
+README.md:64:DELETE FROM mail.actions  WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+README.md:65:DELETE FROM mail.emails   WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+README.md:66:DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LIKE 'demo@%';
+README.md:69:`LIKE 'demo@%'` borra las filas de las cuentas demo antiguas (`demo@gmail.com`, `demo@outlook.com`, `demo@empresa.com`), que `90` creaba antes de pasar a `example.test`.
+docs/qa\estrategia-pruebas.md:80:- **Cuentas:** `fake.gmail@example.test`, `fake.outlook@example.test`, `fake.m365@example.test` y las de `90` (`demo.gmail@example.test`, `demo.outlook@example.test`, `demo.m365@example.test`). Remitentes: `facturacion@proveedor-ficticio.example.test`, etc. Las filas de las antiguas `demo@...` se borran con la limpieza del `README.md` («Probar sin cuentas reales»).
+
+PS> rg -n "LIKE '%@example.test'" docs/qa/estrategia-pruebas.md
+64: WHERE account LIKE '%@example.test'
+69: WHERE account LIKE '%@example.test'
+
+PS> git diff --name-only origin/develop...HEAD
+README.md
+docs/qa/estrategia-pruebas.md
+evidencias/138/01-direcciones-90.txt
+evidencias/138/02-simulacion-90-02-03.txt
+evidencias/138/03-validate-workflows.txt
+workflows/90-prueba-sin-cuentas.json
+
+PS> # Paso 5: .env, .cursor/ y claves en las lineas AÑADIDAS del diff
+rutas .env/.cursor: 0
+  AIza = 0
+  sk- = 0
+  -----BEGIN = 0
+  client_secret = [SECRETO-OCULTO]
