@@ -102,7 +102,7 @@ El Switch `Clasificar` tiene una salida por regla y **gana la primera que coinci
 
 Para obtener el ID de una etiqueta propia de Gmail, añade temporalmente un nodo *Gmail > Label > Get Many* con la credencial de la cuenta y ejecútalo.
 
-Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (dominio ficticio `@ejemplo-banco.com`; cámbialo o bórralo).
+Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (remitentes `@banco.example.test`, reenvío a `contabilidad@example.test`; los dos son dominios reservados que nunca reciben correo: cámbialos o borra la regla).
 
 Las acciones sobre el buzón no se ejecutan en línea: se encolan en `mail.actions` y `04 Ejecutor de acciones` las procesa cada minuto, con hasta 3 reintentos. Para ver los fallos:
 

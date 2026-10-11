@@ -121,7 +121,7 @@
                   {
                     "id": "c0a80001-0000-4000-8000-000000000021",
                     "leftValue": "={{ $json.from_addr || '' }}",
-                    "rightValue": "@ejemplo-banco.com",
+                    "rightValue": "@banco.example.test",
                     "operator": { "type": "string", "operation": "endsWith" }
                   }
                 ],
@@ -199,7 +199,7 @@
             { "id": "d1000003-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
             { "id": "d1000003-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
             { "id": "d1000003-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
-            { "id": "d1000003-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [\"contabilidad@ejemplo.com\"] }}", "type": "array" }
+            { "id": "d1000003-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [\"contabilidad@example.test\"] }}", "type": "array" }
           ]
         },
         "includeOtherFields": true,
