@@ -1,0 +1,86 @@
+# Evidencia issue #131 paso 01
+# Comando: CP-13-06 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:22:44 -05:00
+# Rama: HEAD  Commit: 6f491c8
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> rg -n "dockerenv|containerenv|cifrados <" scripts/fake-mail/generar.js   # guarda de contenedor
+2://      node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)
+34:  + '     node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)';
+769:  if (!fs.existsSync('/.dockerenv') && !fs.existsSync('/run/.containerenv')) {
+
+PS> # Paso 2 (ejecutado antes en esta sesion): docker run --rm -u root --entrypoint node -v scripts/fake-mail:/s:ro -v mh-fixtures-cifrados:/fixtures n8n:2.42.6 /s/generar.js --cifrados /fixtures
+PS> # Paso 2: generacion de cifrados segun el README (contenedor efimero, volumen mh-fixtures-cifrados)
+contenedores antes: 3
+0d6cfcce6e80474a71bcbf4c95e9a3f46e9d0614a0db4a3d4b92a0ccae1d001b  /fixtures/ADJ-ZIP-CIFRADO-01.json
+d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89  /fixtures/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+00d9bb41706793aa8bd329463c73529910c81bc10a93e345ded5e98fba13803d  /fixtures/ADJ-PDF-CIFRADO-01.json
+85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c  /fixtures/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+4 archivos cifrados escritos en /fixtures.
+exit=0
+PS> # Paso 4: contenedores huerfanos tras la generacion
+contenedores despues: 3
+mailhub-n8n-1 Up 53 minutes
+volumen:
+mh-fixtures-cifrados driver=local montaje=/var/lib/docker/volumes/mh-fixtures-cifrados/_data
+
+PS> node scripts/fake-mail/generar.js --cifrados $env:TEMP\qab\no-debe-existir   # en el host Windows: debe negarse
+Error: --cifrados solo se ejecuta dentro de un contenedor: esos archivos no deben tocar el disco del host.
+exit=1  directorio creado: False
+
+PS> Get-ChildItem tests/fixtures,%TEMP%\qab -Recurse -File | ? Name -match "cifrad|encrypt|protegid"
+archivos cifrados en disco de Windows: 0
+
+PS> docker ps -a --format "{{.Names}} {{.Image}} {{.Status}}"
+mailhub-prueba-mig-7aec0491 postgres:17-alpine Up 10 seconds
+mh-qa-tools alpine:3.20 Up 6 minutes
+mailhub-ollama-1 ollama/ollama:latest Up 58 minutes
+mailhub-n8n-1 docker.n8n.io/n8nio/n8n:2.42.6 Up 59 minutes
+mailhub-postgres-1 postgres:17-alpine Up 24 minutes (healthy)
+
+PS> docker exec mh-qa-tools sh cp1306.sh   # cifrado comprobado dentro del volumen (solo lectura)
+--- contenido del volumen mh-fixtures-cifrados:
+2352 /cifrados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+2231 /cifrados/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+5549 /cifrados/ADJ-ZIP-CIFRADO-01.json
+5382 /cifrados/ADJ-PDF-CIFRADO-01.json
+--- ZIP: unzip -l (listado sin clave)
+Archive:  /cifrados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+     2194  10-15-2026 10:00   factura-FE-2026-0101.pdf
+---------                     -------
+     2194                     1 file
+--- ZIP: unzip -v (bit de cifrado: columna Method / flags)
+  compression method:                             none (stored)
+  file security status:                           encrypted
+--- ZIP: unzip -t sin contrasena (stdin vacio):
+Archive:  /cifrados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+   skipping: factura-FE-2026-0101.pdf  unable to get password
+At least one error was detected in /cifrados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip.
+exit=5
+--- PDF: qpdf --show-encryption
+Incorrect password supplied
+R = 2
+P = -44
+User password =
+[SECRETO-OCULTO] for accessibility: allowed
+extract for any purpose: allowed
+print low resolution: allowed
+print high resolution: allowed
+modify document assembly: not allowed
+modify forms: not allowed
+modify annotations: not allowed
+modify other: not allowed
+modify anything: not allowed
+exit=0
+--- PDF: pdfinfo (sin contrasena)
+--- PDF: pdftotext sin contrasena:
+Command Line Error: Incorrect password
+exit=0
+--- metadatos del escenario (sin mostrar claves):
+{  "json": {    "id": "2fd6fe2d4c23afed",    "threadId": "2fd6fe2d4c23afed",    "labelIds": [      "INBOX",      "UNREAD"    ],    "sizeEstimate": 3776,    "headers": {      "from": "From: \"Suministros Ficticios\" <facturacion@suministros-ficticios.example.test>",      "to": "To: fake.gmail@example.test",      "subject": "Subject: =?UTF-8?B?U29wb3J0ZXMgcHJvdGVnaWRvcyBjb24gY29udHJhc2XDsWE=?=",      "date": "Date: Thu, 15 Oct 2026 12:10:00 -0500",      "message-id": "Message-ID: <e46cb72e40c6f4e3b1a35ffb@suministros-ficticios.example.test>",      "mime-version": "MIME-Version: 1.0",      "conte
+
+PS> # manifiesto
+ADJ-ZIP-CIFRADO-01 cargas=0 unscannable/encrypted sha256=d0bbbf1737b73da2... contenedor:generados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+ADJ-PDF-CIFRADO-01 cargas=0 unscannable/encrypted sha256=85e1de8eb015c54f... contenedor:generados/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
