@@ -29,7 +29,7 @@ Versiones de referencia: n8n 2.42.6, Postgres 17, Node.js ≥ 18, PowerShell 5.1
 | --- | --- | --- | --- |
 | **N0 Estática** | JSON de workflows (ids de 16 caracteres, credenciales fijas, nodos Code sin variables de entorno), diff del PR (alcance, `Closes #N`, commits convencionales), búsqueda de secretos | `node scripts/validate-workflows.js`, `git diff`, `rg "AIza\|sk-\|-----BEGIN\|client_secret"` | No |
 | **N1 SQL** | Esquema, migraciones, `GRANT`, datos cargados, deduplicación | `docker compose exec -T postgres psql -U mail_reader -d n8n -c "SELECT ..."` | No (rol `mail_reader`) |
-| **N2 Workflow** | Un workflow concreto con datos fake | `docker compose exec n8n n8n execute --id <id-16>` o ejecución manual en la UI | Sí (solo cuentas `fake.*@example.test` o `demo@...`) |
+| **N2 Workflow** | Un workflow concreto con datos fake | `docker compose exec n8n n8n execute --id <id-16>` o ejecución manual en la UI | Sí (solo cuentas `fake.*@example.test` o `demo.*@example.test`) |
 | **N3 Extremo a extremo** | Ingesta → normalización → reglas → acciones con la carga fake completa | Workflows `90 Prueba sin cuentas`, `91`, `92 Cargar correos fake` | Sí (datos fake) |
 | **N4 No funcional** | GPU, rendimiento (tokens/s), VRAM, persistencia de volúmenes, arranque sin perfil | `nvidia-smi`, `ollama ps`, `ollama run --verbose`, `docker compose ps` | No |
 
@@ -61,12 +61,12 @@ Cada historia debe cubrir, como mínimo, los tipos que le apliquen:
 ```sql
 SELECT account, count(*), array_agg(DISTINCT t)
   FROM mail.emails, unnest(tags) t
- WHERE account LIKE 'demo@%' OR account LIKE '%@example.test'
+ WHERE account LIKE '%@example.test'
  GROUP BY 1;
 
 SELECT action, status, count(*)
   FROM mail.actions
- WHERE account LIKE 'demo@%' OR account LIKE '%@example.test'
+ WHERE account LIKE '%@example.test'
  GROUP BY 1, 2;
 
 -- Política M365: debe devolver 0
@@ -77,7 +77,7 @@ SELECT count(*) FROM mail.actions a
 
 ## 5. Datos fake
 
-- **Cuentas:** `fake.gmail@example.test`, `fake.outlook@example.test`, `fake.m365@example.test` (y las `demo@...` heredadas de `90`). Remitentes: `facturacion@proveedor-ficticio.example.test`, etc.
+- **Cuentas:** `fake.gmail@example.test`, `fake.outlook@example.test`, `fake.m365@example.test` y las de `90` (`demo.gmail@example.test`, `demo.outlook@example.test`, `demo.m365@example.test`). Remitentes: `facturacion@proveedor-ficticio.example.test`, etc. Las filas de las antiguas `demo@...` se borran con la limpieza del `README.md` («Probar sin cuentas reales»).
 - **Manifiesto:** `tests/fixtures/manifiesto.json` es la **verdad conocida**: por escenario indica proveedor, cuenta, `has_attachments` esperado, reglas esperadas, montos y fechas, y por adjunto MIME declarado, MIME real, `sha256`, `cid` y estado esperado. Cada caso de prueba cita el **escenario del manifiesto** que usa.
 - **Generadores** deterministas con semilla (HU #8 y #13): misma semilla → mismos `sha256`.
 - **Binarios generados** en `tests/fixtures/generados/` (no versionados). El escenario de 30 MB se genera en tiempo de ejecución.
