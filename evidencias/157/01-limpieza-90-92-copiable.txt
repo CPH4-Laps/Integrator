@@ -1,0 +1,49 @@
+# #157 Limpieza de 90 y 92 copiable sin editar patrones (verificacion estatica, sin base de datos)
+# node %TEMP%/mh/evid157.js . <worktree feat/13> : extrae los bloques SQL de la seccion del README y aplica sus LIKE
+# a las cuentas de workflows/90, workflows/92 (develop y PR #147), cuentas demo antiguas y direcciones de ejemplo.
+
+README.md, seccion "Probar sin cuentas reales": 2 bloques SQL
+
+--- bloque 1 ---
+DELETE FROM mail.actions  WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+DELETE FROM mail.emails   WHERE account LIKE 'demo.%@example.test' OR account LIKE 'demo@%';
+DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LIKE 'demo@%';
+tablas en orden: mail.actions, mail.emails, mail.accounts
+mismos patrones en las 3 sentencias: si (demo.%@example.test | demo@%)
+  borra    demo.gmail@example.test
+  borra    demo.m365@example.test
+  borra    demo.outlook@example.test
+  borra    demo@gmail.com
+  borra    demo@outlook.com
+  borra    demo@empresa.com
+  respeta  fake.gmail@example.test
+  respeta  fake.m365@example.test
+  respeta  fake.outlook@example.test
+  respeta  tu.cuenta@gmail.com
+  respeta  tu@outlook.com
+  respeta  tu@empresa.com
+  respeta  alertas@banco.example.test
+  respeta  contabilidad@example.test
+
+--- bloque 2 ---
+DELETE FROM mail.actions  WHERE account LIKE 'fake.%@example.test';
+DELETE FROM mail.emails   WHERE account LIKE 'fake.%@example.test';
+DELETE FROM mail.accounts WHERE address LIKE 'fake.%@example.test';
+tablas en orden: mail.actions, mail.emails, mail.accounts
+mismos patrones en las 3 sentencias: si (fake.%@example.test)
+  borra    fake.gmail@example.test
+  borra    fake.m365@example.test
+  borra    fake.outlook@example.test
+  respeta  demo.gmail@example.test
+  respeta  demo.m365@example.test
+  respeta  demo.outlook@example.test
+  respeta  demo@gmail.com
+  respeta  demo@outlook.com
+  respeta  demo@empresa.com
+  respeta  tu.cuenta@gmail.com
+  respeta  tu@outlook.com
+  respeta  tu@empresa.com
+  respeta  alertas@banco.example.test
+  respeta  contabilidad@example.test
+
+Resultado: ok
