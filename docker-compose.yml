@@ -55,6 +55,109 @@ services:
       - n8n_data:/home/node/.n8n
       - mail_files:/home/node/.n8n-files
       - ./workflows:/import/workflows:ro
+    # av_net: para llegar a clamav-rest. n8n no depende del antivirus: sin el, los adjuntos se quedan sin escanear.
+    networks: [default, av_net]
+
+  # Antivirus (#39, plan 2.1, 4.2 y 7). Perfil "av": docker compose --profile av up -d.
+  # freshclam es el unico con salida a Internet (solo descarga firmas). clamd y clamav-rest estan en av_net,
+  # una red interna sin salida, y ninguno publica puertos.
+  freshclam:
+    image: clamav/clamav:1.5.4_base
+    restart: unless-stopped
+    profiles: ["av"]
+    user: clamav
+    entrypoint: /init-unprivileged
+    environment:
+      CLAMAV_NO_CLAMD: "true"
+      FRESHCLAM_CHECKS: "4"
+    volumes:
+      - clam_db:/var/lib/clamav
+      - ./config/clamav/freshclam.conf:/etc/clamav/freshclam.conf:ro
+    networks: [clam_egress]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Pico medido en la primera descarga: ~110 MiB. TestDatabases (por defecto yes) puede cargar una base completa
+    # para probarla antes de sustituirla; el limite deja margen para eso.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1
+    pids_limit: 50
+    healthcheck:
+      test: ["CMD-SHELL", "for f in main daily bytecode; do [ -s /var/lib/clamav/$$f.cvd ] || [ -s /var/lib/clamav/$$f.cld ] || exit 1; done"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15m
+      start_interval: 5s
+
+  clamd:
+    image: clamav/clamav:1.5.4_base
+    restart: unless-stopped
+    profiles: ["av"]
+    user: clamav
+    entrypoint: /init-unprivileged
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"
+    volumes:
+      - clam_db:/var/lib/clamav:ro
+      - ./config/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    networks: [av_net]
+    depends_on:
+      freshclam:
+        condition: service_healthy
+    read_only: true
+    # /tmp: socket local y archivos que clamd extrae al escanear (cuenta para mem_limit).
+    # MaxThreads 2 x (StreamMaxLength 26M + MaxScanSize 100M) + margen. Lleno = ERROR = adjunto no apto.
+    tmpfs: ["/tmp:size=384m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    cpus: 2
+    pids_limit: 100
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 5s
+
+  clamav-rest:
+    image: benzino77/clamav-rest-api:1.6.16
+    restart: unless-stopped
+    profiles: ["av"]
+    environment:
+      NODE_ENV: production
+      APP_PORT: "8080"
+      APP_FORM_KEY: FILES
+      APP_MAX_FILE_SIZE: "26214400"
+      APP_MAX_FILES_NUMBER: "1"
+      CLAMD_IP: clamd
+      CLAMD_PORT: "3310"
+      CLAMD_TIMEOUT: "120000"
+    networks: [av_net]
+    depends_on:
+      clamd:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1
+    pids_limit: 100
+    # /api/v1/version pregunta a clamd: si clamd no responde, clamav-rest tampoco esta sano.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/v1/version').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
 
   ollama:
     image: ollama/ollama:latest
@@ -79,8 +182,15 @@ services:
               count: all
               capabilities: [gpu]
 
+networks:
+  default:
+  av_net:
+    internal: true
+  clam_egress:
+
 volumes:
   pg_data:
   n8n_data:
   mail_files:
   ollama_data:
+  clam_db:
