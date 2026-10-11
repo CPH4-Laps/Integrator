@@ -1,0 +1,55 @@
+# Evidencia issue #180 paso 01
+# Comando: CP-35-03 - PR #167 @ 974bef7
+# Fecha: 2026-10-11 17:11:29 -05:00
+# Rama: HEAD  Commit: 974bef7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec -i postgres psql -e < cp3503.sql   # superusuario + SET ROLE mail_app, BEGIN ... ROLLBACK
+BEGIN;
+BEGIN
+SET ROLE mail_app;
+SET
+SELECT id AS eid FROM mail.emails WHERE account = 'fake.gmail@example.test' ORDER BY id LIMIT 1
+SELECT mail.register_attachments(jsonb_build_object('email_id', 283, 'attachments', jsonb_build_array(
+  jsonb_build_object('part_index', 900, 'filename', 'qa-cp35-03-a.pdf', 'declared_mime', 'application/pdf', 'size_bytes', 100, 'sha256', repeat('a', 64)),
+  jsonb_build_object('part_index', 901, 'filename', 'qa-cp35-03-b.pdf', 'declared_mime', 'application/pdf', 'size_bytes', 100, 'sha256', repeat('b', 64))))) AS registro;
+                   registro
+-----------------------------------------------
+ {"alerts": 0, "email_id": 283, "inserted": 2}
+(1 row)
+SELECT part_index, status, attempts FROM mail.claim_attachments('pending', 'scanning') ORDER BY 1;
+ part_index |  status  | attempts
+------------+----------+----------
+        900 | scanning |        1
+        901 | scanning |        1
+(2 rows)
+-- criterio 3a: scanning -> extracted con finish_attachment
+SELECT mail.finish_attachment(jsonb_build_object('id', (SELECT id FROM mail.attachments WHERE email_id = 283 AND part_index = 900), 'status', 'extracted'));
+ERROR:  transición scanning -> extracted no permitida (adjunto 4)
+-- 901: scanning -> infected (permitido)
+SELECT mail.finish_attachment(jsonb_build_object('id', (SELECT id FROM mail.attachments WHERE email_id = 283 AND part_index = 901), 'status', 'infected', 'av_signature', 'Prueba-QA-FAKE'));
+ finish_attachment
+-------------------
+(1 row)
+-- criterio 3b: infected -> clean con finish_attachment
+SELECT mail.finish_attachment(jsonb_build_object('id', (SELECT id FROM mail.attachments WHERE email_id = 283 AND part_index = 901), 'status', 'clean'));
+ERROR:  transición infected -> clean no permitida (adjunto 5)
+-- criterio 3b: infected -> clean con UPDATE directo
+UPDATE mail.attachments SET status = 'clean' WHERE email_id = 283 AND part_index = 901;
+ERROR:  transición infected -> clean no permitida (adjunto 5)
+-- extra: INSERT directo como clean
+INSERT INTO mail.attachments (email_id, part_index, size_bytes, sha256, status) VALUES (283, 902, 1, repeat('c', 64), 'clean');
+ERROR:  un adjunto nuevo no puede entrar como "clean" (transición no permitida)
+SELECT part_index, status, status_reason FROM mail.attachments WHERE email_id = 283 ORDER BY 1;
+ part_index |  status  | status_reason
+------------+----------+---------------
+        900 | scanning |
+        901 | infected |
+(2 rows)
+ROLLBACK;
+ROLLBACK
+SELECT count(*) AS adjuntos_tras_rollback, (SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus') AS alertas_antivirus FROM mail.attachments;
+ adjuntos_tras_rollback | alertas_antivirus
+------------------------+-------------------
+                      0 |                 0
+(1 row)
