@@ -1,0 +1,11 @@
+# Evidencia issue #155 paso 04
+# Comando: docker compose exec ollama sh -c 'ollama ps; nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv'
+# Fecha: 2026-10-11 16:10:51 -05:00
+# Rama: chore/155-workflow06-qwen35  Commit: 38e80d2
+# Secretos y correos fuera de example.* enmascarados.
+
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.3 GB    100% GPU     16384      llamacpp    4 minutes from now    
+
+name, memory.used [MiB], memory.total [MiB], utilization.gpu [%]
+NVIDIA GeForce RTX 4050 Laptop GPU, 4564 MiB, 6141 MiB, 52 %
