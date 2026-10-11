@@ -18,6 +18,7 @@ let fallos = 0;
 
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const sha = (c) => c.repeat(64);
+const MIGRACIONES = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) => f.endsWith('.sql')).map((f) => f.slice(0, -4)).sort();
 
 function ok(condicion, texto, detalle) {
   if (!condicion) fallos++;
@@ -146,9 +147,9 @@ async function main() {
   ok(objetos.split(', ').length === 8, `objetos creados: ${objetos}`);
 
   r = migrate('-BackupDir', copias);
-  ok(r.status === 0 && /ninguna pendiente \(1 aplicadas\)/.test(r.out), 'segunda ejecución: no reaplica nada', r.out);
-  ok(valor("SELECT count(*) || ' ' || string_agg(version, ',') FROM mail.schema_migrations;") === '1 001-adjuntos'
-    && fs.readdirSync(copias).length === 1, 'mail.schema_migrations tiene una sola fila y no se hizo otra copia');
+  ok(r.status === 0 && r.out.includes(`ninguna pendiente (${MIGRACIONES.length} aplicadas)`), 'segunda ejecución: no reaplica nada', r.out);
+  ok(valor("SELECT count(*) || ' ' || string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;") === `${MIGRACIONES.length} ${MIGRACIONES.join(',')}`
+    && fs.readdirSync(copias).length === 1, `mail.schema_migrations tiene una fila por migración (${MIGRACIONES.join(', ')}) y no se hizo otra copia`);
   r = migrate('-List');
   ok(r.status === 0 && /aplicada\s+001-adjuntos/.test(r.out), '-List muestra 001-adjuntos aplicada', r.out);
 
@@ -233,7 +234,8 @@ async function main() {
   esperaError('mail_app no lee mail.schema_migrations', 'SELECT * FROM mail.schema_migrations;', 'mail_app', /permission denied/);
   ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) FROM unnest(ARRAY['mail.try_lease(text,int)',
       'mail.register_attachments(jsonb)', 'mail.claim_attachments(text,text,int)', 'mail.finish_attachment(jsonb)',
-      'mail.attachments_safe(bigint)', 'mail.attachments_guard()']) f;`) === 'f', 'PUBLIC no puede ejecutar ninguna función nueva');
+      'mail.attachments_safe(bigint)', 'mail.attachments_guard()', 'mail.check_av_signatures(jsonb)', 'mail.reuse_clean_scan(bigint)',
+      'mail.attachment_neutralized(bigint)']) f;`) === 'f', 'PUBLIC no puede ejecutar ninguna función nueva (001 y 004)');
 
   console.log('\n## Regresión de lo existente');
   valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"demo.gmail@example.test","message_id":"mig-6","subject":"Demo","from_addr":"demo@proveedor.example.test","received_at":"2026-10-01T15:00:00Z"}');
@@ -258,7 +260,7 @@ async function main() {
   r = migrate('-BackupDir', copiasNueva);
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && !/Copia de seguridad/.test(r.out) && !fs.existsSync(copiasNueva),
     'aplica 001-adjuntos sin copia de seguridad (bandeja vacía)', r.out);
-  ok(valor("SELECT string_agg(version, ',') FROM mail.schema_migrations;") === '001-adjuntos', 'queda registrada en mail.schema_migrations');
+  ok(valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;") === MIGRACIONES.join(','), 'quedan registradas en mail.schema_migrations');
 }
 
 main()
