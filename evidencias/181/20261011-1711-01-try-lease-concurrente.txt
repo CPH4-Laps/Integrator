@@ -1,0 +1,48 @@
+# Evidencia issue #181 paso 01
+# Comando: CP-35-04 - PR #167 @ 974bef7
+# Fecha: 2026-10-11 17:11:54 -05:00
+# Rama: HEAD  Commit: 974bef7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # estado inicial de mail.batch_runs
+ name | lease_until | last_started | last_finished | last_stats
+------+-------------+--------------+---------------+------------
+(0 rows)
+
+PS> # 1a) dos sesiones a la vez, autocommit (S1 y S2 lanzadas en paralelo)
+  S1 | 22:11:49.364 | t
+  S2 | 22:11:49.371 | f
+
+PS> # 1b) A toma el lease y retiene la transacción 2 s; B llega 0,4 s después
+  (fila de prueba borrada para repetir desde cero)
+  A | 22:11:49.658 | t
+  A | 22:11:51.676
+  B | 22:11:50.094 | f | 22:11:51.676
+
+PS> # 2) lease vencido: lease_until = now() - 1 min y otra vez A/B
+    name     | vencido
+-------------+---------
+ orquestador | t
+(1 row)
+UPDATE 1
+  A | 22:11:51.958 | t
+  A | 22:11:53.980
+  B | 22:11:52.367 | f | 22:11:53.980
+  -- y en paralelo puro con el lease vencido:
+  S1 | 22:11:54.271 | t
+  S2 | 22:11:54.279 | f
+
+PS> # validación de parámetros
+SET
+ERROR:  try_lease: nombre obligatorio y minutos entre 1 y 240
+CONTEXT:  PL/pgSQL function mail.try_lease(text,integer) line 6 at RAISE
+SET
+ERROR:  try_lease: nombre obligatorio y minutos entre 1 y 240
+CONTEXT:  PL/pgSQL function mail.try_lease(text,integer) line 6 at RAISE
+
+PS> # 3) limpieza: borrar la fila de prueba
+DELETE 1
+ filas_batch_runs
+------------------
+                0
+(1 row)
