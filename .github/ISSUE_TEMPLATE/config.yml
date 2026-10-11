@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Estrategia de pruebas de mailhub
+    url: https://github.com/CPH4-Laps/Integrator/blob/develop/docs/qa/estrategia-pruebas.md
+    about: Niveles, tipos de caso, datos fake y ciclo de vida de casos y bugs en el tablero.
+  - name: Convención de evidencias
+    url: https://github.com/CPH4-Laps/Integrator/blob/develop/evidencias/README.md
+    about: Cómo nombrar, capturar y enlazar evidencias sin datos sensibles.

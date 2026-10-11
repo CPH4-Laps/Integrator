@@ -1,0 +1,142 @@
+name: Caso de prueba
+description: Caso de prueba de QA con pasos, datos fake y evidencia (Tipo «Caso de prueba», sub-issue de su historia).
+title: "[CP] CP-<HU>-<nn> — <escenario>"
+labels: ["caso-prueba", "qa", "datos-fake"]
+projects: ["CPH4-Laps/1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Guía: `docs/qa/estrategia-pruebas.md` · Evidencias: `evidencias/README.md`.
+        **Solo datos fake** (`example.test`). Nada de cuentas reales, tokens, `.env` ni contenido de buzones reales.
+        Tras crear el issue: fija **Tipo = Caso de prueba** y **Sprint** en el tablero y hazlo **sub-issue** de su historia.
+  - type: input
+    id: cp_id
+    attributes:
+      label: ID del caso
+      description: Único y estable. Formato `CP-<nº historia>-<nn>`.
+      placeholder: CP-8-01
+    validations:
+      required: true
+  - type: input
+    id: historia
+    attributes:
+      label: Historia relacionada
+      placeholder: "#8"
+    validations:
+      required: true
+  - type: textarea
+    id: criterio
+    attributes:
+      label: Criterio de aceptación cubierto
+      description: Copia el criterio Dado/Cuando/Entonces (o su número) que verifica este caso.
+      placeholder: "Criterio 5 — Dado el correo duplicado, cuando se carga dos veces, entonces hay una sola fila."
+    validations:
+      required: true
+  - type: dropdown
+    id: tipo_caso
+    attributes:
+      label: Tipo de caso
+      options:
+        - Feliz
+        - Error
+        - Límites
+        - Seguridad
+        - Privacidad
+        - Idempotencia / dedupe
+        - Política M365 (no reenvía)
+        - Antivirus fail-closed
+        - Regresión
+        - Rendimiento / no funcional
+    validations:
+      required: true
+  - type: dropdown
+    id: nivel
+    attributes:
+      label: Nivel de prueba
+      options:
+        - N0 Estática (validate-workflows, diff)
+        - N1 SQL (mail_reader)
+        - N2 Workflow n8n
+        - N3 Extremo a extremo (90/91/92)
+        - N4 No funcional (GPU, volúmenes, rendimiento)
+    validations:
+      required: true
+  - type: textarea
+    id: precondiciones
+    attributes:
+      label: Precondiciones
+      placeholder: |
+        - Stack local arriba (`docker compose ps` con postgres y n8n healthy).
+        - Rama/PR bajo prueba: feat/8-generador-fake.
+    validations:
+      required: true
+  - type: textarea
+    id: datos_fake
+    attributes:
+      label: Datos fake (escenario del manifiesto)
+      description: Escenario de `tests/fixtures/manifiesto.json`, cuentas `fake.*@example.test`, semilla, archivos generados.
+      placeholder: "Escenario `duplicado-message-id`, cuenta fake.gmail@example.test, semilla por defecto."
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos
+      description: Numerados, con el comando exacto de cada paso. Cada paso verificado se comenta con su evidencia en el momento.
+      placeholder: |
+        1. `node scripts/validate-workflows.js`
+        2. `docker compose exec -T postgres psql -U mail_reader -d n8n -c "SELECT ..."`
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Resultado esperado
+      description: Verificable, con valores concretos (conteos, estados, hashes).
+      placeholder: |
+        - [ ] Paso 1: todos los workflows en `ok`, código de salida 0.
+        - [ ] Paso 2: `count = 1`.
+    validations:
+      required: true
+  - type: textarea
+    id: obtenido
+    attributes:
+      label: Resultado obtenido
+      description: Se completa al ejecutar (o se registra en comentarios paso a paso).
+      placeholder: Pendiente de ejecución.
+  - type: textarea
+    id: evidencias
+    attributes:
+      label: Evidencias
+      description: "Enlaces a `evidencias/<nº-issue>/...png?raw=true` (o `.txt`). Ver `evidencias/README.md`."
+      placeholder: "https://github.com/CPH4-Laps/Integrator/blob/<sha>/evidencias/<N>/20261012-0930-01-descripcion.png?raw=true"
+  - type: input
+    id: entorno
+    attributes:
+      label: Entorno y commit evaluado
+      placeholder: "n8n 2.42.6, Postgres 17, rama feat/8-generador-fake @ abc1234"
+  - type: dropdown
+    id: estado
+    attributes:
+      label: Estado
+      options:
+        - Sin ejecutar
+        - Pasa
+        - Falla
+        - Bloqueado
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: bug
+    attributes:
+      label: Bug relacionado
+      placeholder: "#NN (solo si el estado es Falla)"
+  - type: checkboxes
+    id: privacidad
+    attributes:
+      label: Privacidad
+      options:
+        - label: Confirmo que no hay datos reales (solo `example.test`), ni secretos, tokens, `.env` o contenido de buzones reales en este issue ni en sus evidencias.
+          required: true
