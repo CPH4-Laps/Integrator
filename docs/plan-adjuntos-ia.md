@@ -682,12 +682,14 @@ Qué correos pasan por el LLM (decisión D9). Propuesta: correos nuevos de los �
 
 ### 8.2 VRAM (RTX 4050 Laptop, 6 GB) **[E]**
 
-| Modelo | VRAM aproximada | Comentario |
-|---|---|---|
-| `qwen3.5:4b-q4_K_M` (texto + visión, `num_ctx 8192`, KV q8_0) | 4–5 GB | Cerca del límite; si no cabe: `num_ctx 4096` o `qwen3.5:2b` **[A]** |
-| `glm-ocr:q8_0` | 1,5–2,5 GB | — |
-| `qwen3-embedding:0.6b` | 0,7–1,2 GB | — |
-| Dos modelos a la vez | > 6 GB | **No caben** → un modelo cada vez **[A]** |
+| Modelo | VRAM aproximada | Medido (#25, Ollama 0.40.3) | Comentario |
+|---|---|---|---|
+| `qwen3.5:4b-q4_K_M` (texto + visión, `num_ctx 8192`, KV q8_0) | 4–5 GB | 3,0 GB, 100 % GPU, ~31 tokens/s | Cabe con 8192; `num_ctx 4096` (2,86 GB) no hace falta **[A]** |
+| `glm-ocr:q8_0` | 1,5–2,5 GB | 1,73 GB | — |
+| `qwen3-embedding:0.6b` | 0,7–1,2 GB | 2,0 GB con el contexto por defecto | Fijar `num_ctx` en 12 para reducirlo |
+| Dos modelos a la vez | > 6 GB | No se cargan nunca dos (`OLLAMA_MAX_LOADED_MODELS=1`) | **No caben** → un modelo cada vez **[A]** |
+
+Detalle de las mediciones: [docs/mediciones/gpu-ollama.md](mediciones/gpu-ollama.md).
 
 Windows puede reservar parte de la VRAM si la GPU dedicada maneja la pantalla; con Optimus suele quedar libre **[E]**.
 

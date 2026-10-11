@@ -1,0 +1,122 @@
+# Evidencia issue #105 paso 01
+# Comando: CP-23-05 - PR #141 @ 8c8184d
+# Fecha: 2026-10-11 15:23:10 -05:00
+# Rama: HEAD  Commit: d668cba
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Linea base (antes, con perfil ai): consultas 4.1 con mail_reader
+          account          | count |       tags
+---------------------------+-------+-------------------
+ fake.gmail@example.test   |     3 | {boletin,factura}
+ fake.m365@example.test    |     1 | {reenviado}
+ fake.outlook@example.test |     2 | {boletin,factura}
+(3 rows)
+   action   | status  | count
+------------+---------+-------
+ add_labels | pending |     3
+ archive    | pending |     2
+ mark_read  | pending |     2
+(3 rows)
+ m365_forward
+--------------
+            0
+(1 row)
+ provider |          address          |   kind   | enabled
+----------+---------------------------+----------+---------
+ gmail    | fake.gmail@example.test   | personal | f
+ outlook  | fake.m365@example.test    | m365     | f
+ outlook  | fake.outlook@example.test | personal | f
+(3 rows)
+
+PS> # Paso 1: docker compose --profile ai down (SIN -v)
+ Container mailhub-n8n-1  Stopping
+ Container mailhub-ollama-1  Stopping
+ Container mailhub-ollama-1  Stopped
+ Container mailhub-ollama-1  Removing
+ Container mailhub-ollama-1  Removed
+ Container mailhub-n8n-1  Stopped
+ Container mailhub-n8n-1  Removing
+ Container mailhub-n8n-1  Removed
+ Container mailhub-postgres-1  Stopping
+ Container mailhub-postgres-1  Stopped
+ Container mailhub-postgres-1  Removing
+ Container mailhub-postgres-1  Removed
+ Network mailhub_default  Removing
+ Network mailhub_default  Removed
+volumenes conservados:
+mailhub_mail_files
+mailhub_n8n_data
+mailhub_ollama_data
+mailhub_pg_data
+
+PS> # Paso 2: docker compose up -d (SIN --profile ai)
+ Network mailhub_default  Creating
+ Network mailhub_default  Created
+ Container mailhub-postgres-1  Creating
+ Container mailhub-postgres-1  Created
+ Container mailhub-n8n-1  Creating
+ Container mailhub-n8n-1  Created
+ Container mailhub-postgres-1  Starting
+ Container mailhub-postgres-1  Started
+ Container mailhub-postgres-1  Waiting
+ Container mailhub-postgres-1  Healthy
+ Container mailhub-n8n-1  Starting
+ Container mailhub-n8n-1  Started
+healthz=200
+
+PS> # Paso 3
+SERVICE    STATE     STATUS
+n8n        running   Up 6 seconds
+postgres   running   Up 12 seconds (healthy)
+ollama: no existe el contenedor
+
+PS> # Paso 4
+
+StatusCode
+----------
+       200
+
+PS> # Paso 5
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+
+PS> # Paso 6a: ejecuta 90 Prueba sin cuentas (n8n execute --id=mhPruebaSinCta90)
+Execution was successful:
+lineas de salida: 327
+
+PS> # Paso 6b: consultas 4.1 despues (mail_reader)
+          account          | count |        tags
+---------------------------+-------+---------------------
+ demo@empresa.com          |     1 | {reenviado}
+ demo@gmail.com            |     2 | {factura,reenviado}
+ demo@outlook.com          |     1 | {boletin}
+ fake.gmail@example.test   |     3 | {boletin,factura}
+ fake.m365@example.test    |     1 | {reenviado}
+ fake.outlook@example.test |     2 | {boletin,factura}
+(6 rows)
+   action   | status  | count
+------------+---------+-------
+ add_labels | pending |     4
+ archive    | pending |     3
+ forward    | pending |     1
+ mark_read  | pending |     3
+(4 rows)
+ m365_forward
+--------------
+            0
+(1 row)
+ provider |          address          |   kind   | enabled
+----------+---------------------------+----------+---------
+ gmail    | demo@gmail.com            | personal | f
+ gmail    | fake.gmail@example.test   | personal | f
+ outlook  | demo@empresa.com          | m365     | f
+ outlook  | demo@outlook.com          | personal | f
+ outlook  | fake.m365@example.test    | m365     | f
+ outlook  | fake.outlook@example.test | personal | f
+(6 rows)

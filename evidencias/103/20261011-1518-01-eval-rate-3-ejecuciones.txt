@@ -1,0 +1,46 @@
+# Evidencia issue #103 paso 01
+# Comando: CP-23-03 - PR #141 @ 8c8184d
+# Fecha: 2026-10-11 15:18:23 -05:00
+# Rama: HEAD  Commit: f01ca2f
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: calentamiento
+¡Hola! ¿En qué puedo ayudarte hoy?
+
+PS> # Condicion: enchufado (PowerOnline) y estado de la GPU
+PowerOnline=True
+power.draw [W], pstate
+3.17 W, P3
+
+PS> # Pasos 2-3: ejecucion 1 - ollama run qwen3.5:4b --verbose --think=false "Escribe 150 palabras describiendo la factura ficticia FAKE-002 de Empresa Inventada Ltda. por 2.500.000,00 COP."
+[respuesta de 202 palabras] La factura ficticia **FAKE-002** emitió el pasado 15 de marzo de 2024, representando una transacción detallada entre la empresa legal **Inventada Ltda...
+total duration:    6.282524485s
+prompt eval count: 54 token(s)
+prompt eval rate:  648.23 tokens/s
+eval count:        294 token(s)
+eval duration:     6.145522s
+eval rate:         47.84 tokens/s
+
+PS> # Pasos 2-3: ejecucion 2 - ollama run qwen3.5:4b --verbose --think=false "Escribe 150 palabras describiendo la factura ficticia FAKE-002 de Empresa Inventada Ltda. por 2.500.000,00 COP."
+[respuesta de 211 palabras] La factura ficticia FAKE-002, emitida por la empresa ficticia "Inventada Ltda.", representa un documento financiero no verídico destinado únicamente a...
+total duration:    8.574153795s
+prompt eval count: 54 token(s)
+prompt eval rate:  73.93 tokens/s
+eval count:        300 token(s)
+eval duration:     8.465577999s
+eval rate:         35.44 tokens/s
+
+PS> # Pasos 2-3: ejecucion 3 - ollama run qwen3.5:4b --verbose --think=false "Escribe 150 palabras describiendo la factura ficticia FAKE-002 de Empresa Inventada Ltda. por 2.500.000,00 COP."
+[respuesta de 195 palabras] La factura ficticia **FAKE-002**, emitida por **Empresa Inventada Ltda.** bajo el número de documento 8841230, representa una transacción comercial in...
+total duration:    9.42376532s
+prompt eval count: 54 token(s)
+prompt eval rate:  38.23 tokens/s
+eval count:        282 token(s)
+eval duration:     9.262113s
+eval rate:         30.45 tokens/s
+
+PS> # Paso 4: mediana de los tres eval rate
+ejecucion 1: eval count=294  eval rate=47.84 tokens/s  total=6.282524485s
+ejecucion 2: eval count=300  eval rate=35.44 tokens/s  total=8.574153795s
+ejecucion 3: eval count=282  eval rate=30.45 tokens/s  total=9.42376532s
+MEDIANA = 35.44 tokens/s (umbral >= 25 tokens/s; eval count >= 100 en las tres)

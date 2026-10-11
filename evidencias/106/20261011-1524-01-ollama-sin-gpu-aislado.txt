@@ -1,0 +1,52 @@
+# Evidencia issue #106 paso 01
+# Comando: CP-23-06 - PR #141 @ 8c8184d
+# Fecha: 2026-10-11 15:24:56 -05:00
+# Rama: HEAD  Commit: 349bffa
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: override temporal en %TEMP% (UTF-8 sin BOM)
+services:
+  ollama:
+    deploy: !reset {}
+    gpus: !reset []
+
+PS> # Paso 2: docker compose -f docker-compose.yml -f nogpu.override.yml --profile ai up -d
+ Container mailhub-ollama-1  Creating
+ Container mailhub-postgres-1  Running
+ Container mailhub-n8n-1  Running
+ Container mailhub-ollama-1  Created
+ Container mailhub-ollama-1  Starting
+ Container mailhub-postgres-1  Waiting
+ Container mailhub-ollama-1  Started
+ Container mailhub-postgres-1  Healthy
+ollama DeviceRequests=null
+
+PS> # Paso 3
+SERVICE    STATE     STATUS
+n8n        running   Up About a minute
+ollama     running   Up 5 seconds
+postgres   running   Up About a minute (healthy)
+
+PS> # Paso 4: embedding sin GPU + ollama ps
+vector: 1024 valores
+NAME                    ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3-embedding:0.6b    ac6da0dfba84    2.2 GB    100% CPU     4096       llamacpp    4 minutes from now
+sh: 1: nvidia-smi: not found
+
+PS> # Paso 5
+StatusCode=200
+
+PS> # Paso 6: restaura sin override (docker compose --profile ai up -d) y borra el override
+ Container mailhub-postgres-1  Running
+ Container mailhub-ollama-1  Recreate
+ Container mailhub-n8n-1  Running
+ Container mailhub-ollama-1  Recreated
+ Container mailhub-ollama-1  Starting
+ Container mailhub-postgres-1  Waiting
+ Container mailhub-postgres-1  Healthy
+ Container mailhub-ollama-1  Started
+override borrado: True
+ollama DeviceRequests=[{"Driver":"nvidia","Count":-1,"DeviceIDs":null,"Capabilities":[["gpu"]],"Options":null}]
+NAME                    ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3-embedding:0.6b    ac6da0dfba84    2.2 GB    100% GPU     4096       llamacpp    4 minutes from now
+healthz=200

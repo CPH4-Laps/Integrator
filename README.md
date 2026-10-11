@@ -154,7 +154,11 @@ En `06 Asistente local (Ollama)`:
 - **Chat:** pulsa *Open chat* y pregunta, por ejemplo, "¿qué facturas me llegaron esta semana?". El agente usa herramientas de solo lectura.
 - **Resumen diario:** publícalo para que a las 07:00 resuma y clasifique el correo de las últimas 24 h en urgente, facturas, informativo y publicidad. Se guarda en `mail.digests`. Pruébalo con *Generar ahora*.
 
-Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.5:7b`). Con 8 GB de RAM libres funciona en CPU, aunque lento. Si tienes GPU NVIDIA, añade `gpus: all` al servicio `ollama` en `docker-compose.yml`.
+Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.5:7b`).
+
+**GPU NVIDIA.** El servicio `ollama` reserva la GPU (`deploy.resources.reservations.devices` con `driver: nvidia`) y fija un modelo cargado a la vez, una petición en paralelo, `keep_alive` de 5 minutos, *flash attention*, caché KV `q8_0` y `OLLAMA_NO_CLOUD=1`. Necesita el driver NVIDIA de Windows y Docker Desktop con WSL2; compruébalo con `docker compose exec ollama nvidia-smi` y, tras una consulta, `docker compose exec ollama ollama ps` (columna `PROCESSOR` = `100% GPU`). Mediciones en una RTX 4050 Laptop de 6 GB: [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md).
+
+Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de él: usa `docker compose up -d` sin `--profile ai`. Para usar Ollama en CPU, anula la reserva en un `docker-compose.override.yml` local (`services: { ollama: { deploy: !reset null } }`), o instala Ollama nativo en Windows y apunta la credencial `mailhubOllama001` a `http://host.docker.internal:11434`.
 
 ## Operación
 
@@ -184,7 +188,7 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 ## Estructura
 
 ```
-docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con --profile ai), solo en 127.0.0.1
+docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai), solo en 127.0.0.1
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
 workflows/                 Workflows de n8n (se importan con el bootstrap)

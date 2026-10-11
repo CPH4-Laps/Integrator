@@ -1,0 +1,17 @@
+$ docker compose exec -T ollama ollama run qwen3.5:4b --verbose --think=false "Resume en 3 frases en espanol esta factura fake: Proveedor Fake SAS (facturacion@proveedor.example.test) emite la factura FAC-001 por 1.234.567,89 COP con IVA 19 por ciento, subtotal 1.037.452,01 COP, vencimiento 15/10/2026, cliente fake.gmail@example.test."
+El proveedor ficticio SAS emite la factura FAC-001 por un valor de 1.234.56[8D[K
+1.234.567,89 COP incluido el impuesto del 19 %. El subtotal antes del IVA a[1D[K
+asciende a 1.037.452,01 COP y el vencimiento se sit├║a para el 15 de octubre[7D[K
+octubre de 2026. El documento est├í dirigido al cliente con la direcci├│n ele[3D[K
+electr├│nica fake.gmail@example.test.
+load duration:        5.156505778s
+prompt eval count:    105 token(s)
+prompt eval duration: 457.062ms
+prompt eval rate:     229.73 tokens/s
+eval count:           99 token(s)
+eval duration:        3.14373s
+eval rate:            31.49 tokens/s
+
+$ docker compose exec -T ollama ollama ps
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.1 GB    100% GPU     4096       llamacpp    4 minutes from now    
