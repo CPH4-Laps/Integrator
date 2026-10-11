@@ -1,0 +1,47 @@
+# Evidencia issue #133 paso 01
+# Comando: CP-13-07 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:24:31 -05:00
+# Rama: HEAD  Commit: 03ac85a
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> rg -n "tests/fixtures/generados" .gitignore ; git check-ignore -v tests/fixtures/generados/adjuntos
+13:tests/fixtures/generados/
+.gitignore:13:tests/fixtures/generados/    tests/fixtures/generados/adjuntos
+
+PS> git ls-files tests/fixtures | rg -v manifiesto ; git diff --name-status origin/develop...HEAD -- tests/fixtures
+tests/fixtures/README.md
+tests/fixtures/spike-22/ejecutar-en-n8n.js
+tests/fixtures/spike-22/eml/G1-texto-plano.eml
+tests/fixtures/spike-22/eml/G2-alternativa.eml
+tests/fixtures/spike-22/eml/G3-mixed-pdf.eml
+tests/fixtures/spike-22/eml/G4-solo-inline-cid.eml
+tests/fixtures/spike-22/eml/G5-inline-y-pdf.eml
+tests/fixtures/spike-22/eml/G6-mixed-sin-adjuntos.eml
+tests/fixtures/spike-22/eml/G7-imagen-inline-sin-cid.eml
+tests/fixtures/spike-22/eml/G8-invitacion-ics.eml
+tests/fixtures/spike-22/eml/G9-correo-adjunto.eml
+tests/fixtures/spike-22/generar-mime.js
+tests/fixtures/spike-22/outlook-graph-fake.json
+tests/fixtures/spike-22/probar-regla.js
+tests/fixtures/spike-22/regla-has-attachments.js
+tests/fixtures/spike-22/salida-parseRawEmail.json
+--- cambios del PR en tests/fixtures:
+M    tests/fixtures/README.md
+M    tests/fixtures/manifiesto.json
+--- binarios (con bytes NUL) versionados en tests/fixtures:
+0
+
+PS> node scripts/fake-mail/generar.js --grande ; (Get-Item <30MiB>).Length
+0eed3233754643b4ee12cd72c2d5035645503208b47fccce2b189378d7de152b  generados/ADJ-GRANDE-01.json  (gmail, 0 carga/s)
+83 archivos escritos con la semilla mailhub-fake-v1.
+exit=0
+tests\fixtures\generados\adjuntos\ADJ-GRANDE-01\informe-anual-grande.pdf Length=31457280  >= 31457280: True
+
+PS> git status --porcelain --ignored tests/fixtures/generados ; git status --porcelain
+!! tests/fixtures/generados/
+--- git status --porcelain (sin ignorados):
+(vacio)
+
+PS> # Paso 5: manifiesto ADJ-GRANDE-01 y sha256 del archivo
+cargas=0 informe-anual-grande.pdf bytes=31457280 unscannable/too_large sha256=bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b
+sha256 del archivo = bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b  igual al manifiesto: True
