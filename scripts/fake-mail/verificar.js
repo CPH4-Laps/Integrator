@@ -89,4 +89,11 @@ function main() {
   process.exitCode = total ? 1 : 0;
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  console.error(`Error: no se pudo leer la bandeja (${error.message.split('\n')[0]}).\n`
+    + 'Comprueba que el stack está levantado (docker compose ps) y ejecuta el script desde la carpeta del proyecto.\n'
+    + 'Uso: node scripts/fake-mail/verificar.js');
+  process.exitCode = 1;
+}

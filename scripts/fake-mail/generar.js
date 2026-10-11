@@ -22,13 +22,14 @@ const path = require('path');
 const RAIZ = path.join(__dirname, '..', '..');
 const SEMILLA_POR_DEFECTO = 'mailhub-fake-v1';
 const MAX_BODY = 20000;
+const USO = 'Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]';
 
 function leerArgumentos(argv) {
   const opciones = { semilla: SEMILLA_POR_DEFECTO, comprobar: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--seed') {
       opciones.semilla = argv[++i];
-      if (!opciones.semilla) throw new Error('--seed necesita un valor');
+      if (!opciones.semilla || opciones.semilla.startsWith('--')) throw new Error('--seed necesita un valor');
     } else if (argv[i] === '--comprobar') {
       opciones.comprobar = true;
     } else {
@@ -657,4 +658,9 @@ function main() {
   console.log(`\n${salidas.size} archivos escritos con la semilla ${opciones.semilla}${porDefecto ? '' : ` en ${path.relative(RAIZ, base)}`}.`);
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  console.error(`Error: ${error.message}\n${USO}`);
+  process.exitCode = 1;
+}
