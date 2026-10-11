@@ -1,0 +1,48 @@
+# Evidencia issue #117 paso 01
+# Comando: CP-8-04 - PR #145 @ df37396
+# Fecha: 2026-10-11 15:37:06 -05:00
+# Rama: HEAD  Commit: 859fb72
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Pasos 1-2: claves de los fixtures frente al spike #22 (node %TEMP%\cp804.js)
+spike #22 (claves_json G1): date, from, headers, html, id, labelIds, messageId, sizeEstimate, subject, text, textAsHtml, threadId, to
+fixture Gmail TXT-01       : date, from, headers, html, id, labelIds, messageId, sizeEstimate, subject, text, textAsHtml, threadId, to + _account, _provider, _account_kind
+Gmail -> faltan: ninguna | sobran: ninguna
+Graph TXT-02 claves requeridas: id=ok internetMessageId=ok conversationId=ok subject=ok body.contentType=ok from.emailAddress=ok toRecipients=ok receivedDateTime=ok isRead=ok hasAttachments=ok
+
+PS> # Precondicion: limpieza documentada de datos fake (solo LIKE %@example.test, usuario administrador)
+BEGIN
+DELETE 4
+DELETE 7
+DELETE 11
+DELETE 3
+COMMIT
+
+PS> # Paso 3a: importa workflows/92 de la rama del PR
+Successfully imported 1 workflow.
+
+PS> # Paso 3b: n8n execute --id=mhCargaFake00092 (primera carga)
+Execution was successful:
+"correos_fake": "11",
+"acciones_done": "0",
+"forward_m365": "0",
+"cuentas_fake_activas": "0"
+
+PS> # Paso 4: SELECT provider, account, message_id IS NOT NULL AS mid, from_addr, subject IS NOT NULL AS subj, received_at, has_attachments FROM mail.emails WHERE account LIKE 'fake.%@example.test' ORDER BY provider, received_at;
+ provider |          account          | mid |                  from_addr                  | subj |      received_at       | has_attachments
+----------+---------------------------+-----+---------------------------------------------+------+------------------------+-----------------
+ gmail    | fake.gmail@example.test   | t   | laura.gomez@personas.example.test           | t    | 2026-10-15 15:00:00+00 | f
+ gmail    | fake.gmail@example.test   | t   | facturacion@proveedor-ficticio.example.test | t    | 2026-10-15 15:10:00+00 | f
+ gmail    | fake.gmail@example.test   | t   | administracion@almendros.example.test       | t    | 2026-10-15 15:25:00+00 | f
+ gmail    | fake.gmail@example.test   | t   | noreply@tienda-ficticia.example.test        | t    | 2026-10-15 15:35:00+00 | f
+ gmail    | fake.gmail@example.test   | t   | cliente.ficticio@personas.example.test      | t    | 2026-10-15 15:45:00+00 | f
+ gmail    | fake.gmail@example.test   | t   | secretaria@almendros.example.test           | t    | 2026-10-15 15:50:00+00 | f
+ outlook  | fake.outlook@example.test | t   | begona.munoz@personas.example.test          | t    | 2026-10-15 15:05:00+00 | f
+ outlook  | fake.outlook@example.test | t   | billing@northwind-ficticia.example.test     | t    | 2026-10-15 15:15:00+00 | f
+ outlook  | fake.outlook@example.test | t   | soporte@cuentas-seguras.example.test        | t    | 2026-10-15 15:20:00+00 | f
+ outlook  | fake.outlook@example.test | t   | newsletter@noticias-ficticias.example.test  | t    | 2026-10-15 15:30:00+00 | f
+ outlook  | fake.m365@example.test    | t   | [correo-oculto]                   | t    | 2026-10-15 15:40:00+00 | f
+(11 rows)
+
+PS> # Paso 4b: has_attachments frente al manifiesto
+has_attachments esperado: false en los 11 escenarios
