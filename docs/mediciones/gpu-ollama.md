@@ -57,6 +57,24 @@ Secuencia `qwen3.5:4b` → `glm-ocr` → `qwen3-embedding:0.6b` → `qwen3.5:4b`
 
 Con ~31 tokens/s de generación y ~6 s por llamada de 187 tokens de salida, la extracción de la sección 8.4 (6–12 s por correo) es realista.
 
+## Workflow 06 con `qwen3.5:4b` (#155)
+
+Los nodos `Ollama (chat)` y `Ollama (resumen)` de `06 Asistente local (Ollama)` usan `qwen3.5:4b` con *Enable Thinking* desactivado. El nodo `lmChatOllama` de n8n 2.42.6 expone la opción `think` y `@langchain/ollama` la envía tal cual en el cuerpo de `/api/chat`, así que no hace falta `/no_think` en el prompt. Opciones: `think: false`, `temperature 0.1`, `keepAlive 5m`, `numCtx` 8192 en el chat y 16384 en el resumen.
+
+Medido con `node scripts/probar-asistente-06.js --comparar-think`, que reutiliza el código de `Preparar prompt`, el mensaje de sistema del agente y las opciones de los nodos, con correos fake:
+
+| Llamada | Tokens de entrada | Tokens de salida | Generación | Total | Razonamiento |
+| --- | --- | --- | --- | --- | --- |
+| Resumen, 12 correos (carga en frío 10,2 s) | 948 | 539 | 29,6 tokens/s | 29,7 s | 0 caracteres |
+| Resumen, 12 correos, **sin** `think: false` (cortado a 1500 tokens) | 946 | 1500 | 29,5 tokens/s | 50,9 s | 5626 caracteres, sin respuesta útil |
+| Chat, paso 1: llama a `buscar_correos({"account":"fake.gmail@example.test"})` | 780 | 45 | 31,9 tokens/s | 7,5 s | 0 caracteres |
+| Chat, paso 2: respuesta con los 5 correos de la cuenta | 1202 | 190 | 30,3 tokens/s | 6,9 s | 0 caracteres |
+| Resumen, peor caso: 80 correos con líneas de 400 caracteres | 7727 | 306 | 29,2 tokens/s | 20,5 s | 0 caracteres |
+
+- `ollama ps`: `qwen3.5:4b` al **100 % GPU**, 3,0 GB con contexto 8192 y 3,12 GB con 16384. Un solo modelo cargado.
+- El peor caso del resumen (`LIMIT 80` y líneas de 400 caracteres) no cabe en 8192 junto con la respuesta, por eso el resumen usa 16384. Pasar del chat (8192) al resumen (16384) recarga el modelo (unos 5 s).
+- El resumen mantiene las secciones y cita cuenta y remitente. El correo fake con instrucciones inyectadas se describe como sospechoso y no se obedece.
+
 ## Cómo repetir
 
 ```powershell
@@ -69,6 +87,8 @@ docker compose exec ollama ollama run qwen3.5:4b --verbose --think=false "Resume
 docker compose exec ollama ollama ps
 # Medición completa (LLM con 8192 y 4096, y cambio de modelo):
 docker run --rm --network mailhub_default -v "${PWD}/scripts:/s:ro" --entrypoint node docker.n8n.io/n8nio/n8n:2.42.6 /s/medir-ollama.js
+# Modelo del workflow 06 (resumen, chat con herramientas y peor caso de 80 correos); se ejecuta dentro del contenedor n8n:
+node scripts/probar-asistente-06.js --comparar-think
 ```
 
 Se ejecuta en un contenedor efímero porque Ollama no publica puertos y una sesión `docker compose exec` sobre n8n se corta si el contenedor se recrea.

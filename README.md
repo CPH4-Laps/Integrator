@@ -148,7 +148,7 @@ Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su
 ## IA 100% local con Ollama (opcional)
 
 ```powershell
-.\scripts\bootstrap.ps1 -WithAI -SkipWorkflows   # levanta Ollama y descarga OLLAMA_MODEL (por defecto llama3.1:8b, unos 5 GB)
+.\scripts\bootstrap.ps1 -WithAI -SkipWorkflows   # levanta Ollama y descarga OLLAMA_MODEL (por defecto qwen3.5:4b, unos 3,3 GB)
 ```
 
 En `06 Asistente local (Ollama)`:
@@ -156,7 +156,7 @@ En `06 Asistente local (Ollama)`:
 - **Chat:** pulsa *Open chat* y pregunta, por ejemplo, "¿qué facturas me llegaron esta semana?". El agente usa herramientas de solo lectura.
 - **Resumen diario:** publícalo para que a las 07:00 resuma y clasifique el correo de las últimas 24 h en urgente, facturas, informativo y publicidad. Se guarda en `mail.digests`. Pruébalo con *Generar ahora*.
 
-Para el chat, el modelo tiene que admitir *tool calling* (`llama3.1:8b`, `qwen2.5:7b`).
+Los dos nodos `Ollama` usan `qwen3.5:4b` con *Enable Thinking* desactivado (`think: false`), temperatura 0.1 y `keep_alive` de 5 minutos; contexto de 8192 en el chat y de 16384 en el resumen, porque el peor caso (80 correos) ocupa unos 7 700 tokens de entrada. Admite *tool calling* y cabe al 100 % en 6 GB de VRAM (3,0–3,1 GB). Si cambias de modelo, el del chat tiene que admitir *tool calling*. Para probarlo sin importar el workflow: `node scripts/probar-asistente-06.js` (correos fake, mediciones en [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md)).
 
 **GPU NVIDIA.** El servicio `ollama` reserva la GPU (`deploy.resources.reservations.devices` con `driver: nvidia`) y fija un modelo cargado a la vez, una petición en paralelo, `keep_alive` de 5 minutos, *flash attention*, caché KV `q8_0` y `OLLAMA_NO_CLOUD=1`. Necesita el driver NVIDIA de Windows y Docker Desktop con WSL2; compruébalo con `docker compose exec ollama nvidia-smi` y, tras una consulta, `docker compose exec ollama ollama ps` (columna `PROCESSOR` = `100% GPU`). Mediciones en una RTX 4050 Laptop de 6 GB: [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md).
 
