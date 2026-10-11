@@ -4,9 +4,11 @@
 
 \set ON_ERROR_STOP on
 
--- C6 (#51): un reenvío solo se reclama si todos los adjuntos del correo tienen veredicto limpio
--- (mail.attachments_safe). Mismo cuerpo que en init.sql salvo el filtro; el JSON de 04 no cambia.
--- Mientras 08 no registre los adjuntos, los reenvíos de correos con has_attachments quedan retenidos.
+-- C6 (#51): un reenvío no se reclama mientras algún adjunto registrado del correo (mail.attachments, los
+-- crea 08) no tenga veredicto limpio. Un correo sin filas de adjuntos se reenvía como antes de la 004,
+-- aunque has_attachments sea true: así develop arranca con bootstrap.ps1 aunque 08 no esté conectado a 02
+-- (#56). Con 02 -> 08 -> 03 en ese orden, las filas existen antes de que 03 encole el reenvío.
+-- Mismo cuerpo que en init.sql salvo el filtro; el JSON de 04 no cambia.
 CREATE OR REPLACE FUNCTION mail.claim_actions(p_limit int DEFAULT 20)
 RETURNS TABLE (id bigint, provider text, account text, action text, payload jsonb, email jsonb)
 LANGUAGE sql AS $$
@@ -17,7 +19,10 @@ LANGUAGE sql AS $$
          WHERE (a.status = 'pending'
                 OR (a.status = 'error' AND a.attempts < 3 AND a.updated_at < now() - interval '5 minutes')
                 OR (a.status = 'running' AND a.updated_at < now() - interval '15 minutes'))
-           AND (a.action <> 'forward' OR mail.attachments_safe(a.email_id))
+           AND (a.action <> 'forward' OR NOT EXISTS (
+                   SELECT 1 FROM mail.attachments x
+                    WHERE x.email_id = a.email_id
+                      AND x.status NOT IN ('clean', 'extracting', 'extracted', 'skipped')))
          ORDER BY a.id
          LIMIT p_limit
          FOR UPDATE OF a SKIP LOCKED
