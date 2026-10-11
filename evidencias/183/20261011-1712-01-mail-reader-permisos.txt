@@ -1,0 +1,37 @@
+# Evidencia issue #183 paso 01
+# Comando: CP-35-06 - PR #167 @ 974bef7
+# Fecha: 2026-10-11 17:12:07 -05:00
+# Rama: HEAD  Commit: 974bef7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec -i postgres psql -U mail_reader -d n8n -e < cp3506.sql
+SELECT current_user;
+ current_user
+--------------
+ mail_reader
+(1 row)
+SELECT storage_path FROM mail.attachments LIMIT 1;
+ERROR:  permission denied for table attachments
+SELECT extracted_text FROM mail.attachments LIMIT 1;
+ERROR:  permission denied for table attachments
+SELECT * FROM mail.attachments LIMIT 1;
+ERROR:  permission denied for table attachments
+SELECT id, email_id, filename, detected_mime, size_bytes, is_inline, status, status_reason, av_signature, pages, extraction_method, created_at FROM mail.attachments LIMIT 1;
+ id | email_id | filename | detected_mime | size_bytes | is_inline | status | status_reason | av_signature | pages | extraction_method | created_at
+----+----------+----------+---------------+------------+-----------+--------+---------------+--------------+-------+-------------------+------------
+(0 rows)
+SELECT sha256 FROM mail.attachments LIMIT 1;
+ERROR:  permission denied for table attachments
+INSERT INTO mail.attachments (email_id, part_index, size_bytes, sha256) VALUES (283, 999, 1, repeat('a', 64));
+ERROR:  permission denied for table attachments
+SELECT mail.try_lease('qa-lectura', 5);
+ERROR:  permission denied for function try_lease
+SELECT mail.attachments_safe(283);
+ERROR:  permission denied for function attachments_safe
+SELECT * FROM mail.batch_runs;
+ERROR:  permission denied for table batch_runs
+SELECT has_function_privilege('public', 'mail.finish_attachment(jsonb)', 'EXECUTE') AS public_puede_finish, has_function_privilege('mail_reader', 'mail.register_attachments(jsonb)', 'EXECUTE') AS reader_puede_register;
+ public_puede_finish | reader_puede_register
+---------------------+-----------------------
+ f                   | f
+(1 row)
