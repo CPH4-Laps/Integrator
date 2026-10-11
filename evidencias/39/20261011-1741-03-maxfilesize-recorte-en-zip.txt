@@ -1,0 +1,62 @@
+# #39 / #41: por qué MaxFileSize 100M y no 25M (falso negativo de ClamAV con archivos dentro de un ZIP)
+# Archivos fake generados dentro de un contenedor de la imagen de n8n en el volumen efímero mailhub-prueba-av-tmp
+# (nunca en el disco de Windows). clamscan de clamav/clamav:1.5.4_base con las firmas del volumen efímero
+# mailhub-prueba-av-cache y --network none. Ambos volúmenes se borraron al terminar.
+
+## 1. Con los límites del plan (MaxFileSize 25M), los límites de contenedor sí alertan, el de tamaño de archivo no
+
+$ clamscan --max-filesize=25M --max-scansize=100M --max-recursion=10 --max-files=1000 --alert-exceeds-max=yes --no-summary /z/
+/z/zip-1200-archivos.zip: Heuristics.Limits.Exceeded.MaxFiles FOUND
+/z/zip-30mib-texto.zip: OK
+/z/zip-5x24mib.zip: Heuristics.Limits.Exceeded.MaxScanSize FOUND
+/z/zip-anidado-12.zip: Heuristics.Limits.Exceeded.MaxRecursion FOUND
+/z/zip-30mib-ceros.zip: OK
+
+## 2. Motivo: ClamAV recorta el archivo interior a MaxFileSize y analiza solo el principio, sin alerta
+
+$ clamscan --debug --max-filesize=25M --max-scansize=100M --alert-exceeds-max=yes --no-summary /z/zip-30mib-texto.zip | grep -iE 'unzip|limits|exceed|trimm'
+LibClamAV debug: in cli_unzip
+LibClamAV debug: cli_unzip: central directory header offset: 0x12a65
+LibClamAV debug: cli_unzip: checking for non-recursive zip bombs...
+LibClamAV debug: cli_unzip: central header - flags 800 - method 8 - csize 12a3c - usize 1e00000 - flen b - elen 0 - clen 0 - disk 0 - off 0
+LibClamAV debug: cli_unzip: central header - fname: informe.txt
+LibClamAV debug: cli_unzip: name_size 11
+LibClamAV debug: cli_unzip: local header - ZMDNAME:0:informe.txt:31457280:76348:9bb228d0:8:1:0
+LibClamAV debug: cli_unzip: central header - reached end of central directory.
+LibClamAV debug: cli_unzip: trimming output size to maxfilesize (26214400)
+LibClamAV debug: cli_unzip: extracted to /tmp/clamav-3e636c2ee5478ffdb6fc770288ee1918.tmp
+
+## 3. Consecuencia: falso negativo. ZIP (deflate) con interior.zip (sin comprimir) = relleno.txt de N MiB + eicar.com
+
+$ for m in 25M 100M: clamscan --max-filesize=$m --max-scansize=100M --alert-exceeds-max=yes --no-summary /z/cola/
+--- MaxFileSize 25M
+/z/cola/zip-anidado-eicar-tras-20mib.zip: Eicar-Test-Signature FOUND
+/z/cola/zip-anidado-eicar-tras-30mib.zip: OK                      <- 30 MiB > 25M: interior.zip recortado, eicar.com no se ve
+--- MaxFileSize 100M
+/z/cola/zip-anidado-eicar-tras-20mib.zip: Eicar-Test-Signature FOUND
+/z/cola/zip-anidado-eicar-tras-30mib.zip: Eicar-Test-Signature FOUND
+
+## 4. Con MaxFileSize 100M (= MaxScanSize), lo que no cabe da MaxScanSize en vez de recortarse en silencio
+
+$ clamscan --max-filesize=100M --max-scansize=100M --max-recursion=10 --max-files=1000 --max-scantime=60000 --alert-exceeds-max=yes --no-summary /z/
+/z/zip-1200-archivos.zip: Heuristics.Limits.Exceeded.MaxFiles FOUND
+/z/zip-30mib-texto.zip: OK                                        <- analizado completo
+/z/zip-120mib-texto.zip: Heuristics.Limits.Exceeded.MaxScanSize FOUND
+/z/zip-90mib-texto.zip: OK                                        <- analizado completo
+/z/zip-300mib-texto.zip: Heuristics.Limits.Exceeded.MaxScanSize FOUND
+/z/zip-5x24mib.zip: Heuristics.Limits.Exceeded.MaxScanSize FOUND
+/z/zip-anidado-12.zip: Heuristics.Limits.Exceeded.MaxRecursion FOUND
+/z/zip-30mib-ceros.zip: OK                                        <- analizado completo
+
+## 5. Efecto en /tmp (tmpfs) de clamd con MaxThreads 4 y 256 MiB: 4 ZIP de 90 MiB a la vez
+
+{"caso":"pesado","concurrencia":4,"ms_total":428,"resultados":[{"http":500,...},{"http":500,...},{"http":500,...},{"http":500,...}]}
+clamd: instream(...): Can't write to file ERROR
+clamd: LibClamAV Error: cli_writen: write error: No space left on device
+-> fail-closed (500, no apto), pero rechaza archivos limpios. Con MaxThreads 2 y /tmp de 384 MiB, 8 ZIP distintos de
+   90 MiB a la vez pasan todos (ver 20261011-1731-01-probar-antivirus.txt, sección "Memoria durante un lote").
+
+## 6. Regresión automatizada
+
+tests/av/cliente.js incluye el caso eicar-tras-30mib-anidado (esperado Eicar-Test-Signature), zip-30mib-dentro
+(limpio, analizado completo) y zip-120mib-dentro (Heuristics.Limits.Exceeded.MaxScanSize).

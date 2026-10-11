@@ -1,0 +1,82 @@
+# Prueba de antivirus (#39): proyecto mailhub-prueba-av-3dee56
+Imagenes: clamav/clamav:1.5.4_base, benzino77/clamav-rest-api:1.6.16; cliente docker.n8n.io/n8nio/n8n:2.42.6
+ok    el perfil av define freshclam, clamd y clamav-rest
+ok    sin --profile av no se define ningun servicio de antivirus: postgres, n8n
+
+## Arranque en frio (descarga real de firmas)
+ok    docker compose up --wait en 39.5 s
+      sano a los: freshclam 12.6 s, clamd 33.0 s, clamav-rest 38.8 s
+      pico de RAM al arrancar: freshclam-1 106 MiB, clamd-1 955 MiB, clamav-rest-1 50 MiB, tmp_clamd 0 MiB
+ok    freshclam deja main, daily y bytecode en clam_db (log): daily.cvd updated (version: 28150, sigs: 355760, f-level: 90, builder: svc.clamav-publisher)
+      main.cvd updated (version: 63, sigs: 3287027, f-level: 90, builder: tomjudge)
+      bytecode.cvd updated (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+      daily.cvd database is up-to-date (version: 28150, sigs: 355760, f-level: 90, builder: svc.clamav-publisher)
+      main.cvd database is up-to-date (version: 63, sigs: 3287027, f-level: 90, builder: tomjudge)
+      bytecode.cvd database is up-to-date (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+      clamd arranco despues de que freshclam estuviera sano (depends_on: service_healthy): 2026-10-11T22:31:54.765981958Z
+
+## Tamano de imagenes y firmas
+      clamav/clamav:1.5.4_base: 43.2 MB (clamav/clamav@sha256:7769870154c74ce31b0047dd8771e81f7c4269278bc005782e9e419e4922c73d)
+      benzino77/clamav-rest-api:1.6.16: 97.3 MB (benzino77/clamav-rest-api@sha256:b79d95898fec820e7b5b8439d2bd2a25385a46314294bd6a0cb537137410068a)
+      bytecode.cvd: 0.3 MB
+      daily.cvd: 23.4 MB
+      main.cvd: 89.1 MB
+ok    firmas en mailhub-prueba-av-3dee56_clam_db: 112.8 MB
+
+## Salida a Internet
+ok    clamd-1: sin conexion a 1.1.1.1:443
+ok    clamd-1: sin conexion a database.clamav.net:443: nc: bad address 'database.clamav.net'
+ok    clamav-rest: sin conexion a 1.1.1.1:443 ni DNS externo: {"ip":"ENETUNREACH","dns":"EAI_AGAIN"}
+ok    freshclam: conecta con database.clamav.net:443
+
+## Puertos publicados y endurecimiento
+ok    docker compose ps: 3 servicios, ninguno publica puertos
+ok    docker port freshclam-1: vacio
+ok    freshclam-1: uid 100 (clamav), read_only, cap_drop ALL, no-new-privileges, 1536 MiB, 1 CPU, pids 50, redes clam_egress
+ok    docker port clamd-1: vacio
+ok    clamd-1: uid 100 (clamav), read_only, cap_drop ALL, no-new-privileges, 2560 MiB, 2 CPU, pids 100, redes av_net
+ok    docker port clamav-rest-1: vacio
+ok    clamav-rest-1: uid 1000 (node:node), read_only, cap_drop ALL, no-new-privileges, 256 MiB, 1 CPU, pids 100, redes av_net
+
+## Version y deteccion por REST (cliente en av_net, imagen de n8n)
+ok    GET /api/v1/version: motor, base y fecha: ClamAV 1.5.4/28150/Sun Oct 11 06:26:01 2026
+ok    limpio-texto               200  apto  (62 ms)
+ok    limpio-pdf                 200  apto  (70 ms)
+ok    limpio-docx                200  apto  (126 ms)
+ok    limpio-zip                 200  apto  (34 ms)
+ok    limpio-24mib               200  apto  (1971 ms)
+ok    vacio                      200  apto  (4 ms)
+ok    eicar-com                  200  no apto Eicar-Test-Signature (12 ms)
+ok    eicar-zip                  200  no apto Eicar-Test-Signature (17 ms)
+ok    eicar-zip-deflate          200  no apto Eicar-Test-Signature (16 ms)
+ok    eicar-tras-30mib-anidado   200  no apto Eicar-Test-Signature (1402 ms)
+ok    zip-cifrado                200  no apto Heuristics.Encrypted.Zip (37 ms)
+ok    grande-30mb                413  no apto  (183 ms)
+ok    zip-30mib-dentro           200  apto  (262 ms)
+ok    zip-120mib-dentro          200  no apto Heuristics.Limits.Exceeded.MaxScanSize (988 ms)
+ok    zip-5x24mib                200  no apto Heuristics.Limits.Exceeded.MaxScanSize (2099 ms)
+ok    zip-anidado-12             200  no apto Heuristics.Limits.Exceeded.MaxRecursion (84 ms)
+ok    zip-1200-archivos          200  no apto Heuristics.Limits.Exceeded.MaxFiles (16346 ms)
+ok    17 casos ejecutados
+
+## Memoria durante un lote
+ok    lote de 100 escaneos (concurrencia 4): 520 ms, mediana 15 ms, p95 39 ms
+ok    clamd pico 948 MiB (< 3 GB); clamav-rest pico 78 MiB
+ok    8 ZIP distintos con 90 MiB dentro a la vez: todos aptos en 11535 ms: []
+ok    clamd pico 1150 MiB (< 3 GB), /tmp de clamd pico 182 MiB
+      en reposo: freshclam-1 106.3MiB / 1.5GiB; clamd-1 948.6MiB / 2.5GiB; clamav-rest-1 78.12MiB / 256MiB
+
+## Fail-closed
+      clamd parado (0.6 s)
+ok    con clamd parado ningun archivo es apto (tampoco el limpio): version 500 ; limpio-pdf 500 ; eicar-com 500
+ok    clamav-rest pasa a unhealthy a los 72.4 s (su healthcheck consulta a clamd)
+ok    arranque en caliente de clamd (firmas ya descargadas): sano a los 15.3 s
+ok    clamav-rest vuelve a healthy sin reiniciarlo (29.7 s desde el arranque de clamd)
+ok    recuperado: limpio-pdf apto y eicar.com detectado: [{"caso":"version","http":200,"apto":false},{"caso":"limpio-pdf","http":200,"ms":38,"bytes":996,"apto":true},{"caso":"eicar-com","http":200,"ms":18,"bytes":68,"apto":false,"virus":"Eicar-Test-Signature"}]
+ok    con clamav-rest parado: error de conexion y ningun archivo apto: version EAI_AGAIN; limpio-pdf EAI_AGAIN; eicar-com EAI_AGAIN
+ok    clamav-rest vuelve a healthy a los 5.5 s
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-av-3dee56 (volumen de firmas borrado: si)
+
+Resultado: ok (250.6 s)
