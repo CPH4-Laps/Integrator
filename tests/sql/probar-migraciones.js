@@ -235,7 +235,9 @@ async function main() {
   ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) FROM unnest(ARRAY['mail.try_lease(text,int)',
       'mail.register_attachments(jsonb)', 'mail.claim_attachments(text,text,int)', 'mail.finish_attachment(jsonb)',
       'mail.attachments_safe(bigint)', 'mail.attachments_guard()', 'mail.check_av_signatures(jsonb)', 'mail.reuse_clean_scan(bigint)',
-      'mail.attachment_neutralized(bigint)']) f;`) === 'f', 'PUBLIC no puede ejecutar ninguna función nueva (001 y 004)');
+      'mail.attachment_neutralized(bigint)', 'mail.av_outage_alert()', 'mail.av_wait_state()', 'mail.av_report(jsonb)',
+      'mail.finish_scan(jsonb)']) f;`) === 'f', 'PUBLIC no puede ejecutar ninguna función nueva (001 y 004)');
+  esperaError('mail_reader no lee mail.av_service', 'SELECT * FROM mail.av_service;', 'mail_reader', /permission denied/);
 
   console.log('\n## Regresión de lo existente');
   valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"demo.gmail@example.test","message_id":"mig-6","subject":"Demo","from_addr":"demo@proveedor.example.test","received_at":"2026-10-01T15:00:00Z"}');

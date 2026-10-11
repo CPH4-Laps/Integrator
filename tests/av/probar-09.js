@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Prueba del workflow 09 (antivirus de adjuntos, #48) y de la migración 004 (C6, #51) en un proyecto efímero
+// Prueba del workflow 09 (antivirus de adjuntos, #48; caída del antivirus sin gastar intentos, #200) y de la
+// migración 004 (C6, #51) en un proyecto efímero
 // (mailhub-prueba-09-<hex>) levantado desde el docker-compose.yml real con perfil av y sin puertos publicados:
 // Postgres con las migraciones aplicadas por scripts/migrate.ps1, n8n con 09 importado y ClamAV con su propio
 // volumen de firmas. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
@@ -118,6 +119,18 @@ async function ejecutar09() {
   const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-600));
   return { ms, datos, error, runData: datos?.data?.resultData?.runData ?? {} };
 }
+// Importa sobre 09 una copia modificada (mismo id); restaurar09 vuelve a importar la del repo.
+async function importarCopia(nombre, cambiar) {
+  const wf = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8'));
+  cambiar((n) => wf.nodes.find((x) => x.name === n));
+  const copia = path.join(TMP, `${nombre}.json`);
+  fs.writeFileSync(copia, JSON.stringify(wf));
+  await docker(['cp', copia, `${C.n8n}:/tmp/${nombre}.json`]);
+  const r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/tmp/${nombre}.json`]);
+  if (r.status !== 0) throw new Error(`import de ${nombre}: ${r.err}`);
+}
+const restaurar09 = () => docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/import/workflows/09-antivirus-adjuntos.json']);
+const regM = (nombre) => ({ part_index: 0, filename: nombre, size_bytes: M[nombre].bytes, sha256: M[nombre].sha256, storage_path: M[nombre].storage_path });
 const tamanos = async () => {
   const r = await docker(['exec', C.n8n, 'sh', '-c', `cd ${DIR} && stat -c '%s %n' *`]);
   return Object.fromEntries(r.out.trim().split('\n').filter(Boolean).map((l) => { const [s, n] = l.split(' '); return [n, Number(s)]; }));
@@ -171,7 +184,7 @@ const pasos = {
   },
 
   async sqlC6() {
-    log('\n## C6 (#51): claim_actions retiene reenvios con adjuntos no seguros; el resto igual');
+    log('\n## C6 (#51): claim_actions retiene reenvios con adjuntos registrados sin veredicto limpio; el resto igual');
     const sin = await correo('c6-sin-adjuntos', false);
     const pend = await correo('c6-adjunto-pendiente');
     const noReg = await correo('c6-adjuntos-sin-registrar');
@@ -185,16 +198,17 @@ const pasos = {
       lblReintento: await accion(pend, 'add_labels', ", 'error', 1, now() - interval '10 minutes'"),
     };
     const reclamadas = new Set(await reclamarAcciones());
-    const esperadas = ['fwdSin', 'lblSin', 'lblPend', 'leido', 'archivar', 'borrador', 'nuevo', 'lblReintento'];
-    const retenidas = ['fwdPend', 'fwdNoReg', 'fwdReintento'];
+    const esperadas = ['fwdSin', 'lblSin', 'lblPend', 'leido', 'archivar', 'borrador', 'nuevo', 'lblReintento', 'fwdNoReg'];
+    const retenidas = ['fwdPend', 'fwdReintento'];
     ok(esperadas.every((k) => reclamadas.has(ids[k])), 'se reclaman igual: etiquetas, leido, archivar, borradores, draft_new, reintento de etiquetas y forward sin adjuntos',
       esperadas.filter((k) => !reclamadas.has(ids[k])).join(', '));
-    ok(retenidas.every((k) => !reclamadas.has(ids[k])), 'no se reclaman: forward con adjunto pending, con adjuntos sin registrar ni su reintento',
+    ok(reclamadas.has(ids.fwdNoReg), '004 aplicada y sin 08: el forward de un correo con has_attachments y sin filas de adjuntos sale como antes');
+    ok(retenidas.every((k) => !reclamadas.has(ids[k])), 'no se reclaman: forward con un adjunto registrado en pending ni su reintento',
       retenidas.filter((k) => reclamadas.has(ids[k])).join(', '));
     ok(reclamadas.size === esperadas.length, `exactamente ${esperadas.length} acciones reclamadas`, String(reclamadas.size));
 
     const def = await valor("SELECT pg_get_functiondef('mail.claim_actions(int)'::regprocedure);");
-    ok(/a\.action <> 'forward' OR mail\.attachments_safe\(a\.email_id\)/.test(def) && /RETURNS TABLE\(id bigint, provider text, account text, action text, payload jsonb, email jsonb\)/.test(def.replace(/\s+/g, ' ')),
+    ok(/a\.action <> 'forward' OR NOT EXISTS/.test(def) && /RETURNS TABLE\(id bigint, provider text, account text, action text, payload jsonb, email jsonb\)/.test(def.replace(/\s+/g, ' ')),
       'misma firma de retorno (el JSON de 04 no cambia) y filtro C6 en el WHERE');
     ok(await valor("SELECT has_function_privilege('mail_app', 'mail.claim_actions(int)', 'EXECUTE');") === 't', 'mail_app conserva EXECUTE sobre claim_actions');
     await valor('DELETE FROM mail.emails WHERE id IN (' + [sin, pend, noReg].join(',') + "); DELETE FROM mail.actions WHERE action = 'draft_new';");
@@ -252,7 +266,56 @@ const pasos = {
       && await valor(`SELECT storage_path IS NULL FROM mail.attachments WHERE id = ${g};`) === 't', 'attachment_neutralized: infected -> storage_path NULL');
     ok(await valor(`SELECT mail.attachment_neutralized(${g}), mail.attachment_neutralized(${a});`, 'mail_app') === 'f|f',
       'attachment_neutralized: no repite y no toca adjuntos limpios');
-    await valor(`DELETE FROM mail.emails WHERE id IN (${e}, ${e2}); DELETE FROM mail.notifications;`);
+
+    // Caída del antivirus: espera creciente, alerta como mucho una por hora y cierre "deferred" sin gastar intentos.
+    const espera = () => valor('SELECT mail.av_wait_state();', 'mail_app').then(JSON.parse);
+    const informar = (p) => valor(`SELECT mail.av_report(${lit({ base_min: 5, max_min: 60, ...p })});`, 'mail_app').then(JSON.parse);
+    const minutos = async () => Number(await valor('SELECT round(extract(epoch FROM retry_after - now()) / 60) FROM mail.av_service;'));
+    const alertasCaida = async () => Number(await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus_no_disponible';"));
+    ok((await espera()).wait === false, 'av_wait_state con el antivirus disponible: wait false');
+    const esperas = [];
+    for (let n = 1; n <= 6; n++) {
+      if (n === 4) await valor("UPDATE mail.av_service SET last_alert_at = now() - interval '61 minutes';");
+      const rep = await informar({ ok: false, error: `prueba caida ${n}` });
+      esperas.push(await minutos());
+      if (n === 1) ok(rep.available === false && rep.failures === 1 && rep.alerted === true, 'primer fallo: caido, failures 1 y alerta', JSON.stringify(rep));
+      const w = await espera();
+      if (n === 1) ok(w.wait === true && w.alerted === false, 'dentro de la espera: wait true y sin repetir la alerta', JSON.stringify(w));
+      await valor("UPDATE mail.av_service SET retry_after = now() - interval '1 second';");
+    }
+    ok(esperas.join(',') === '5,10,20,40,60,60', 'espera creciente entre comprobaciones: 5, 10, 20, 40, 60 y 60 min (tope)', esperas.join(','));
+    ok(await alertasCaida() === 2, 'alertas antivirus_no_disponible: una al caer y otra pasada una hora (no una por fallo)', String(await alertasCaida()));
+    await valor("UPDATE mail.av_service SET retry_after = now() + interval '30 minutes', last_alert_at = now() - interval '61 minutes';");
+    const w2 = await espera();
+    ok(w2.wait === true && w2.alerted === true && await alertasCaida() === 3, 'en espera y pasada una hora: av_wait_state repite la alerta', JSON.stringify(w2));
+    const vuelve = await informar({ ok: true });
+    ok(vuelve.available === true && vuelve.was_down === true && (await espera()).wait === false
+      && await valor('SELECT failures || coalesce(down_since::text, \'-\') FROM mail.av_service;') === '0-', 'av_report ok: vuelve a disponible y reinicia los fallos');
+    const malos = await sql(`SELECT mail.av_report(${lit({ ok: false, base_min: 0, max_min: 60 })});`, 'mail_app');
+    ok(!malos.ok && /base_min entre 1 y 60/.test(malos.err), 'av_report: base_min fuera de rango, error', malos.err);
+
+    const e3 = await correo('aplazado-sql');
+    await registrar(e3, [0, 1].map((p) => ({ part_index: p, filename: `p${p}.bin`, size_bytes: 5, sha256: `${p}`.repeat(64), storage_path: `sql/p${p}.bin` })));
+    const [p0, p1] = [(await adjunto(e3, 0)).id, (await adjunto(e3, 1)).id];
+    await filas("SELECT id FROM mail.claim_attachments('pending', 'scanning', 10)", 'mail_app');
+    for (const p of [p0, p1]) {
+      await valor(`SELECT mail.finish_scan(${lit({ id: p, status: 'deferred', outage: true, error: 'antivirus no disponible: prueba', base_min: 5, max_min: 60 })});`, 'mail_app');
+    }
+    const [d0, d1] = [await adjunto(e3, 0), await adjunto(e3, 1)];
+    ok(d0.status === 'pending' && d0.attempts === 0 && d1.attempts === 0 && /prueba/.test(d0.last_error), 'finish_scan deferred: vuelve a pending sin gastar el intento', JSON.stringify(d0));
+    ok(await valor('SELECT failures FROM mail.av_service;') === '1', 'dos adjuntos aplazados en el mismo lote cuentan un solo fallo del antivirus');
+    const fuera2 = await sql(`SELECT mail.finish_scan(${lit({ id: p0, status: 'deferred', error: 'x' })});`, 'mail_app');
+    ok(!fuera2.ok && /no está en scanning/.test(fuera2.err), 'finish_scan deferred de un adjunto que no esta en scanning: error', fuera2.err);
+    await informar({ ok: true });
+    await filas("SELECT id FROM mail.claim_attachments('pending', 'scanning', 10)", 'mail_app');
+    await valor(`SELECT mail.finish_scan(${lit({ id: p0, status: 'deferred', outage: false, error: 'carrera' })});`, 'mail_app');
+    await valor(`SELECT mail.finish_scan(${lit({ id: p1, status: 'pending', error: 'fallo del archivo' })});`, 'mail_app');
+    const [r0, r1] = [await adjunto(e3, 0), await adjunto(e3, 1)];
+    ok(r0.attempts === 0 && r1.status === 'pending' && r1.attempts === 1 && await valor('SELECT down_since IS NULL FROM mail.av_service;') === 't',
+      'deferred sin outage no marca caida; cualquier otro status va a finish_attachment y gasta el intento', `${r0.attempts} ${r1.status} ${r1.attempts}`);
+    const lector2 = await sql('SELECT mail.av_wait_state();', 'mail_reader');
+    ok(!lector2.ok && /permission denied/.test(lector2.err), 'mail_reader no ejecuta av_wait_state', lector2.err);
+    await valor(`DELETE FROM mail.emails WHERE id IN (${e}, ${e2}, ${e3}); DELETE FROM mail.notifications;`);
   },
 
   async prepararN8n() {
@@ -277,7 +340,7 @@ const pasos = {
     }
     r = await docker(['exec', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/archivos-09.js', DIR, 'prueba-09']);
     M = r.status === 0 ? JSON.parse(r.out) : {};
-    ok(r.status === 0 && Object.keys(M).length === 13, `13 adjuntos fake generados en el contenedor (${DIR})`, r.err);
+    ok(r.status === 0 && Object.keys(M).length === 15, `15 adjuntos fake generados en el contenedor (${DIR})`, r.err);
     ok(M['vacio.txt']?.bytes === 0 && M['vacio.txt']?.sha256 === VACIO && M['grande.bin']?.bytes > 25 * 1024 * 1024
       && M['limpio.pdf']?.sha256 === M['limpio-copia.pdf']?.sha256, 'manifiesto: vacio de 0 bytes, grande > 25 MiB, copia con el mismo sha256');
   },
@@ -293,6 +356,8 @@ const pasos = {
       sinBinario: [reg('limpio.pdf', 0, { storage_path: 'prueba-09/no-existe.pdf' }), reg('limpio.pdf', 1, { storage_path: 'prueba-09/con espacio.pdf' }),
         reg('limpio.pdf', 2, { storage_path: null })],
       reenvio: [reg('reenvio.txt')],
+      // Mismo archivo que otro correo (08 nombra el archivo por sha256): mismo contenido y mismo veredicto.
+      eicarCompartido: [reg('eicar.com')], limpioCompartido: [reg('limpio.pdf')],
     })) {
       E[clave] = await correo(clave);
       await registrar(E[clave], adjuntos);
@@ -305,7 +370,7 @@ const pasos = {
     await valor(`UPDATE mail.actions SET status = 'done' WHERE id = ${lblLimpio};`);
 
     const r = await ejecutar09();
-    ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s (13 adjuntos, uno de 26 MiB)`, r.error || '');
+    ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s (15 adjuntos, uno de 26 MiB)`, r.error || '');
     const v = await filas('SELECT version FROM (SELECT DISTINCT av_engine AS version FROM mail.attachments WHERE av_engine IS NOT NULL) x');
     MOTOR = v.length === 1 ? v[0].version : null;
     ok(/^ClamAV \d+\.\d+\.\d+\/\d+\/\w{3} \w{3} +\d+ \d\d:\d\d:\d\d \d{4}$/.test(MOTOR || ''), `av_engine (motor/base/fecha): ${MOTOR}`);
@@ -336,13 +401,19 @@ const pasos = {
 
     const alertas = await filas("SELECT email_id, message FROM mail.notifications WHERE rule = 'antivirus' ORDER BY id");
     const conAlerta = new Set(alertas.map((a) => Number(a.email_id)));
-    ok(['eicar', 'eicarZip', 'cifrados', 'macros', 'grande'].every((k) => conAlerta.has(E[k])) && alertas.length === 6,
-      '6 alertas antivirus: EICAR, EICAR en ZIP, 2 cifrados, macros y el de 26 MiB', alertas.map((a) => a.message).join(' | '));
-    ok(!['limpio', 'vacio', 'reenvio'].some((k) => conAlerta.has(E[k])), 'sin alerta para los limpios');
+    ok(['eicar', 'eicarZip', 'cifrados', 'macros', 'grande', 'eicarCompartido'].every((k) => conAlerta.has(E[k])) && alertas.length === 7,
+      '7 alertas antivirus: 2 EICAR (archivo compartido), EICAR en ZIP, 2 cifrados, macros y el de 26 MiB', alertas.map((a) => a.message).join(' | '));
+    ok(!['limpio', 'vacio', 'reenvio', 'limpioCompartido'].some((k) => conAlerta.has(E[k])), 'sin alerta para los limpios');
 
     const t = await tamanos();
     ok(t['eicar.com'] === 0 && t['eicar.zip'] === 0 && t['macros.docm'] === 0, 'binarios infectados sobrescritos con 0 bytes (D15)', JSON.stringify(t));
     ok(t['cifrado.zip'] > 0 && t['cifrado.pdf'] > 0 && t['limpio.pdf'] > 0 && t['grande.bin'] > 0, 'no escaneables y limpios conservan el binario');
+    const compartidos = await filas(`SELECT email_id, status, storage_path FROM mail.attachments WHERE email_id IN (${E.eicar}, ${E.eicarCompartido}, ${E.limpio}, ${E.limpioCompartido}) ORDER BY email_id`);
+    const de = (k) => compartidos.find((f) => Number(f.email_id) === E[k]);
+    ok(de('eicar').status === 'infected' && de('eicarCompartido').status === 'infected' && !de('eicar').storage_path && !de('eicarCompartido').storage_path
+      && t['eicar.com'] === 0, 'archivo compartido infectado: los dos adjuntos infected, neutralizados y el archivo a 0 bytes', JSON.stringify(compartidos));
+    ok(de('limpio').status === 'clean' && de('limpioCompartido').status === 'clean' && de('limpioCompartido').storage_path === M['limpio.pdf'].storage_path
+      && t['limpio.pdf'] === M['limpio.pdf'].bytes, 'archivo compartido limpio: los dos clean y el archivo intacto');
     ok(await valor(`SELECT string_agg(DISTINCT coalesce(storage_path, 'NULL'), ',') FROM mail.attachments WHERE status = 'infected';`) === 'NULL',
       'infected: storage_path NULL tras neutralizar');
     const inicio = (nodo) => Math.min(...(r.runData[nodo] || []).map((x) => x.startTime));
@@ -350,7 +421,7 @@ const pasos = {
     ok(inicio('Por neutralizar') >= fin('Cerrar adjunto'), 'orden v1: la rama de neutralizacion empieza despues del ultimo Cerrar adjunto',
       `cerrar termina ${fin('Cerrar adjunto')}, neutralizar empieza ${inicio('Por neutralizar')}`);
     const escaneos = (r.runData.Escanear || []).reduce((s, x) => s + (x.data?.main?.[0]?.length || 0), 0);
-    ok(escaneos === 8, `8 peticiones a clamav-rest (13 adjuntos - vacio - integridad - 3 sin binario)`, String(escaneos));
+    ok(escaneos === 10, `10 peticiones a clamav-rest (15 adjuntos - vacio - integridad - 3 sin binario)`, String(escaneos));
 
     const fi = (await filas(`SELECT status, attempts, last_error FROM mail.actions WHERE id = ${fwdEicar}`))[0];
     ok(fi.status === 'error' && fi.attempts === 99 && fi.last_error === 'bloqueado por antivirus', 'forward del correo con EICAR -> error: bloqueado por antivirus', JSON.stringify(fi));
@@ -361,49 +432,96 @@ const pasos = {
   },
 
   async deduplicacion() {
-    log('\n## Ejecucion 2: deduplicacion con clamav-rest parado (no puede escanear)');
+    log('\n## Ejecucion 2: deduplicacion (mismo sha256 limpio hace < 24 h)');
     E.dup = await correo('dup');
-    E.control = await correo('control');
-    await registrar(E.dup, [{ part_index: 0, filename: 'limpio-copia.pdf', size_bytes: M['limpio-copia.pdf'].bytes, sha256: M['limpio-copia.pdf'].sha256, storage_path: M['limpio-copia.pdf'].storage_path }]);
-    await registrar(E.control, [{ part_index: 0, filename: 'control.txt', size_bytes: M['control.txt'].bytes, sha256: M['control.txt'].sha256, storage_path: M['control.txt'].storage_path }]);
-    await docker(['stop', '-t', '5', C.rest]);
+    await registrar(E.dup, [regM('limpio-copia.pdf')]);
     const r = await ejecutar09();
-    ok(!r.error, '09 termina sin error con clamav-rest parado', r.error || '');
-    const original = await adjunto(E.limpio);
+    ok(!r.error, '09 termina sin error', r.error || '');
+    // Referencia: el escaneo limpio más reciente de ese sha256 (limpio.pdf está en dos correos).
+    const ultimo = await valor(`SELECT max(av_scanned_at) FROM mail.attachments WHERE email_id IN (${E.limpio}, ${E.limpioCompartido});`);
     const dup = await adjunto(E.dup);
-    ok(dup.status === 'clean' && dup.status_reason === 'dedupe_24h' && dup.av_scanned_at === original.av_scanned_at && dup.av_engine === MOTOR,
-      'mismo sha256 limpio hace < 24 h -> clean/dedupe_24h sin reescanear', JSON.stringify(dup));
-    const control = await adjunto(E.control);
-    ok(control.status === 'pending' && control.attempts === 1 && /antivirus no disponible/.test(control.last_error || ''),
-      'control sin veredicto previo -> pending (intento 1)', JSON.stringify(control));
-    ok(!(r.runData.Escanear || []).some((x) => (x.data?.main?.[0] || []).some((it) => it.json?.statusCode === 200)), 'ninguna respuesta 200 del antivirus en esta ejecucion');
+    ok(dup.status === 'clean' && dup.status_reason === 'dedupe_24h' && Date.parse(dup.av_scanned_at) === Date.parse(ultimo) && dup.av_engine === MOTOR,
+      'mismo sha256 limpio hace < 24 h -> clean/dedupe_24h sin reescanear, con el av_scanned_at del ultimo escaneo', JSON.stringify(dup));
+    ok(!r.runData.Escanear, 'ninguna peticion de escaneo (Escanear no se ejecuta)');
   },
 
-  async failClosed() {
-    log('\n## Ejecuciones 3-7: clamd parado (500) y luego tambien clamav-rest (sin conexion): fail-closed');
+  async caida() {
+    log('\n## Ejecuciones 3-12: antivirus caido mas tiempo del que antes agotaba los 5 intentos');
+    log('   (el paso del tiempo se simula adelantando mail.av_service.retry_after; no se toca ningun adjunto a mano)');
     E.caido = await correo('caido');
-    await registrar(E.caido, [{ part_index: 0, filename: 'caido.txt', size_bytes: M['caido.txt'].bytes, sha256: M['caido.txt'].sha256, storage_path: M['caido.txt'].storage_path }]);
-    await docker(['start', C.rest]);
-    const sano = await esperarSalud([C.rest], 120000);
-    ok(sano.ok, `clamav-rest de nuevo healthy (${sano.s} s)`);
+    E.eicarCaida = await correo('eicar-caida');
+    await registrar(E.caido, [regM('caido.txt')]);
+    await registrar(E.eicarCaida, [regM('eicar-caida.zip')]);
+    const vencer = () => valor("UPDATE mail.av_service SET retry_after = now() - interval '1 second' WHERE down_since IS NOT NULL;");
+    const servicio = async () => (await filas('SELECT failures, down_since IS NOT NULL AS caido, round(extract(epoch FROM retry_after - now()) / 60)::int AS min, last_error FROM mail.av_service'))[0];
+    const alertas = async () => Number(await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus_no_disponible';"));
     await docker(['stop', '-t', '5', C.clamd]);
-    for (let n = 1; n <= 5; n++) {
+    const esperas = [];
+    for (let n = 1; n <= 7; n++) {
       if (n === 4) await docker(['stop', '-t', '5', C.rest]);
+      if (n === 6) await valor("UPDATE mail.av_service SET last_alert_at = now() - interval '61 minutes';");
+      await vencer();
       const r = await ejecutar09();
-      const f = await adjunto(E.caido);
-      const c = await adjunto(E.control);
-      const esperado = n < 5 ? 'pending' : 'error';
-      const causa = n < 4 ? /HTTP 500/ : /antivirus no disponible: (?!HTTP)/;
-      ok(!r.error && f.status === esperado && f.attempts === n && causa.test(f.last_error || ''),
-        `intento ${n} (${n < 4 ? 'clamd parado' : 'clamav-rest parado'}): ${esperado}`, `${f.status}, intentos ${f.attempts}: ${f.last_error}`);
-      if (n === 4) ok(c.status === 'error' && c.status_reason === 'antivirus_no_disponible' && c.attempts === 5, 'control: a los 5 intentos -> error', JSON.stringify(c));
+      const s = await servicio();
+      esperas.push(s.min);
+      const [f, g] = [await adjunto(E.caido), await adjunto(E.eicarCaida)];
+      ok(!r.error && s.failures === n && !r.runData['Reservar adjuntos'] && f.status === 'pending' && f.attempts === 0 && g.status === 'pending' && g.attempts === 0,
+        `ejecucion ${n} (${n < 4 ? 'clamd parado' : 'clamd y clamav-rest parados'}): no reserva nada, los adjuntos siguen pending con 0 intentos`,
+        `fallos del antivirus ${s.failures}: ${s.last_error}; adjuntos ${f.status}/${f.attempts} y ${g.status}/${g.attempts}`);
     }
-    ok(await valor(`SELECT count(*) FROM mail.attachments WHERE email_id IN (${E.caido}, ${E.control}) AND (status = 'clean' OR av_scanned_at IS NOT NULL AND status <> 'error');`) === '0',
-      'nunca clean ni veredicto con el antivirus caido');
+    ok(esperas.join(',') === '5,10,20,40,60,60,60', 'espera creciente entre comprobaciones: 5, 10, 20, 40 y 60 min (tope)', esperas.join(','));
+    ok(await alertas() === 2, 'alerta antivirus_no_disponible al caer y otra pasada una hora (no una por ejecucion)',
+      (await filas("SELECT message FROM mail.notifications WHERE rule = 'antivirus_no_disponible' ORDER BY id")).map((a) => a.message).join(' | '));
+    ok(await valor(`SELECT count(*) FROM mail.attachments WHERE email_id IN (${E.caido}, ${E.eicarCaida}) AND (status <> 'pending' OR av_scanned_at IS NOT NULL);`) === '0',
+      'nunca error, clean ni veredicto con el antivirus caido');
+    let r = await ejecutar09();
+    ok(!r.error && r.runData['Estado del antivirus'] && !r.runData['Versión del antivirus'], 'dentro de la espera: ni siquiera consulta clamav-rest');
+
     await docker(['start', C.clamd]);
     await docker(['start', C.rest]);
     const vuelta = await esperarSalud([C.clamd, C.rest], 300000);
     ok(vuelta.ok, `clamd y clamav-rest vuelven a healthy (${vuelta.s} s)`, vuelta.faltan.join(', '));
+    await vencer();
+    r = await ejecutar09();
+    const s = await servicio();
+    const [f, g] = [await adjunto(E.caido), await adjunto(E.eicarCaida)];
+    ok(!r.error && !s.caido && s.failures === 0, 'pasada la espera: el antivirus responde y vuelve a disponible', JSON.stringify(s));
+    ok(f.status === 'clean' && f.attempts === 1, 'el adjunto limpio termina clean (1 intento, el bueno)', JSON.stringify(f));
+    ok(g.status === 'infected' && /Eicar/i.test(g.av_signature || '') && g.attempts === 1 && !g.storage_path, 'el EICAR en ZIP termina infected y neutralizado', JSON.stringify(g));
+  },
+
+  async fallosAMitad() {
+    log('\n## Fallo al escanear con el antivirus respondiendo (cuenta para el limite) y sin respuesta (caida, no cuenta)');
+    E.control = await correo('control');
+    await registrar(E.control, [regM('control.txt')]);
+    await importarCopia('09-escaneo-sin-respuesta', (nodo) => { nodo('Escanear').parameters.url = 'http://clamav-rest:9/api/v1/scan'; });
+    for (let n = 1; n <= 5; n++) {
+      const r = await ejecutar09();
+      const c = await adjunto(E.control);
+      const bien = n < 5 ? c.status === 'pending' : c.status === 'error' && c.status_reason === 'escaneo_fallido';
+      ok(!r.error && bien && c.attempts === n && /escaneo fallido con el antivirus disponible/.test(c.last_error || ''),
+        `intento ${n}: escaneo sin respuesta y version OK -> ${n < 5 ? 'pending' : 'error/escaneo_fallido'}`, `${c.status}/${c.status_reason}, intentos ${c.attempts}: ${c.last_error}`);
+    }
+    ok(await valor('SELECT down_since IS NULL FROM mail.av_service;') === 't', 'un fallo atribuible al archivo no marca el antivirus caido');
+
+    E.mitad = await correo('mitad');
+    await registrar(E.mitad, [regM('mitad.txt')]);
+    await importarCopia('09-cae-a-mitad', (nodo) => {
+      nodo('Escanear').parameters.url = 'http://clamav-rest:9/api/v1/scan';
+      nodo('Comprobar de nuevo').parameters.url = 'http://clamav-rest:9/api/v1/version';
+    });
+    let r = await ejecutar09();
+    let m = await adjunto(E.mitad);
+    ok(!r.error && m.status === 'pending' && m.attempts === 0 && /antivirus no disponible/.test(m.last_error || '')
+      && await valor('SELECT failures FROM mail.av_service WHERE down_since IS NOT NULL;') === '1',
+      'cae entre la version y el escaneo: vuelve a pending sin gastar el intento y marca el antivirus caido', JSON.stringify(m));
+    await restaurar09();
+    await valor("UPDATE mail.av_service SET retry_after = now() - interval '1 second';");
+    r = await ejecutar09();
+    m = await adjunto(E.mitad);
+    ok(!r.error && m.status === 'clean' && m.attempts === 1 && await valor('SELECT down_since IS NULL FROM mail.av_service;') === 't',
+      'con el antivirus de vuelta: clean al primer intento que cuenta', JSON.stringify(m));
+    await valor("DELETE FROM mail.notifications WHERE rule = 'antivirus_no_disponible';");
   },
 
   async firmasDesactualizadas() {

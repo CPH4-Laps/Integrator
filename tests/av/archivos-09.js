@@ -31,7 +31,9 @@ function archivos() {
     'grande.bin': crypto.randomBytes(26 * 1024 * 1024),
     'integridad.txt': unico('Registrado con otro sha256'),
     'caido.txt': unico('Se escanea con el antivirus caido'),
+    'eicar-caida.zip': b.zip([{ nombre: 'otro.com', datos: com }]),
     'control.txt': unico('Control sin veredicto previo'),
+    'mitad.txt': unico('El antivirus cae a mitad del lote'),
   };
 }
 
