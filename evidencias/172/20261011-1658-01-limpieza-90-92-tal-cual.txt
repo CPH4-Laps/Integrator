@@ -1,0 +1,60 @@
+# Evidencia issue #172 paso 01
+# Comando: CP-157-01 - PR #161 @ f2d2b47
+# Fecha: 2026-10-11 16:58:23 -05:00
+# Rama: HEAD  Commit: f2d2b47
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1: recuento inicial (mail_reader)
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
+
+PS> Get-Content b92.sql | docker compose exec -T postgres psql -U n8n -d n8n -v ON_ERROR_STOP=1   # bloque de 92 copiado tal cual del README
+DELETE 12
+DELETE 34
+DELETE 3
+exit=0
+
+PS> # Paso 3: recuento tras el bloque de 92
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        0 |      0 |       0 |             0
+(2 rows)
+
+PS> # Paso 4: bloque de 92 otra vez (idempotencia)
+DELETE 0
+DELETE 0
+DELETE 0
+exit=0
+
+PS> n8n execute --id=mhCargaFake00092   # recarga 92
+n8n execute mhCargaFake00092 exit=0 Execution was successful:
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
+
+PS> Get-Content b90.sql | docker compose exec -T postgres psql -U n8n -d n8n -v ON_ERROR_STOP=1   # bloque de 90 tal cual
+DELETE 4
+DELETE 4
+DELETE 3
+exit=0
+
+PS> # Paso 7: recuento tras el bloque de 90
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        0 |      0 |       0 |             0
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
+
+PS> n8n execute --id=mhPruebaSinCta90 ; recuento final
+n8n execute mhPruebaSinCta90 exit=0 Execution was successful:
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
