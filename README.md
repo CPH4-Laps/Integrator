@@ -78,7 +78,15 @@ node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/9
 node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
 ```
 
-Para borrarlos, usa las mismas tres sentencias con `LIKE '%@example.test'` en lugar de `'demo@%'`.
+Para borrar los datos de `92`:
+
+```sql
+DELETE FROM mail.actions  WHERE account LIKE 'fake.%@example.test';
+DELETE FROM mail.emails   WHERE account LIKE 'fake.%@example.test';
+DELETE FROM mail.accounts WHERE address LIKE 'fake.%@example.test';
+```
+
+Los dos bloques son independientes: cada uno borra solo las cuentas de su workflow (`demo.*` de `90`, `fake.*` de `92`) y se pueden ejecutar en cualquier orden.
 
 ## Añadir o quitar cuentas
 
