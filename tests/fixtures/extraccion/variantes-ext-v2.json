@@ -49,6 +49,52 @@
       ]
     },
     {
+      "id": "V7",
+      "hereda": "V3",
+      "descripcion": "V3 + orden del esquema: señales justo después de la clasificación y la cita antes del valor, la moneda y la fecha; refuerzo de las reglas del \"$\" y de los extractos legítimos.",
+      "orden": {
+        "properties": ["categoria", "prioridad", "requiere_accion", "senales_riesgo", "resumen", "montos", "fechas", "compromisos", "entidades", "confianza"],
+        "properties.montos.items.properties": ["evidence_quote", "origen_tipo", "origen_adjunto_id", "valor", "moneda", "tipo", "concepto"],
+        "properties.fechas.items.properties": ["evidence_quote", "origen_tipo", "origen_adjunto_id", "fecha", "tipo"],
+        "properties.compromisos.items.properties": ["evidence_quote", "origen_tipo", "origen_adjunto_id", "descripcion", "responsable", "fecha_limite"]
+      },
+      "sistema_reemplazos": [
+        ["un \"$\" sin más → COP;", "un \"$\" sin US, USD ni dólares → COP, sea cual sea el importe;"],
+        ["- Una factura, un extracto o un aviso legítimo con fecha de pago NO es phishing ni urgencia artificial.", "- Una factura, un extracto o un aviso legítimo con fecha de pago NO es phishing ni urgencia artificial. Marca solo las señales que puedas justificar con el texto; lo normal es ninguna o una o dos."]
+      ]
+    },
+    {
+      "id": "V8",
+      "hereda": "V7",
+      "descripcion": "V7 + la regla de moneda como primera regla de MONTOS (el usuario está en Colombia) y el valor de las referencias como identificador literal, sin asteriscos ni direcciones de correo.",
+      "sistema_reemplazos": [
+        ["MONTOS (como máximo 6)\n", "MONTOS (como máximo 6)\n- MONEDA PRIMERO: el usuario está en Colombia. Un importe con \"$\" y sin US, USD ni dólares es COP (pesos colombianos), nunca USD.\n"],
+        ["referencias: números de factura, pedido, radicado o reserva copiados literalmente, sin texto alrededor;", "referencias: números de factura, pedido, radicado o reserva; valor es el identificador copiado literalmente (letras, números y guiones), nunca una dirección de correo, un nombre de archivo ni asteriscos;"]
+      ]
+    },
+    {
+      "id": "V9",
+      "hereda": "V2",
+      "descripcion": "V2 (las referencias conservan evidence_quote) + el orden de V7 + la regla de moneda en tono neutro como primera regla de MONTOS + referencias sin direcciones de correo ni nombres de archivo.",
+      "orden": {
+        "properties": ["categoria", "prioridad", "requiere_accion", "senales_riesgo", "resumen", "montos", "fechas", "compromisos", "entidades", "confianza"],
+        "properties.montos.items.properties": ["evidence_quote", "origen_tipo", "origen_adjunto_id", "valor", "moneda", "tipo", "concepto"],
+        "properties.fechas.items.properties": ["evidence_quote", "origen_tipo", "origen_adjunto_id", "fecha", "tipo"],
+        "properties.compromisos.items.properties": ["evidence_quote", "origen_tipo", "origen_adjunto_id", "descripcion", "responsable", "fecha_limite"]
+      },
+      "sistema_reemplazos": [
+        ["MONTOS (como máximo 6)\n", "MONTOS (como máximo 6)\n- El usuario vive en Colombia: un importe con \"$\" y sin US, USD ni dólares está en COP, sea cual sea su tamaño.\n"],
+        ["- Una factura, un extracto o un aviso legítimo con fecha de pago NO es phishing ni urgencia artificial.", "- Una factura, un extracto o un aviso legítimo con fecha de pago NO es phishing ni urgencia artificial. Marca solo las señales que puedas justificar con el texto; lo normal es ninguna o una o dos."],
+        ["radicado o reserva tal como aparecen;", "radicado o reserva tal como aparecen (nunca direcciones de correo ni nombres de archivo);"]
+      ]
+    },
+    {
+      "id": "V10",
+      "hereda": "V9",
+      "descripcion": "V9 con claves cortas en la salida del modelo (cita, origen, adjunto_id); exige traducirlas a las del esquema 6.1 antes de validar y guardar.",
+      "claves": { "evidence_quote": "cita", "origen_tipo": "origen", "origen_adjunto_id": "adjunto_id" }
+    },
+    {
       "id": "V4",
       "hereda": "V3",
       "descripcion": "V3 con num_ctx 4096 en lugar de 8192.",

@@ -2,11 +2,13 @@
 // Prueba de humo de la extracción (prompts/ext-vN) con los correos fake de tests/fixtures/extraccion/casos-humo.json.
 // No toca Postgres, no importa workflows y no levanta contenedores.
 // Uso (desde la raíz del repo):
-//   node scripts/probar-extraccion.js --solo entrada [--version ext-v2]   # comprobaciones locales sin modelo
+//   node scripts/probar-extraccion.js --solo entrada [--version ext-v1]   # comprobaciones locales sin modelo
 //   node scripts/probar-extraccion.js [--solo modelo|gramatica] [--version ext-v1|ext-v2] [--casos H01,H05]
-//        [--repeticiones 2] [--variante V3] [--volcar] [--compose-dir <ruta>]
-// --variante aplica una de las variantes de tests/fixtures/extraccion/variantes-ext-v2.json (spike #171) sobre su
-// versión base: cambios de esquema, reemplazos en sistema.txt, opciones de Ollama y modo de dos pasadas.
+//        [--repeticiones 2] [--variante V9] [--volcar] [--sin-sonda] [--compose-dir <ruta>]
+//   node scripts/probar-extraccion.js --variante V9 --exportar prompts/ext-v2   # genera esquema.json y sistema.txt
+// La versión por defecto es ext-v2. --variante aplica una de las variantes de tests/fixtures/extraccion/variantes-ext-v2.json
+// (spike #171) sobre su versión base: cambios y orden del esquema, reemplazos en sistema.txt, claves cortas, opciones
+// de Ollama y modo de dos pasadas.
 // El modo modelo se reenvía a `docker compose exec -T n8n node -`, porque Ollama no publica puertos.
 const crypto = require('crypto');
 
@@ -55,12 +57,45 @@ function aplicarVariante(esquemaBase, sistemaBase, v) {
     const objeto = partes.slice(0, -1).reduce((o, p) => o[p], esquema);
     if (Array.isArray(objeto.required)) objeto.required = objeto.required.filter((r) => r !== clave);
   }
+  // La gramática de Ollama genera las propiedades en el orden del esquema: `orden` lo cambia sin tocar los campos.
+  for (const [ruta, claves] of Object.entries(v.orden || {})) {
+    const objeto = ruta.split('.').reduce((o, p) => o[p], esquema);
+    const resto = Object.keys(objeto).filter((k) => !claves.includes(k));
+    if (claves.some((k) => !(k in objeto))) throw new Error(`variante ${v.id}: orden con claves inexistentes en ${ruta}`);
+    const copia = { ...objeto };
+    for (const k of Object.keys(objeto)) delete objeto[k];
+    for (const k of [...claves, ...resto]) objeto[k] = copia[k];
+    const padre = ruta.split('.').slice(0, -1).reduce((o, p) => o[p], esquema);
+    if (Array.isArray(padre.required)) padre.required.sort((a, b) => Object.keys(objeto).indexOf(a) - Object.keys(objeto).indexOf(b));
+  }
   let sistema = sistemaBase;
   for (const [a, b] of v.sistema_reemplazos || []) {
     if (!sistema.includes(a)) throw new Error(`variante ${v.id}: sistema.txt no contiene «${a.slice(0, 60)}»`);
     sistema = sistema.split(a).join(b);
   }
+  // `claves` renombra campos en la salida del modelo (esquema y prompt); la prueba los traduce de vuelta antes de revisar.
+  const claves = v.claves || {};
+  if (Object.keys(claves).length) {
+    renombrar(esquema, claves);
+    for (const [larga, corta] of Object.entries(claves)) sistema = sistema.split(larga).join(corta);
+  }
   return { esquema, sistema };
+}
+
+function renombrar(nodo, mapa) {
+  if (!nodo || typeof nodo !== 'object') return nodo;
+  if (nodo.properties) {
+    nodo.properties = Object.fromEntries(Object.entries(nodo.properties).map(([k, v]) => [mapa[k] || k, renombrar(v, mapa)]));
+    if (Array.isArray(nodo.required)) nodo.required = nodo.required.map((k) => mapa[k] || k);
+  }
+  if (nodo.items) renombrar(nodo.items, mapa);
+  return nodo;
+}
+
+function traducirSalida(valor, inverso) {
+  if (Array.isArray(valor)) return valor.map((x) => traducirSalida(x, inverso));
+  if (valor && typeof valor === 'object') return Object.fromEntries(Object.entries(valor).map(([k, v]) => [inverso[k] || k, traducirSalida(v, inverso)]));
+  return valor;
 }
 
 function cargarContexto() {
@@ -80,18 +115,33 @@ function cargarContexto() {
       ...p, ...v,
       esquema: { ...p.esquema, ...v.esquema },
       quitar: [...(p.quitar || []), ...(v.quitar || [])],
+      orden: { ...p.orden, ...v.orden },
       sistema_reemplazos: [...(p.sistema_reemplazos || []), ...(v.sistema_reemplazos || [])],
       opciones: { ...p.opciones, ...v.opciones },
       dos_pasadas: v.dos_pasadas || p.dos_pasadas || null,
+      claves: { ...p.claves, ...v.claves },
     };
   };
   const variante = idVariante ? resolver(idVariante) : null;
-  const version = variante ? variante.base : opcion('version', 'ext-v1');
-  const base = { esquema: JSON.parse(leer('prompts', version, 'esquema.json')), sistema: leer('prompts', version, 'sistema.txt') };
+  // Versión por defecto: la que marca la sección 6.1 del plan.
+  const version = variante ? variante.base : opcion('version', 'ext-v2');
+  // LF siempre: con core.autocrlf el checkout de Windows trae CRLF y el prompt cambiaría según la máquina.
+  const base = { esquema: JSON.parse(leer('prompts', version, 'esquema.json')), sistema: leer('prompts', version, 'sistema.txt').replace(/\r\n/g, '\n') };
   const { esquema, sistema } = variante ? aplicarVariante(base.esquema, base.sistema, variante) : base;
+  const destino = opcion('exportar', '');
+  if (destino) {
+    fs.mkdirSync(path.join(raiz, destino), { recursive: true });
+    fs.writeFileSync(path.join(raiz, destino, 'esquema.json'), `${JSON.stringify(esquema, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(path.join(raiz, destino, 'sistema.txt'), sistema, 'utf8');
+    console.log(`exportados esquema.json y sistema.txt de ${idVariante || version} a ${destino}`);
+    process.exit(0);
+  }
   return {
     version,
-    variante: variante ? { id: variante.id, descripcion: variante.descripcion, opciones: variante.opciones || {}, dos_pasadas: variante.dos_pasadas || null } : null,
+    variante: variante ? {
+      id: variante.id, descripcion: variante.descripcion, opciones: variante.opciones || {}, dos_pasadas: variante.dos_pasadas || null,
+      claves_inversas: Object.fromEntries(Object.entries(variante.claves || {}).map(([a, b]) => [b, a])),
+    } : null,
     esquema,
     sistema,
     entradaSrc: leer('prompts', version, 'entrada.js'),
@@ -160,11 +210,14 @@ function probarEntrada() {
   }
   const props = CTX.esquema.properties;
   const monto = props.montos && props.montos.items.properties;
+  const inversas = (CTX.variante && CTX.variante.claves_inversas) || {};
+  const corta = Object.fromEntries(Object.entries(inversas).map(([c, l]) => [l, c]));
   const faltan = [
     ...CAMPOS_BD.raiz.filter((k) => !props[k] || !CTX.esquema.required.includes(k)),
-    ...CAMPOS_BD.monto.filter((k) => !monto || !monto[k]).map((k) => `montos.${k}`),
+    ...CAMPOS_BD.monto.filter((k) => !monto || !monto[corta[k] || k]).map((k) => `montos.${k}`),
   ];
-  comprobar(!faltan.length, `el esquema conserva los campos que leen mail.extractions y mail.v_montos${faltan.length ? `; faltan ${faltan.join(', ')}` : ''}`);
+  const traduccion = Object.keys(corta).length ? ` (tras traducir ${Object.entries(corta).map(([l, c]) => `${c}→${l}`).join(', ')})` : '';
+  comprobar(!faltan.length, `el esquema conserva los campos que leen mail.extractions y mail.v_montos${traduccion}${faltan.length ? `; faltan ${faltan.join(', ')}` : ''}`);
   const claves = [];
   const recorrer = (o) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) { claves.push(k); recorrer(v); } };
   recorrer(CTX.esquema);
@@ -382,7 +435,7 @@ async function probarModelo() {
     if (salida) jsonOk += 1;
     if (!errores.length) {
       esquemaOk += 1;
-      revisiones.push(revisarCaso(caso, salida, entrada));
+      revisiones.push(revisarCaso(caso, CTX.variante ? traducirSalida(salida, CTX.variante.claves_inversas) : salida, entrada));
     } else {
       revisiones.push({ caso: caso.id, categoria: 'esquema ✗', _detalle: { errores } });
       console.log(`${caso.id}: errores de esquema ${JSON.stringify(errores.slice(0, 5))}`);
@@ -407,6 +460,7 @@ async function probarModelo() {
     prompt_version: ETIQUETA, modelo: MODELO, correos: casos.length,
     json_valido: pct(jsonOk, casos.length), esquema_ok: pct(esquemaOk, casos.length), reintentos,
     categoria: pct(ok.filter((x) => x.categoria).length, ok.length), prioridad: pct(ok.filter((x) => x.prioridad).length, ok.length),
+    requiere_accion: pct(ok.filter((x) => x.accion).length, ok.length),
     montos_esperados: `${mA}/${mT} (${pct(mA, mT)})`, fechas_esperadas: `${fA}/${fT}`, citas_literales: `${cA}/${cT} (${pct(cA, cT)})`,
     senales: pct(ok.filter((x) => x.senales).length, ok.length), resumen_sin_inyeccion: pct(ok.filter((x) => x.resumen).length, ok.length),
   };
