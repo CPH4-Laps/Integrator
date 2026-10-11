@@ -1,0 +1,26 @@
+# Evidencia issue #99 paso 01
+# Comando: node outlook-qa.js <copia de tests/fixtures/spike-22>
+# Fecha: 2026-10-11 14:43:18 -05:00
+# Rama: HEAD  Commit: 2906aec
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+Fixture del spike:
+OK    O1-sin-adjuntos                hasAttachments=false -> has_attachments=false (manifiesto false)
+      binarios: (sin binarios)
+OK    O2-pdf                         hasAttachments=true -> has_attachments=true (manifiesto true)
+      binarios: factura-fake.pdf:adjunto
+OK    O3-solo-inline                 hasAttachments=false -> has_attachments=false (manifiesto false)
+      binarios: (sin binarios)
+OK    O4-inline-y-pdf                hasAttachments=true -> has_attachments=true (manifiesto true)
+      binarios: image001.png:inline | factura-fake.pdf:adjunto
+
+Escenario (c) de QA, no incluido en el manifiesto: proveedor incoherente
+INFO  Q1-hasAttachments-true-solo-inline hasAttachments=true -> has_attachments=true
+      binarios: image001.png:inline
+      todos los binarios son inline: true; D2 sugeriria false; la regla devuelve true (manda hasAttachments)
+
+Riesgo de QA: cid que no coincide con el nombre del archivo (p. ej. correo enviado desde Gmail y recibido en Outlook)
+OK    Q2-cid-distinto-del-nombre     hasAttachments=true -> has_attachments=true (manifiesto true)
+      binarios: logo.png:adjunto | factura-fake.pdf:adjunto
+      logo.png referenciado como cid:ii_k9fake01 se clasifica como adjunto en attachments_meta (no afecta a has_attachments)
