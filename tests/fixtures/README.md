@@ -8,6 +8,8 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 | `scripts/fake-mail/adjuntos.js` | Sí | Escenarios `ADJ-*` y estado esperado de cada adjunto. |
 | `scripts/fake-mail/binarios.js` | Sí | PNG, JPEG, PDF (texto, escaneado y cifrado), ZIP (y ZipCrypto), DOCX, XLSX e ICS escritos a mano. |
 | `scripts/fake-mail/validar-binarios.mjs` | Sí | Abre los adjuntos con `pdfjs-dist` y SheetJS de la imagen de n8n (en un contenedor efímero). |
+| `scripts/fake-mail/eicar.ps1` y `eicar.js` | Sí | Generan `eicar.com` y `eicar.zip` dentro del contenedor de n8n, en el volumen `mail_files` (#18). Ningún archivo contiene la firma entera. |
+| `scripts/guardia-eicar.js` | Sí | Falla si algún archivo contiene la firma EICAR completa, en claro o en base64. La ejecuta también `validate-workflows.js`. |
 | `tests/fixtures/manifiesto.json` | Sí | Verdad conocida de cada escenario. |
 | `workflows/92-cargar-correos-fake.json` | Sí | Workflow `92 Cargar correos fake` (`mhCargaFake00092`) con los correos que se cargan, embebidos. |
 | `tests/fixtures/generados/<ID>.json` | No | Un item de n8n `{ json, binary }` por escenario, tal como sale de `01 Ingesta de correo`. |
@@ -41,6 +43,31 @@ docker run --rm -u root --entrypoint node -v "${PWD}/scripts/fake-mail:/s:ro" -v
 ```
 
 Imprime el `sha256` de cada archivo; coinciden con los del manifiesto (`archivo: "contenedor:..."`). La contraseña fake de los dos es `fake1234`. Para borrarlos: `docker volume rm mh-fixtures-cifrados`.
+
+### Archivo de prueba EICAR (solo dentro de un contenedor)
+
+EICAR es el archivo estándar para probar antivirus: es inofensivo, pero Microsoft Defender lo pone en cuarentena en cuanto toca el disco de Windows. Por eso:
+
+- **Ningún archivo del repo contiene la firma entera.** `eicar.js` la compone en tiempo de ejecución a partir de fragmentos y comprueba su sha256 (`275a021b...51fd0f`).
+- **Solo se escribe dentro de un contenedor.** `eicar.js` se niega a ejecutarse fuera de uno.
+- **`node scripts/validate-workflows.js` falla** si alguien añade la firma completa a cualquier archivo, en claro o en base64, con un mensaje que explica cómo corregirlo. Para ejecutar solo esa comprobación: `node scripts/guardia-eicar.js`.
+
+Con el stack levantado:
+
+```powershell
+.\scripts\fake-mail\eicar.ps1
+```
+
+`eicar.ps1` copia `eicar.js` y `binarios.js` al contenedor `n8n` y los ejecuta con su Node, como el usuario `node`. Escribe `eicar.com` (68 bytes) y `eicar.zip` (`eicar.com` dentro de un ZIP sin comprimir, 184 bytes) en `/home/node/.n8n-files/fixtures/`. Esa carpeta está dentro del volumen `mail_files` y la lee el workflow `91` (#53).
+
+- Imprime el `sha256` de los dos archivos.
+- Al terminar borra sus temporales del contenedor.
+- Se puede repetir: los archivos salen idénticos.
+- `-Destino` solo admite carpetas dentro de `/home/node/.n8n-files`.
+
+Para borrarlos: `docker compose exec -T n8n rm -f /home/node/.n8n-files/fixtures/eicar.com /home/node/.n8n-files/fixtures/eicar.zip`.
+
+`node scripts/fake-mail/probar-eicar.js` prueba el generador y la guardia sin tocar el stack. Usa un contenedor efímero de la imagen de n8n, sin red, con un volumen de prueba propio que borra al terminar.
 
 ### Validar los binarios
 
@@ -128,7 +155,7 @@ Los escenarios con `cargas: 0` (`ADJ-ZIP-CIFRADO-01`, `ADJ-PDF-CIFRADO-01` y `AD
 
 | ID | Historia | Qué prueba | Estado esperado (plan, sección 5) |
 | --- | --- | --- | --- |
-| `EICAR-01` / `EICAR-ZIP-01` | #18 (#19) | EICAR suelto y dentro de un ZIP, compuesto por fragmentos **solo dentro de un contenedor**; nunca en el disco de Windows. | `infected`, alerta, binario a 0 bytes, reenvío en `error` |
+| `EICAR-01` / `EICAR-ZIP-01` | #53 (archivos: #18) | EICAR suelto y dentro de un ZIP. Los archivos ya los genera `eicar.ps1` dentro del contenedor (sección «Archivo de prueba EICAR»), nunca en el disco de Windows. Los correos que los adjuntan los inyecta `91`. | `infected`, alerta, binario a 0 bytes, reenvío en `error` |
 
 ### Cobertura del plan (`docs/plan-adjuntos-ia.md`)
 

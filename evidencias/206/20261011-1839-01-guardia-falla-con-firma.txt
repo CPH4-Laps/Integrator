@@ -1,0 +1,34 @@
+# Evidencia issue #206 paso 01
+# Comando: CP-18-04 - PR #174 @ 7378375
+# Fecha: 2026-10-11 18:39:38 -05:00
+# Rama: HEAD  Commit: 7378375
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec mailhub-n8n-1 (copia del repo de la rama via git archive en /tmp/qa18/repo): archivos limpios + copia de eicar.js ; node scripts/guardia-eicar.js /tmp/qa18/datos
+README.md
+eicar.js
+limpio.txt
+ok    sin la firma EICAR en 3 archivos
+exit=0
+
+PS> docker exec mailhub-n8n-1 node -e (compone la firma con eicar.js y la escribe en claro y en base64 con 3 alineaciones, SOLO dentro del contenedor)
+creados dentro del contenedor: claro.txt, b64-0.txt, b64-1.txt, b64-2.txt
+
+PS> docker exec mailhub-n8n-1 node scripts/guardia-eicar.js /tmp/qa18/datos
+ERROR b64-0.txt: contiene la firma EICAR completa (en base64). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragmentos en tiempo de ejecución y genera los archivos solo dentro de un contenedor (scripts/fake-mail/eicar.ps1, #18).
+ERROR b64-1.txt: contiene la firma EICAR completa (en base64). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragmentos en tiempo de ejecución y genera los archivos solo dentro de un contenedor (scripts/fake-mail/eicar.ps1, #18).
+ERROR b64-2.txt: contiene la firma EICAR completa (en base64). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragmentos en tiempo de ejecución y genera los archivos solo dentro de un contenedor (scripts/fake-mail/eicar.ps1, #18).
+ERROR claro.txt: contiene la firma EICAR completa (en claro). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragmentos en tiempo de ejecución y genera los archivos solo dentro de un contenedor (scripts/fake-mail/eicar.ps1, #18).
+exit=1
+
+PS> docker exec mailhub-n8n-1 node scripts/validate-workflows.js   # copia del repo limpia (sin .git: la guardia recorre el arbol)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 214 archivos del repo
+exit=0
+
+PS> docker exec mailhub-n8n-1: cp b64-1.txt docs/nota-qa.txt ; node scripts/validate-workflows.js
+exit=1
+ERROR EICAR: docs/nota-qa.txt: contiene la firma EICAR completa (en base64). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragmentos en tiempo de ejecución y genera los archivos solo dentro de un contenedor (scripts/fake-mail/eicar.ps1, #18).
+
+PS> docker exec -u root mailhub-n8n-1 rm -rf /tmp/qa18 /tmp/qa18.sh   # limpieza
+restos=0

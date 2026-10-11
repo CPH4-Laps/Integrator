@@ -198,7 +198,7 @@ Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de �
 | Restaurar la copia previa a una migración | Para n8n (`docker compose stop n8n`), copia el archivo con `docker compose cp backups\<archivo>.dump postgres:/tmp/restaurar.dump` y ejecuta `docker compose exec -T postgres sh -c 'dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB && pg_restore -U $POSTGRES_USER -d $POSTGRES_DB /tmp/restaurar.dump && rm /tmp/restaurar.dump'`. Después, `docker compose start n8n`. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
-| Validar JSON editados | `node scripts/validate-workflows.js` |
+| Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md) |
 | Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
 
 Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`.

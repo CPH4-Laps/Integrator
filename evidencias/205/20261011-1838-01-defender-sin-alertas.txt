@@ -1,0 +1,25 @@
+# Evidencia issue #205 paso 01
+# Comando: CP-18-03 - PR #174 @ 7378375
+# Fecha: 2026-10-11 18:38:53 -05:00
+# Rama: HEAD  Commit: 7378375
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> Get-MpComputerStatus ; Get-MpThreatDetection ; Get-MpThreat   # ANTES de eicar.ps1 (2026-10-11T18:36:34.5485898-05:00)
+AV=True RTP=True IOAV=True firmas=1.459.673.0
+detecciones_total=0
+amenazas=0
+admin=False (sesion sin elevar)
+
+PS> Get-MpComputerStatus   # DESPUES de 3 ejecuciones de eicar.ps1 y del rechazo de 3 destinos
+AV=True RTP=True IOAV=True BehaviorMonitor=True firmas=1.459.673.0
+
+PS> Get-MpThreatDetection ; Get-MpThreat   # DESPUES
+detecciones_total=0
+detecciones desde 2026-10-11T18:36:34.5485898-05:00 = 0
+amenazas=0
+
+PS> Get-WinEvent Microsoft-Windows-Windows Defender/Operational (ids 1006,1007,1116,1117) desde t0
+eventos de deteccion o accion: 0
+
+PS> # Limitacion
+Sesion sin permisos de administrador: Get-MpThreatDetection puede no mostrar todo el historial. Confirmacion definitiva para el usuario: Seguridad de Windows > Proteccion antivirus y contra amenazas > Historial de proteccion, sin entradas posteriores a las 18:36 del 2026-10-11.

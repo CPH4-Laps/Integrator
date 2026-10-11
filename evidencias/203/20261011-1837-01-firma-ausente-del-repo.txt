@@ -1,0 +1,28 @@
+# Evidencia issue #203 paso 01
+# Comando: CP-18-01 - PR #174 @ 7378375
+# Fecha: 2026-10-11 18:37:46 -05:00
+# Rama: HEAD  Commit: 7378375
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node scripts/guardia-eicar.js
+ok    sin la firma EICAR en 218 archivos
+exit=0
+
+PS> node scripts/validate-workflows.js
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 218 archivos del repo
+exit=0
+
+PS> node qa18-scan.js   # comprobacion propia de QA: firma compuesta solo en memoria, en claro y en base64 (3 alineaciones), sobre git ls-files
+firma compuesta en memoria: 68 bytes, sha256 coincide con EICAR
+archivos revisados: 218; hallazgos: 0
+fragmentos en eicar.js (lineas con comillas que contienen EICAR o X5O):
+  const FRAGMENTOS = ['X5O!P%@AP[4', '\\PZX54(P^)7CC)7}', '$EICAR-STANDARD-', 'ANTIVIRUS-TEST-', 'FILE!$H+H*'];
+  const SHA256_EICAR = '275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f';
+  if (datos.length !== 68 || sha256(datos) !== SHA256_EICAR) throw new Error('los fragmentos no forman la firma
+  { nombre: 'eicar.com', datos: com },
+  { nombre: 'eicar.zip', datos: zip([{ nombre: 'eicar.com', datos: com }]) },
+  if (!directorio || process.argv.length > 3) throw new Error('Uso: node eicar.js <directorio>');
+  throw new Error('solo se ejecuta dentro de un contenedor: el archivo EICAR no debe tocar el disco del host.');

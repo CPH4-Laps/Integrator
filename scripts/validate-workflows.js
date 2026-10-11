@@ -1,8 +1,10 @@
 // Uso: node scripts/validate-workflows.js
 // Revisa los JSON de workflows/ antes de importarlos: JSON válido, ids únicos, conexiones a nodos
 // existentes, nodos sin entrada (desconectados) y sintaxis del JavaScript de los nodos Code.
+// Además falla si algún archivo del repo contiene la firma EICAR completa (scripts/guardia-eicar.js).
 const fs = require('fs');
 const path = require('path');
+const guardiaEicar = require('./guardia-eicar');
 
 const dir = path.join(__dirname, '..', 'workflows');
 const isTrigger = (type) => /trigger$/i.test(type) || type.endsWith('.manualTrigger');
@@ -58,5 +60,9 @@ for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
 
   console.log(`ok    ${file} (${wf.id}, ${wf.nodes.length} nodos)`);
 }
+
+const { revisados, hallazgos } = guardiaEicar.revisar();
+for (const h of hallazgos) fail('EICAR', guardiaEicar.mensaje(h));
+if (!hallazgos.length) console.log(`ok    sin la firma EICAR en ${revisados} archivos del repo`);
 
 process.exit(problems ? 1 : 0);
