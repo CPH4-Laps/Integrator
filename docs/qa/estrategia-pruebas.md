@@ -211,4 +211,57 @@ Criterio de aceptación ↔ caso de prueba. Se actualiza al crear cada caso.
 | 1. Estrategia con niveles, tipos, datos fake, entornos, entrada/salida y tablero | Este documento (secciones 2 a 7) |
 | 2. Plantillas Caso de prueba y Bug | `.github/ISSUE_TEMPLATE/` (sección 8) |
 | 3. Evidencias en `evidencias/<nº-issue>/` enlazadas desde el issue | `evidencias/README.md`, `scripts/qa/evidencia.ps1`, ejemplo en `evidencias/4/` |
-| 4. Casos con Tipo `Caso de prueba`, labels y sub-issue | Casos de las HU #22, #23, #31, #8 y #13 (tablas siguientes) |
+| 4. Casos con Tipo `Caso de prueba`, labels y sub-issue | Casos de las HU #22, #23, #31, #8 y #13 (tablas siguientes); evidencia en `evidencias/4/` |
+
+### Spike #22 — Estructura del trigger de Gmail
+
+| Criterio | Casos |
+| --- | --- |
+| 1. Regla de `has_attachments` escrita para Gmail y Outlook (D2) | CP-22-01 (#96), CP-22-04 (#99) |
+| 2. La regla aplicada al fixture da el resultado del manifiesto | CP-22-02 (#97), CP-22-03 (#98), CP-22-04 (#99) |
+| DoD: sin datos reales ni cuenta real (D28) | CP-22-05 (#100) |
+
+### HU #23 — Ollama usa la GPU
+
+| Criterio | Casos |
+| --- | --- |
+| 1. `nvidia-smi` en el contenedor muestra la RTX 4050 | CP-23-01 (#101) |
+| 2. `qwen3.5:4b` al 100 % GPU (VRAM ≤ 6 GB) | CP-23-02 (#102) |
+| 3. `eval rate` ≥ 25 tokens/s anotado | CP-23-03 (#103) |
+| 4. `OLLAMA_MAX_LOADED_MODELS=1` sin dos modelos ni OOM | CP-23-04 (#104) |
+| 5. Sin perfil `ai` o sin GPU, Postgres y n8n arrancan igual | CP-23-05 (#105), CP-23-06 (#106) |
+| Privacidad: sin puerto expuesto ni prompts en logs | CP-23-07 (#107) |
+
+### HU #31 — Volumen persistente de binarios
+
+| Criterio | Casos |
+| --- | --- |
+| 1. `/home/node/.n8n-files` existe y lo escribe `node` | CP-31-01 (#108), CP-31-06 (#113) |
+| 2. `binaryData` presente (modo `filesystem`) | CP-31-02 (#109) |
+| 3. El archivo persiste al reiniciar (y al recrear) | CP-31-03 (#110), CP-31-04 (#111) |
+| 4. `mail_files` solo se monta en `n8n` | CP-31-05 (#112) |
+
+### HU #8 — Generador de correos fake
+
+| Criterio | Casos |
+| --- | --- |
+| 1. Determinismo (mismo `sha256` y manifiesto) | CP-8-01 (#114) |
+| 2. Catálogo mínimo de escenarios | CP-8-02 (#115), CP-8-08 (#121) |
+| 3. Manifiesto con verdad conocida | CP-8-03 (#116) |
+| 4. Carga `92` en `mail.emails`, cuentas desactivadas, 0 acciones `done` | CP-8-04 (#117), CP-8-05 (#118) |
+| 5. Duplicado → una sola fila | CP-8-06 (#119) |
+| Límites: m365 sin `forward`, cuerpo > 20 000, acentos y emojis | CP-8-07 (#120), CP-8-09 (#122) |
+| RNF y DoD: sin dependencias ni datos reales | CP-8-10 (#123) |
+| Robustez: errores del generador y Postgres caído | CP-8-11 (#124) |
+
+### HU #13 — Adjuntos fake
+
+| Criterio | Casos |
+| --- | --- |
+| 1. Catálogo de adjuntos por tipo | CP-13-01 (#125), CP-13-02 (#126), CP-13-03 (#128), CP-13-04 (#129), CP-13-05 (#130) |
+| 2. Cifrados en contenedor efímero, no en el disco de Windows | CP-13-06 (#131) |
+| 3. 30 MB en ejecución, no versionado, `unscannable`/`too_large` | CP-13-07 (#133) |
+| 4. Manifiesto por adjunto (MIME, `sha256`, `cid`, estado) | CP-13-09 (#135), CP-13-03 (#128), CP-13-05 (#130) |
+| 5. `has_attachments` según D2 | CP-13-10 (#136) |
+| Límites: 21 adjuntos, 200×200 vs 201×201 | CP-13-08 (#134), CP-13-03 (#128) |
+| RNF y DoD: sin dependencias, sin EXIF ni datos reales | CP-13-11 (#137) |
