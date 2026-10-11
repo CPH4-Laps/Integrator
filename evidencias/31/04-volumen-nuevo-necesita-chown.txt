@@ -1,0 +1,14 @@
+# Por que hace falta el chown del bootstrap: volumen nuevo y vacio, desechable (mh31_prueba_volumen_vacio) (2026-10-11 14:45 -05:00)
+$ docker volume create mh31_prueba_volumen_vacio
+mh31_prueba_volumen_vacio
+$ docker run --rm -u node -v mh31_prueba_volumen_vacio:/home/node/.n8n-files --entrypoint sh docker.n8n.io/n8nio/n8n:2.42.6 -c 'ls -ld /home/node/.n8n-files; touch /home/node/.n8n-files/x; echo exit=$?'
+drwxr-xr-x    2 root     root          4096 Oct 11 19:45 /home/node/.n8n-files
+touch: /home/node/.n8n-files/x: Permission denied
+exit=1
+$ docker run --rm -u root -v mh31_prueba_volumen_vacio:/home/node/.n8n-files --entrypoint chown docker.n8n.io/n8nio/n8n:2.42.6 node:node /home/node/.n8n-files   (equivale a la linea del bootstrap)
+exit=0
+$ (contenedor nuevo, mismo volumen) docker run --rm -u node ... -c 'ls -ld ...; touch ...; echo exit=$?'
+drwxr-xr-x    2 node     node          4096 Oct 11 19:45 /home/node/.n8n-files
+exit=0
+$ docker volume rm mh31_prueba_volumen_vacio
+mh31_prueba_volumen_vacio

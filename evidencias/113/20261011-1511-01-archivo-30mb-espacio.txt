@@ -1,0 +1,21 @@
+# Evidencia issue #113 paso 01
+# Comando: CP-31-06 - PR #142 @ aa53ec6
+# Fecha: 2026-10-11 15:11:05 -05:00
+# Rama: HEAD  Commit: 3d9e634
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1
+-rw-r--r--    1 node     node      31457280 Oct 11 15:11 /home/node/.n8n-files/qa-30mb.bin
+31457280
+
+PS> # Paso 2
+Filesystem                Size      Used Available Use% Mounted on
+/dev/sdd               1006.9G     19.4G    936.2G   2% /etc/resolv.conf
+
+PS> # Paso 3
+total 20
+drwxr-xr-x    2 node     node          4096 Oct 11 15:11 .
+drwxr-xr-x    1 node     node          4096 Oct 11 15:09 ..
+-rw-r--r--    1 node     node             5 Oct 11 14:43 escritura-node.txt
+-rw-r--r--    1 node     node            55 Oct 11 15:06 prueba-31-n8n.txt
+-rw-r--r--    1 node     node            42 Oct 11 14:40 prueba-31.txt

@@ -1,0 +1,58 @@
+# Evidencia issue #112 paso 01
+# Comando: CP-31-05 - PR #142 @ aa53ec6
+# Fecha: 2026-10-11 15:10:26 -05:00
+# Rama: HEAD  Commit: c1e6ae2
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1
+56:      - mail_files:/home/node/.n8n-files
+69:  mail_files:
+
+PS> # Paso 2
+ollama_data
+pg_data
+n8n_data
+mail_files
+
+PS> # Paso 3
+/mailhub-n8n-1: mailhub_n8n_data mailhub_mail_files  
+/mailhub-postgres-1:  mailhub_pg_data 
+/mailhub-ollama-1: mailhub_ollama_data 
+
+PS> # Paso 4: gh pr diff 142 -- docker-compose.yml
+diff --git a/README.md b/README.md
+diff --git a/docker-compose.yml b/docker-compose.yml
+diff --git a/evidencias/108/20261011-1503-01-volumen-escribible-node.png b/evidencias/108/20261011-1503-01-volumen-escribible-node.png
+diff --git a/evidencias/108/20261011-1503-01-volumen-escribible-node.txt b/evidencias/108/20261011-1503-01-volumen-escribible-node.txt
+diff --git a/evidencias/109/20261011-1506-01-binarios-en-storage.png b/evidencias/109/20261011-1506-01-binarios-en-storage.png
+diff --git a/evidencias/109/20261011-1506-01-binarios-en-storage.txt b/evidencias/109/20261011-1506-01-binarios-en-storage.txt
+diff --git a/evidencias/110/20261011-1507-01-persistencia-restart.png b/evidencias/110/20261011-1507-01-persistencia-restart.png
+diff --git a/evidencias/110/20261011-1507-01-persistencia-restart.txt b/evidencias/110/20261011-1507-01-persistencia-restart.txt
+diff --git a/evidencias/111/20261011-1509-01-persistencia-recrear-down-up.png b/evidencias/111/20261011-1509-01-persistencia-recrear-down-up.png
+diff --git a/evidencias/111/20261011-1509-01-persistencia-recrear-down-up.txt b/evidencias/111/20261011-1509-01-persistencia-recrear-down-up.txt
+diff --git a/evidencias/31/01-volumen-permisos.txt b/evidencias/31/01-volumen-permisos.txt
+diff --git a/evidencias/31/02-modo-filesystem-y-workflow.txt b/evidencias/31/02-modo-filesystem-y-workflow.txt
+diff --git a/evidencias/31/03-persistencia-reinicio.txt b/evidencias/31/03-persistencia-reinicio.txt
+diff --git a/evidencias/31/04-volumen-nuevo-necesita-chown.txt b/evidencias/31/04-volumen-nuevo-necesita-chown.txt
+diff --git a/evidencias/31/05-montajes-por-servicio.txt b/evidencias/31/05-montajes-por-servicio.txt
+diff --git a/scripts/bootstrap.ps1 b/scripts/bootstrap.ps1
+diff --git a/tests/n8n/prueba-volumen-binarios.json b/tests/n8n/prueba-volumen-binarios.json
+--- hunks de docker-compose.yml:
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 08f70a8..d66e775 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -53,6 +53,7 @@ services:
+       - "127.0.0.1:5678:5678"
+     volumes:
+       - n8n_data:/home/node/.n8n
++      - mail_files:/home/node/.n8n-files
+       - ./workflows:/import/workflows:ro
+ 
+   ollama:
+@@ -65,4 +66,5 @@ services:
+ volumes:
+   pg_data:
+   n8n_data:
++  mail_files:
+   ollama_data:

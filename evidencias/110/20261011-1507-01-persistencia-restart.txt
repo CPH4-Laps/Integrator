@@ -1,0 +1,35 @@
+# Evidencia issue #110 paso 01
+# Comando: CP-31-03 - PR #142 @ aa53ec6
+# Fecha: 2026-10-11 15:07:52 -05:00
+# Rama: HEAD  Commit: 7b82433
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Paso 1
+c5496a49ac4ea6b1968819a7e280d6c48ddb855d316abd8944849345a4e38ada  /home/node/.n8n-files/qa-cp3103.txt
+total 20
+-rw-r--r--    1 node     node             5 Oct 11 14:43 escritura-node.txt
+-rw-r--r--    1 node     node            13 Oct 11 15:07 factura ñandú 2026.txt
+-rw-r--r--    1 node     node            55 Oct 11 15:06 prueba-31-n8n.txt
+-rw-r--r--    1 node     node            42 Oct 11 14:40 prueba-31.txt
+-rw-r--r--    1 node     node            27 Oct 11 15:07 qa-cp3103.txt
+
+PS> # Paso 2: docker compose restart n8n + espera a /healthz
+ Container mailhub-n8n-1  Restarting
+ Container mailhub-n8n-1  Started
+healthz=200
+mailhub-n8n-1 Up 6 seconds
+
+PS> # Paso 3
+c5496a49ac4ea6b1968819a7e280d6c48ddb855d316abd8944849345a4e38ada  /home/node/.n8n-files/qa-cp3103.txt
+total 20
+-rw-r--r--    1 node     node             5 Oct 11 14:43 escritura-node.txt
+-rw-r--r--    1 node     node            13 Oct 11 15:07 factura ñandú 2026.txt
+-rw-r--r--    1 node     node            55 Oct 11 15:06 prueba-31-n8n.txt
+-rw-r--r--    1 node     node            42 Oct 11 14:40 prueba-31.txt
+-rw-r--r--    1 node     node            27 Oct 11 15:07 qa-cp3103.txt
+acentos fake
+
+PS> # Paso 4 (limpieza)
+escritura-node.txt
+prueba-31-n8n.txt
+prueba-31.txt
