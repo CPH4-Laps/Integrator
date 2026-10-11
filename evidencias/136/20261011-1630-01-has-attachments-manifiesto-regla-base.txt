@@ -1,0 +1,48 @@
+# Evidencia issue #136 paso 01
+# Comando: CP-13-10 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:30:16 -05:00
+# Rama: HEAD  Commit: 278bc1a
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node %TEMP%\qab\cp1310.js   # pasos 1-2: manifiesto frente a la regla del spike #22
+# Pasos 1-2: has_attachments del manifiesto frente a la regla del spike #22 (tests/fixtures/spike-22/regla-has-attachments.js)
+ADJ-SOLO-INLINE-01     gmail   manifiesto=false regla=false OK  binarios: logo-suministros.png(inline)  respaldo por cabecera=false (manifiesto false)
+ADJ-INLINE-PDF-01      gmail   manifiesto=true  regla=true  OK  binarios: logo-suministros.png(inline), factura-FE-2026-0101.pdf  respaldo por cabecera=true (manifiesto true)
+ADJ-MIXED-SIN-ADJ-01   gmail   manifiesto=false regla=false OK  binarios: -  respaldo por cabecera=true (manifiesto true)
+ADJ-OUTLOOK-INLINE-01  outlook manifiesto=false regla=false OK  binarios: -
+ADJ-CID-NOMBRE-01      outlook manifiesto=true  regla=true  OK  binarios: firma.png, orden-compra-OC-2026-077.pdf
+fallos=0
+exit=0
+
+PS> # Paso 3: limpieza de fake.%@example.test, import de 92 de la rama y n8n execute --id=mhCargaFake00092 (hecho a las 16:29, exit 0, "Execution was successful")
+ total | con_adj
+-------+---------
+    34 |       6
+(1 row)
+
+PS> node cp1310-sql.js | psql -U mail_reader   # has_attachments en la base frente al manifiesto
+       escenario       |          account          | en_base | esperado | resultado
+-----------------------+---------------------------+---------+----------+-----------
+ ADJ-CID-NOMBRE-01     | fake.outlook@example.test | t       | t        | OK
+ ADJ-INLINE-PDF-01     | fake.gmail@example.test   | f       | t        | DIFIERE
+ ADJ-MIXED-SIN-ADJ-01  | fake.gmail@example.test   | f       | f        | OK
+ ADJ-OUTLOOK-INLINE-01 | fake.outlook@example.test | f       | f        | OK
+ ADJ-SOLO-INLINE-01    | fake.gmail@example.test   | f       | f        | OK
+(5 rows)
+
+PS> node scripts/fake-mail/verificar.js | Select-String FALLA,escenarios,forward   # contexto: fallos de has_attachments = bug #28
+FALLA ADJ-PDF-01 -> has_attachments false
+FALLA ADJ-PDF-ESCANEADO-01 -> has_attachments false
+FALLA ADJ-INLINE-PDF-01 -> has_attachments false
+FALLA ADJ-RECIBO-01 -> has_attachments false
+FALLA ADJ-ICS-01 -> has_attachments false
+FALLA ADJ-ZIP-01 -> has_attachments false
+FALLA ADJ-21-ADJUNTOS-01 -> has_attachments false
+FALLA ADJ-MZ-01 -> has_attachments false
+FALLA ADJ-OUTLOOK-INCOH-01 -> has_attachments true
+37 escenarios revisados; cuentas fake: demo.gmail@example.test (personal, enabled=false), demo.m365@example.test (m365, enabled=false), demo.outlook@example.test (personal, enabled=false), fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+9 fallo(s).
+
+PS> grep fromGmail has_attachments workflows/02-normalizar-y-guardar.json   # causa: bug #28 abierto, lo corrige el PR #150
+has_attachments: Array.isArray(m.attachments) && m.attachments.length > 0

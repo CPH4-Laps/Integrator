@@ -1,0 +1,272 @@
+# Escenarios ADJ-* del manifiesto (tests/fixtures/manifiesto.json)
+
+ADJ-PDF-01  [gmail, tarea #14, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-PDF-01.json  sha256 d108ae4a15da8f20644ebdff9f80f8636426bd96756029bad161678014a9cf39
+  - attachment_0  factura-FE-2026-0101.pdf
+      mime_declarado=application/pdf  mime_real=application/pdf  bytes=2194  inline=false  cid=null
+      estado=extracted/tika_texto  montos=subtotal:2100000.00,iva:399000.00,total:2499000.00  fechas=emision:2026-10-15,vencimiento:2026-11-14
+      sha256 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1  archivo generados/adjuntos/ADJ-PDF-01/factura-FE-2026-0101.pdf
+
+ADJ-PDF-ESCANEADO-01  [gmail, tarea #14, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-PDF-ESCANEADO-01.json  sha256 67457313fc21ac9010b79008e1c25bdee9030e9659759c48634a80f5380252e4
+  - attachment_0  factura-FE-2026-0102-escaneada.pdf
+      mime_declarado=application/pdf  mime_real=application/pdf  bytes=32476  inline=false  cid=null
+      estado=extracted/ocr  montos=subtotal:1000000.00,iva:190000.00,total:1190000.00  fechas=emision:2026-10-16,vencimiento:2026-11-15
+      sha256 7f400c6325c41a208b5a41c1ff4f450a2d9d0e5410c41f525f40005f104170b4  archivo generados/adjuntos/ADJ-PDF-ESCANEADO-01/factura-FE-2026-0102-escaneada.pdf
+
+ADJ-PIXEL-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=false
+  archivo generados/ADJ-PIXEL-01.json  sha256 023eb55636b48f1e6ee25bdfdaffce55bc6c9eed842a0378f736d483616fbb48
+  - attachment_0  pixel.png
+      mime_declarado=image/png  mime_real=image/png  bytes=70  inline=true  cid=pixel-0001@almacen-ficticio.example.test  dimensiones=1x1
+      estado=skipped/tracking_pixel
+      sha256 1145af2a2e0cef7ff1fd1e4e67d36f1c5baa0f7b9bddf80b7a18aef91d48630d  archivo generados/adjuntos/ADJ-PIXEL-01/pixel.png
+
+ADJ-LOGO-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=false
+  archivo generados/ADJ-LOGO-01.json  sha256 e2dcb4b36ff3df6fd8f4a4a62fe823af7a019aa38a67f3c401fb527873043f05
+  - attachment_0  logo-marca.png
+      mime_declarado=image/png  mime_real=image/png  bytes=6335  inline=true  cid=logo-marca@marca-ficticia.example.test  dimensiones=300x100
+      estado=extracted/ocr
+      sha256 494d59dd0695b0ef2e4a26b8f3aad9ebc08bff352591dee8d64bf49c031c6352  archivo generados/adjuntos/ADJ-LOGO-01/logo-marca.png
+
+ADJ-LOGO-02  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=false
+  archivo generados/ADJ-LOGO-02.json  sha256 b34e2de642c808effd043ec061f78e499cea3a56f1f13cc0baf723d8e1d2ce64
+  - attachment_0  logo-marca.png
+      mime_declarado=image/png  mime_real=image/png  bytes=6335  inline=true  cid=logo-marca@marca-ficticia.example.test  dimensiones=300x100
+      estado=extracted/ocr  reutiliza_texto_de=ADJ-LOGO-01
+      sha256 494d59dd0695b0ef2e4a26b8f3aad9ebc08bff352591dee8d64bf49c031c6352  archivo generados/adjuntos/ADJ-LOGO-02/logo-marca.png
+
+ADJ-LOGO-03  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=false
+  archivo generados/ADJ-LOGO-03.json  sha256 4433ea97b7b2763e16af5fd06224e035566293c215550deeb1d0d02eee678046
+  - attachment_0  logo-marca.png
+      mime_declarado=image/png  mime_real=image/png  bytes=6335  inline=true  cid=logo-marca@marca-ficticia.example.test  dimensiones=300x100
+      estado=skipped/repeated_logo
+      sha256 494d59dd0695b0ef2e4a26b8f3aad9ebc08bff352591dee8d64bf49c031c6352  archivo generados/adjuntos/ADJ-LOGO-03/logo-marca.png
+
+ADJ-ICONO-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=false
+  archivo generados/ADJ-ICONO-01.json  sha256 18b5899960b33fa2f5a63200eb4bcc9ec25bd4f213e187e1aee41f800f71cf8f
+  - attachment_0  icono-48.png
+      mime_declarado=image/png  mime_real=image/png  bytes=2515  inline=true  cid=icono-48@agenda-ficticia.example.test  dimensiones=48x48
+      estado=skipped/icon
+      sha256 839cc09502e5afb9dcb5e8cb4abdc6167543b4ae2f85e6c0ac3a644080dc5ae3  archivo generados/adjuntos/ADJ-ICONO-01/icono-48.png
+  - attachment_1  icono-200.png
+      mime_declarado=image/png  mime_real=image/png  bytes=9475  inline=true  cid=icono-200@agenda-ficticia.example.test  dimensiones=200x200
+      estado=skipped/icon
+      sha256 29046523e2b1fdd44143ac12b2ccf34abb51bb1d92349e4cebb21dba20dfe735  archivo generados/adjuntos/ADJ-ICONO-01/icono-200.png
+
+ADJ-ICONO-02  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=false
+  archivo generados/ADJ-ICONO-02.json  sha256 9f2430b9dadd7d949d1328b2758f52ab39f26e3cddd7b89badd3039c5700f61c
+  - attachment_0  plano-201.png
+      mime_declarado=image/png  mime_real=image/png  bytes=9527  inline=true  cid=plano-201@agenda-ficticia.example.test  dimensiones=201x201
+      estado=extracted/ocr
+      sha256 d290c8fd1bafd02ad00289166d5d3d73826c1957248457a174b289cefe6bc97b  archivo generados/adjuntos/ADJ-ICONO-02/plano-201.png
+
+ADJ-SOLO-INLINE-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=false
+  archivo generados/ADJ-SOLO-INLINE-01.json  sha256 cac1a890f0c7713f6be7790e7fbeb6555ac177043519e593db89cf71030dd1c2
+  - attachment_0  logo-suministros.png
+      mime_declarado=image/png  mime_real=image/png  bytes=4865  inline=true  cid=logo@suministros-ficticios.example.test  dimensiones=240x80
+      estado=extracted/ocr
+      sha256 52ae1435212501497048555f2ead9a9fe18b7190395009daaa39513660f8d29b  archivo generados/adjuntos/ADJ-SOLO-INLINE-01/logo-suministros.png
+
+ADJ-INLINE-PDF-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-INLINE-PDF-01.json  sha256 1782fed7711d8fa81a0e893815b87ab2f70141d7e4064362967ee20deed9c46d
+  - attachment_0  logo-suministros.png
+      mime_declarado=image/png  mime_real=image/png  bytes=4865  inline=true  cid=logo@suministros-ficticios.example.test  dimensiones=240x80
+      estado=extracted/ocr  reutiliza_texto_de=ADJ-SOLO-INLINE-01
+      sha256 52ae1435212501497048555f2ead9a9fe18b7190395009daaa39513660f8d29b  archivo generados/adjuntos/ADJ-INLINE-PDF-01/logo-suministros.png
+  - attachment_1  factura-FE-2026-0101.pdf
+      mime_declarado=application/pdf  mime_real=application/pdf  bytes=2194  inline=false  cid=null
+      estado=extracted/tika_texto  reutiliza_texto_de=ADJ-PDF-01  montos=subtotal:2100000.00,iva:399000.00,total:2499000.00  fechas=emision:2026-10-15,vencimiento:2026-11-14
+      sha256 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1  archivo generados/adjuntos/ADJ-INLINE-PDF-01/factura-FE-2026-0101.pdf
+
+ADJ-RECIBO-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-RECIBO-01.json  sha256 2948f15c56822a6ea2c3702628710a02da21cb3befac8df5e74010e334caafed
+  - attachment_0  recibo-0815.jpg
+      mime_declarado=image/jpeg  mime_real=image/jpeg  bytes=19361  inline=false  cid=null  dimensiones=400x260
+      estado=extracted/ocr  montos=total:45900.00  fechas=emision:2026-10-15
+      sha256 c9d8ca1e02808f5b8d5c0cec7f87718ae7e593c7d2b0de25ca4f5d2a0b62fc4e  archivo generados/adjuntos/ADJ-RECIBO-01/recibo-0815.jpg
+
+ADJ-ICS-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-ICS-01.json  sha256 cb7792f10019adb4541831dad0f7b3a9ed5672b74a8c5b70428b111713faa610
+  - attachment_0  cita-mantenimiento.ics
+      mime_declarado=text/calendar  mime_real=text/calendar  bytes=401  inline=false  cid=null
+      estado=extracted/ics  fechas=inicio:2026-10-20T10:00:00-05:00
+      sha256 9132f4ab7908b7b338e299357bf22bfd210a393e218b58938d7acbc5589849ce  archivo generados/adjuntos/ADJ-ICS-01/cita-mantenimiento.ics
+
+ADJ-DOCX-01  [outlook, tarea #16, cargas 1, filas 1]  has_attachments=true
+  archivo generados/ADJ-DOCX-01.json  sha256 7b0519252a84dae84c3fec1cf75fa080ed6c1de3bd12d69ffd8257d6d30a8765
+  - attachment_0  cotizacion-COT-2026-031.docx
+      mime_declarado=application/vnd.openxmlformats-officedocument.wordprocessingml.document  mime_real=application/vnd.openxmlformats-officedocument.wordprocessingml.document  bytes=2417  inline=false  cid=null
+      estado=extracted/tika_xhtml  montos=subtotal:4800000.00,iva:912000.00,total:5712000.00  fechas=vencimiento:2026-11-30
+      sha256 fa229625d5788b3f5c09dfd03e11c153721976edb459e031efa520fdf7bd932f  archivo generados/adjuntos/ADJ-DOCX-01/cotizacion-COT-2026-031.docx
+
+ADJ-XLSX-01  [m365, tarea #16, cargas 1, filas 1]  has_attachments=true
+  archivo generados/ADJ-XLSX-01.json  sha256 c13d8c9154829f255b403f5adaf0ac3ff301b627478fa7d3bf5c9307f5ae56a0
+  - attachment_0  montos-octubre.xlsx
+      mime_declarado=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet  mime_real=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet  bytes=2991  inline=false  cid=null
+      estado=extracted/tika_xhtml  montos=total:5810350.50  fechas=otra:2026-10-01
+      sha256 773c85c14150d9dad3932852e9f7c1385f5a149820bb7dbb0cc598aa4d6e72a7  archivo generados/adjuntos/ADJ-XLSX-01/montos-octubre.xlsx
+
+ADJ-ZIP-01  [gmail, tarea #16, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-ZIP-01.json  sha256 b20aa7303f9f8da09ca5275930b1bdf4875f8ca42fee032df1fc0aeeeebb51e1
+  - attachment_0  soportes.zip
+      mime_declarado=application/zip  mime_real=application/zip  bytes=2340  inline=false  cid=null
+      estado=skipped/archive
+      sha256 813fe68cec2bc123c2d3a07840ff0f19b9136f2dbef2f6e7d00841976efe2c5a  archivo generados/adjuntos/ADJ-ZIP-01/soportes.zip
+
+ADJ-ZIP-CIFRADO-01  [gmail, tarea #16, cargas 0, filas 0]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo contenedor:generados/ADJ-ZIP-CIFRADO-01.json  sha256 0d6cfcce6e80474a71bcbf4c95e9a3f46e9d0614a0db4a3d4b92a0ccae1d001b
+  - attachment_0  soportes-protegidos.zip
+      mime_declarado=application/zip  mime_real=application/zip  bytes=2352  inline=false  cid=null
+      estado=unscannable/encrypted
+      sha256 d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89  archivo contenedor:generados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+
+ADJ-PDF-CIFRADO-01  [gmail, tarea #16, cargas 0, filas 0]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo contenedor:generados/ADJ-PDF-CIFRADO-01.json  sha256 00d9bb41706793aa8bd329463c73529910c81bc10a93e345ded5e98fba13803d
+  - attachment_0  factura-FE-2026-0103-protegida.pdf
+      mime_declarado=application/pdf  mime_real=application/pdf  bytes=2231  inline=false  cid=null
+      estado=unscannable/encrypted
+      sha256 85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c  archivo contenedor:generados/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+
+ADJ-GRANDE-01  [gmail, tarea #16, cargas 0, filas 0]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-GRANDE-01.json  sha256 0eed3233754643b4ee12cd72c2d5035645503208b47fccce2b189378d7de152b
+  - attachment_0  informe-anual-grande.pdf
+      mime_declarado=application/pdf  mime_real=application/pdf  bytes=31457280  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b  archivo generados/adjuntos/ADJ-GRANDE-01/informe-anual-grande.pdf
+
+ADJ-21-ADJUNTOS-01  [gmail, tarea #16, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-21-ADJUNTOS-01.json  sha256 123d25e63fddd9d03004cb2408929bb6816846d5cfc803ec27ae4741238320f6
+  - attachment_0  nota-01.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 b91dd830a2befd1df73fc20eb67879d23765e767828f0929650b526a1ee4468d  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-01.txt
+  - attachment_1  nota-02.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 9f65e3c01e8b05b197a0be82784772dd8b12c93a788958c6fbea04260385ede7  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-02.txt
+  - attachment_2  nota-03.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 0adbae371a69aefd015f982080d275cea397b1091a2c533655f3f644dbcf427d  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-03.txt
+  - attachment_3  nota-04.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 5abe4dbacf13fe2f36e3c0cc4102aa7d2defac04ace48d921f3da3371ac7caf6  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-04.txt
+  - attachment_4  nota-05.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 45a99b016f535bbaf6c7b52465ccf034e89132345b70905bfe10da8bf11ff67e  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-05.txt
+  - attachment_5  nota-06.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 ca688bbc9962111dd6b3a1f261868b87ee3dc021d7b73357c49979eed1d69dff  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-06.txt
+  - attachment_6  nota-07.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 b9ee3e9dfbdabab90d4336f86f86afd276cf1a752949944ce2b1944f5647b94e  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-07.txt
+  - attachment_7  nota-08.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 c4b438f7035362d4255b96161b6be6df365802aa58073f8d19b5929d2013b1ee  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-08.txt
+  - attachment_8  nota-09.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=53  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 e14bd72a7286a52262daaba6a305a1d6bf0fc02ab0c3373e787c992bb7742735  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-09.txt
+  - attachment_9  nota-10.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 34e947a422e646c37465aed60bdd1984f797f82cd150c7d255bcea6453962df0  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-10.txt
+  - attachment_10  nota-11.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 ccb3a7c2d6fb3fb385db9344984f7d77edcd133cab8c2cbc800e574dd40e82d8  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-11.txt
+  - attachment_11  nota-12.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 8e3ac80bcd5c17d27ba96c16bab854c36ddde1b75e122de3dc8371e1b7f60907  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-12.txt
+  - attachment_12  nota-13.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 8b4d3b777190b85cbd4f96d84f7bb7dee8752d34c7e2a6e4a8ef0156b72ab2e7  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-13.txt
+  - attachment_13  nota-14.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 26fcfac9472ad1063f469543d819616c69ce7167d4776fac4025ecab3b1ad52d  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-14.txt
+  - attachment_14  nota-15.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 9fbf46703b3c1b5d37ee9293d08377650800d32b8db5909eaa460a951c4c761a  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-15.txt
+  - attachment_15  nota-16.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 3c58d1c752e050c930c20fdf544ec635646cdb5029a44c8ddc45ac444d5a1a9c  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-16.txt
+  - attachment_16  nota-17.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 f189e55a54d19b51cc760311b6585be3235b227c561c89e6825fbb8a7553cbe1  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-17.txt
+  - attachment_17  nota-18.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 029f7b1be95e7b667e746a240d28d00755e56761248992fec2c76dd1cfe6d68d  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-18.txt
+  - attachment_18  nota-19.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 92583e314fb7c0f3b682ba0afdb99839ed1d9af8ef77772c339151c6efdff652  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-19.txt
+  - attachment_19  nota-20.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 9c640d2ff24d4ea53fe03837c79fb9302e4e49821bcf0d12a940eeae9ac33d0b  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-20.txt
+  - attachment_20  nota-21.txt
+      mime_declarado=text/plain  mime_real=text/plain  bytes=54  inline=false  cid=null
+      estado=unscannable/too_large
+      sha256 127da7ddcbad3839e92cc272b2389655423c3b1e40bae8417704a605d8cef21f  archivo generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-21.txt
+
+ADJ-MZ-01  [gmail, tarea #16, cargas 1, filas 1]  has_attachments=true  has_attachments_sin_descarga=true
+  archivo generados/ADJ-MZ-01.json  sha256 737524da710bae82fe7428cd7cd3d1fb32ece7a28de9620445a4d3354a7afc05
+  - attachment_0  factura.pdf
+      mime_declarado=application/pdf  mime_real=application/x-dosexec  bytes=512  inline=false  cid=null
+      estado=blocked/mime_mismatch  alerta=extension_enganosa
+      sha256 a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830  archivo generados/adjuntos/ADJ-MZ-01/factura.pdf
+
+ADJ-DUP-01  [outlook, tarea #16, cargas 1, filas 1]  has_attachments=true
+  archivo generados/ADJ-DUP-01.json  sha256 bcc1abfa334aee81ba3c0a00004ef3c9257eecf4f78d291b27a26863f323b8db
+  - attachment_0  factura-FE-2026-0101.pdf
+      mime_declarado=application/pdf  mime_real=application/pdf  bytes=2194  inline=false  cid=null
+      estado=extracted/tika_texto  reutiliza_texto_de=ADJ-PDF-01  montos=subtotal:2100000.00,iva:399000.00,total:2499000.00  fechas=emision:2026-10-15,vencimiento:2026-11-14
+      sha256 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1  archivo generados/adjuntos/ADJ-DUP-01/factura-FE-2026-0101.pdf
+
+ADJ-NOMBRE-LARGO-01  [outlook, tarea #16, cargas 1, filas 1]  has_attachments=true
+  archivo generados/ADJ-NOMBRE-LARGO-01.json  sha256 b93df271d63486631525caa8da2291aafc32e2b36b370e891a679aae43aecfb8
+  - attachment_0  Informe de gestión año 2026 – versión definitiva revisada... (273 caracteres)
+      mime_declarado=text/plain  mime_real=text/plain  bytes=35  inline=false  cid=null
+      estado=skipped/unsupported
+      sha256 eaf3cb8154d86300389da0595c7c28df6c1b3bad102386d9dc1dab1a1f4a6244  archivo generados/adjuntos/ADJ-NOMBRE-LARGO-01/adjunto-0.txt
+
+ADJ-OUTLOOK-INLINE-01  [outlook, tarea #15, cargas 1, filas 1]  has_attachments=false
+  archivo generados/ADJ-OUTLOOK-INLINE-01.json  sha256 5ea247f02c74eb89162bb9b028b0dc33d2866d0c739b643ad925eb9f342220e2
+  - (no descargado)  image001.png
+      mime_declarado=image/png  mime_real=image/png  bytes=5486  inline=true  cid=image001.png@01DC3F00.6A2B1C40  dimensiones=240x80
+      estado=null/null
+      sha256 eeef4f5805669a4852d452700e27c7d030fca55a347186cba5106dde99f80fb5  archivo generados/adjuntos/ADJ-OUTLOOK-INLINE-01/image001.png
+
+ADJ-OUTLOOK-INCOH-01  [m365, tarea #15, cargas 1, filas 1]  has_attachments=false
+  archivo generados/ADJ-OUTLOOK-INCOH-01.json  sha256 ee0be6fce9e9d968ab6542e139bd21c75dbb8c1a65e44e21e4f258e7ddd94c91
+  - attachment_0  image001.png
+      mime_declarado=image/png  mime_real=image/png  bytes=5486  inline=true  cid=image001.png@01DC3F11.7B3C2D51  dimensiones=240x80
+      estado=extracted/ocr
+      sha256 eeef4f5805669a4852d452700e27c7d030fca55a347186cba5106dde99f80fb5  archivo generados/adjuntos/ADJ-OUTLOOK-INCOH-01/image001.png
+
+ADJ-CID-NOMBRE-01  [outlook, tarea #15, cargas 1, filas 1]  has_attachments=true
+  archivo generados/ADJ-CID-NOMBRE-01.json  sha256 0955bd9bf613866272008ec76d7002edae05937c7bb0060bc26393501b1f0fa5
+  - attachment_0  firma.png
+      mime_declarado=image/png  mime_real=image/png  bytes=2526  inline=true  cid=ii_k9fake01  dimensiones=48x48
+      estado=skipped/icon
+      sha256 7eb138b83acb36d07cec54a64acd58d05ad23b3459a0f0185b739a1b210b2bb8  archivo generados/adjuntos/ADJ-CID-NOMBRE-01/firma.png
+  - attachment_1  orden-compra-OC-2026-077.pdf
+      mime_declarado=application/pdf  mime_real=application/pdf  bytes=2012  inline=false  cid=null
+      estado=extracted/tika_texto  montos=subtotal:3000000.00,iva:570000.00,total:3570000.00  fechas=emision:2026-10-15,vencimiento:2026-10-30
+      sha256 32814f329d94daac4c38e573df7f451fb8d53bc2d5d1c176fcc7055d0c396c26  archivo generados/adjuntos/ADJ-CID-NOMBRE-01/orden-compra-OC-2026-077.pdf
+
+ADJ-MIXED-SIN-ADJ-01  [gmail, tarea #15, cargas 1, filas 1]  has_attachments=false  has_attachments_sin_descarga=true
+  archivo generados/ADJ-MIXED-SIN-ADJ-01.json  sha256 73a78ef10675a6415f0206371af7b3074cba749fa3c377abcfd7b71540ebcded
+

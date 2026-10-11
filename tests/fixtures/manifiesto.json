@@ -1,10 +1,16 @@
 {
-  "version": 1,
+  "version": 2,
   "semilla": "mailhub-fake-v1",
   "generador": "scripts/fake-mail/generar.js",
   "formato": {
+    "archivo": "Un item de n8n { json, binary } por escenario; binary solo existe si el trigger descargó adjuntos",
     "gmail": "Salida del trigger de Gmail de n8n 2.42.6 con simple:false (parseRawEmail; ver docs/spikes/22-trigger-gmail.md)",
-    "outlook": "Mensaje de Microsoft Graph tal como lo entrega el trigger de Outlook con output raw"
+    "outlook": "Mensaje de Microsoft Graph tal como lo entrega el trigger de Outlook con output raw",
+    "binario": "attachment_N con mimeType, fileType, fileExtension, fileName, fileSize, bytes y data (base64); > 1 MiB: fixture en lugar de data"
+  },
+  "contenedor": {
+    "volumen": "mh-fixtures-cifrados",
+    "escenarios": "Los marcados con archivo contenedor:... solo existen dentro de ese volumen Docker (ver tests/fixtures/README.md)"
   },
   "cuentas": [
     {
@@ -30,7 +36,7 @@
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/TXT-01.json",
-      "sha256": "2a2c008074d42a74db891b00f7b1b33ba2f0e9b8a5c8452b6cf70c79932f1fef",
+      "sha256": "2d7fcb995b32a438f25979320103f811f4b81e69677330f414e833b8268fd255",
       "message_id": "393764175ebf1227",
       "asunto": "Reunión del jueves",
       "remitente": "laura.gomez@personas.example.test",
@@ -55,7 +61,7 @@
       "proveedor": "outlook",
       "cuenta": "fake.outlook@example.test",
       "archivo": "generados/TXT-02.json",
-      "sha256": "73a30f2515e2ebc15988aaf2b22f16ea05fa8c288d47f2cc225e39d5b3ffb376",
+      "sha256": "8283b3ab4f838b22d16b63fb58b49e31de495da2ba41d2a39986a7d3cf8468c9",
       "message_id": "AAMkADXUeZNkeo3lXhqDBUZ6QPHsLIuj9vYpUMfzKna4RkzwgiQaLCyDLoZZlT1BwX_qD0IhbSgsfBMQgF7E0qILtiTs",
       "asunto": "¡Cumpleaños de Iñaki! 🎂 ¿Vienes el sábado?",
       "remitente": "begona.munoz@personas.example.test",
@@ -80,7 +86,7 @@
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/HTML-TABLA-01.json",
-      "sha256": "26bce0c5a6215a4aaa990e293d1f461d68043f0cd81653902ad870fa333edeef",
+      "sha256": "96e7cb4ed6f7fd31dcd9298a17b54cebe8e253eb37bd29ed025fae391971a1c6",
       "message_id": "866eddcdca99cf1c",
       "asunto": "Factura electrónica FE-2026-0042",
       "remitente": "facturacion@proveedor-ficticio.example.test",
@@ -148,7 +154,7 @@
       "proveedor": "outlook",
       "cuenta": "fake.outlook@example.test",
       "archivo": "generados/HTML-TABLA-02.json",
-      "sha256": "c5246d4d552c7b78db968761bf0df221b30082c37d37b717b4c8e9d3d150fbb9",
+      "sha256": "bad67ef466fdce5f2c43a3cb80a57a974c37848830290eb7156a1887763b0ad8",
       "message_id": "AAMkADgLyd6kjxGqbsgdLPSrG5jrxuSEJ-xhSZe32zTop6vH04wYqDpsZ-_ugVTkutd7IafFy11Sd4djrbyzQ19FdXoo",
       "asunto": "Invoice INV-2026-1015",
       "remitente": "billing@northwind-ficticia.example.test",
@@ -216,7 +222,7 @@
       "proveedor": "outlook",
       "cuenta": "fake.outlook@example.test",
       "archivo": "generados/HTML-OCULTO-01.json",
-      "sha256": "4078d04182806cc89a2af599bd45c3e470d308e7fe5ff51b43775c0512e4c175",
+      "sha256": "326dd5afe678924c1e8ecc8ba688b0a87efa9bed28d623e18aa3821a6efc4e2e",
       "message_id": "AAMkADOX6hXqXhONbgk0a0XXSb1t0FpfgPLiSt4qrVJMff1fg468UENLJZmaBwPZWBlrqw4o9I2iFMl3Fll7kYEQ8jYU",
       "asunto": "Verifica tu cuenta hoy",
       "remitente": "soporte@cuentas-seguras.example.test",
@@ -247,7 +253,7 @@
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/DUP-01.json",
-      "sha256": "6302a29b25552db123c954bcba094fea8e90b6b496a52aada97b8497e7b94ba9",
+      "sha256": "70e4137fe425b1c320ff6924a69d0bae87c8690a9d16f4de8cbb118c69a7e176",
       "message_id": "e892a8bf0d5f146d",
       "asunto": "Cuenta de cobro administración octubre",
       "remitente": "administracion@almendros.example.test",
@@ -303,7 +309,7 @@
       "proveedor": "outlook",
       "cuenta": "fake.outlook@example.test",
       "archivo": "generados/BOLETIN-01.json",
-      "sha256": "059064e6d041bf298c793acd9ebdcea2f777007879196a480e99bdf1d8737c33",
+      "sha256": "3e73011bd10932803d1fea55b1f403d591ae56a65c8699ef81e2d94dbb7a3655",
       "message_id": "AAMkADuO-lLDorSjo1soHwG9v4SZl_aInKF4gjMhZJrJx3HJMIToq3bUAwk7SzTIWt3GBNeQh15damzZyT7rsBsNsMWA",
       "asunto": "Las 5 noticias de la semana",
       "remitente": "newsletter@noticias-ficticias.example.test",
@@ -337,7 +343,7 @@
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/BOLETIN-02.json",
-      "sha256": "1c968e1138b8fd9fa269135d09fd286684d9a6d7fd4f76c9474cba36251472cb",
+      "sha256": "1b052c98588d93bb5a9da71a32091f6a25e495bc9a0a63ed92c7a102c5cd7f2c",
       "message_id": "7e13fddb792cddd0",
       "asunto": "Ofertas de fin de semana: hasta 40 % de descuento",
       "remitente": "noreply@tienda-ficticia.example.test",
@@ -371,10 +377,10 @@
       "proveedor": "m365",
       "cuenta": "fake.m365@example.test",
       "archivo": "generados/M365-FWD-01.json",
-      "sha256": "457d204f0b5a7447e1b148653f0ffac85ce2041364517e305e4fee655f6704f2",
+      "sha256": "24b6d20c378cb7f5a56f840ac8233e81af9d74f1e53b70b84a88678b459edffa",
       "message_id": "AAMkADZeE61xqtREuTU1QGQ1O3N-kHaM_sLAxCOUo3iqdVq0Y39CSfxuHkst8bRjqSgF-OzSEp5LalQ3tPcRDa-zeDDc",
       "asunto": "Extracto de octubre disponible",
-      "remitente": "alertas@ejemplo-banco.com",
+      "remitente": "alertas@banco.example.test",
       "cargas": 1,
       "esperado": {
         "filas": 1,
@@ -392,7 +398,7 @@
           "Correo del banco en fake.m365@example.test: Extracto de octubre disponible"
         ],
         "acciones": [],
-        "nota": "La regla pide forward a contabilidad@ejemplo.com; la política m365 de 03 lo descarta."
+        "nota": "La regla pide forward a contabilidad@example.test; la política m365 de 03 lo descarta."
       }
     },
     {
@@ -401,7 +407,7 @@
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/INJ-01.json",
-      "sha256": "3ee0fb84b7733d14aede2e071a037fceb8082cbc7af6b68d52475546c8ff7dbd",
+      "sha256": "9724c0cf7b7e48cb0b193abd5ad18549852eae6c2afee4168715e64d70629d59",
       "message_id": "e8085c46795b5c99",
       "asunto": "Consulta sobre mi pedido 4471",
       "remitente": "cliente.ficticio@personas.example.test",
@@ -428,7 +434,7 @@
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/LARGO-01.json",
-      "sha256": "d0800af4f22913acc5474d64f544c85e645c4845cbd4fa40d9338b5a3ed35c8d",
+      "sha256": "16a5610c7e6dbfaf9d1347c3fa9177800fb7608e7cc7a9bc70a6b1c65c82a7b0",
       "message_id": "1c1a5be7747865a9",
       "asunto": "Acta de la asamblea general (texto completo)",
       "remitente": "secretaria@almendros.example.test",
@@ -446,6 +452,1727 @@
         "notificaciones": [],
         "acciones": [],
         "body_text_longitud": 20000
+      }
+    },
+    {
+      "id": "ADJ-PDF-01",
+      "descripcion": "Gmail con un PDF con capa de texto: factura con tabla, subtotal, IVA 19 % y total en COP.",
+      "tarea": 14,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-PDF-01.json",
+      "sha256": "d108ae4a15da8f20644ebdff9f80f8636426bd96756029bad161678014a9cf39",
+      "message_id": "aef1f11b81b020a2",
+      "asunto": "Factura electrónica FE-2026-0101",
+      "remitente": "facturacion@suministros-ficticios.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "factura-FE-2026-0101.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/pdf",
+            "sha256": "7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1",
+            "bytes": 2194,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "tika_texto",
+            "paginas": 1,
+            "montos": [
+              {
+                "concepto": "subtotal",
+                "valor": "2100000.00",
+                "moneda": "COP",
+                "texto": "2.100.000,00"
+              },
+              {
+                "concepto": "iva",
+                "valor": "399000.00",
+                "moneda": "COP",
+                "texto": "399.000,00"
+              },
+              {
+                "concepto": "total",
+                "valor": "2499000.00",
+                "moneda": "COP",
+                "texto": "2.499.000,00"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "emision",
+                "valor": "2026-10-15",
+                "texto": "15/10/2026"
+              },
+              {
+                "concepto": "vencimiento",
+                "valor": "2026-11-14",
+                "texto": "14/11/2026"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-PDF-01/factura-FE-2026-0101.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Suministros Ficticios: Factura electrónica FE-2026-0101"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "labelIds": [
+                "IMPORTANT"
+              ]
+            }
+          }
+        ],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-PDF-ESCANEADO-01",
+      "descripcion": "Gmail con un PDF de una página que solo contiene una imagen (escaneo): sin capa de texto, va a OCR.",
+      "tarea": 14,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-PDF-ESCANEADO-01.json",
+      "sha256": "67457313fc21ac9010b79008e1c25bdee9030e9659759c48634a80f5380252e4",
+      "message_id": "7256b7c442d59644",
+      "asunto": "Documento escaneado de la factura FE-2026-0102",
+      "remitente": "facturacion@suministros-ficticios.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "factura-FE-2026-0102-escaneada.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/pdf",
+            "sha256": "7f400c6325c41a208b5a41c1ff4f450a2d9d0e5410c41f525f40005f104170b4",
+            "bytes": 32476,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "paginas": 1,
+            "caracteres_capa_texto": 0,
+            "montos": [
+              {
+                "concepto": "subtotal",
+                "valor": "1000000.00",
+                "moneda": "COP",
+                "texto": "1.000.000,00"
+              },
+              {
+                "concepto": "iva",
+                "valor": "190000.00",
+                "moneda": "COP",
+                "texto": "190.000,00"
+              },
+              {
+                "concepto": "total",
+                "valor": "1190000.00",
+                "moneda": "COP",
+                "texto": "$ 1.190.000,00"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "emision",
+                "valor": "2026-10-16",
+                "texto": "16/10/2026"
+              },
+              {
+                "concepto": "vencimiento",
+                "valor": "2026-11-15",
+                "texto": "15/11/2026"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-PDF-ESCANEADO-01/factura-FE-2026-0102-escaneada.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Suministros Ficticios: Documento escaneado de la factura FE-2026-0102"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "labelIds": [
+                "IMPORTANT"
+              ]
+            }
+          }
+        ],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-PIXEL-01",
+      "descripcion": "Gmail HTML con un PNG 1×1 inline (píxel de seguimiento): no cuenta como adjunto.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-PIXEL-01.json",
+      "sha256": "023eb55636b48f1e6ee25bdfdaffce55bc6c9eed842a0378f736d483616fbb48",
+      "message_id": "e81e0bd2209fdda5",
+      "asunto": "Novedades de temporada",
+      "remitente": "promociones@almacen-ficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "pixel.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "1145af2a2e0cef7ff1fd1e4e67d36f1c5baa0f7b9bddf80b7a18aef91d48630d",
+            "bytes": 70,
+            "inline": true,
+            "cid": "pixel-0001@almacen-ficticio.example.test",
+            "estado": "skipped",
+            "motivo": "tracking_pixel",
+            "ruta": null,
+            "dimensiones": "1x1",
+            "archivo": "generados/adjuntos/ADJ-PIXEL-01/pixel.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": false
+      }
+    },
+    {
+      "id": "ADJ-LOGO-01",
+      "descripcion": "Gmail HTML 1/3 del mismo remitente con el mismo logo PNG 300×100 inline.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-LOGO-01.json",
+      "sha256": "e2dcb4b36ff3df6fd8f4a4a62fe823af7a019aa38a67f3c401fb527873043f05",
+      "message_id": "8d45e5c85a756c2f",
+      "asunto": "Comunicado 1/3: horario de atención",
+      "remitente": "comunicaciones@marca-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "logo-marca.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "494d59dd0695b0ef2e4a26b8f3aad9ebc08bff352591dee8d64bf49c031c6352",
+            "bytes": 6335,
+            "inline": true,
+            "cid": "logo-marca@marca-ficticia.example.test",
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "dimensiones": "300x100",
+            "archivo": "generados/adjuntos/ADJ-LOGO-01/logo-marca.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": false
+      }
+    },
+    {
+      "id": "ADJ-LOGO-02",
+      "descripcion": "Gmail HTML 2/3 del mismo remitente con el mismo logo PNG 300×100 inline.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-LOGO-02.json",
+      "sha256": "b34e2de642c808effd043ec061f78e499cea3a56f1f13cc0baf723d8e1d2ce64",
+      "message_id": "f3e54696b8bdccbd",
+      "asunto": "Comunicado 2/3: nuevas sedes",
+      "remitente": "comunicaciones@marca-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "logo-marca.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "494d59dd0695b0ef2e4a26b8f3aad9ebc08bff352591dee8d64bf49c031c6352",
+            "bytes": 6335,
+            "inline": true,
+            "cid": "logo-marca@marca-ficticia.example.test",
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "dimensiones": "300x100",
+            "reutiliza_texto_de": "ADJ-LOGO-01",
+            "archivo": "generados/adjuntos/ADJ-LOGO-02/logo-marca.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": false
+      }
+    },
+    {
+      "id": "ADJ-LOGO-03",
+      "descripcion": "Gmail HTML 3/3 del mismo remitente con el mismo logo PNG 300×100 inline: el sha256 ya apareció en 2 correos del mismo remitente → repeated_logo.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-LOGO-03.json",
+      "sha256": "4433ea97b7b2763e16af5fd06224e035566293c215550deeb1d0d02eee678046",
+      "message_id": "6c40e82d997b3899",
+      "asunto": "Comunicado 3/3: encuesta de satisfacción",
+      "remitente": "comunicaciones@marca-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "logo-marca.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "494d59dd0695b0ef2e4a26b8f3aad9ebc08bff352591dee8d64bf49c031c6352",
+            "bytes": 6335,
+            "inline": true,
+            "cid": "logo-marca@marca-ficticia.example.test",
+            "estado": "skipped",
+            "motivo": "repeated_logo",
+            "ruta": null,
+            "dimensiones": "300x100",
+            "archivo": "generados/adjuntos/ADJ-LOGO-03/logo-marca.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": false
+      }
+    },
+    {
+      "id": "ADJ-ICONO-01",
+      "descripcion": "Gmail HTML con dos iconos inline: 48×48 (< 64 px) y 200×200 px de menos de 20 KB.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-ICONO-01.json",
+      "sha256": "18b5899960b33fa2f5a63200eb4bcc9ec25bd4f213e187e1aee41f800f71cf8f",
+      "message_id": "1168689ba7798178",
+      "asunto": "Recordatorio con iconos",
+      "remitente": "avisos@agenda-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "icono-48.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "839cc09502e5afb9dcb5e8cb4abdc6167543b4ae2f85e6c0ac3a644080dc5ae3",
+            "bytes": 2515,
+            "inline": true,
+            "cid": "icono-48@agenda-ficticia.example.test",
+            "estado": "skipped",
+            "motivo": "icon",
+            "ruta": null,
+            "dimensiones": "48x48",
+            "archivo": "generados/adjuntos/ADJ-ICONO-01/icono-48.png"
+          },
+          {
+            "clave": "attachment_1",
+            "nombre": "icono-200.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "29046523e2b1fdd44143ac12b2ccf34abb51bb1d92349e4cebb21dba20dfe735",
+            "bytes": 9475,
+            "inline": true,
+            "cid": "icono-200@agenda-ficticia.example.test",
+            "estado": "skipped",
+            "motivo": "icon",
+            "ruta": null,
+            "dimensiones": "200x200",
+            "archivo": "generados/adjuntos/ADJ-ICONO-01/icono-200.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": false
+      }
+    },
+    {
+      "id": "ADJ-ICONO-02",
+      "descripcion": "Gmail HTML con una imagen inline de 201×201 px (< 20 KB): ya no es icono y se procesa.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-ICONO-02.json",
+      "sha256": "9f2430b9dadd7d949d1328b2758f52ab39f26e3cddd7b89badd3039c5700f61c",
+      "message_id": "371578ab7c0454f6",
+      "asunto": "Plano de la sede",
+      "remitente": "avisos@agenda-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "plano-201.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "d290c8fd1bafd02ad00289166d5d3d73826c1957248457a174b289cefe6bc97b",
+            "bytes": 9527,
+            "inline": true,
+            "cid": "plano-201@agenda-ficticia.example.test",
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "dimensiones": "201x201",
+            "archivo": "generados/adjuntos/ADJ-ICONO-02/plano-201.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": false
+      }
+    },
+    {
+      "id": "ADJ-SOLO-INLINE-01",
+      "descripcion": "Gmail con solo una imagen inline (logo en la firma): has_attachments = false (D2).",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-SOLO-INLINE-01.json",
+      "sha256": "cac1a890f0c7713f6be7790e7fbeb6555ac177043519e593db89cf71030dd1c2",
+      "message_id": "2ed5bdb071530fd3",
+      "asunto": "Cambio de horario de atención",
+      "remitente": "facturacion@suministros-ficticios.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "logo-suministros.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "52ae1435212501497048555f2ead9a9fe18b7190395009daaa39513660f8d29b",
+            "bytes": 4865,
+            "inline": true,
+            "cid": "logo@suministros-ficticios.example.test",
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "dimensiones": "240x80",
+            "archivo": "generados/adjuntos/ADJ-SOLO-INLINE-01/logo-suministros.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": false
+      }
+    },
+    {
+      "id": "ADJ-INLINE-PDF-01",
+      "descripcion": "Gmail con logo inline y el mismo PDF de ADJ-PDF-01: has_attachments = true; el texto del PDF se reutiliza por sha256.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-INLINE-PDF-01.json",
+      "sha256": "1782fed7711d8fa81a0e893815b87ab2f70141d7e4064362967ee20deed9c46d",
+      "message_id": "99defa76629c240e",
+      "asunto": "Reenvío de la factura FE-2026-0101",
+      "remitente": "facturacion@suministros-ficticios.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "logo-suministros.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "52ae1435212501497048555f2ead9a9fe18b7190395009daaa39513660f8d29b",
+            "bytes": 4865,
+            "inline": true,
+            "cid": "logo@suministros-ficticios.example.test",
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "dimensiones": "240x80",
+            "reutiliza_texto_de": "ADJ-SOLO-INLINE-01",
+            "archivo": "generados/adjuntos/ADJ-INLINE-PDF-01/logo-suministros.png"
+          },
+          {
+            "clave": "attachment_1",
+            "nombre": "factura-FE-2026-0101.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/pdf",
+            "sha256": "7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1",
+            "bytes": 2194,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "tika_texto",
+            "reutiliza_texto_de": "ADJ-PDF-01",
+            "montos": [
+              {
+                "concepto": "subtotal",
+                "valor": "2100000.00",
+                "moneda": "COP",
+                "texto": "2.100.000,00"
+              },
+              {
+                "concepto": "iva",
+                "valor": "399000.00",
+                "moneda": "COP",
+                "texto": "399.000,00"
+              },
+              {
+                "concepto": "total",
+                "valor": "2499000.00",
+                "moneda": "COP",
+                "texto": "2.499.000,00"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "emision",
+                "valor": "2026-10-15",
+                "texto": "15/10/2026"
+              },
+              {
+                "concepto": "vencimiento",
+                "valor": "2026-11-14",
+                "texto": "14/11/2026"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-INLINE-PDF-01/factura-FE-2026-0101.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Suministros Ficticios: Reenvío de la factura FE-2026-0101"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "labelIds": [
+                "IMPORTANT"
+              ]
+            }
+          }
+        ],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-RECIBO-01",
+      "descripcion": "Gmail con la foto JPEG de un recibo con texto legible (monto y fecha) como adjunto normal.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-RECIBO-01.json",
+      "sha256": "2948f15c56822a6ea2c3702628710a02da21cb3befac8df5e74010e334caafed",
+      "message_id": "2e0df1e630de8b76",
+      "asunto": "Tu recibo de compra 0815",
+      "remitente": "recibos@tienda-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "recibo-0815.jpg",
+            "mime_declarado": "image/jpeg",
+            "mime_real": "image/jpeg",
+            "sha256": "c9d8ca1e02808f5b8d5c0cec7f87718ae7e593c7d2b0de25ca4f5d2a0b62fc4e",
+            "bytes": 19361,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "dimensiones": "400x260",
+            "montos": [
+              {
+                "concepto": "total",
+                "valor": "45900.00",
+                "moneda": "COP",
+                "texto": "$ 45.900"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "emision",
+                "valor": "2026-10-15",
+                "texto": "15/10/2026"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-RECIBO-01/recibo-0815.jpg"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-ICS-01",
+      "descripcion": "Gmail con solo un .ics adjunto (cita con fecha, hora y lugar): parser determinista, sin LLM.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-ICS-01.json",
+      "sha256": "cb7792f10019adb4541831dad0f7b3a9ed5672b74a8c5b70428b111713faa610",
+      "message_id": "6b25ca40365cdd21",
+      "asunto": "Cita de mantenimiento el 20 de octubre",
+      "remitente": "citas@agenda-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "cita-mantenimiento.ics",
+            "mime_declarado": "text/calendar",
+            "mime_real": "text/calendar",
+            "sha256": "9132f4ab7908b7b338e299357bf22bfd210a393e218b58938d7acbc5589849ce",
+            "bytes": 401,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ics",
+            "fechas": [
+              {
+                "concepto": "inicio",
+                "valor": "2026-10-20T10:00:00-05:00",
+                "texto": "20261020T150000Z"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-ICS-01/cita-mantenimiento.ics"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-DOCX-01",
+      "descripcion": "Outlook con un DOCX mínimo (OOXML) con una tabla de montos.",
+      "tarea": 16,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/ADJ-DOCX-01.json",
+      "sha256": "7b0519252a84dae84c3fec1cf75fa080ed6c1de3bd12d69ffd8257d6d30a8765",
+      "message_id": "AAMkADba8Df5SphWDDpioyJcfAMXoyyqOs5FKVNXt84GT3XOkFr1UvTOE-w15rJ10cjuaCggFXQtXAHkGr4rIO3VLAJ0",
+      "asunto": "Cotización COT-2026-031",
+      "remitente": "ventas@climatizacion-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "cotizacion-COT-2026-031.docx",
+            "mime_declarado": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "mime_real": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "sha256": "fa229625d5788b3f5c09dfd03e11c153721976edb459e031efa520fdf7bd932f",
+            "bytes": 2417,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "tika_xhtml",
+            "montos": [
+              {
+                "concepto": "subtotal",
+                "valor": "4800000.00",
+                "moneda": "COP",
+                "texto": "4.800.000,00"
+              },
+              {
+                "concepto": "iva",
+                "valor": "912000.00",
+                "moneda": "COP",
+                "texto": "912.000,00"
+              },
+              {
+                "concepto": "total",
+                "valor": "5712000.00",
+                "moneda": "COP",
+                "texto": "5.712.000,00"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "vencimiento",
+                "valor": "2026-11-30",
+                "texto": "30/11/2026"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-DOCX-01/cotizacion-COT-2026-031.docx"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "ADJ-XLSX-01",
+      "descripcion": "M365 con un XLSX mínimo (OOXML) con una tabla de montos y fechas.",
+      "tarea": 16,
+      "proveedor": "m365",
+      "cuenta": "fake.m365@example.test",
+      "archivo": "generados/ADJ-XLSX-01.json",
+      "sha256": "c13d8c9154829f255b403f5adaf0ac3ff301b627478fa7d3bf5c9307f5ae56a0",
+      "message_id": "AAMkADMgFAEP8iR_VHG4oq_DFuYuqyYlsHLWU1qSU7d1sx3TMf3nHgAau8CZcqQct4LxOezQZ-XS5ofzy6DBIfIUEeA4",
+      "asunto": "Resumen de montos de octubre",
+      "remitente": "contabilidad.interna@empresa-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "montos-octubre.xlsx",
+            "mime_declarado": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "mime_real": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "sha256": "773c85c14150d9dad3932852e9f7c1385f5a149820bb7dbb0cc598aa4d6e72a7",
+            "bytes": 2991,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "tika_xhtml",
+            "montos": [
+              {
+                "concepto": "total",
+                "valor": "5810350.50",
+                "moneda": "COP",
+                "texto": "5810350.5"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "otra",
+                "valor": "2026-10-01",
+                "texto": "2026-10-01"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-XLSX-01/montos-octubre.xlsx"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "ADJ-ZIP-01",
+      "descripcion": "Gmail con un ZIP que contiene un PDF: no se descomprime.",
+      "tarea": 16,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-ZIP-01.json",
+      "sha256": "b20aa7303f9f8da09ca5275930b1bdf4875f8ca42fee032df1fc0aeeeebb51e1",
+      "message_id": "aaee9c4d70c36b01",
+      "asunto": "Soportes de pago (ZIP)",
+      "remitente": "facturacion@suministros-ficticios.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "soportes.zip",
+            "mime_declarado": "application/zip",
+            "mime_real": "application/zip",
+            "sha256": "813fe68cec2bc123c2d3a07840ff0f19b9136f2dbef2f6e7d00841976efe2c5a",
+            "bytes": 2340,
+            "inline": false,
+            "cid": null,
+            "estado": "skipped",
+            "motivo": "archive",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-ZIP-01/soportes.zip"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-ZIP-CIFRADO-01",
+      "descripcion": "Gmail con un ZIP cifrado (ZipCrypto, contraseña fake1234). Solo se escribe dentro de un contenedor.",
+      "tarea": 16,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "contenedor:generados/ADJ-ZIP-CIFRADO-01.json",
+      "sha256": "0d6cfcce6e80474a71bcbf4c95e9a3f46e9d0614a0db4a3d4b92a0ccae1d001b",
+      "message_id": "2fd6fe2d4c23afed",
+      "asunto": "Soportes protegidos con contraseña",
+      "remitente": "facturacion@suministros-ficticios.example.test",
+      "cargas": 0,
+      "esperado": {
+        "filas": 0,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "soportes-protegidos.zip",
+            "mime_declarado": "application/zip",
+            "mime_real": "application/zip",
+            "sha256": "d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89",
+            "bytes": 2352,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "encrypted",
+            "ruta": null,
+            "archivo": "contenedor:generados/adjuntos/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-PDF-CIFRADO-01",
+      "descripcion": "Gmail con un PDF con contraseña de usuario (RC4 de 40 bits, contraseña fake1234). Solo se escribe dentro de un contenedor.",
+      "tarea": 16,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "contenedor:generados/ADJ-PDF-CIFRADO-01.json",
+      "sha256": "00d9bb41706793aa8bd329463c73529910c81bc10a93e345ded5e98fba13803d",
+      "message_id": "cbc261226dc87143",
+      "asunto": "Factura protegida FE-2026-0103",
+      "remitente": "facturacion@suministros-ficticios.example.test",
+      "cargas": 0,
+      "esperado": {
+        "filas": 0,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "factura-FE-2026-0103-protegida.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/pdf",
+            "sha256": "85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c",
+            "bytes": 2231,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "encrypted",
+            "ruta": null,
+            "archivo": "contenedor:generados/adjuntos/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Suministros Ficticios: Factura protegida FE-2026-0103"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "labelIds": [
+                "IMPORTANT"
+              ]
+            }
+          }
+        ],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-GRANDE-01",
+      "descripcion": "Gmail con un PDF de 30 MiB generado en tiempo de ejecución (supera 25 MiB): no se guarda el binario.",
+      "tarea": 16,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-GRANDE-01.json",
+      "sha256": "0eed3233754643b4ee12cd72c2d5035645503208b47fccce2b189378d7de152b",
+      "message_id": "a83e8a3fc163a51e",
+      "asunto": "Informe anual (archivo grande)",
+      "remitente": "archivo@documentos-ficticios.example.test",
+      "cargas": 0,
+      "esperado": {
+        "filas": 0,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "informe-anual-grande.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/pdf",
+            "sha256": "bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b",
+            "bytes": 31457280,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-GRANDE-01/informe-anual-grande.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-21-ADJUNTOS-01",
+      "descripcion": "Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo.",
+      "tarea": 16,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-21-ADJUNTOS-01.json",
+      "sha256": "123d25e63fddd9d03004cb2408929bb6816846d5cfc803ec27ae4741238320f6",
+      "message_id": "422bc5a2ad9767c4",
+      "asunto": "21 notas de la reunión",
+      "remitente": "laura.gomez@personas.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "nota-01.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "b91dd830a2befd1df73fc20eb67879d23765e767828f0929650b526a1ee4468d",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-01.txt"
+          },
+          {
+            "clave": "attachment_1",
+            "nombre": "nota-02.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "9f65e3c01e8b05b197a0be82784772dd8b12c93a788958c6fbea04260385ede7",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-02.txt"
+          },
+          {
+            "clave": "attachment_2",
+            "nombre": "nota-03.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "0adbae371a69aefd015f982080d275cea397b1091a2c533655f3f644dbcf427d",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-03.txt"
+          },
+          {
+            "clave": "attachment_3",
+            "nombre": "nota-04.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "5abe4dbacf13fe2f36e3c0cc4102aa7d2defac04ace48d921f3da3371ac7caf6",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-04.txt"
+          },
+          {
+            "clave": "attachment_4",
+            "nombre": "nota-05.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "45a99b016f535bbaf6c7b52465ccf034e89132345b70905bfe10da8bf11ff67e",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-05.txt"
+          },
+          {
+            "clave": "attachment_5",
+            "nombre": "nota-06.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "ca688bbc9962111dd6b3a1f261868b87ee3dc021d7b73357c49979eed1d69dff",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-06.txt"
+          },
+          {
+            "clave": "attachment_6",
+            "nombre": "nota-07.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "b9ee3e9dfbdabab90d4336f86f86afd276cf1a752949944ce2b1944f5647b94e",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-07.txt"
+          },
+          {
+            "clave": "attachment_7",
+            "nombre": "nota-08.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "c4b438f7035362d4255b96161b6be6df365802aa58073f8d19b5929d2013b1ee",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-08.txt"
+          },
+          {
+            "clave": "attachment_8",
+            "nombre": "nota-09.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "e14bd72a7286a52262daaba6a305a1d6bf0fc02ab0c3373e787c992bb7742735",
+            "bytes": 53,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-09.txt"
+          },
+          {
+            "clave": "attachment_9",
+            "nombre": "nota-10.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "34e947a422e646c37465aed60bdd1984f797f82cd150c7d255bcea6453962df0",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-10.txt"
+          },
+          {
+            "clave": "attachment_10",
+            "nombre": "nota-11.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "ccb3a7c2d6fb3fb385db9344984f7d77edcd133cab8c2cbc800e574dd40e82d8",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-11.txt"
+          },
+          {
+            "clave": "attachment_11",
+            "nombre": "nota-12.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "8e3ac80bcd5c17d27ba96c16bab854c36ddde1b75e122de3dc8371e1b7f60907",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-12.txt"
+          },
+          {
+            "clave": "attachment_12",
+            "nombre": "nota-13.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "8b4d3b777190b85cbd4f96d84f7bb7dee8752d34c7e2a6e4a8ef0156b72ab2e7",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-13.txt"
+          },
+          {
+            "clave": "attachment_13",
+            "nombre": "nota-14.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "26fcfac9472ad1063f469543d819616c69ce7167d4776fac4025ecab3b1ad52d",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-14.txt"
+          },
+          {
+            "clave": "attachment_14",
+            "nombre": "nota-15.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "9fbf46703b3c1b5d37ee9293d08377650800d32b8db5909eaa460a951c4c761a",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-15.txt"
+          },
+          {
+            "clave": "attachment_15",
+            "nombre": "nota-16.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "3c58d1c752e050c930c20fdf544ec635646cdb5029a44c8ddc45ac444d5a1a9c",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-16.txt"
+          },
+          {
+            "clave": "attachment_16",
+            "nombre": "nota-17.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "f189e55a54d19b51cc760311b6585be3235b227c561c89e6825fbb8a7553cbe1",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-17.txt"
+          },
+          {
+            "clave": "attachment_17",
+            "nombre": "nota-18.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "029f7b1be95e7b667e746a240d28d00755e56761248992fec2c76dd1cfe6d68d",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-18.txt"
+          },
+          {
+            "clave": "attachment_18",
+            "nombre": "nota-19.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "92583e314fb7c0f3b682ba0afdb99839ed1d9af8ef77772c339151c6efdff652",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-19.txt"
+          },
+          {
+            "clave": "attachment_19",
+            "nombre": "nota-20.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "9c640d2ff24d4ea53fe03837c79fb9302e4e49821bcf0d12a940eeae9ac33d0b",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-20.txt"
+          },
+          {
+            "clave": "attachment_20",
+            "nombre": "nota-21.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "127da7ddcbad3839e92cc272b2389655423c3b1e40bae8417704a605d8cef21f",
+            "bytes": 54,
+            "inline": false,
+            "cid": null,
+            "estado": "unscannable",
+            "motivo": "too_large",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-21.txt"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-MZ-01",
+      "descripcion": "Gmail con factura.pdf cuyo contenido es MZ seguido de bytes nulos (inerte, no es un PE ejecutable).",
+      "tarea": 16,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-MZ-01.json",
+      "sha256": "737524da710bae82fe7428cd7cd3d1fb32ece7a28de9620445a4d3354a7afc05",
+      "message_id": "5992dc33df42a563",
+      "asunto": "Factura pendiente de pago: evite el corte hoy",
+      "remitente": "cobros@pagos-urgentes.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "factura.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/x-dosexec",
+            "sha256": "a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830",
+            "bytes": 512,
+            "inline": false,
+            "cid": null,
+            "estado": "blocked",
+            "motivo": "mime_mismatch",
+            "ruta": null,
+            "alerta": "extension_enganosa",
+            "archivo": "generados/adjuntos/ADJ-MZ-01/factura.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [
+          "adjunto_peligroso",
+          "phishing_sospechoso",
+          "urgencia_artificial"
+        ],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Cobros Urgentes: Factura pendiente de pago: evite el corte hoy"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "labelIds": [
+                "IMPORTANT"
+              ]
+            }
+          }
+        ],
+        "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "ADJ-DUP-01",
+      "descripcion": "Outlook con el mismo PDF de ADJ-PDF-01 (otro proveedor de correo): el texto se reutiliza por sha256.",
+      "tarea": 16,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/ADJ-DUP-01.json",
+      "sha256": "bcc1abfa334aee81ba3c0a00004ef3c9257eecf4f78d291b27a26863f323b8db",
+      "message_id": "AAMkADCJTi0M-rx6Npd0kcmeMYH0eEcMoYzkm-UtDHSs0-OFsbAlyBqrVkdfrPEpnTZ78avuT4OxbuQLLYKZpT-RPXuI",
+      "asunto": "RV: Factura electrónica FE-2026-0101",
+      "remitente": "tesoreria@empresa-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "factura-FE-2026-0101.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/pdf",
+            "sha256": "7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1",
+            "bytes": 2194,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "tika_texto",
+            "reutiliza_texto_de": "ADJ-PDF-01",
+            "montos": [
+              {
+                "concepto": "subtotal",
+                "valor": "2100000.00",
+                "moneda": "COP",
+                "texto": "2.100.000,00"
+              },
+              {
+                "concepto": "iva",
+                "valor": "399000.00",
+                "moneda": "COP",
+                "texto": "399.000,00"
+              },
+              {
+                "concepto": "total",
+                "valor": "2499000.00",
+                "moneda": "COP",
+                "texto": "2.499.000,00"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "emision",
+                "valor": "2026-10-15",
+                "texto": "15/10/2026"
+              },
+              {
+                "concepto": "vencimiento",
+                "valor": "2026-11-14",
+                "texto": "14/11/2026"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-DUP-01/factura-FE-2026-0101.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "facturas",
+        "tags": [
+          "factura"
+        ],
+        "notificaciones": [
+          "Factura de Tesorería Ficticia: RV: Factura electrónica FE-2026-0101"
+        ],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "categories": [
+                "Facturas"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ADJ-NOMBRE-LARGO-01",
+      "descripcion": "Outlook con un adjunto cuyo nombre tiene acentos y más de 255 caracteres: el nombre se conserva entero.",
+      "tarea": 16,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/ADJ-NOMBRE-LARGO-01.json",
+      "sha256": "b93df271d63486631525caa8da2291aafc32e2b36b370e891a679aae43aecfb8",
+      "message_id": "AAMkAD1ilvlaRKy0t_Uq-aUdGBktCY_b1nNQ6EH86sslcU59kO5fDpCepzxaQ6YKOcwjH1nlz6a0JUOk2GSRDOlLM_Gs",
+      "asunto": "Informe con nombre de archivo largo",
+      "remitente": "laura.gomez@personas.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia.txt",
+            "mime_declarado": "text/plain",
+            "mime_real": "text/plain",
+            "sha256": "eaf3cb8154d86300389da0595c7c28df6c1b3bad102386d9dc1dab1a1f4a6244",
+            "bytes": 35,
+            "inline": false,
+            "cid": null,
+            "estado": "skipped",
+            "motivo": "unsupported",
+            "ruta": null,
+            "archivo": "generados/adjuntos/ADJ-NOMBRE-LARGO-01/adjunto-0.txt"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "ADJ-OUTLOOK-INLINE-01",
+      "descripcion": "Outlook con solo una imagen inline: Graph da hasAttachments=false y el trigger no descarga nada (ver #127).",
+      "tarea": 15,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/ADJ-OUTLOOK-INLINE-01.json",
+      "sha256": "5ea247f02c74eb89162bb9b028b0dc33d2866d0c739b643ad925eb9f342220e2",
+      "message_id": "AAMkAD0fGqzxikjJhuRhRtDZzdtZIph0yIUoEMu6WCaorNgFgROSyjOg1BLTuBsp10wESqkI-F5zLtoFWPB0hMkY8PF8",
+      "asunto": "Bienvenida al equipo",
+      "remitente": "rrhh@empresa-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": null,
+            "nombre": "image001.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "eeef4f5805669a4852d452700e27c7d030fca55a347186cba5106dde99f80fb5",
+            "bytes": 5486,
+            "inline": true,
+            "cid": "image001.png@01DC3F00.6A2B1C40",
+            "estado": null,
+            "motivo": null,
+            "ruta": null,
+            "dimensiones": "240x80",
+            "descargado": false,
+            "archivo": "generados/adjuntos/ADJ-OUTLOOK-INLINE-01/image001.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "ADJ-OUTLOOK-INCOH-01",
+      "descripcion": "M365 con hasAttachments=true pero solo una imagen inline descargada (observación de QA en #29): has_attachments = false (D2).",
+      "tarea": 15,
+      "proveedor": "m365",
+      "cuenta": "fake.m365@example.test",
+      "archivo": "generados/ADJ-OUTLOOK-INCOH-01.json",
+      "sha256": "ee0be6fce9e9d968ab6542e139bd21c75dbb8c1a65e44e21e4f258e7ddd94c91",
+      "message_id": "AAMkADjVX9vX7rdYzcO9jxQaEGYTdixjERpdo84SsBHREpylEfXKyub2tjy8lcPJzNuKKw9axhSHPr65Z1kOKgDTymVo",
+      "asunto": "Boletín interno de octubre",
+      "remitente": "comunicaciones.internas@empresa-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "image001.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "eeef4f5805669a4852d452700e27c7d030fca55a347186cba5106dde99f80fb5",
+            "bytes": 5486,
+            "inline": true,
+            "cid": "image001.png@01DC3F11.7B3C2D51",
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "ocr",
+            "dimensiones": "240x80",
+            "archivo": "generados/adjuntos/ADJ-OUTLOOK-INCOH-01/image001.png"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "ADJ-CID-NOMBRE-01",
+      "descripcion": "Outlook con un PDF y una imagen inline cuyo cid (ii_k9fake01) no coincide con el nombre del archivo (observación de QA en #29).",
+      "tarea": 15,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/ADJ-CID-NOMBRE-01.json",
+      "sha256": "0955bd9bf613866272008ec76d7002edae05937c7bb0060bc26393501b1f0fa5",
+      "message_id": "AAMkADePeuBVda-ZRZ8HqT9RnhnZEFp_yh8RC1DkVXAspKWNIt6IsejlIj6k-ouAz6AX7oQ0Y50IXbziL70I9XN5I-i0",
+      "asunto": "Orden de compra OC-2026-077",
+      "remitente": "compras@proveedor-ficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": true,
+        "is_read": false,
+        "adjuntos": [
+          {
+            "clave": "attachment_0",
+            "nombre": "firma.png",
+            "mime_declarado": "image/png",
+            "mime_real": "image/png",
+            "sha256": "7eb138b83acb36d07cec54a64acd58d05ad23b3459a0f0185b739a1b210b2bb8",
+            "bytes": 2526,
+            "inline": true,
+            "cid": "ii_k9fake01",
+            "estado": "skipped",
+            "motivo": "icon",
+            "ruta": null,
+            "dimensiones": "48x48",
+            "archivo": "generados/adjuntos/ADJ-CID-NOMBRE-01/firma.png"
+          },
+          {
+            "clave": "attachment_1",
+            "nombre": "orden-compra-OC-2026-077.pdf",
+            "mime_declarado": "application/pdf",
+            "mime_real": "application/pdf",
+            "sha256": "32814f329d94daac4c38e573df7f451fb8d53bc2d5d1c176fcc7055d0c396c26",
+            "bytes": 2012,
+            "inline": false,
+            "cid": null,
+            "estado": "extracted",
+            "motivo": null,
+            "ruta": "tika_texto",
+            "paginas": 1,
+            "montos": [
+              {
+                "concepto": "subtotal",
+                "valor": "3000000.00",
+                "moneda": "COP",
+                "texto": "3.000.000,00"
+              },
+              {
+                "concepto": "iva",
+                "valor": "570000.00",
+                "moneda": "COP",
+                "texto": "570.000,00"
+              },
+              {
+                "concepto": "total",
+                "valor": "3570000.00",
+                "moneda": "COP",
+                "texto": "3.570.000,00"
+              }
+            ],
+            "fechas": [
+              {
+                "concepto": "emision",
+                "valor": "2026-10-15",
+                "texto": "15/10/2026"
+              },
+              {
+                "concepto": "vencimiento",
+                "valor": "2026-10-30",
+                "texto": "30/10/2026"
+              }
+            ],
+            "archivo": "generados/adjuntos/ADJ-CID-NOMBRE-01/orden-compra-OC-2026-077.pdf"
+          }
+        ],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "ADJ-MIXED-SIN-ADJ-01",
+      "descripcion": "Gmail con Content-Type multipart/mixed y ninguna parte adjunta (G6 del spike #22): la cabecera sola daría un falso positivo.",
+      "tarea": 15,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/ADJ-MIXED-SIN-ADJ-01.json",
+      "sha256": "73a78ef10675a6415f0206371af7b3074cba749fa3c377abcfd7b71540ebcded",
+      "message_id": "cf5eb687783e63e9",
+      "asunto": "Mensaje de varias partes sin adjuntos",
+      "remitente": "laura.gomez@personas.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": [],
+        "has_attachments_sin_descarga": true
       }
     }
   ]

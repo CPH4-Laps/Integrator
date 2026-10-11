@@ -1,0 +1,108 @@
+# Evidencia issue #129 paso 01
+# Comando: CP-13-04 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:20:30 -05:00
+# Rama: HEAD  Commit: 1226fe7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec mh-qa-tools sh cp1304-docx.sh   # unzip -t, unzip -l y texto del DOCX
+Archive:  /f/adjuntos/ADJ-DOCX-01/cotizacion-COT-2026-031.docx
+    testing: [Content_Types].xml      OK
+    testing: _rels/.rels              OK
+    testing: word/document.xml        OK
+No errors detected in compressed data of /f/adjuntos/ADJ-DOCX-01/cotizacion-COT-2026-031.docx.
+Archive:  /f/adjuntos/ADJ-DOCX-01/cotizacion-COT-2026-031.docx
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+      430  10-15-2026 10:00   [Content_Types].xml
+      298  10-15-2026 10:00   _rels/.rels
+     1345  10-15-2026 10:00   word/document.xml
+---------                     -------
+     2073                     3 files
+--- texto de word/document.xml:
+Cotización COT-2026-031 (ficticia)
+Válida hasta el 30/11/2026.
+Concepto
+ | Cantidad
+ | Valor (COP)
+ | Mantenimiento preventivo de aires acondicionados
+ | 4
+ | 4.800.000,00
+ | IVA 19 %
+ |
+ | 912.000,00
+ | Total
+ |
+ | 5.712.000,00
+ |
+--- docProps/core.xml:
+
+PS> docker exec mh-qa-tools sh cp1304-xlsx.sh   # unzip -t, unzip -l y celdas del XLSX (cadenas inline, sin sharedStrings)
+Archive:  /f/adjuntos/ADJ-XLSX-01/montos-octubre.xlsx
+    testing: [Content_Types].xml      OK
+    testing: _rels/.rels              OK
+    testing: xl/workbook.xml          OK
+    testing: xl/_rels/workbook.xml.rels   OK
+    testing: xl/worksheets/sheet1.xml   OK
+No errors detected in compressed data of /f/adjuntos/ADJ-XLSX-01/montos-octubre.xlsx.
+Archive:  /f/adjuntos/ADJ-XLSX-01/montos-octubre.xlsx
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+      558  10-15-2026 10:00   [Content_Types].xml
+      296  10-15-2026 10:00   _rels/.rels
+      284  10-15-2026 10:00   xl/workbook.xml
+      297  10-15-2026 10:00   xl/_rels/workbook.xml.rels
+      964  10-15-2026 10:00   xl/worksheets/sheet1.xml
+---------                     -------
+     2399                     5 files
+--- sharedStrings:
+caution: filename not matched:  xl/sharedStrings.xml
+--- celdas de sheet1 (ref [formula] -> valor):
+A1 Concepto
+B1 Fecha
+C1 Valor (COP)
+A2 Arriendo bodega ficticia
+B2 2026-10-01
+C2 -> 3500000
+A3 Servicios públicos
+B3 2026-10-05
+C3 -> 420350.5
+A4 Vigilancia
+B4 2026-10-10
+C4 -> 1890000
+A5 Total
+B5
+C5 -> 5810350.5
+
+PS> Get-Content tests\fixtures\generados\adjuntos\ADJ-ICS-01\cita-mantenimiento.ics
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//mailhub//fixtures fake//ES
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:cita-0001@agenda-ficticia.example.test
+DTSTAMP:20261015T150000Z
+DTSTART:20261020T150000Z
+DTEND:20261020T160000Z
+SUMMARY:Mantenimiento preventivo (ficticio)
+LOCATION:Sala Ficticia 3\, Edificio Ejemplo\, Calle Falsa 123
+DESCRIPTION:Cita fake para pruebas de mailhub.
+END:VEVENT
+END:VCALENDAR
+
+PS> docker exec mh-qa-tools: unzip -t / unzip -l soportes.zip
+Archive:  /f/adjuntos/ADJ-ZIP-01/soportes.zip
+    testing: factura-FE-2026-0101.pdf   OK
+No errors detected in compressed data of /f/adjuntos/ADJ-ZIP-01/soportes.zip.
+Archive:  /f/adjuntos/ADJ-ZIP-01/soportes.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+     2194  10-15-2026 10:00   factura-FE-2026-0101.pdf
+---------                     -------
+     2194                     1 file
+
+PS> # Comparacion con el manifiesto
+ADJ-DOCX-01 cotizacion-COT-2026-031.docx estado=extracted/null ruta=tika_xhtml montos=subtotal:4.800.000,00 iva:912.000,00 total:5.712.000,00 fechas=vencimiento:30/11/2026
+ADJ-XLSX-01 montos-octubre.xlsx estado=extracted/null ruta=tika_xhtml montos=total:5810350.5 fechas=otra:2026-10-01
+ADJ-ICS-01 cita-mantenimiento.ics estado=extracted/null ruta=ics montos= fechas=inicio:20261020T150000Z
+ADJ-ZIP-01 soportes.zip estado=skipped/archive ruta=null montos= fechas=
+suma XLSX C2..C4 = 5810350.5

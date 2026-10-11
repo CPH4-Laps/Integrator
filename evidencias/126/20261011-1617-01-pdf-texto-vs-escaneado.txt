@@ -1,0 +1,30 @@
+# Evidencia issue #126 paso 01
+# Comando: CP-13-02 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:17:34 -05:00
+# Rama: HEAD  Commit: 3cdeadc
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec mh-qa-tools: pdftotext /f/adjuntos/ADJ-PDF-01/factura-FE-2026-0101.pdf - | head -40
+Suministros Ficticios S.A.S.                                             Factura electrónica FE-2026-0101
+NIT 900.000.001-0 (ficticio) · Calle Falsa 123, Bogotá                   Fecha de emisión: 15/10/2026
+                                                                         Fecha de vencimiento: 14/11/2026
+Cliente: Cuenta Fake Gmail · fake.gmail@example.test
+ Concepto                                                     Cantidad        Valor unitario   Valor (COP)
+ Resmas de papel carta (caja x 10)                                2           180.000,00       360.000,00
+ Tóner negro referencia T-100                                     3           580.000,00       1.740.000,00
+                                                                              Subtotal         2.100.000,00
+                                                                              IVA 19 %         399.000,00
+                                                                              Total a pagar    2.499.000,00 COP
+Documento ficticio generado para pruebas de mailhub. No tiene validez tributaria.
+
+PS> docker exec mh-qa-tools: pdftotext <escaneada>.pdf - | wc -c ; pdfimages -list <escaneada>.pdf
+caracteres de texto: 0
+page   num  type   width height color comp bpc  enc interp  object ID x-ppi y-ppi size ratio
+--------------------------------------------------------------------------------------------
+   1     0 image     500   700  gray    1   8  image  no         4  0    61    60 31.0K 9.1%
+
+PS> # Paso 3: total extraido frente al manifiesto (ADJ-PDF-01 y ADJ-PDF-ESCANEADO-01)
+ADJ-PDF-01 factura-FE-2026-0101.pdf estado=extracted ruta=tika_texto montos=subtotal:2.100.000,00 iva:399.000,00 total:2.499.000,00
+ADJ-PDF-ESCANEADO-01 factura-FE-2026-0102-escaneada.pdf estado=extracted ruta=ocr montos=subtotal:1.000.000,00 iva:190.000,00 total:$ 1.190.000,00
+lineas del PDF de texto con el total 2.499.000,00: 1
+contiene 'Proveedor Ficticio' o 'Suministros Ficticios': 3

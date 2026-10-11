@@ -1,0 +1,79 @@
+# Evidencia issue #125 paso 01
+# Comando: CP-13-01 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:16:51 -05:00
+# Rama: HEAD  Commit: bc25aa4
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node scripts/fake-mail/generar.js
+82 archivos escritos con la semilla mailhub-fake-v1.
+Sin --grande: 1 adjunto(s) de más de 1 MiB no se escriben (solo su sha256 en el manifiesto).
+Los 4 archivos cifrados solo se escriben dentro de un contenedor (volumen mh-fixtures-cifrados).
+exit=0
+
+PS> Get-ChildItem tests/fixtures/generados -Recurse -File | Measure-Object Length -Sum
+archivos=80 bytes=498769
+adjuntos=45 en 22 escenarios
+
+PS> # Pasos 3-4: node cp1301.js (existencia de los artefactos del criterio y firma de cada adjunto)
+## Artefactos del criterio 1 de #13
+ok    PDF con capa de texto     ADJ-PDF-01/factura-FE-2026-0101.pdf  2194 B
+ok    PDF escaneado             ADJ-PDF-ESCANEADO-01/factura-FE-2026-0102-escaneada.pdf  32476 B
+ok    PNG 1x1 inline (pixel)    ADJ-PIXEL-01/pixel.png  70 B
+ok    logo inline correo 1      ADJ-LOGO-01/logo-marca.png  6335 B
+ok    logo inline correo 2      ADJ-LOGO-02/logo-marca.png  6335 B
+ok    logo inline correo 3      ADJ-LOGO-03/logo-marca.png  6335 B
+ok    icono < 64 px             ADJ-ICONO-01/icono-48.png  2515 B
+ok    foto JPEG de recibo       ADJ-RECIBO-01/recibo-0815.jpg  19361 B
+ok    DOCX                      ADJ-DOCX-01/cotizacion-COT-2026-031.docx  2417 B
+ok    XLSX                      ADJ-XLSX-01/montos-octubre.xlsx  2991 B
+ok    ICS                       ADJ-ICS-01/cita-mantenimiento.ics  401 B
+ok    ZIP con PDF               ADJ-ZIP-01/soportes.zip  2340 B
+ok    factura.pdf con MZ        ADJ-MZ-01/factura.pdf  512 B
+faltan=0
+## Firma (primeros bytes) de todos los adjuntos generados
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-01.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-02.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-03.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-04.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-05.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-06.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-07.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-08.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-09.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-10.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-11.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-12.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-13.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-14.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-15.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-16.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-17.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-18.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-19.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-20.txt (texto plano)
+n/a   4e6f746120666963  ADJ-21-ADJUNTOS-01/nota-21.txt (texto plano)
+ok    89504e470d0a1a0a  ADJ-CID-NOMBRE-01/firma.png  (esperado 89504e47)
+ok    255044462d312e34  ADJ-CID-NOMBRE-01/orden-compra-OC-2026-077.pdf  (esperado 25504446)
+ok    504b030414000008  ADJ-DOCX-01/cotizacion-COT-2026-031.docx  (esperado 504b0304)
+ok    255044462d312e34  ADJ-DUP-01/factura-FE-2026-0101.pdf  (esperado 25504446)
+ok    89504e470d0a1a0a  ADJ-ICONO-01/icono-200.png  (esperado 89504e47)
+ok    89504e470d0a1a0a  ADJ-ICONO-01/icono-48.png  (esperado 89504e47)
+ok    89504e470d0a1a0a  ADJ-ICONO-02/plano-201.png  (esperado 89504e47)
+ok    424547494e3a5643  ADJ-ICS-01/cita-mantenimiento.ics  (esperado 424547494e3a5643)
+ok    255044462d312e34  ADJ-INLINE-PDF-01/factura-FE-2026-0101.pdf  (esperado 25504446)
+ok    89504e470d0a1a0a  ADJ-INLINE-PDF-01/logo-suministros.png  (esperado 89504e47)
+ok    89504e470d0a1a0a  ADJ-LOGO-01/logo-marca.png  (esperado 89504e47)
+ok    89504e470d0a1a0a  ADJ-LOGO-02/logo-marca.png  (esperado 89504e47)
+ok    89504e470d0a1a0a  ADJ-LOGO-03/logo-marca.png  (esperado 89504e47)
+ok    4d5a000000000000  ADJ-MZ-01/factura.pdf  (esperado 4d5a)
+n/a   496e666f726d6520  ADJ-NOMBRE-LARGO-01/adjunto-0.txt (texto plano)
+ok    89504e470d0a1a0a  ADJ-OUTLOOK-INCOH-01/image001.png  (esperado 89504e47)
+ok    89504e470d0a1a0a  ADJ-OUTLOOK-INLINE-01/image001.png  (esperado 89504e47)
+ok    255044462d312e34  ADJ-PDF-01/factura-FE-2026-0101.pdf  (esperado 25504446)
+ok    255044462d312e34  ADJ-PDF-ESCANEADO-01/factura-FE-2026-0102-escaneada.pdf  (esperado 25504446)
+ok    89504e470d0a1a0a  ADJ-PIXEL-01/pixel.png  (esperado 89504e47)
+ok    ffd8ffe000104a46  ADJ-RECIBO-01/recibo-0815.jpg  (esperado ffd8ff)
+ok    89504e470d0a1a0a  ADJ-SOLO-INLINE-01/logo-suministros.png  (esperado 89504e47)
+ok    504b030414000008  ADJ-XLSX-01/montos-octubre.xlsx  (esperado 504b0304)
+ok    504b030414000008  ADJ-ZIP-01/soportes.zip  (esperado 504b0304)
+firmas comprobadas=23 incorrectas=0
