@@ -15,7 +15,7 @@
       "parameters": {
         "width": 900,
         "height": 260,
-        "content": "## IA 100% local (opcional)\nRequiere el perfil `ai`: `./scripts/bootstrap.ps1 -WithAI` (levanta Ollama y descarga `OLLAMA_MODEL`).\n\n- **Arriba, chat:** abre este workflow y pulsa **Open chat**. El agente consulta la bandeja con herramientas de solo lectura; nada sale de tu máquina.\n- **Abajo, resumen diario:** a las 07:00 resume y clasifica el correo de las últimas 24 h y lo guarda en `mail.digests` (herramienta MCP `ultimo_resumen`). Pruébalo con **Generar ahora**.\n- Para usar otro modelo, cámbialo en los dos nodos `Ollama` (debe admitir tool calling para el chat, p. ej. `llama3.1:8b` o `qwen2.5:7b`)."
+        "content": "## IA 100% local (opcional)\nRequiere el perfil `ai`: `./scripts/bootstrap.ps1 -WithAI` (levanta Ollama y descarga `OLLAMA_MODEL`).\n\n- **Arriba, chat:** abre este workflow y pulsa **Open chat**. El agente consulta la bandeja con herramientas de solo lectura; nada sale de tu máquina.\n- **Abajo, resumen diario:** a las 07:00 resume y clasifica el correo de las últimas 24 h y lo guarda en `mail.digests` (herramienta MCP `ultimo_resumen`). Pruébalo con **Generar ahora**.\n- **Modelo:** `qwen3.5:4b` en los dos nodos `Ollama`, con *Enable Thinking* desactivado (`think: false`), temperatura 0.1 y contexto explícito; cabe al 100 % en 6 GB de VRAM. Para usar otro, cámbialo en ambos nodos (el chat necesita un modelo con tool calling)."
       }
     },
     {
@@ -51,10 +51,12 @@
       "typeVersion": 1,
       "position": [160, 240],
       "parameters": {
-        "model": "llama3.1:8b",
+        "model": "qwen3.5:4b",
         "options": {
-          "temperature": 0.2,
-          "numCtx": 8192
+          "think": false,
+          "temperature": 0.1,
+          "numCtx": 8192,
+          "keepAlive": "5m"
         }
       },
       "credentials": {
@@ -211,10 +213,12 @@
       "typeVersion": 1,
       "position": [680, 860],
       "parameters": {
-        "model": "llama3.1:8b",
+        "model": "qwen3.5:4b",
         "options": {
-          "temperature": 0.2,
-          "numCtx": 16384
+          "think": false,
+          "temperature": 0.1,
+          "numCtx": 16384,
+          "keepAlive": "5m"
         }
       },
       "credentials": {
