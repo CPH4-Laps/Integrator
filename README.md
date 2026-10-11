@@ -165,6 +165,7 @@ Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de �
 | Tarea | Cómo |
 | --- | --- |
 | Arrancar / parar | `docker compose up -d` / `docker compose stop` |
+| Quitar los contenedores | `docker compose down` conserva los datos. **No uses `docker compose down -v`** (ni `docker volume rm mailhub_...`): borra sin aviso los volúmenes `pg_data` (correo unificado), `n8n_data` (workflows, credenciales cifradas y binarios), `mail_files` (adjuntos) y `ollama_data` (modelos descargados). Sin copia de seguridad no se recuperan |
 | Logs | `docker compose logs -f n8n` |
 | Copia de seguridad | `docker compose exec -T postgres pg_dump -U n8n n8n > backups\mailhub.sql`, más una copia de `.env` |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
