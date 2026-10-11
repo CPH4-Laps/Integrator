@@ -1,0 +1,20 @@
+{
+  "descripcion": "Resultado esperado de has_attachments (D2) para los correos fake del spike #22. con_descarga: 01 con downloadAttachments=true; sin_descarga: configuracion actual de 01.",
+  "casos": {
+    "G1-texto-plano": { "con_descarga": false, "sin_descarga": false },
+    "G2-alternativa": { "con_descarga": false, "sin_descarga": false },
+    "G3-mixed-pdf": { "con_descarga": true, "sin_descarga": true },
+    "G4-solo-inline-cid": { "con_descarga": false, "sin_descarga": false, "nota": "D2: solo imagenes inline no cuenta" },
+    "G5-inline-y-pdf": { "con_descarga": true, "sin_descarga": true },
+    "G6-mixed-sin-adjuntos": { "con_descarga": false, "sin_descarga": true, "nota": "sin binarios solo queda la cabecera: falso positivo conocido" },
+    "G7-imagen-inline-sin-cid": { "con_descarga": true, "sin_descarga": true, "nota": "imagen no referenciada en el HTML: se muestra como adjunto" },
+    "G8-invitacion-ics": { "con_descarga": false, "sin_descarga": false, "nota": "text/calendar sin nombre en multipart/alternative es cuerpo" },
+    "G9-correo-adjunto": { "con_descarga": true, "sin_descarga": true }
+  },
+  "outlook": {
+    "O1-sin-adjuntos": { "hasAttachments": false, "esperado": false },
+    "O2-pdf": { "hasAttachments": true, "esperado": true },
+    "O3-solo-inline": { "hasAttachments": false, "esperado": false, "nota": "Graph excluye inline; el trigger no descarga nada" },
+    "O4-inline-y-pdf": { "hasAttachments": true, "esperado": true, "inline_esperados": ["image001.png"] }
+  }
+}
