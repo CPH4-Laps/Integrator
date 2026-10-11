@@ -503,7 +503,7 @@ Dimensiones: el nodo *Edit Image* de n8n (GraphicsMagick) da tamaño y permite r
 
 ### 6.1 Esquema (se pasa en `format` a Ollama)
 
-Se evitan `$ref`, `pattern` y `format`, porque Ollama convierte el esquema en una gramática y no todo se respeta **[P]**. Lo que no se pueda forzar con la gramática se comprueba en la validación.
+Se evitan `$ref`, `pattern` y `format`, porque Ollama convierte el esquema en una gramática y no todo se respeta **[P]**. Lo que no se pueda forzar con la gramática se comprueba en la validación. Medido con `qwen3.5:4b` en #164: se respetan `type` (incluido `null`), `enum`, `required`, `additionalProperties`, `maxItems` y `maxLength` (cortando el texto), pero **no** `minimum`/`maximum` **[V]**. Esquema, prompt y entrada versionados en `prompts/ext-v1/` y mediciones en [`docs/mediciones/extraccion-ext-v1.md`](mediciones/extraccion-ext-v1.md).
 
 ```json
 {
