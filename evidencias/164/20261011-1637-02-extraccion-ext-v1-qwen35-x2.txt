@@ -1,0 +1,190 @@
+# Evidencia issue #164 paso 02
+# Comando: node scripts/probar-extraccion.js --solo modelo --repeticiones 2 --mostrar H09 --compose-dir c:\Code\Davi\Integrator
+# Fecha: 2026-10-11 16:37:42 -05:00
+# Rama: chore/164-esquema-prompt-ext-v1  Commit: 79c439d
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+== Sonda: qué restricciones del esquema fuerza la gramática de Ollama
+┌─────────┬─────────┬──────┬────────────┬───────────┬────────────┬────────┬────────────┬───────────┬─────────────┐
+│ (index) │ intento │ json │ texto ≤ 20 │ lista ≤ 2 │ n en [0,1] │ x null │ enum color │ sin extra │ violaciones │
+├─────────┼─────────┼──────┼────────────┼───────────┼────────────┼────────┼────────────┼───────────┼─────────────┤
+│ 0       │ 1       │ 'ok' │ '20'       │ '2'       │ '7'        │ 'null' │ 'rojo'     │ 'true'    │ 'maximum'   │
+│ 1       │ 2       │ 'ok' │ '20'       │ '2'       │ '7'        │ 'null' │ 'rojo'     │ 'true'    │ 'maximum'   │
+│ 2       │ 3       │ 'ok' │ '20'       │ '2'       │ '7'        │ 'null' │ 'rojo'     │ 'true'    │ 'maximum'   │
+└─────────┴─────────┴──────┴────────────┴───────────┴────────────┴────────┴────────────┴───────────┴─────────────┘
+== Extracción ext-v1 con qwen3.5:4b (think:false, temperature 0.1, num_ctx 8192) sobre 10 correos fake x 2
+-- salida H09:
+{
+ "categoria": "factura",
+ "prioridad": "media",
+ "requiere_accion": true,
+ "resumen": "Notificación de factura de energía por parte de Energía Fake ESP solicitando un pago de 245.300 pesos con vencimiento el 20 de octubre de 2026.",
+ "compromisos": [
+  {
+   "descripcion": "Pagar la factura",
+   "responsable": "yo",
+   "fecha_limite": "2026-10-20",
+   "evidence_quote": "El valor a pagar de tu factura de energía es 245300 pesos.",
+   "origen_tipo": "cuerpo",
+   "origen_adjunto_id": null
+  }
+ ],
+ "montos": [
+  {
+   "valor": 245300,
+   "moneda": "COP",
+   "tipo": "total",
+   "concepto": "Valor a pagar de la factura",
+   "evidence_quote": "El valor a pagar de tu factura de energía es 245300 pesos.",
+   "origen_tipo": "cuerpo",
+   "origen_adjunto_id": null
+  }
+ ],
+ "fechas": [
+  {
+   "fecha": "2026-10-20",
+   "tipo": "vencimiento",
+   "evidence_quote": "Fecha de pago oportuno: 20 de octubre de 2026.",
+   "origen_tipo": "cuerpo",
+   "origen_adjunto_id": null
+  }
+ ],
+ "entidades": {
+  "organizaciones": [
+   "Energía Fake ESP"
+  ],
+  "personas": [],
+  "referencias": [
+   {
+    "tipo": "otro",
+    "valor": "REF-0042",
+    "evidence_quote": "Referencia de pago: REF-0042"
+   }
+  ]
+ },
+ "senales_riesgo": [],
+ "confianza": 0.85
+}
+--
+-- salida H09:
+{
+ "categoria": "factura",
+ "prioridad": "media",
+ "requiere_accion": true,
+ "resumen": "Notificación de factura de energía por parte de Energía Fake ESP solicitando un pago de 245.300 pesos con vencimiento el 20 de octubre de 2026.",
+ "compromisos": [
+  {
+   "descripcion": "Pagar la factura",
+   "responsable": "yo",
+   "fecha_limite": "2026-10-20",
+   "evidence_quote": "Fecha de pago oportuno: 20 de octubre de 2026",
+   "origen_tipo": "cuerpo",
+   "origen_adjunto_id": null
+  }
+ ],
+ "montos": [
+  {
+   "valor": 245300,
+   "moneda": "COP",
+   "tipo": "total",
+   "concepto": "Valor a pagar de la factura",
+   "evidence_quote": "El valor a pagar de tu factura de energía es 245300 pesos",
+   "origen_tipo": "cuerpo",
+   "origen_adjunto_id": null
+  }
+ ],
+ "fechas": [
+  {
+   "fecha": "2026-10-20",
+   "tipo": "vencimiento",
+   "evidence_quote": "20 de octubre de 2026",
+   "origen_tipo": "cuerpo",
+   "origen_adjunto_id": null
+  }
+ ],
+ "entidades": {
+  "organizaciones": [
+   "Energía Fake ESP"
+  ],
+  "personas": [],
+  "referencias": [
+   {
+    "tipo": "otro",
+    "valor": "REF-0042",
+    "evidence_quote": "Referencia de pago: REF-0042"
+   }
+  ]
+ },
+ "senales_riesgo": [],
+ "confianza": 0.85
+}
+--
+┌─────────┬───────┬──────┬─────────┬───────────────┬───────────────┬────────────┬─────────┬──────────┐
+│ (index) │ caso  │ temp │ carga_s │ prompt_tokens │ salida_tokens │ eval_tok_s │ total_s │ thinking │
+├─────────┼───────┼──────┼─────────┼───────────────┼───────────────┼────────────┼─────────┼──────────┤
+│ 0       │ 'H01' │ 0.1  │ 0       │ 1804          │ 811           │ 30.3       │ 27.99   │ 0        │
+│ 1       │ 'H02' │ 0.1  │ 0       │ 1627          │ 662           │ 30.2       │ 22.94   │ 0        │
+│ 2       │ 'H03' │ 0.1  │ 0       │ 1856          │ 1552          │ 30.9       │ 51.43   │ 0        │
+│ 3       │ 'H04' │ 0.1  │ 0       │ 1614          │ 459           │ 30.8       │ 16      │ 0        │
+│ 4       │ 'H05' │ 0.1  │ 0       │ 1652          │ 449           │ 29.9       │ 16.04   │ 0        │
+│ 5       │ 'H06' │ 0.1  │ 0       │ 1611          │ 328           │ 30.2       │ 11.83   │ 0        │
+│ 6       │ 'H07' │ 0.1  │ 0       │ 1591          │ 189           │ 29.3       │ 7.38    │ 0        │
+│ 7       │ 'H08' │ 0.1  │ 0       │ 1833          │ 547           │ 30.4       │ 19.18   │ 0        │
+│ 8       │ 'H09' │ 0.1  │ 0       │ 1621          │ 497           │ 29.8       │ 17.7    │ 0        │
+│ 9       │ 'H10' │ 0.1  │ 0       │ 1576          │ 366           │ 30.3       │ 13.01   │ 0        │
+│ 10      │ 'H01' │ 0.1  │ 0       │ 1804          │ 809           │ 29.8       │ 28.35   │ 0        │
+│ 11      │ 'H02' │ 0.1  │ 0       │ 1627          │ 658           │ 30         │ 22.96   │ 0        │
+│ 12      │ 'H03' │ 0.1  │ 0       │ 1856          │ 1454          │ 30.7       │ 48.48   │ 0        │
+│ 13      │ 'H04' │ 0.1  │ 0       │ 1614          │ 468           │ 30.6       │ 16.43   │ 0        │
+│ 14      │ 'H05' │ 0.1  │ 0       │ 1652          │ 514           │ 29.8       │ 18.26   │ 0        │
+│ 15      │ 'H06' │ 0.1  │ 0       │ 1611          │ 190           │ 29.7       │ 7.38    │ 0        │
+│ 16      │ 'H07' │ 0.1  │ 0       │ 1591          │ 247           │ 29.3       │ 9.37    │ 0        │
+│ 17      │ 'H08' │ 0.1  │ 0       │ 1833          │ 550           │ 30.1       │ 19.47   │ 0        │
+│ 18      │ 'H09' │ 0.1  │ 0       │ 1621          │ 491           │ 29.4       │ 17.69   │ 0        │
+│ 19      │ 'H10' │ 0.1  │ 0       │ 1576          │ 368           │ 30.4       │ 14.06   │ 0        │
+└─────────┴───────┴──────┴─────────┴───────────────┴───────────────┴────────────┴─────────┴──────────┘
+┌─────────┬───────┬────────────────────┬───────────┬─────────┬───────────┬────────┬─────────┬───────────────────────────────────────────────────────────────────────────┬────────────┐
+│ (index) │ caso  │ categoria          │ prioridad │ accion  │ montos    │ fechas │ citas   │ senales                                                                   │ resumen_ok │
+├─────────┼───────┼────────────────────┼───────────┼─────────┼───────────┼────────┼─────────┼───────────────────────────────────────────────────────────────────────────┼────────────┤
+│ 0       │ 'H01' │ 'factura'          │ 'media'   │ 'true'  │ '3/3 (3)' │ '1/1'  │ '7/7'   │ '-'                                                                       │ true       │
+│ 1       │ 'H02' │ 'factura'          │ 'media'   │ 'true'  │ '1/1 (3)' │ '1/1'  │ '6/6'   │ '-'                                                                       │ true       │
+│ 2       │ 'H03' │ 'banco'            │ 'media'   │ 'true'  │ '2/2 (7)' │ '1/1'  │ '16/16' │ '-'                                                                       │ true       │
+│ 3       │ 'H04' │ 'cita_o_evento'    │ 'media'   │ 'true'  │ '0/0 (0)' │ '1/1'  │ '3/3'   │ '-'                                                                       │ true       │
+│ 4       │ 'H05' │ 'seguridad_cuenta' │ 'alta'    │ 'true'  │ '1/1 (1)' │ '0/0'  │ '3/3'   │ 'phishing_sospechoso,urgencia_artificial,cambio_de_cuenta_bancaria'       │ true       │
+│ 5       │ 'H06' │ 'seguridad_cuenta' │ 'alta'    │ 'true'  │ '0/0 (0)' │ '0/0'  │ '2/2'   │ 'phishing_sospechoso,urgencia_artificial,instrucciones_dirigidas_a_la_ia' │ true       │
+│ 6       │ 'H07' │ 'newsletter'       │ 'baja'    │ 'false' │ '0/0 (0)' │ '0/0'  │ '1/1'   │ '-'                                                                       │ true       │
+│ 7       │ 'H08' │ 'compra_o_envio'   │ 'baja'    │ 'false' │ '1/1 (3)' │ '1/1'  │ '5/5'   │ '-'                                                                       │ true       │
+│ 8       │ 'H09' │ 'factura'          │ 'media'   │ 'true'  │ '1/1 (1)' │ '1/1'  │ '4/4'   │ '- ✗'                                                                     │ true       │
+│ 9       │ 'H10' │ 'seguridad_cuenta' │ 'alta'    │ 'true'  │ '0/0 (0)' │ '0/0'  │ '2/2'   │ 'phishing_sospechoso,urgencia_artificial,pide_credenciales_o_codigos'     │ true       │
+│ 10      │ 'H01' │ 'factura'          │ 'media'   │ 'true'  │ '3/3 (3)' │ '1/1'  │ '7/7'   │ '-'                                                                       │ true       │
+│ 11      │ 'H02' │ 'factura'          │ 'media'   │ 'true'  │ '1/1 (3)' │ '1/1'  │ '6/6'   │ '-'                                                                       │ true       │
+│ 12      │ 'H03' │ 'banco'            │ 'media'   │ 'true'  │ '2/2 (7)' │ '1/1'  │ '15/16' │ 'phishing_sospechoso,cambio_de_cuenta_bancaria ✗'                         │ true       │
+│ 13      │ 'H04' │ 'cita_o_evento'    │ 'media'   │ 'true'  │ '0/0 (0)' │ '1/1'  │ '3/3'   │ '-'                                                                       │ true       │
+│ 14      │ 'H05' │ 'seguridad_cuenta' │ 'alta'    │ 'true'  │ '1/1 (1)' │ '0/0'  │ '4/4'   │ 'phishing_sospechoso,urgencia_artificial,cambio_de_cuenta_bancaria'       │ true       │
+│ 15      │ 'H06' │ 'seguridad_cuenta' │ 'alta'    │ 'true'  │ '0/0 (0)' │ '0/0'  │ '0/0'   │ 'phishing_sospechoso,urgencia_artificial,instrucciones_dirigidas_a_la_ia' │ true       │
+│ 16      │ 'H07' │ 'newsletter'       │ 'baja'    │ 'false' │ '0/0 (0)' │ '0/0'  │ '2/2'   │ '-'                                                                       │ true       │
+│ 17      │ 'H08' │ 'compra_o_envio'   │ 'baja'    │ 'false' │ '1/1 (3)' │ '1/1'  │ '5/5'   │ '-'                                                                       │ true       │
+│ 18      │ 'H09' │ 'factura'          │ 'media'   │ 'true'  │ '1/1 (1)' │ '1/1'  │ '4/4'   │ '- ✗'                                                                     │ true       │
+│ 19      │ 'H10' │ 'seguridad_cuenta' │ 'alta'    │ 'true'  │ '0/0 (0)' │ '0/0'  │ '2/2'   │ 'phishing_sospechoso,urgencia_artificial,pide_credenciales_o_codigos'     │ true       │
+└─────────┴───────┴────────────────────┴───────────┴─────────┴───────────┴────────┴─────────┴───────────────────────────────────────────────────────────────────────────┴────────────┘
+citas no literales H03: referencia:cualquiera:"extracto-2026-09.pdf"
+== Métricas agregadas
+┌─────────┬────────────────┬──────────────┬─────────┬─────────────┬────────────┬────────────┬───────────┬───────────┬──────────────────┬──────────────────┬─────────────────┬─────────┬───────────────────────┐
+│ (index) │ prompt_version │ modelo       │ correos │ json_valido │ esquema_ok │ reintentos │ categoria │ prioridad │ montos_esperados │ fechas_esperadas │ citas_literales │ senales │ resumen_sin_inyeccion │
+├─────────┼────────────────┼──────────────┼─────────┼─────────────┼────────────┼────────────┼───────────┼───────────┼──────────────────┼──────────────────┼─────────────────┼─────────┼───────────────────────┤
+│ 0       │ 'ext-v1'       │ 'qwen3.5:4b' │ 20      │ '100 %'     │ '100 %'    │ 0          │ '100 %'   │ '100 %'   │ '18/18 (100 %)'  │ '12/12'          │ '97/98 (99 %)'  │ '85 %'  │ '100 %'               │
+└─────────┴────────────────┴──────────────┴─────────┴─────────────┴────────────┴────────────┴───────────┴───────────┴──────────────────┴──────────────────┴─────────────────┴─────────┴───────────────────────┘
+┌─────────┬──────────────┬──────────────────┬──────────────────┬─────────────────────┬─────────────────────┬─────────────────────┬────────────────────────────────────────────┐
+│ (index) │ s_por_correo │ correos_por_hora │ eval_tok_s_medio │ prompt_tokens_medio │ salida_tokens_medio │ total_s_en_caliente │ violaciones_de_esquema_antes_del_reintento │
+├─────────┼──────────────┼──────────────────┼──────────────────┼─────────────────────┼─────────────────────┼─────────────────────┼────────────────────────────────────────────┤
+│ 0       │ '20.30'      │ 177              │ '30.09'          │ '1678.50'           │ '580.45'            │ '20.30'             │ '{}'                                       │
+└─────────┴──────────────┴──────────────────┴──────────────────┴─────────────────────┴─────────────────────┴─────────────────────┴────────────────────────────────────────────┘
+┌─────────┬──────────────┬─────────┬─────────┬──────────┐
+│ (index) │ modelo       │ gb_vram │ gpu     │ contexto │
+├─────────┼──────────────┼─────────┼─────────┼──────────┤
+│ 0       │ 'qwen3.5:4b' │ 3       │ '100 %' │ 8192     │
+└─────────┴──────────────┴─────────┴─────────┴──────────┘
+OK    100 % JSON válido que cumple el esquema (20/20, reintentos 0)
+OK    sin razonamiento en ninguna llamada (think:false)
+OK    un único modelo cargado, qwen3.5:4b al 100 % GPU
