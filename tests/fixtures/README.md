@@ -13,6 +13,7 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 | `tests/fixtures/generados/<ID>.json` | No | Un item de n8n `{ json, binary }` por escenario, tal como sale de `01 Ingesta de correo`. |
 | `tests/fixtures/generados/adjuntos/<ID>/<archivo>` | No | Cada adjunto suelto, para Tika, ClamAV y OCR. |
 | `scripts/fake-mail/verificar.js` | Sí | Compara la bandeja con el manifiesto (solo lectura, rol `mail_reader`). |
+| `scripts/fake-mail/probar-normalizar.js` | Sí | Ejecuta con Node el código del nodo `Normalizar` de `02` sobre todos los escenarios (sin n8n ni base de datos) y compara `has_attachments` y `attachments_meta` con el manifiesto. |
 | `tests/fixtures/spike-22/` | Sí | Correos `.eml` y salidas del spike #22 (formato real de los triggers). |
 
 ## Uso
@@ -22,7 +23,11 @@ node scripts/fake-mail/generar.js               # semilla por defecto: escribe g
 node scripts/fake-mail/generar.js --comprobar   # no escribe; falla si algo difiere de lo versionado
 node scripts/fake-mail/generar.js --seed otra   # solo escribe en generados/semilla-otra/ (incluido su manifiesto)
 node scripts/fake-mail/generar.js --grande      # además escribe el adjunto de 30 MiB de ADJ-GRANDE-01
+node scripts/fake-mail/probar-normalizar.js     # Normalizar de 02 contra el manifiesto, sin n8n
+node scripts/fake-mail/probar-normalizar.js --base origin/develop   # y fuera de los adjuntos, igual que esa ref
 ```
+
+`probar-normalizar.js` genera los escenarios en memoria (también los cifrados, que no toca el disco) y aplica el mismo código a la salida real de `parseRawEmail` del spike #22 (`tests/fixtures/spike-22`). Con `--base` avisa de qué correos cambian de `has_attachments` frente a esa ref y falla si cambia cualquier otro campo.
 
 Con la misma semilla, el resultado es idéntico byte a byte (mismos `sha256`), también entre versiones de Node: el deflate de PNG y PDF es propio (Huffman fijo) y no el `zlib` de Node, cuya salida puede variar entre versiones. La semilla solo cambia los identificadores (`id`, `threadId`, `Message-ID`, `conversationId`), el texto de relleno de `LARGO-01` y la textura de las imágenes; la verdad esperada no cambia.
 

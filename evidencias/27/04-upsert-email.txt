@@ -1,0 +1,48 @@
+# mail.upsert_email ignora attachments_meta y no cambia has_attachments al recargar (solo lectura, rol mail_reader)
+# Fecha: 2026-10-11  Rama: feat/27-has-attachments-meta  Base: 53ed985 + cambios de la HU #27
+# Node: v18.20.8  Datos: solo fake (example.test)
+# Comando: SET ROLE mail_reader; SELECT current_user; SELECT pg_get_functiondef('mail.upsert_email(jsonb)'::regprocedure);  (docker compose exec -T postgres psql)
+mail_reader
+CREATE OR REPLACE FUNCTION mail.upsert_email(p jsonb)
+ RETURNS TABLE(email_id bigint, inserted boolean)
+ LANGUAGE sql
+AS $function$
+    INSERT INTO mail.accounts (provider, address, kind)
+    VALUES (p->>'provider', lower(p->>'account'), coalesce(p->>'account_kind', 'personal'))
+    ON CONFLICT (provider, address) DO NOTHING;
+
+    INSERT INTO mail.emails AS e (
+        provider, account, message_id, internet_message_id, thread_id,
+        from_addr, from_name, to_addrs, cc_addrs, subject, snippet, body_text,
+        has_attachments, is_read, labels, received_at, raw)
+    VALUES (
+        p->>'provider',
+        lower(p->>'account'),
+        p->>'message_id',
+        p->>'internet_message_id',
+        p->>'thread_id',
+        lower(p->>'from_addr'),
+        p->>'from_name',
+        ARRAY(SELECT lower(jsonb_array_elements_text(coalesce(p->'to_addrs', '[]')))),
+        ARRAY(SELECT lower(jsonb_array_elements_text(coalesce(p->'cc_addrs', '[]')))),
+        p->>'subject',
+        p->>'snippet',
+        p->>'body_text',
+        coalesce((p->>'has_attachments')::boolean, false),
+        (p->>'is_read')::boolean,
+        ARRAY(SELECT jsonb_array_elements_text(coalesce(p->'labels', '[]'))),
+        coalesce((p->>'received_at')::timestamptz, now()),
+        p->'raw')
+    ON CONFLICT (provider, account, message_id) DO UPDATE SET
+        is_read    = EXCLUDED.is_read,
+        labels     = EXCLUDED.labels,
+        updated_at = now()
+    RETURNING e.id, (e.xmax = 0);
+$function$
+
+
+# Lectura:
+# - La función solo lee claves concretas de p (provider, account, account_kind, message_id, ..., has_attachments, raw):
+#   attachments_meta (y binary, que el nodo Postgres no envía) se ignoran. Es la misma definición que sql/init.sql:121-155.
+# - ON CONFLICT (provider, account, message_id) solo actualiza is_read, labels y updated_at: una segunda carga del
+#   mismo correo no crea fila nueva ni cambia has_attachments (criterio del duplicado; DUP-01 y la salida idéntica en 03).

@@ -1,0 +1,381 @@
+# Salida de Normalizar: has_attachments, attachments_meta y binary conservado
+# Fecha: 2026-10-11  Rama: feat/27-has-attachments-meta  Base: 53ed985 + cambios de la HU #27
+# Node: v18.20.8  Datos: solo fake (example.test)
+# Comando: node evid27.js (ejecuta el jsCode de workflows/02 con Node)
+
+## TXT-01 (gmail) — esperado has_attachments=false
+{
+  "has_attachments": false,
+  "attachments_meta": [],
+  "binary": "(sin binary)",
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+
+## ADJ-INLINE-PDF-01 (gmail) — esperado has_attachments=true
+{
+  "has_attachments": true,
+  "attachments_meta": [
+    {
+      "clave": "attachment_0",
+      "nombre": "logo-suministros.png",
+      "mime_declarado": "image/png",
+      "bytes": 4865,
+      "inline": true,
+      "cid": null,
+      "es_cuerpo": false
+    },
+    {
+      "clave": "attachment_1",
+      "nombre": "factura-FE-2026-0101.pdf",
+      "mime_declarado": "application/pdf",
+      "bytes": 2194,
+      "inline": false,
+      "cid": null,
+      "es_cuerpo": false
+    }
+  ],
+  "binary": {
+    "attachment_0": {
+      "fileName": "logo-suministros.png",
+      "mimeType": "image/png",
+      "bytes": 4865,
+      "igual_a_la_entrada": true
+    },
+    "attachment_1": {
+      "fileName": "factura-FE-2026-0101.pdf",
+      "mimeType": "application/pdf",
+      "bytes": 2194,
+      "igual_a_la_entrada": true
+    }
+  },
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+Sin descarga (sin binary ni _attachments_downloaded, cabecera "Content-Type: multipart/mixed; boundary=\"mh-0d900b1d69f4\""): has_attachments=true (esperado true), attachments_meta=[]
+
+## ADJ-ICONO-01 (gmail) — esperado has_attachments=false
+{
+  "has_attachments": false,
+  "attachments_meta": [
+    {
+      "clave": "attachment_0",
+      "nombre": "icono-48.png",
+      "mime_declarado": "image/png",
+      "bytes": 2515,
+      "inline": true,
+      "cid": null,
+      "es_cuerpo": false
+    },
+    {
+      "clave": "attachment_1",
+      "nombre": "icono-200.png",
+      "mime_declarado": "image/png",
+      "bytes": 9475,
+      "inline": true,
+      "cid": null,
+      "es_cuerpo": false
+    }
+  ],
+  "binary": {
+    "attachment_0": {
+      "fileName": "icono-48.png",
+      "mimeType": "image/png",
+      "bytes": 2515,
+      "igual_a_la_entrada": true
+    },
+    "attachment_1": {
+      "fileName": "icono-200.png",
+      "mimeType": "image/png",
+      "bytes": 9475,
+      "igual_a_la_entrada": true
+    }
+  },
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+Sin descarga (sin binary ni _attachments_downloaded, cabecera "Content-Type: multipart/related; boundary=\"mh-22f1fe4c99a7\""): has_attachments=false (esperado false), attachments_meta=[]
+
+## ADJ-MIXED-SIN-ADJ-01 (gmail) — esperado has_attachments=false
+{
+  "has_attachments": false,
+  "attachments_meta": [],
+  "binary": "(sin binary)",
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+Sin descarga (sin binary ni _attachments_downloaded, cabecera "Content-Type: multipart/mixed; boundary=\"mh-646bda31b4db\""): has_attachments=true (esperado true), attachments_meta=[]
+
+## ADJ-OUTLOOK-INCOH-01 (m365) — esperado has_attachments=false
+{
+  "has_attachments": false,
+  "attachments_meta": [
+    {
+      "clave": "attachment_0",
+      "nombre": "image001.png",
+      "mime_declarado": "image/png",
+      "bytes": 5486,
+      "inline": true,
+      "cid": "image001.png@01DC3F11.7B3C2D51",
+      "es_cuerpo": false
+    }
+  ],
+  "binary": {
+    "attachment_0": {
+      "fileName": "image001.png",
+      "mimeType": "image/png",
+      "bytes": 5486,
+      "igual_a_la_entrada": true
+    }
+  },
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+
+## ADJ-CID-NOMBRE-01 (outlook) — esperado has_attachments=true
+{
+  "has_attachments": true,
+  "attachments_meta": [
+    {
+      "clave": "attachment_0",
+      "nombre": "firma.png",
+      "mime_declarado": "image/png",
+      "bytes": 2526,
+      "inline": true,
+      "cid": "ii_k9fake01",
+      "es_cuerpo": false
+    },
+    {
+      "clave": "attachment_1",
+      "nombre": "orden-compra-OC-2026-077.pdf",
+      "mime_declarado": "application/pdf",
+      "bytes": 2012,
+      "inline": false,
+      "cid": null,
+      "es_cuerpo": false
+    }
+  ],
+  "binary": {
+    "attachment_0": {
+      "fileName": "firma.png",
+      "mimeType": "image/png",
+      "bytes": 2526,
+      "igual_a_la_entrada": true
+    },
+    "attachment_1": {
+      "fileName": "orden-compra-OC-2026-077.pdf",
+      "mimeType": "application/pdf",
+      "bytes": 2012,
+      "igual_a_la_entrada": true
+    }
+  },
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+
+## ADJ-NOMBRE-LARGO-01 (outlook) — esperado has_attachments=true
+{
+  "has_attachments": true,
+  "attachments_meta": [
+    {
+      "clave": "attachment_0",
+      "nombre": "Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia.txt",
+      "mime_declarado": "text/plain",
+      "bytes": 35,
+      "inline": false,
+      "cid": null,
+      "es_cuerpo": false
+    }
+  ],
+  "binary": {
+    "attachment_0": {
+      "fileName": "Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia.txt",
+      "mimeType": "text/plain",
+      "bytes": 35,
+      "igual_a_la_entrada": true
+    }
+  },
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+
+## ADJ-XLSX-01 (m365) — esperado has_attachments=true
+{
+  "has_attachments": true,
+  "attachments_meta": [
+    {
+      "clave": "attachment_0",
+      "nombre": "montos-octubre.xlsx",
+      "mime_declarado": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "bytes": 2991,
+      "inline": false,
+      "cid": null,
+      "es_cuerpo": false
+    }
+  ],
+  "binary": {
+    "attachment_0": {
+      "fileName": "montos-octubre.xlsx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "bytes": 2991,
+      "igual_a_la_entrada": true
+    }
+  },
+  "claves_json": [
+    "provider",
+    "message_id",
+    "internet_message_id",
+    "thread_id",
+    "from_addr",
+    "from_name",
+    "to_addrs",
+    "cc_addrs",
+    "subject",
+    "snippet",
+    "body_text",
+    "has_attachments",
+    "attachments_meta",
+    "is_read",
+    "labels",
+    "received_at",
+    "raw",
+    "account",
+    "account_kind"
+  ]
+}
+
+## DUP-01 (cargas: 2)
+Las 2 salidas son idénticas: true; has_attachments=false,false
