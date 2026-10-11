@@ -80,6 +80,7 @@ Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones
 node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/92 (misma semilla, mismos archivos)
 # Ejecuta "92 Cargar correos fake" en la UI y después:
 node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
+node scripts/fake-mail/probar-normalizar.js   # sin n8n: has_attachments y attachments_meta de 02 contra el manifiesto
 ```
 
 Para borrar los datos de `92`:
@@ -108,6 +109,7 @@ Detalles de la ingesta:
 - Solo entra correo que llegue **después** de publicar `01`. No hay importación del histórico.
 - Gmail excluye enviados y chats (`-in:sent -in:chats`). Outlook vigila solo la **Bandeja de entrada**. Ambos consultan cada 2 minutos.
 - Un mismo correo nunca se duplica: hay una clave única por proveedor, cuenta e id de mensaje.
+- `has_attachments` no cuenta las imágenes inline (D2). Gmail: es `true` si algún binario no aparece como imagen `data:` en el HTML; sin binarios descargados, solo si la cabecera es `multipart/mixed`. Outlook/M365: con binarios, `true` si alguno no es inline (por su `cid:` en el HTML); sin binarios, el `hasAttachments` de Graph. `Normalizar` conserva `binary` y añade `attachments_meta` (`clave`, `nombre`, `mime_declarado`, `bytes`, `inline`, `cid`, `es_cuerpo`), que no se guarda en la tabla.
 
 ## Reglas (`03 Reglas`)
 

@@ -1,0 +1,25 @@
+# Evidencia issue #195 paso 01
+# Comando: CP-27-06 - PR #150 @ bb23529
+# Fecha: 2026-10-11 17:29:54 -05:00
+# Rama: HEAD  Commit: bb23529
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> psql -U mail_reader -f h27.sql   # huella de las filas fake antes de la segunda carga
+ filas | claves | con_adjuntos |              huella
+-------+--------+--------------+----------------------------------
+    34 |     34 |           13 | eb33e6101fb4d13b0fe65dea6e0eda46
+(1 row)
+
+PS> n8n execute --id=mhCargaFake00092   # segunda carga de 92 con el 02 del PR publicado
+exit=0 Execution was successful:
+
+PS> psql -U mail_reader -f h27.sql   # huella despues: mismas filas y valores
+ filas | claves | con_adjuntos |              huella
+-------+--------+--------------+----------------------------------
+    34 |     34 |           13 | eb33e6101fb4d13b0fe65dea6e0eda46
+(1 row)
+
+PS> node cp27.js <repo> snap27-antes.txt todos
+ADJ-CID-NOMBRE-01         fake.outlook@example.test 1      true   true   true      OK
+ADJ-MIXED-SIN-ADJ-01      fake.gmail@example.test   1      false  false  false     OK
+grupo todos: 34 escenarios, 0 fallos

@@ -1,0 +1,73 @@
+# Evidencia issue #193 paso 01
+# Comando: CP-27-04 - PR #150 @ bb23529
+# Fecha: 2026-10-11 17:28:07 -05:00
+# Rama: HEAD  Commit: bb23529
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # recuento inicial
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
+
+PS> Get-Content b92.sql | docker compose exec -T postgres psql -U n8n -d n8n   # bloque de 92 del README
+DELETE 12
+DELETE 34
+DELETE 3
+
+PS> docker cp 02 (rama feat/27 @ bb23529) ; n8n import:workflow ; n8n publish:workflow --id=mhNormalizarGua2
+hash rama=940aeff2f1 fichero=940aeff2f1
+Importing 1 workflows...
+Successfully imported 1 workflow.
+Publishing workflow with ID: mhNormalizarGua2 (current version)
+mhNormalizarGua2  publicado  02 Normalizar y guardar
+
+PS> n8n execute --id=mhCargaFake00092   # proceso CLI: usa la versión publicada de 02
+exit=0 Execution was successful:
+ prefijo | accounts | emails | actions | notifications
+---------+----------+--------+---------+---------------
+ demo.   |        3 |      4 |       4 |             3
+ fake.   |        3 |     34 |      12 |             9
+(2 rows)
+
+PS> # has_attachments por proveedor tras la carga (mail_reader)
+ provider | has_attachments | count
+----------+-----------------+-------
+ gmail    | f               |    14
+ gmail    | t               |     8
+ outlook  | f               |     7
+ outlook  | t               |     5
+(4 rows)
+
+
+PS> node cp27.js <repo> snap27-antes.txt outlook-m365   # manifiesto vs mail.emails (mail_reader); 'antes' = carga con el 02 de develop
+escenario                 cuenta                    filas  antes  ahora  esperado  resultado
+TXT-02                    fake.outlook@example.test 1      false  false  false     OK
+HTML-TABLA-02             fake.outlook@example.test 1      false  false  false     OK
+HTML-OCULTO-01            fake.outlook@example.test 1      false  false  false     OK
+BOLETIN-01                fake.outlook@example.test 1      false  false  false     OK
+M365-FWD-01               fake.m365@example.test    1      false  false  false     OK
+ADJ-DOCX-01               fake.outlook@example.test 1      true   true   true      OK
+ADJ-XLSX-01               fake.m365@example.test    1      true   true   true      OK
+ADJ-DUP-01                fake.outlook@example.test 1      true   true   true      OK
+ADJ-NOMBRE-LARGO-01       fake.outlook@example.test 1      true   true   true      OK
+ADJ-OUTLOOK-INLINE-01     fake.outlook@example.test 1      false  false  false     OK
+ADJ-OUTLOOK-INCOH-01      fake.m365@example.test    1      true   false  false     OK  (cambia)
+ADJ-CID-NOMBRE-01         fake.outlook@example.test 1      true   true   true      OK
+grupo outlook-m365: 12 escenarios, 0 fallos
+
+PS> node scripts/fake-mail/probar-normalizar.js --base origin/develop   # cambios frente a develop
+Gmail con valor distinto de origin/develop (bug #28 corregido):
+  ADJ-PDF-01: origin/develop false -> true
+  ADJ-PDF-ESCANEADO-01: origin/develop false -> true
+  ADJ-INLINE-PDF-01: origin/develop false -> true
+  ADJ-RECIBO-01: origin/develop false -> true
+  ADJ-ICS-01: origin/develop false -> true
+  ADJ-ZIP-01: origin/develop false -> true
+  ADJ-ZIP-CIFRADO-01: origin/develop false -> true
+  ADJ-PDF-CIFRADO-01: origin/develop false -> true
+  ADJ-GRANDE-01: origin/develop false -> true
+  ADJ-21-ADJUNTOS-01: origin/develop false -> true
+  ADJ-MZ-01: origin/develop false -> true
+ok  50 casos (escenarios fake y spike #22) y 47 adjuntos coinciden con sus manifiestos; sin cambios frente a origin/develop fuera de has_attachments y attachments_meta.

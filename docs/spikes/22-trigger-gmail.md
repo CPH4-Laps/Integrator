@@ -101,6 +101,8 @@ Implementación de referencia, sin dependencias y lista para el nodo Code: [`tes
 
 **Outlook:** `has_attachments = hasAttachments` (sin cambios). En `attachments_meta`, un binario es inline si su nombre aparece como `cid:<nombre>` en el HTML.
 
+> Implementado en `02 Normalizar` (#27) con los dos ajustes de QA de #29: en Outlook, si hay binarios, `has_attachments` es `true` solo si alguno no es inline (si no hay binarios, `hasAttachments`); y los `cid:` que no coinciden con ningún nombre se asignan a las imágenes restantes, de menor a mayor tamaño. En Outlook, `cid` guarda el `cid:` emparejado. Prueba: `node scripts/fake-mail/probar-normalizar.js`.
+
 `attachments_meta` por binario: `{ clave, nombre, mime_declarado, bytes, inline, cid: null, es_cuerpo }`. El `cid` **no se puede recuperar** en Gmail (mailparser lo sustituye) ni en Outlook (el nodo no lo devuelve): queda `null`.
 
 Resultado sobre el fixture (salida real de `parseRawEmail`), igual al manifiesto en los 22 casos:
