@@ -345,7 +345,7 @@ GRANT EXECUTE ON FUNCTION mail.search_semantic(jsonb) TO mail_reader;
 
 ### 3.4 Cómo pasar a pgvector sin perder datos
 
-En la misma base de datos viven `mail.*` **y** las tablas internas de n8n (credenciales cifradas con `N8N_ENCRYPTION_KEY`). Antes de cualquier opción: `pg_dumpall` completo a un archivo fuera del volumen.
+En la misma base de datos viven `mail.*` **y** las tablas internas de n8n (credenciales cifradas con `N8N_ENCRYPTION_KEY`). Antes de cualquier opción: `pg_dumpall` completo a un archivo fuera del volumen. Igual que hace `scripts/backup.ps1`, el volcado se escribe dentro del contenedor (`-f`) y se saca con `docker cp`. Nunca con `>` en Windows PowerShell 5.1, que lo guarda en UTF-16 con los acentos corruptos (#165). `backup.ps1` usa `pg_dump` de la base y no incluye los roles, que en el mismo stack ya existen.
 
 - **Opción A (recomendada): imagen propia basada en `postgres:17-alpine` con pgvector compilado** (`v0.8.7` es el último tag **[V]**). Se reutiliza el **mismo volumen** `pg_data` sin mover datos; basta con `CREATE EXTENSION vector`. Requiere un `Dockerfile` nuevo (`docker/postgres/Dockerfile`) y conexión a Internet solo durante el build.
 - **Opción B: cambiar a `pgvector/pgvector:pg17`.** Esa imagen se basa en Debian (glibc) y la actual en Alpine (musl). Reutilizar el directorio de datos puede dejar inconsistentes los índices sobre texto por el cambio de ordenación (collation) **[E]**. Por eso, en esta opción hay que hacer volcado y restauración:
