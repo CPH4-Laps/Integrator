@@ -1,0 +1,36 @@
+# Evidencia issue #179 paso 01
+# Comando: CP-35-02 - PR #167 @ 974bef7
+# Fecha: 2026-10-11 17:10:44 -05:00
+# Rama: HEAD  Commit: 974bef7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # antes: recuentos (superusuario, solo SELECT) y copias en backups\
+ cuentas | correos | acciones | notif | migraciones |            ultima
+---------+---------+----------+-------+-------------+-------------------------------
+       6 |      38 |       16 |    12 |           1 | 2026-10-11 22:09:45.012094+00
+(1 row)
+mailhub-20261011-170943-antes-de-001-adjuntos.dump
+
+PS> .\scripts\migrate.ps1   # 2ª ejecución, igual que la invoca bootstrap.ps1 (sin parámetros)
+Migraciones: ninguna pendiente (1 aplicadas).
+exit=0
+
+PS> .\scripts\migrate.ps1 -List
+aplicada   001-adjuntos
+exit=0
+
+PS> # después: recuentos y copias en backups\ (sin cambios)
+ cuentas | correos | acciones | notif | migraciones |            ultima
+---------+---------+----------+-------+-------------+-------------------------------
+       6 |      38 |       16 |    12 |           1 | 2026-10-11 22:09:45.012094+00
+(1 row)
+mailhub-20261011-170943-antes-de-001-adjuntos.dump
+
+PS> Select-String scripts\bootstrap.ps1 -Pattern "migrate|compose up|credentials ="
+  40: Invoke-Docker compose --profile ai up -d
+  42: Invoke-Docker compose up -d
+  58: & (Join-Path $PSScriptRoot 'migrate.ps1')
+  60: $credentials = @(
+
+PS> # nota
+No se ejecuta bootstrap.ps1 completo: desde el worktree de QA (sin .env) su "compose up -d" recrearía los contenedores con variables vacías y reimportaría los workflows sobre la validación de #162. La línea 58 invoca migrate.ps1 sin parámetros, que es exactamente la 2ª ejecución de arriba.

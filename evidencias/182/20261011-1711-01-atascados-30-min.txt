@@ -1,0 +1,48 @@
+# Evidencia issue #182 paso 01
+# Comando: CP-35-05 - PR #167 @ 974bef7
+# Fecha: 2026-10-11 17:11:32 -05:00
+# Rama: HEAD  Commit: 974bef7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec -i postgres psql -e < cp3505.sql   # superusuario + SET ROLE mail_app, BEGIN ... ROLLBACK
+BEGIN;
+BEGIN
+SET ROLE mail_app;
+SET
+SELECT id AS eid FROM mail.emails WHERE account = 'fake.outlook@example.test' ORDER BY id LIMIT 1
+SELECT mail.register_attachments(jsonb_build_object('email_id', 284, 'attachments', jsonb_build_array(
+  jsonb_build_object('part_index', 910, 'filename', 'qa-cp35-05-31min.pdf', 'size_bytes', 10, 'sha256', repeat('d', 64)),
+  jsonb_build_object('part_index', 911, 'filename', 'qa-cp35-05-29min.pdf', 'size_bytes', 10, 'sha256', repeat('e', 64))))) AS registro;
+                   registro
+-----------------------------------------------
+ {"alerts": 0, "email_id": 284, "inserted": 2}
+(1 row)
+SELECT part_index, status, attempts FROM mail.claim_attachments('pending', 'scanning') ORDER BY 1;
+ part_index |  status  | attempts
+------------+----------+----------
+        910 | scanning |        1
+        911 | scanning |        1
+(2 rows)
+UPDATE mail.attachments SET updated_at = now() - interval '31 minutes' WHERE email_id = 284 AND part_index = 910;
+UPDATE 1
+UPDATE mail.attachments SET updated_at = now() - interval '29 minutes' WHERE email_id = 284 AND part_index = 911;
+UPDATE 1
+SELECT part_index, status, round(extract(epoch FROM now() - updated_at) / 60) AS minutos_parado FROM mail.attachments WHERE email_id = 284 ORDER BY 1;
+ part_index |  status  | minutos_parado
+------------+----------+----------------
+        910 | scanning |             31
+        911 | scanning |             29
+(2 rows)
+-- criterio 5: claim_attachments(pending, scanning) recupera solo el de 31 min
+SELECT part_index, status, attempts FROM mail.claim_attachments('pending', 'scanning') ORDER BY 1;
+ part_index |  status  | attempts
+------------+----------+----------
+        910 | scanning |        2
+(1 row)
+ROLLBACK;
+ROLLBACK
+SELECT count(*) AS adjuntos_tras_rollback FROM mail.attachments;
+ adjuntos_tras_rollback
+------------------------
+                      0
+(1 row)

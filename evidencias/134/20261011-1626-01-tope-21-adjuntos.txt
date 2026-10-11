@@ -1,0 +1,20 @@
+# Evidencia issue #134 paso 01
+# Comando: CP-13-08 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:26:17 -05:00
+# Rama: HEAD  Commit: ee5071e
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node %TEMP%\qab\cp1308.js   # fixture de 21, control de 20 y estados esperados
+# Paso 1: fixture ADJ-21-ADJUNTOS-01 (formato de salida del Gmail Trigger con descarga de adjuntos)
+binarios attachment_N: 21  (attachment_0 .. attachment_20)
+Content-Type: Content-Type: multipart/mixed; boundary="mh-4b284a19bb99"
+_attachments_downloaded=true cuenta=fake.gmail@example.test
+adjuntos del manifiesto: 21; binarios del fixture con nombre y sha256 iguales al manifiesto: 21
+# Paso 2: escenario de control con 20 adjuntos
+escenarios con exactamente 20 adjuntos: 0
+mayores: ADJ-21-ADJUNTOS-01=21, ADJ-ICONO-01=2, ADJ-INLINE-PDF-01=2, ADJ-CID-NOMBRE-01=2
+# Paso 3: comportamiento esperado (seccion 5.1: "> 20 adjuntos -> unscannable / too_large; no se guarda el binario")
+estados de los 21: {"unscannable/too_large":21}
+esperado del correo: filas=1 has_attachments=true cargas=1
+otros escenarios con too_large (salvo el de 30 MiB): 0
+workflow 92: menciones de nota-NN.txt = 21 (el escenario se carga con sus 21 binarios)

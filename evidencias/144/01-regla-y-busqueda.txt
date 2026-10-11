@@ -1,0 +1,14 @@
+# Regla reenvio-ejemplo de 03
+## Antes (fix/138, base de esta rama)
+condición: ={{ $json.from_addr || '' }} endsWith "@ejemplo-banco.com"
+forward_to: ={{ ["contabilidad@ejemplo.com"] }}
+
+## Después
+condición: ={{ $json.from_addr || '' }} endsWith "@banco.example.test"
+forward_to: ={{ ["contabilidad@example.test"] }}
+
+# Criterio 1: ejemplo-banco.com y ejemplo.com en workflows/ y tests/fixtures/
+$ git grep -n -E ejemplo-banco\.com|ejemplo\.com -- workflows tests/fixtures   (en Integrator-dev144)
+(código de salida 1: sin coincidencias)
+
+Nota: tests/fixtures/manifiesto.json y workflows/92 (M365-FWD-01) llegan con #145, que aún no está fusionado; ver #144.

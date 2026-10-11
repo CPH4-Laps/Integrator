@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Levanta el stack, crea en n8n las credenciales de Postgres y del servidor MCP, e importa los workflows.
+  Levanta el stack, aplica las migraciones SQL pendientes, crea en n8n las credenciales de Postgres y del
+  servidor MCP, e importa los workflows.
 
 .DESCRIPTION
   Es idempotente: reimportar sobrescribe las credenciales y workflows con el mismo id.
@@ -52,6 +53,9 @@ if (-not $ok) { throw 'n8n no respondio a tiempo. Revisa: docker compose logs n8
 # /home/node/.n8n-files no existe en la imagen: el volumen mail_files nuevo queda como root:root
 # y el usuario node no podria escribir. El dueno se guarda en el volumen, asi que basta una vez.
 Invoke-Docker compose exec -T -u root n8n chown node:node /home/node/.n8n-files
+
+# init.sql solo corre con el volumen vacio; el resto del esquema llega por sql/migrations (solo las pendientes).
+& (Join-Path $PSScriptRoot 'migrate.ps1')
 
 $credentials = @(
     @{

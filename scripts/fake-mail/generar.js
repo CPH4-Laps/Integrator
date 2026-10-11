@@ -1,37 +1,51 @@
-// Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]
+// Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar] [--grande]
+//      node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)
 //
 // Genera correos fake deterministas con la forma que entregan los triggers de n8n 2.42.6
 // (Gmail con simple:false, salida de parseRawEmail, y Microsoft Graph con output raw), más los
-// campos _account/_provider/_account_kind que añade "01 Ingesta de correo".
+// campos _account/_provider/_account_kind que añade "01 Ingesta de correo". Los escenarios ADJ-*
+// llevan además los binarios attachment_N como los entrega el trigger al descargar adjuntos.
 //
 // Con la semilla por defecto escribe:
-//   tests/fixtures/generados/<ID>.json          (no versionado)
-//   tests/fixtures/manifiesto.json              (verdad conocida de cada escenario, versionado)
-//   workflows/92-cargar-correos-fake.json       (los mismos correos embebidos, versionado)
+//   tests/fixtures/generados/<ID>.json                 item de n8n { json, binary } (no versionado)
+//   tests/fixtures/generados/adjuntos/<ID>/<archivo>   cada adjunto suelto (no versionado)
+//   tests/fixtures/manifiesto.json                     verdad conocida de cada escenario (versionado)
+//   workflows/92-cargar-correos-fake.json              los correos que se cargan, embebidos (versionado)
 // Con otra semilla solo escribe en tests/fixtures/generados/semilla-<semilla>/ (incluido su manifiesto).
 // --comprobar no escribe nada: regenera en memoria y falla si algo difiere de lo que hay en disco.
+// --grande escribe también el adjunto de 30 MiB de ADJ-GRANDE-01 (por defecto solo se calcula su sha256).
+// --cifrados escribe solo ADJ-ZIP-CIFRADO-01 y ADJ-PDF-CIFRADO-01 en <directorio>; se niega a hacerlo
+// fuera de un contenedor para que esos archivos nunca toquen el disco de Windows.
 //
-// Sin dependencias externas. Solo dominios example.test (RFC 2606); la única excepción es el remitente
-// de M365-FWD-01, que necesita el dominio de la regla de ejemplo "reenvio-ejemplo" de 03 Reglas.
+// Sin dependencias externas. Solo dominios example.test (RFC 2606), también el remitente de M365-FWD-01,
+// que coincide con la regla de ejemplo "reenvio-ejemplo" de 03 Reglas (@banco.example.test, #144).
 'use strict';
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { escenariosAdjuntos, MIB } = require('./adjuntos');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const SEMILLA_POR_DEFECTO = 'mailhub-fake-v1';
 const MAX_BODY = 20000;
-const USO = 'Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar]';
+const VOLUMEN_CIFRADOS = 'mh-fixtures-cifrados';
+const USO = 'Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar] [--grande]\n'
+  + '     node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)';
 
 function leerArgumentos(argv) {
-  const opciones = { semilla: SEMILLA_POR_DEFECTO, comprobar: false };
+  const opciones = { semilla: SEMILLA_POR_DEFECTO, comprobar: false, grande: false, cifrados: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--seed') {
       opciones.semilla = argv[++i];
       if (!opciones.semilla || opciones.semilla.startsWith('--')) throw new Error('--seed necesita un valor');
     } else if (argv[i] === '--comprobar') {
       opciones.comprobar = true;
+    } else if (argv[i] === '--grande') {
+      opciones.grande = true;
+    } else if (argv[i] === '--cifrados') {
+      opciones.cifrados = argv[++i];
+      if (!opciones.cifrados || opciones.cifrados.startsWith('--')) throw new Error('--cifrados necesita un directorio');
     } else {
       throw new Error(`Argumento desconocido: ${argv[i]}`);
     }
@@ -103,6 +117,63 @@ function htmlAPreview(html) {
 }
 
 // ---------------------------------------------------------------------------
+// Binarios con la forma de n8n
+// ---------------------------------------------------------------------------
+
+function tamanoLegible(bytes) {
+  if (bytes < 1000) return `${bytes} B`;
+  const unidades = ['kB', 'MB', 'GB'];
+  let valor = bytes / 1000;
+  let u = 0;
+  while (valor >= 1000 && u < unidades.length - 1) { valor /= 1000; u++; }
+  return `${Number(valor.toPrecision(3))} ${unidades[u]}`;
+}
+
+function tipoArchivo(mime) {
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('text/')) return 'text';
+  if (mime === 'application/pdf') return 'pdf';
+  return undefined;
+}
+
+// Nombre seguro para escribir el adjunto en disco (NTFS no admite más de 255 caracteres).
+const nombreEnDisco = (a, i) => (a.nombre.length > 120 ? `adjunto-${i}${path.extname(a.nombre)}` : a.nombre);
+const rutaAdjunto = (e, a, i) => `generados/adjuntos/${e.id}/${nombreEnDisco(a, i)}`;
+
+// Los adjuntos de más de 1 MiB no se incrustan en base64: el item apunta al archivo suelto.
+function binarioN8n(e, a, i) {
+  const binario = {
+    mimeType: a.mime,
+    fileType: tipoArchivo(a.mime),
+    fileExtension: path.extname(a.nombre).slice(1).toLowerCase(),
+    fileName: a.nombre,
+    fileSize: tamanoLegible(a.datos.length),
+    bytes: a.datos.length,
+  };
+  if (!binario.fileType) delete binario.fileType;
+  if (a.datos.length > MIB) binario.fixture = rutaAdjunto(e, a, i);
+  else binario.data = a.datos.toString('base64');
+  return binario;
+}
+
+const descargados = (e) => (e.adjuntos || []).filter((a) => a.descargado !== false);
+
+function binariosN8n(e, adjuntos) {
+  const salida = {};
+  adjuntos.forEach((a) => { salida[`attachment_${Object.keys(salida).length}`] = binarioN8n(e, a, e.adjuntos.indexOf(a)); });
+  return salida;
+}
+
+// Content-Type de la cabecera de Gmail: es lo único que mira la regla cuando no hay binarios (spike #22).
+function tipoContenidoGmail(e) {
+  const adjuntos = e.adjuntos || [];
+  if (e.contentType) return e.contentType;
+  if (adjuntos.some((a) => !a.inline)) return 'multipart/mixed';
+  if (adjuntos.length) return 'multipart/related';
+  return e.html ? 'multipart/alternative' : null;
+}
+
+// ---------------------------------------------------------------------------
 // Constructores por proveedor
 // ---------------------------------------------------------------------------
 
@@ -111,6 +182,7 @@ function correoGmail(e, azar, ms) {
   const dominio = e.de.direccion.split('@')[1];
   const messageId = `<${azar.hex(`${e.id}:mid`, 24)}@${dominio}>`;
   const boundary = `mh-${azar.hex(`${e.id}:boundary`, 12)}`;
+  const tipo = tipoContenidoGmail(e);
   const headers = {
     from: `From: ${cabeceraDireccion(e.de)}`,
     to: `To: ${e.cuenta.direccion}`,
@@ -118,12 +190,18 @@ function correoGmail(e, azar, ms) {
     date: `Date: ${fechaRfc2822Bogota(ms)}`,
     'message-id': `Message-ID: ${messageId}`,
     'mime-version': 'MIME-Version: 1.0',
-    'content-type': e.html
-      ? `Content-Type: multipart/alternative; boundary="${boundary}"`
-      : 'Content-Type: text/plain; charset=utf-8',
+    'content-type': tipo ? `Content-Type: ${tipo}; boundary="${boundary}"` : 'Content-Type: text/plain; charset=utf-8',
   };
+  const adjuntos = e.adjuntos || [];
   const tamano = Object.values(headers).reduce((n, linea) => n + Buffer.byteLength(linea) + 2, 2)
-    + Buffer.byteLength(e.texto) + (e.html ? Buffer.byteLength(e.html) + 200 : 0);
+    + Buffer.byteLength(e.texto) + (e.html ? Buffer.byteLength(e.html) + 200 : 0)
+    + adjuntos.reduce((n, a) => n + Math.ceil(a.datos.length / 3) * 4 + 200, 0);
+
+  // mailparser sustituye cada cid: de una imagen inline por un data: URI en el html (spike #22, G4).
+  let html = e.html;
+  for (const a of adjuntos) {
+    if (html && a.inline && a.cid) html = html.split(`cid:${a.cid}`).join(`data:${a.mime};base64,${a.datos.toString('base64')}`);
+  }
 
   const json = {
     id,
@@ -132,7 +210,7 @@ function correoGmail(e, azar, ms) {
     sizeEstimate: tamano,
     headers,
   };
-  if (e.html) json.html = e.html;
+  if (html) json.html = html;
   json.text = e.texto;
   json.textAsHtml = textoAHtml(e.texto);
   json.subject = e.asunto;
@@ -140,8 +218,9 @@ function correoGmail(e, azar, ms) {
   json.to = direccionMailparser(e.cuenta);
   json.from = direccionMailparser(e.de);
   json.messageId = messageId;
-  if (!e.html) json.html = false;
-  return { json, messageIdProveedor: id };
+  if (!html) json.html = false;
+  const binary = adjuntos.length ? binariosN8n(e, descargados(e)) : null;
+  return { json, binary, messageIdProveedor: id };
 }
 
 function correoGraph(e, azar, ms) {
@@ -149,13 +228,16 @@ function correoGraph(e, azar, ms) {
   const dominio = e.de.direccion.split('@')[1];
   const contenido = e.html || e.texto;
   const persona = (p) => ({ emailAddress: { name: p.nombre || p.direccion, address: p.direccion } });
+  // Graph excluye las imágenes inline de hasAttachments; el trigger solo descarga si es true, y entonces
+  // descarga todas, inline incluidas (spike #22, sección 4).
+  const hasAttachments = e.hasAttachmentsGraph ?? (e.adjuntos || []).some((a) => !a.inline);
   const json = {
     id,
     createdDateTime: isoGraph(ms),
     lastModifiedDateTime: isoGraph(ms),
     receivedDateTime: isoGraph(ms),
     sentDateTime: isoGraph(ms - 30000),
-    hasAttachments: false,
+    hasAttachments,
     internetMessageId: `<${azar.hex(`${e.id}:mid`, 24)}@${dominio}>`,
     subject: e.asunto,
     bodyPreview: (e.html ? htmlAPreview(e.html) : e.texto.replace(/\s+/g, ' ').trim()).slice(0, 255),
@@ -171,11 +253,12 @@ function correoGraph(e, azar, ms) {
     categories: [],
     flag: { flagStatus: 'notFlagged' },
   };
-  return { json, messageIdProveedor: id };
+  const binary = hasAttachments ? binariosN8n(e, descargados(e)) : null;
+  return { json, binary, messageIdProveedor: id };
 }
 
 // ---------------------------------------------------------------------------
-// Catálogo de escenarios (texto y HTML; los de adjuntos y EICAR son de #13 y #18)
+// Catálogo de escenarios de texto y HTML (los de adjuntos están en adjuntos.js; el EICAR es de #18)
 // ---------------------------------------------------------------------------
 
 const CUENTAS = {
@@ -379,8 +462,8 @@ function escenarios(azar) {
       id: 'M365-FWD-01',
       descripcion: 'Correo de la cuenta m365 que coincide con la regla de reenvío: etiqueta y alerta, pero nunca se encola forward.',
       cuenta: CUENTAS.m365,
-      // Dominio impuesto por la regla de ejemplo "reenvio-ejemplo" de 03 Reglas (endsWith @ejemplo-banco.com).
-      de: { nombre: 'Banco Ejemplo Ficticio', direccion: 'alertas@ejemplo-banco.com' },
+      // Dominio de la regla de ejemplo "reenvio-ejemplo" de 03 Reglas (endsWith @banco.example.test).
+      de: { nombre: 'Banco Ejemplo Ficticio', direccion: 'alertas@banco.example.test' },
       asunto: 'Extracto de octubre disponible',
       texto: 'Su extracto del periodo 01/10/2026 a 15/10/2026 ya está disponible en la banca en línea.\n\nBanco Ejemplo (ficticio)\n',
       esperado: {
@@ -388,7 +471,7 @@ function escenarios(azar) {
         tags: ['reenviado'],
         notificaciones: ['Correo del banco en fake.m365@example.test: Extracto de octubre disponible'],
         acciones: [],
-        nota: 'La regla pide forward a contabilidad@ejemplo.com; la política m365 de 03 lo descarta.',
+        nota: 'La regla pide forward a contabilidad@example.test; la política m365 de 03 lo descarta.',
       },
     },
     {
@@ -436,8 +519,9 @@ function workflow92(items) {
     .map((c) => `('${c.proveedor}', '${c.direccion}', '${c.tipo}', false)`).join(',\n       ');
   const codigo = '// Generado por scripts/fake-mail/generar.js con la semilla por defecto. No lo edites a mano:\n'
     + '// vuelve a ejecutar el generador. Verdad conocida de cada escenario: tests/fixtures/manifiesto.json.\n'
+    + '// Cada correo es un item { json, binary }; binary trae los adjuntos attachment_N en base64.\n'
     + `const correos = [\n${items.map((i) => `  ${jsonAscii(i)}`).join(',\n')}\n];\n\n`
-    + 'return correos.map((json) => ({ json }));\n';
+    + 'return correos;\n';
 
   return {
     id: 'mhCargaFake00092',
@@ -458,6 +542,7 @@ function workflow92(items) {
             + 'Carga los escenarios de `tests/fixtures/manifiesto.json` en las cuentas `fake.*@example.test` y les aplica las reglas.\n\n'
             + '- Las cuentas se crean **desactivadas** antes de guardar, así `04 Ejecutor` nunca toma sus acciones.\n'
             + '- `DUP-01` va dos veces: debe quedar una sola fila.\n'
+            + '- Los `ADJ-*` llevan sus adjuntos como binarios `attachment_N`; los cifrados y el de 30 MiB no se cargan aquí.\n'
             + '- `Comprobar` debe mostrar `acciones_done = 0`, `forward_m365 = 0` y `cuentas_fake_activas = 0`.\n'
             + '- Generado por `scripts/fake-mail/generar.js`: no lo edites a mano.',
         },
@@ -565,87 +650,153 @@ function workflow92(items) {
 // Generación
 // ---------------------------------------------------------------------------
 
-const sha256 = (texto) => crypto.createHash('sha256').update(texto, 'utf8').digest('hex');
+const sha256 = (contenido) => crypto.createHash('sha256').update(contenido).digest('hex');
 const aJson = (valor) => `${JSON.stringify(valor, null, 2)}\n`;
 
+const CAMPOS_EXTRA_ADJUNTO = ['dimensiones', 'paginas', 'caracteres_capa_texto', 'reutiliza_texto_de', 'alerta', 'descargado', 'montos', 'fechas'];
+
+function adjuntoManifiesto(e, a, i, clave, ubicacion) {
+  const salida = {
+    clave,
+    nombre: a.nombre,
+    mime_declarado: a.mime,
+    mime_real: a.mime_real || a.mime,
+    sha256: sha256(a.datos),
+    bytes: a.datos.length,
+    inline: a.inline === true,
+    cid: a.cid || null,
+    estado: a.estado,
+    motivo: a.motivo,
+    ruta: a.ruta,
+  };
+  for (const campo of CAMPOS_EXTRA_ADJUNTO) if (a[campo] !== undefined) salida[campo] = a[campo];
+  salida.archivo = ubicacion(rutaAdjunto(e, a, i));
+  return salida;
+}
+
+// archivos: lo que se escribe en el host. contenedor: lo que solo se escribe con --cifrados.
+// grandes: lo que solo se escribe con --grande. Las claves son rutas relativas a tests/fixtures.
 function generar(semilla) {
   const azar = crearAzar(semilla);
   const archivos = new Map();
+  const contenedor = new Map();
+  const grandes = new Map();
   const items = [];
   const manifiesto = {
-    version: 1,
+    version: 2,
     semilla,
     generador: 'scripts/fake-mail/generar.js',
     formato: {
+      archivo: 'Un item de n8n { json, binary } por escenario; binary solo existe si el trigger descargó adjuntos',
       gmail: 'Salida del trigger de Gmail de n8n 2.42.6 con simple:false (parseRawEmail; ver docs/spikes/22-trigger-gmail.md)',
       outlook: 'Mensaje de Microsoft Graph tal como lo entrega el trigger de Outlook con output raw',
+      binario: 'attachment_N con mimeType, fileType, fileExtension, fileName, fileSize, bytes y data (base64); > 1 MiB: fixture en lugar de data',
+    },
+    contenedor: {
+      volumen: VOLUMEN_CIFRADOS,
+      escenarios: 'Los marcados con archivo contenedor:... solo existen dentro de ese volumen Docker (ver tests/fixtures/README.md)',
     },
     cuentas: Object.values(CUENTAS).map((c) => ({ direccion: c.direccion, proveedor: c.proveedor, tipo: c.tipo })),
     escenarios: [],
   };
 
-  escenarios(azar).forEach((e, indice) => {
+  [...escenarios(azar), ...escenariosAdjuntos(azar, CUENTAS)].forEach((e, indice) => {
     const ms = BASE_UTC + indice * 5 * 60000;
-    const { json, messageIdProveedor } = e.cuenta.proveedor === 'gmail' ? correoGmail(e, azar, ms) : correoGraph(e, azar, ms);
-    const item = { ...json, _account: e.cuenta.direccion, _provider: e.cuenta.proveedor, _account_kind: e.cuenta.tipo };
+    const { json, binary, messageIdProveedor } = e.cuenta.proveedor === 'gmail' ? correoGmail(e, azar, ms) : correoGraph(e, azar, ms);
+    const datos = { ...json, _account: e.cuenta.direccion, _provider: e.cuenta.proveedor, _account_kind: e.cuenta.tipo };
+    if (e.adjuntos) datos._attachments_downloaded = true;
+    const item = binary ? { json: datos, binary } : { json: datos };
     const contenido = aJson(item);
+    const destino = e.soloContenedor ? contenedor : archivos;
+    const ubicacion = (relativa) => (e.soloContenedor ? `contenedor:${relativa}` : relativa);
     const archivo = `generados/${e.id}.json`;
-    archivos.set(archivo, contenido);
+    destino.set(archivo, contenido);
 
-    const cargas = e.cargas || 1;
+    const claves = new Map(Object.entries(binary || {}).map(([clave, bin]) => [bin.fileName, clave]));
+    const adjuntos = (e.adjuntos || []).map((a, i) => {
+      const relativa = rutaAdjunto(e, a, i);
+      (a.datos.length > MIB ? grandes : destino).set(relativa, a.datos);
+      return adjuntoManifiesto(e, a, i, claves.get(a.nombre) || null, ubicacion);
+    });
+
+    const cargas = e.cargas ?? (e.soloContenedor || e.grande ? 0 : 1);
     for (let i = 0; i < cargas; i++) items.push(item);
+
+    const esperado = {
+      filas: cargas > 0 ? 1 : 0,
+      has_attachments: false,
+      is_read: e.cuenta.proveedor === 'gmail' ? !(e.etiquetas || ['UNREAD']).includes('UNREAD') : e.leido === true,
+      adjuntos,
+      montos: [],
+      fechas: [],
+      riesgos: [],
+      ...e.esperado,
+    };
+    if (e.adjuntos && e.cuenta.proveedor === 'gmail') {
+      esperado.has_attachments_sin_descarga = /^multipart\/mixed\b/.test(tipoContenidoGmail(e) || '');
+    }
 
     manifiesto.escenarios.push({
       id: e.id,
       descripcion: e.descripcion,
+      ...(e.tarea ? { tarea: e.tarea } : {}),
       proveedor: e.cuenta.tipo === 'm365' ? 'm365' : e.cuenta.proveedor,
       cuenta: e.cuenta.direccion,
-      archivo,
+      archivo: ubicacion(archivo),
       sha256: sha256(contenido),
       message_id: messageIdProveedor,
       asunto: e.asunto,
       remitente: e.de.direccion,
       cargas,
-      esperado: {
-        filas: 1,
-        has_attachments: false,
-        is_read: e.cuenta.proveedor === 'gmail' ? !(e.etiquetas || ['UNREAD']).includes('UNREAD') : e.leido === true,
-        adjuntos: [],
-        montos: [],
-        fechas: [],
-        riesgos: [],
-        ...e.esperado,
-      },
+      esperado,
     });
   });
 
-  return { archivos, manifiesto, workflow: workflow92(items) };
+  return { archivos, contenedor, grandes, manifiesto, workflow: workflow92(items) };
 }
 
 function escribir(ruta, contenido) {
   fs.mkdirSync(path.dirname(ruta), { recursive: true });
-  fs.writeFileSync(ruta, contenido, 'utf8');
+  fs.writeFileSync(ruta, contenido);
 }
 
 const normalizar = (texto) => texto.replace(/\r\n/g, '\n');
+const igual = (ruta, contenido) => (Buffer.isBuffer(contenido)
+  ? fs.readFileSync(ruta).equals(contenido)
+  : normalizar(fs.readFileSync(ruta, 'utf8')) === contenido);
+
+function escribirCifrados(directorio, contenedor) {
+  if (!fs.existsSync('/.dockerenv') && !fs.existsSync('/run/.containerenv')) {
+    throw new Error('--cifrados solo se ejecuta dentro de un contenedor: esos archivos no deben tocar el disco del host.');
+  }
+  for (const [relativa, contenido] of contenedor) {
+    const ruta = path.join(directorio, relativa.replace(/^generados\//, ''));
+    escribir(ruta, contenido);
+    console.log(`${sha256(contenido)}  ${ruta}`);
+  }
+  console.log(`\n${contenedor.size} archivos cifrados escritos en ${directorio}.`);
+}
 
 function main() {
   const opciones = leerArgumentos(process.argv.slice(2));
   const porDefecto = opciones.semilla === SEMILLA_POR_DEFECTO;
-  const { archivos, manifiesto, workflow } = generar(opciones.semilla);
+  const { archivos, contenedor, grandes, manifiesto, workflow } = generar(opciones.semilla);
+  if (opciones.cifrados) {
+    escribirCifrados(opciones.cifrados, contenedor);
+    return;
+  }
   const fixtures = path.join(RAIZ, 'tests', 'fixtures');
   const base = porDefecto ? fixtures : path.join(fixtures, 'generados', `semilla-${opciones.semilla.replace(/[^A-Za-z0-9_-]/g, '_')}`);
+  const destino = (relativa) => (porDefecto ? path.join(fixtures, relativa) : path.join(base, relativa.replace(/^generados\//, '')));
 
   const salidas = new Map();
-  for (const [relativa, contenido] of archivos) {
-    salidas.set(porDefecto ? path.join(fixtures, relativa) : path.join(base, path.basename(relativa)), contenido);
-  }
+  for (const [relativa, contenido] of archivos) salidas.set(destino(relativa), contenido);
+  if (opciones.grande) for (const [relativa, contenido] of grandes) salidas.set(destino(relativa), contenido);
   salidas.set(path.join(base, 'manifiesto.json'), aJson(manifiesto));
   if (porDefecto) salidas.set(path.join(RAIZ, 'workflows', '92-cargar-correos-fake.json'), aJson(workflow));
 
   if (opciones.comprobar) {
-    const distintos = [...salidas].filter(([ruta, contenido]) => !fs.existsSync(ruta)
-      || normalizar(fs.readFileSync(ruta, 'utf8')) !== contenido);
+    const distintos = [...salidas].filter(([ruta, contenido]) => !fs.existsSync(ruta) || !igual(ruta, contenido));
     for (const [ruta] of distintos) console.log(`DIFERENTE  ${path.relative(RAIZ, ruta)}`);
     console.log(distintos.length ? `\n${distintos.length} archivo(s) no coinciden con la semilla ${opciones.semilla}.`
       : `ok  ${salidas.size} archivos coinciden con la semilla ${opciones.semilla}.`);
@@ -656,11 +807,17 @@ function main() {
   for (const [ruta, contenido] of salidas) escribir(ruta, contenido);
   for (const e of manifiesto.escenarios) console.log(`${e.sha256}  ${e.archivo}  (${e.proveedor}, ${e.cargas} carga/s)`);
   console.log(`\n${salidas.size} archivos escritos con la semilla ${opciones.semilla}${porDefecto ? '' : ` en ${path.relative(RAIZ, base)}`}.`);
+  if (!opciones.grande) console.log(`Sin --grande: ${grandes.size} adjunto(s) de más de 1 MiB no se escriben (solo su sha256 en el manifiesto).`);
+  console.log(`Los ${contenedor.size} archivos cifrados solo se escriben dentro de un contenedor (volumen ${VOLUMEN_CIFRADOS}).`);
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(`Error: ${error.message}\n${USO}`);
-  process.exitCode = 1;
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`Error: ${error.message}\n${USO}`);
+    process.exitCode = 1;
+  }
 }
+
+module.exports = { generar, SEMILLA_POR_DEFECTO };

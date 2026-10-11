@@ -1,0 +1,47 @@
+# validate-workflows, determinismo del generador y regla del spike #22
+# Fecha: 2026-10-11  Rama: feat/27-has-attachments-meta  Base: 53ed985 + cambios de la HU #27
+# Node: v18.20.8  Datos: solo fake (example.test)
+## node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+
+# Código de salida: 0
+
+## node scripts/fake-mail/generar.js --comprobar
+ok  82 archivos coinciden con la semilla mailhub-fake-v1.
+
+# Código de salida: 0
+
+## node tests/fixtures/spike-22/probar-regla.js (referencia del spike, sin cambios)
+OK    G1-texto-plano             con_descarga  esperado=false obtenido=false
+OK    G1-texto-plano             sin_descarga  esperado=false obtenido=false
+OK    G2-alternativa             con_descarga  esperado=false obtenido=false
+OK    G2-alternativa             sin_descarga  esperado=false obtenido=false
+OK    G3-mixed-pdf               con_descarga  esperado=true obtenido=true
+OK    G3-mixed-pdf               sin_descarga  esperado=true obtenido=true
+OK    G4-solo-inline-cid         con_descarga  esperado=false obtenido=false inline=[logo.png]
+OK    G4-solo-inline-cid         sin_descarga  esperado=false obtenido=false
+OK    G5-inline-y-pdf            con_descarga  esperado=true obtenido=true inline=[logo.png]
+OK    G5-inline-y-pdf            sin_descarga  esperado=true obtenido=true
+OK    G6-mixed-sin-adjuntos      con_descarga  esperado=false obtenido=false
+OK    G6-mixed-sin-adjuntos      sin_descarga  esperado=true obtenido=true
+OK    G7-imagen-inline-sin-cid   con_descarga  esperado=true obtenido=true
+OK    G7-imagen-inline-sin-cid   sin_descarga  esperado=true obtenido=true
+OK    G8-invitacion-ics          con_descarga  esperado=false obtenido=false
+OK    G8-invitacion-ics          sin_descarga  esperado=false obtenido=false
+OK    G9-correo-adjunto          con_descarga  esperado=true obtenido=true
+OK    G9-correo-adjunto          sin_descarga  esperado=true obtenido=true
+OK    O1-sin-adjuntos            outlook       esperado=false obtenido=false
+OK    O2-pdf                     outlook       esperado=true obtenido=true
+OK    O3-solo-inline             outlook       esperado=false obtenido=false
+OK    O4-inline-y-pdf            outlook       esperado=true obtenido=true inline=[image001.png]
+Regla del spike #22: todos los casos coinciden con el manifiesto.
+
+# Código de salida: 0

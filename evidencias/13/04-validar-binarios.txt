@@ -1,0 +1,34 @@
+# Lectores independientes del generador: pdfjs-dist y SheetJS de la imagen de n8n, en un contenedor efímero
+$ docker run --rm --entrypoint node -v C:\Code\Davi\Integrator-dev:/repo:ro -v mh-fixtures-cifrados:/cifrados:ro docker.n8n.io/n8nio/n8n:2.42.6 /repo/scripts/fake-mail/validar-binarios.mjs
+ADJ-CID-NOMBRE-01/orden-compra-OC-2026-077.pdf               PDF 1 pág.; caracteres de texto por página: 491; «Suministros Ficticios S.A.S. NIT 900.000.001-0 (ficticio) · Calle Fals…»
+ADJ-DUP-01/factura-FE-2026-0101.pdf                          PDF 1 pág.; caracteres de texto por página: 544; «Suministros Ficticios S.A.S. NIT 900.000.001-0 (ficticio) · Calle Fals…»
+ADJ-GRANDE-01/informe-anual-grande.pdf                       NO ES PDF (InvalidPDFException: Invalid PDF structure.); empieza por "%P"
+ADJ-INLINE-PDF-01/factura-FE-2026-0101.pdf                   PDF 1 pág.; caracteres de texto por página: 544; «Suministros Ficticios S.A.S. NIT 900.000.001-0 (ficticio) · Calle Fals…»
+ADJ-MZ-01/factura.pdf                                        NO ES PDF (InvalidPDFException: Invalid PDF structure.); empieza por "MZ"
+ADJ-PDF-01/factura-FE-2026-0101.pdf                          PDF 1 pág.; caracteres de texto por página: 544; «Suministros Ficticios S.A.S. NIT 900.000.001-0 (ficticio) · Calle Fals…»
+ADJ-PDF-ESCANEADO-01/factura-FE-2026-0102-escaneada.pdf      PDF 1 pág.; caracteres de texto por página: 0; «…»
+ADJ-XLSX-01/montos-octubre.xlsx                              XLSX hoja Montos: Concepto,Fecha,Valor (COP) | Arriendo bodega ficticia,2026-10-01,3500000 | Servicios públicos,2026-10-05,420350.5 | Vigilancia,2026-10-10,1890000 | Total,,5810350.5
+ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf        PDF CIFRADO: sin contraseña falla (PasswordException); con la contraseña fake: «Suministros Ficticios S.A.S. NIT 900.000.001-0 (fi…»
+
+48 archivos revisados en /repo/tests/fixtures/generados/adjuntos y /cifrados/adjuntos; 0 error(es) inesperados.
+(código de salida 0)
+
+# Imágenes y ZIP abiertos con .NET (System.Drawing y System.IO.Compression)
+$ powershell -NoProfile -Command Add-Type -AssemblyName System.Drawing; Get-ChildItem tests/fixtures/generados/adjuntos -Recurse -Include *.png,*.jpg | % { $i=[System.Drawing.Image]::FromFile($_.FullName); '{0,-42} {1}x{2} {3} B' -f ($_.Directory.Name+'/'+$_.Name), $i.Width, $i.Height, $_.Length; $i.Dispose() }; Add-Type -AssemblyName System.IO.Compression.FileSystem; Get-ChildItem tests/fixtures/generados/adjuntos -Recurse -Include *.zip,*.docx,*.xlsx | % { $z=[System.IO.Compression.ZipFile]::OpenRead($_.FullName); '{0}: {1}' -f $_.Name, (($z.Entries | % { $_.FullName + ' (' + $_.Length + ' B)' }) -join ', '); $z.Dispose() }
+ADJ-CID-NOMBRE-01/firma.png                48x48 2526 B
+ADJ-ICONO-01/icono-200.png                 200x200 9475 B
+ADJ-ICONO-01/icono-48.png                  48x48 2515 B
+ADJ-ICONO-02/plano-201.png                 201x201 9527 B
+ADJ-INLINE-PDF-01/logo-suministros.png     240x80 4865 B
+ADJ-LOGO-01/logo-marca.png                 300x100 6335 B
+ADJ-LOGO-02/logo-marca.png                 300x100 6335 B
+ADJ-LOGO-03/logo-marca.png                 300x100 6335 B
+ADJ-OUTLOOK-INCOH-01/image001.png          240x80 5486 B
+ADJ-OUTLOOK-INLINE-01/image001.png         240x80 5486 B
+ADJ-PIXEL-01/pixel.png                     1x1 70 B
+ADJ-RECIBO-01/recibo-0815.jpg              400x260 19361 B
+ADJ-SOLO-INLINE-01/logo-suministros.png    240x80 4865 B
+cotizacion-COT-2026-031.docx: [Content_Types].xml (430 B), _rels/.rels (298 B), word/document.xml (1345 B)
+montos-octubre.xlsx: [Content_Types].xml (558 B), _rels/.rels (296 B), xl/workbook.xml (284 B), xl/_rels/workbook.xml.rels (297 B), xl/worksheets/sheet1.xml (964 B)
+soportes.zip: factura-FE-2026-0101.pdf (2194 B)
+(código de salida 0)

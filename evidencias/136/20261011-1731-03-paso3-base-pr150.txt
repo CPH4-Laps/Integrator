@@ -1,0 +1,22 @@
+# Evidencia issue #136 paso 03
+# Comando: CP-13-10 paso 3 - PR #150 @ bb23529
+# Fecha: 2026-10-11 17:31:25 -05:00
+# Rama: HEAD  Commit: bb23529
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> psql -U mail_reader -c "SELECT subject, has_attachments FROM mail.emails WHERE account LIKE '%@example.test' AND message_id IN ('2ed5bdb071530fd3', '99defa76629c240e');"
+              subject               | has_attachments
+------------------------------------+-----------------
+ Cambio de horario de atención      | f
+ Reenvío de la factura FE-2026-0101 | t
+(2 rows)
+
+PS> psql -U mail_reader -f cp1310.sql   # manifiesto frente a la base (02 del PR #150 publicado)
+       escenario       |          account          | en_base | esperado | resultado
+-----------------------+---------------------------+---------+----------+-----------
+ ADJ-CID-NOMBRE-01     | fake.outlook@example.test | t       | t        | OK
+ ADJ-INLINE-PDF-01     | fake.gmail@example.test   | t       | t        | OK
+ ADJ-MIXED-SIN-ADJ-01  | fake.gmail@example.test   | f       | f        | OK
+ ADJ-OUTLOOK-INLINE-01 | fake.outlook@example.test | f       | f        | OK
+ ADJ-SOLO-INLINE-01    | fake.gmail@example.test   | f       | f        | OK
+(5 rows)

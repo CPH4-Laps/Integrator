@@ -1,0 +1,202 @@
+# Control negativo: la misma prueba con el Normalizar de origin/develop (bug #28) falla
+# Fecha: 2026-10-11  Rama: feat/27-has-attachments-meta  Base: 53ed985 + cambios de la HU #27
+# Node: v18.20.8  Datos: solo fake (example.test)
+# Comando: copia temporal de scripts/fake-mail y tests/fixtures/spike-22 con workflows/02 de origin/develop; node scripts/fake-mail/probar-normalizar.js
+
+
+
+192 diferencia(s):
+  TXT-01: falta attachments_meta
+  TXT-02: falta attachments_meta
+  HTML-TABLA-01: falta attachments_meta
+  HTML-TABLA-02: falta attachments_meta
+  HTML-OCULTO-01: falta attachments_meta
+  DUP-01: falta attachments_meta
+  BOLETIN-01: falta attachments_meta
+  BOLETIN-02: falta attachments_meta
+  M365-FWD-01: falta attachments_meta
+  INJ-01: falta attachments_meta
+  LARGO-01: falta attachments_meta
+  ADJ-PDF-01: has_attachments false, esperado true
+  ADJ-PDF-01: falta attachments_meta
+  ADJ-PDF-01: binary no se conserva tal cual
+  ADJ-PDF-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-PDF-01: attachment_0 no está en attachments_meta
+  ADJ-PDF-01: sin descarga has_attachments false, esperado true
+  ADJ-PDF-01: sin descarga attachments_meta debería estar vacío
+  ADJ-PDF-ESCANEADO-01: has_attachments false, esperado true
+  ADJ-PDF-ESCANEADO-01: falta attachments_meta
+  ADJ-PDF-ESCANEADO-01: binary no se conserva tal cual
+  ADJ-PDF-ESCANEADO-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-PDF-ESCANEADO-01: attachment_0 no está en attachments_meta
+  ADJ-PDF-ESCANEADO-01: sin descarga has_attachments false, esperado true
+  ADJ-PDF-ESCANEADO-01: sin descarga attachments_meta debería estar vacío
+  ADJ-PIXEL-01: falta attachments_meta
+  ADJ-PIXEL-01: binary no se conserva tal cual
+  ADJ-PIXEL-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-PIXEL-01: attachment_0 no está en attachments_meta
+  ADJ-PIXEL-01: sin descarga attachments_meta debería estar vacío
+  ADJ-LOGO-01: falta attachments_meta
+  ADJ-LOGO-01: binary no se conserva tal cual
+  ADJ-LOGO-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-LOGO-01: attachment_0 no está en attachments_meta
+  ADJ-LOGO-01: sin descarga attachments_meta debería estar vacío
+  ADJ-LOGO-02: falta attachments_meta
+  ADJ-LOGO-02: binary no se conserva tal cual
+  ADJ-LOGO-02: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-LOGO-02: attachment_0 no está en attachments_meta
+  ADJ-LOGO-02: sin descarga attachments_meta debería estar vacío
+  ADJ-LOGO-03: falta attachments_meta
+  ADJ-LOGO-03: binary no se conserva tal cual
+  ADJ-LOGO-03: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-LOGO-03: attachment_0 no está en attachments_meta
+  ADJ-LOGO-03: sin descarga attachments_meta debería estar vacío
+  ADJ-ICONO-01: falta attachments_meta
+  ADJ-ICONO-01: binary no se conserva tal cual
+  ADJ-ICONO-01: attachments_meta tiene 0 elementos, esperado 2
+  ADJ-ICONO-01: attachment_0 no está en attachments_meta
+  ADJ-ICONO-01: attachment_1 no está en attachments_meta
+  ADJ-ICONO-01: sin descarga attachments_meta debería estar vacío
+  ADJ-ICONO-02: falta attachments_meta
+  ADJ-ICONO-02: binary no se conserva tal cual
+  ADJ-ICONO-02: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-ICONO-02: attachment_0 no está en attachments_meta
+  ADJ-ICONO-02: sin descarga attachments_meta debería estar vacío
+  ADJ-SOLO-INLINE-01: falta attachments_meta
+  ADJ-SOLO-INLINE-01: binary no se conserva tal cual
+  ADJ-SOLO-INLINE-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-SOLO-INLINE-01: attachment_0 no está en attachments_meta
+  ADJ-SOLO-INLINE-01: sin descarga attachments_meta debería estar vacío
+  ADJ-INLINE-PDF-01: has_attachments false, esperado true
+  ADJ-INLINE-PDF-01: falta attachments_meta
+  ADJ-INLINE-PDF-01: binary no se conserva tal cual
+  ADJ-INLINE-PDF-01: attachments_meta tiene 0 elementos, esperado 2
+  ADJ-INLINE-PDF-01: attachment_0 no está en attachments_meta
+  ADJ-INLINE-PDF-01: attachment_1 no está en attachments_meta
+  ADJ-INLINE-PDF-01: sin descarga has_attachments false, esperado true
+  ADJ-INLINE-PDF-01: sin descarga attachments_meta debería estar vacío
+  ADJ-RECIBO-01: has_attachments false, esperado true
+  ADJ-RECIBO-01: falta attachments_meta
+  ADJ-RECIBO-01: binary no se conserva tal cual
+  ADJ-RECIBO-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-RECIBO-01: attachment_0 no está en attachments_meta
+  ADJ-RECIBO-01: sin descarga has_attachments false, esperado true
+  ADJ-RECIBO-01: sin descarga attachments_meta debería estar vacío
+  ADJ-ICS-01: has_attachments false, esperado true
+  ADJ-ICS-01: falta attachments_meta
+  ADJ-ICS-01: binary no se conserva tal cual
+  ADJ-ICS-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-ICS-01: attachment_0 no está en attachments_meta
+  ADJ-ICS-01: sin descarga has_attachments false, esperado true
+  ADJ-ICS-01: sin descarga attachments_meta debería estar vacío
+  ADJ-DOCX-01: falta attachments_meta
+  ADJ-DOCX-01: binary no se conserva tal cual
+  ADJ-DOCX-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-DOCX-01: attachment_0 no está en attachments_meta
+  ADJ-DOCX-01: raw de Outlook incluye _attachments_downloaded
+  ADJ-XLSX-01: falta attachments_meta
+  ADJ-XLSX-01: binary no se conserva tal cual
+  ADJ-XLSX-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-XLSX-01: attachment_0 no está en attachments_meta
+  ADJ-XLSX-01: raw de Outlook incluye _attachments_downloaded
+  ADJ-ZIP-01: has_attachments false, esperado true
+  ADJ-ZIP-01: falta attachments_meta
+  ADJ-ZIP-01: binary no se conserva tal cual
+  ADJ-ZIP-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-ZIP-01: attachment_0 no está en attachments_meta
+  ADJ-ZIP-01: sin descarga has_attachments false, esperado true
+  ADJ-ZIP-01: sin descarga attachments_meta debería estar vacío
+  ADJ-ZIP-CIFRADO-01: has_attachments false, esperado true
+  ADJ-ZIP-CIFRADO-01: falta attachments_meta
+  ADJ-ZIP-CIFRADO-01: binary no se conserva tal cual
+  ADJ-ZIP-CIFRADO-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-ZIP-CIFRADO-01: attachment_0 no está en attachments_meta
+  ADJ-ZIP-CIFRADO-01: sin descarga has_attachments false, esperado true
+  ADJ-ZIP-CIFRADO-01: sin descarga attachments_meta debería estar vacío
+  ADJ-PDF-CIFRADO-01: has_attachments false, esperado true
+  ADJ-PDF-CIFRADO-01: falta attachments_meta
+  ADJ-PDF-CIFRADO-01: binary no se conserva tal cual
+  ADJ-PDF-CIFRADO-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-PDF-CIFRADO-01: attachment_0 no está en attachments_meta
+  ADJ-PDF-CIFRADO-01: sin descarga has_attachments false, esperado true
+  ADJ-PDF-CIFRADO-01: sin descarga attachments_meta debería estar vacío
+  ADJ-GRANDE-01: has_attachments false, esperado true
+  ADJ-GRANDE-01: falta attachments_meta
+  ADJ-GRANDE-01: binary no se conserva tal cual
+  ADJ-GRANDE-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-GRANDE-01: attachment_0 no está en attachments_meta
+  ADJ-GRANDE-01: sin descarga has_attachments false, esperado true
+  ADJ-GRANDE-01: sin descarga attachments_meta debería estar vacío
+  ADJ-21-ADJUNTOS-01: has_attachments false, esperado true
+  ADJ-21-ADJUNTOS-01: falta attachments_meta
+  ADJ-21-ADJUNTOS-01: binary no se conserva tal cual
+  ADJ-21-ADJUNTOS-01: attachments_meta tiene 0 elementos, esperado 21
+  ADJ-21-ADJUNTOS-01: attachment_0 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_1 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_2 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_3 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_4 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_5 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_6 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_7 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_8 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_9 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_10 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_11 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_12 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_13 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_14 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_15 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_16 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_17 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_18 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_19 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: attachment_20 no está en attachments_meta
+  ADJ-21-ADJUNTOS-01: sin descarga has_attachments false, esperado true
+  ADJ-21-ADJUNTOS-01: sin descarga attachments_meta debería estar vacío
+  ADJ-MZ-01: has_attachments false, esperado true
+  ADJ-MZ-01: falta attachments_meta
+  ADJ-MZ-01: binary no se conserva tal cual
+  ADJ-MZ-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-MZ-01: attachment_0 no está en attachments_meta
+  ADJ-MZ-01: sin descarga has_attachments false, esperado true
+  ADJ-MZ-01: sin descarga attachments_meta debería estar vacío
+  ADJ-DUP-01: falta attachments_meta
+  ADJ-DUP-01: binary no se conserva tal cual
+  ADJ-DUP-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-DUP-01: attachment_0 no está en attachments_meta
+  ADJ-DUP-01: raw de Outlook incluye _attachments_downloaded
+  ADJ-NOMBRE-LARGO-01: falta attachments_meta
+  ADJ-NOMBRE-LARGO-01: binary no se conserva tal cual
+  ADJ-NOMBRE-LARGO-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-NOMBRE-LARGO-01: attachment_0 no está en attachments_meta
+  ADJ-NOMBRE-LARGO-01: raw de Outlook incluye _attachments_downloaded
+  ADJ-OUTLOOK-INLINE-01: falta attachments_meta
+  ADJ-OUTLOOK-INLINE-01: raw de Outlook incluye _attachments_downloaded
+  ADJ-OUTLOOK-INCOH-01: has_attachments true, esperado false
+  ADJ-OUTLOOK-INCOH-01: falta attachments_meta
+  ADJ-OUTLOOK-INCOH-01: binary no se conserva tal cual
+  ADJ-OUTLOOK-INCOH-01: attachments_meta tiene 0 elementos, esperado 1
+  ADJ-OUTLOOK-INCOH-01: attachment_0 no está en attachments_meta
+  ADJ-OUTLOOK-INCOH-01: raw de Outlook incluye _attachments_downloaded
+  ADJ-CID-NOMBRE-01: falta attachments_meta
+  ADJ-CID-NOMBRE-01: binary no se conserva tal cual
+  ADJ-CID-NOMBRE-01: attachments_meta tiene 0 elementos, esperado 2
+  ADJ-CID-NOMBRE-01: attachment_0 no está en attachments_meta
+  ADJ-CID-NOMBRE-01: attachment_1 no está en attachments_meta
+  ADJ-CID-NOMBRE-01: raw de Outlook incluye _attachments_downloaded
+  ADJ-MIXED-SIN-ADJ-01: falta attachments_meta
+  ADJ-MIXED-SIN-ADJ-01: sin descarga has_attachments false, esperado true
+  ADJ-MIXED-SIN-ADJ-01: sin descarga attachments_meta debería estar vacío
+  spike G3-mixed-pdf: con descarga false, esperado true
+  spike G3-mixed-pdf: sin descarga false, esperado true
+  spike G5-inline-y-pdf: con descarga false, esperado true
+  spike G5-inline-y-pdf: sin descarga false, esperado true
+  spike G6-mixed-sin-adjuntos: sin descarga false, esperado true
+  spike G7-imagen-inline-sin-cid: con descarga false, esperado true
+  spike G7-imagen-inline-sin-cid: sin descarga false, esperado true
+  spike G9-correo-adjunto: con descarga false, esperado true
+  spike G9-correo-adjunto: sin descarga false, esperado true
+  spike O4-inline-y-pdf: inline , esperado image001.png
+
+# Código de salida: 1

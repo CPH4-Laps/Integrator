@@ -42,7 +42,7 @@ Composio corre su SDK en local, pero los tokens OAuth y cada llamada pasan por s
 
 ```powershell
 .\scripts\new-env.ps1        # crea .env con secretos aleatorios
-.\scripts\bootstrap.ps1      # levanta Postgres + n8n, crea credenciales internas e importa los workflows
+.\scripts\bootstrap.ps1      # levanta Postgres + n8n, aplica las migraciones SQL, crea credenciales internas e importa los workflows
 .\scripts\set-mcp-token.ps1  # deja el token MCP disponible para Cursor
 ```
 
@@ -70,15 +70,28 @@ DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LI
 
 Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con cualquier cliente en `localhost:5433`.
 
-Para una batería más completa, `92 Cargar correos fake` carga 11 escenarios deterministas (texto, facturas HTML con tablas, texto oculto, duplicado, boletines, M365 con regla de reenvío, prompt injection y cuerpo largo) en las cuentas `fake.*@example.test`. Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones. El catálogo, la verdad esperada de cada escenario y el generador están en [`tests/fixtures/README.md`](tests/fixtures/README.md):
+Para una batería más completa, `92 Cargar correos fake` carga 34 escenarios deterministas en las cuentas `fake.*@example.test`:
+- texto, facturas HTML con tablas, texto oculto, duplicado, boletines, M365 con regla de reenvío, prompt injection y cuerpo largo;
+- 23 con adjuntos: PDF con texto y escaneado, imágenes inline, píxel, logo repetido, iconos, recibo JPEG, ICS, DOCX, XLSX, ZIP, `MZ` disfrazado y 21 adjuntos.
+
+Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones. El catálogo, la verdad esperada de cada escenario y el generador están en [`tests/fixtures/README.md`](tests/fixtures/README.md):
 
 ```powershell
 node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/92 (misma semilla, mismos archivos)
 # Ejecuta "92 Cargar correos fake" en la UI y después:
 node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
+node scripts/fake-mail/probar-normalizar.js   # sin n8n: has_attachments y attachments_meta de 02 contra el manifiesto
 ```
 
-Para borrarlos, usa las mismas tres sentencias con `LIKE '%@example.test'` en lugar de `'demo@%'`.
+Para borrar los datos de `92`:
+
+```sql
+DELETE FROM mail.actions  WHERE account LIKE 'fake.%@example.test';
+DELETE FROM mail.emails   WHERE account LIKE 'fake.%@example.test';
+DELETE FROM mail.accounts WHERE address LIKE 'fake.%@example.test';
+```
+
+Los dos bloques son independientes: cada uno borra solo las cuentas de su workflow (`demo.*` de `90`, `fake.*` de `92`) y se pueden ejecutar en cualquier orden.
 
 ## Añadir o quitar cuentas
 
@@ -96,6 +109,7 @@ Detalles de la ingesta:
 - Solo entra correo que llegue **después** de publicar `01`. No hay importación del histórico.
 - Gmail excluye enviados y chats (`-in:sent -in:chats`). Outlook vigila solo la **Bandeja de entrada**. Ambos consultan cada 2 minutos.
 - Un mismo correo nunca se duplica: hay una clave única por proveedor, cuenta e id de mensaje.
+- `has_attachments` no cuenta las imágenes inline (D2). Gmail: es `true` si algún binario no aparece como imagen `data:` en el HTML; sin binarios descargados, solo si la cabecera es `multipart/mixed`. Outlook/M365: con binarios, `true` si alguno no es inline (por su `cid:` en el HTML); sin binarios, el `hasAttachments` de Graph. `Normalizar` conserva `binary` y añade `attachments_meta` (`clave`, `nombre`, `mime_declarado`, `bytes`, `inline`, `cid`, `es_cuerpo`), que no se guarda en la tabla.
 
 ## Reglas (`03 Reglas`)
 
@@ -112,7 +126,7 @@ El Switch `Clasificar` tiene una salida por regla y **gana la primera que coinci
 
 Para obtener el ID de una etiqueta propia de Gmail, añade temporalmente un nodo *Gmail > Label > Get Many* con la credencial de la cuenta y ejecútalo.
 
-Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (dominio ficticio `@ejemplo-banco.com`; cámbialo o bórralo).
+Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (remitentes `@banco.example.test`, reenvío a `contabilidad@example.test`; los dos son dominios reservados que nunca reciben correo: cámbialos o borra la regla).
 
 Las acciones sobre el buzón no se ejecutan en línea: se encolan en `mail.actions` y `04 Ejecutor de acciones` las procesa cada minuto, con hasta 3 reintentos. Para ver los fallos:
 
@@ -177,8 +191,11 @@ Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de �
 | Tarea | Cómo |
 | --- | --- |
 | Arrancar / parar | `docker compose up -d` / `docker compose stop` |
+| Quitar los contenedores | `docker compose down` conserva los datos. **No uses `docker compose down -v`** (ni `docker volume rm mailhub_...`): borra sin aviso los volúmenes `pg_data` (correo unificado), `n8n_data` (workflows, credenciales cifradas y binarios), `mail_files` (adjuntos) y `ollama_data` (modelos descargados). Sin copia de seguridad no se recuperan |
 | Logs | `docker compose logs -f n8n` |
 | Copia de seguridad | `docker compose exec -T postgres pg_dump -U n8n n8n > backups\mailhub.sql`, más una copia de `.env` |
+| Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa en `backups\mailhub-<fecha>-antes-de-<migración>.dump`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
+| Restaurar la copia previa a una migración | Para n8n (`docker compose stop n8n`), copia el archivo con `docker compose cp backups\<archivo>.dump postgres:/tmp/restaurar.dump` y ejecuta `docker compose exec -T postgres sh -c 'dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB && pg_restore -U $POSTGRES_USER -d $POSTGRES_DB /tmp/restaurar.dump && rm /tmp/restaurar.dump'`. Después, `docker compose start n8n`. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
 | Validar JSON editados | `node scripts/validate-workflows.js` |
@@ -203,10 +220,12 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai), solo en 127.0.0.1
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
+sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 workflows/                 Workflows de n8n (se importan con el bootstrap)
-scripts/                   new-env, bootstrap, set-mcp-token, validate-workflows
+scripts/                   new-env, bootstrap, migrate, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
+tests/sql/                 Prueba de las migraciones en un Postgres efímero (node tests/sql/probar-migraciones.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 .cursor/mcp.json           Conexión MCP de Cursor
 ```

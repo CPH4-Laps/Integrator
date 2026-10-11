@@ -1,0 +1,39 @@
+# Evidencia issue #196 paso 01
+# Comando: CP-27-07 - PR #150 @ bb23529
+# Fecha: 2026-10-11 17:28:58 -05:00
+# Rama: HEAD  Commit: bb23529
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node cp27-meta.js <repo> limites   # nombre > 255 con acentos y Gmail multipart/mixed sin binarios descargados
+ADJ-NOMBRE-LARGO-01: longitud del nombre = 273 caracteres (288 bytes UTF-8); igual al fileName de entrada: true; acentos: óñóóñóóñó; sin U+FFFD: true
+  inicio: Informe de gestión año 2026 – versión definitiva revisada por la junta directiva …  final: … a junta directiva ficticia.txt
+sin descarga ADJ-PDF-01             has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-PDF-ESCANEADO-01   has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-PIXEL-01           has_attachments=false esperado=false meta=[] OK
+sin descarga ADJ-LOGO-01            has_attachments=false esperado=false meta=[] OK
+sin descarga ADJ-LOGO-02            has_attachments=false esperado=false meta=[] OK
+sin descarga ADJ-LOGO-03            has_attachments=false esperado=false meta=[] OK
+sin descarga ADJ-ICONO-01           has_attachments=false esperado=false meta=[] OK
+sin descarga ADJ-ICONO-02           has_attachments=false esperado=false meta=[] OK
+sin descarga ADJ-SOLO-INLINE-01     has_attachments=false esperado=false meta=[] OK
+sin descarga ADJ-INLINE-PDF-01      has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-RECIBO-01          has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-ICS-01             has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-ZIP-01             has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-ZIP-CIFRADO-01     has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-PDF-CIFRADO-01     has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-GRANDE-01          has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-21-ADJUNTOS-01     has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-MZ-01              has_attachments=true  esperado=true  meta=[] OK
+sin descarga ADJ-MIXED-SIN-ADJ-01   has_attachments=true  esperado=true  meta=[] OK
+
+PS> # spike #22 (salida real de parseRawEmail)
+spike G1-texto-plano             gmail   con_descarga=false sin_descarga=false
+spike G2-alternativa             gmail   con_descarga=false sin_descarga=false
+spike G3-mixed-pdf               gmail   con_descarga=true  sin_descarga=true
+spike G4-solo-inline-cid         gmail   con_descarga=false sin_descarga=false
+spike G5-inline-y-pdf            gmail   con_descarga=true  sin_descarga=true
+spike G6-mixed-sin-adjuntos      gmail   con_descarga=false sin_descarga=true
+spike G7-imagen-inline-sin-cid   gmail   con_descarga=true  sin_descarga=true
+spike G8-invitacion-ics          gmail   con_descarga=false sin_descarga=false
+spike G9-correo-adjunto          gmail   con_descarga=true  sin_descarga=true

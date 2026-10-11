@@ -75,7 +75,9 @@ function main() {
 
   const globales = [];
   const enBandeja = bd.correos.filter((c) => manifiesto.cuentas.some((cu) => cu.direccion === c.account)).length;
-  if (enBandeja !== manifiesto.escenarios.length) globales.push(`hay ${enBandeja} correos en cuentas fake, se esperaban ${manifiesto.escenarios.length}`);
+  // Los escenarios con cargas: 0 (cifrados y el de 30 MiB) no pasan por 92 y esperan 0 filas.
+  const esperados = manifiesto.escenarios.reduce((n, e) => n + e.esperado.filas, 0);
+  if (enBandeja !== esperados) globales.push(`hay ${enBandeja} correos en cuentas fake, se esperaban ${esperados}`);
   const activas = bd.cuentas.filter((c) => c.enabled).map((c) => c.address);
   if (activas.length) globales.push(`cuentas fake activas: ${activas.join(', ')}`);
   if (Number(bd.acciones_done) !== 0) globales.push(`acciones done en cuentas example.test: ${bd.acciones_done}`);

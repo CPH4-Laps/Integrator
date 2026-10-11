@@ -60,9 +60,25 @@ Fuente editable: [`img/arquitectura-adjuntos.svg`](img/arquitectura-adjuntos.svg
 
 ## 3. Modelo de datos (borrador, NO aplicado)
 
-`sql/init.sql` solo se ejecuta con el volumen vacío, así que **no se toca**. Los cambios irían en migraciones nuevas (`sql/migrations/00N-*.sql`), aplicadas a mano con `psql` como superusuario. Para instalaciones nuevas, `bootstrap.ps1` tendría que aplicarlas también (cambio futuro).
+`sql/init.sql` solo se ejecuta con el volumen vacío, así que **no se toca**. Los cambios van en migraciones nuevas (`sql/migrations/NNN-<slug>.sql`). Las aplica `scripts/migrate.ps1` (también desde `bootstrap.ps1`) como superusuario, una sola vez y en una transacción cada una, registrándolas en `mail.schema_migrations` (HU #35).
 
 ### 3.1 Migración 001 — adjuntos y lotes (Fase 2)
+
+**Implementada** en [`sql/migrations/001-adjuntos.sql`](../sql/migrations/001-adjuntos.sql) (HU #35). Diferencias con este borrador:
+
+- Un trigger (`mail.attachments_guard`) impide las transiciones prohibidas también con un `UPDATE` directo:
+  - un adjunto solo entra como `pending`, `skipped`, `blocked` o `unscannable`;
+  - solo llega a `clean` desde `scanning` o `extracting`;
+  - `infected` y `blocked` son definitivos.
+- `mail.register_attachments(p)` completa la función de registro. Con un adjunto `blocked` o `unscannable`:
+  - crea la alerta `antivirus`;
+  - pasa a `error` los `forward` pendientes del correo, igual que `finish_attachment`.
+- `mail.attachments_safe` también exige veredicto a las imágenes inline, aunque `has_attachments` sea `false` (D2), y devuelve `false` si el correo no existe.
+- Otras salvaguardas:
+  - `try_lease` valida los minutos (de 1 a 240);
+  - `claim_attachments` limita el lote a 200;
+  - `storage_path` no admite rutas absolutas, `\` ni `..`.
+- `REVOKE EXECUTE ... FROM PUBLIC` explícito en las funciones nuevas.
 
 ```sql
 -- 001-adjuntos.sql  (BORRADOR)

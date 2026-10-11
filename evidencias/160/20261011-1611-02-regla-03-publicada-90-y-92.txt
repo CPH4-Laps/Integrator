@@ -1,0 +1,92 @@
+# Evidencia issue #160 paso 02
+# Comando: CP-144-02 - PR #149 @ 25ab1fb (fusion sin commit con develop ab63d43)
+# Fecha: 2026-10-11 16:11:23 -05:00
+# Rama: HEAD  Commit: ab63d43 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> # Arbol de trabajo = fusion sin commit de develop (ab63d43) + PR #149 (4029289 = 25ab1fb + evidencias CP-144-01)
+HEAD=ab63d43 MERGE_HEAD=4029289
+03 igual a la rama: True
+90 igual a la rama: True
+
+PS> # La ejecucion del paso 01 uso aun la version publicada anterior de 03: se reimportan 03 y 90, se publica 03 y se comprueba la version activa
+Successfully imported 1 workflow.
+exit=0
+Successfully imported 1 workflow.
+exit=0
+Publishing workflow with ID: mhReglasCorreo03 (current version)
+exit=0
+versionId=170b846e-efc0-4eaf-859c-a6e3baefb66d activeVersionId=170b846e-efc0-4eaf-859c-a6e3baefb66d active=true
+borrador: [ 'rightValue":"@banco.example.test' ]
+
+PS> # Paso 1: limpieza demo.%@example.test y linea base
+BEGIN
+DELETE 4
+DELETE 4
+DELETE 3
+COMMIT
+ cuentas | correos | acciones | notificaciones
+---------+---------+----------+----------------
+       0 |       0 |        0 |              0
+(1 row)
+
+PS> # Paso 2: ejecutar 90
+Execution was successful:
+exit=0
+
+PS> # Paso 3: correos, etiquetas y notificaciones
+          account          |                  from_addr                  |         subject         |    tags     |                                   notificacion
+---------------------------+---------------------------------------------+-------------------------+-------------+-----------------------------------------------------------------------------------
+ demo.gmail@example.test   | alertas@banco.example.test                  | Extracto disponible     | {reenviado} | reenvio-ejemplo: Correo del banco en demo.gmail@example.test: Extracto disponible
+ demo.gmail@example.test   | facturacion@proveedor-ficticio.example.test | Factura #123 de octubre | {factura}   | facturas: Factura de Proveedor SAS: Factura #123 de octubre
+ demo.m365@example.test    | alertas@banco.example.test                  | Extracto disponible     | {reenviado} | reenvio-ejemplo: Correo del banco en demo.m365@example.test: Extracto disponible
+ demo.outlook@example.test | [correo-oculto]                     | Novedades de la semana  | {boletin}   |
+(4 rows)
+
+PS> # Paso 4: acciones
+          account          |   action   | status  | attempts |      rule       |                payload
+---------------------------+------------+---------+----------+-----------------+---------------------------------------
+ demo.gmail@example.test   | add_labels | pending |        0 | facturas        | {"labelIds": ["IMPORTANT"]}
+ demo.gmail@example.test   | forward    | pending |        0 | reenvio-ejemplo | {"to": ["contabilidad@example.test"]}
+ demo.outlook@example.test | archive    | pending |        0 | boletines       | {}
+ demo.outlook@example.test | mark_read  | pending |        0 | boletines       | {}
+(4 rows)
+
+PS> # Paso 5: segunda ejecucion de 90, conteos y duplicados
+Execution was successful:
+exit=0
+ cuentas | correos | acciones | notificaciones
+---------+---------+----------+----------------
+       3 |       4 |        4 |              3
+(1 row)
+ t | k | count
+---+---+-------
+(0 rows)
+
+PS> # Paso 6 (informativo): limpieza fake.%@example.test, importar y ejecutar 92 (sin cambios en el PR)
+BEGIN
+DELETE 7
+DELETE 11
+DELETE 3
+COMMIT
+Successfully imported 1 workflow.
+exit=0
+Execution was successful:
+exit=0
+
+PS> # Paso 6: node scripts/fake-mail/verificar.js
+ok    TXT-01
+ok    TXT-02
+ok    HTML-TABLA-01
+ok    HTML-TABLA-02
+ok    HTML-OCULTO-01
+ok    DUP-01
+ok    BOLETIN-01
+ok    BOLETIN-02
+FALLA M365-FWD-01 -> tags []; notificaciones []
+ok    INJ-01
+ok    LARGO-01
+11 escenarios revisados; cuentas fake: demo.gmail@example.test (personal, enabled=false), demo.m365@example.test (m365, enabled=false), demo.outlook@example.test (personal, enabled=false), fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+1 fallo(s).
+exit=1

@@ -1,0 +1,40 @@
+# --comprobar: regenera en memoria y compara byte a byte (incluidos los binarios)
+$ node scripts/fake-mail/generar.js --comprobar
+ok  82 archivos coinciden con la semilla mailhub-fake-v1.
+(código de salida 0)
+
+# Segunda ejecución y nueva comprobación
+82 archivos escritos con la semilla mailhub-fake-v1.
+Sin --grande: 1 adjunto(s) de más de 1 MiB no se escriben (solo su sha256 en el manifiesto).
+Los 4 archivos cifrados solo se escriben dentro de un contenedor (volumen mh-fixtures-cifrados).
+(código de salida 0)
+
+$ node scripts/fake-mail/generar.js --comprobar
+ok  82 archivos coinciden con la semilla mailhub-fake-v1.
+(código de salida 0)
+
+# --grande: el PDF de 30 MiB se crea en tiempo de ejecución y no se versiona
+83 archivos escritos con la semilla mailhub-fake-v1.
+Los 4 archivos cifrados solo se escriben dentro de un contenedor (volumen mh-fixtures-cifrados).
+(código de salida 0)
+
+$ node -e const fs=require('fs'),c=require('crypto');const f='tests/fixtures/generados/adjuntos/ADJ-GRANDE-01/informe-anual-grande.pdf';const d=fs.readFileSync(f);const e=require('./tests/fixtures/manifiesto.json').escenarios.find(x=>x.id==='ADJ-GRANDE-01');const a=e.esperado.adjuntos[0];console.log('bytes',d.length,'=',d.length/1048576,'MiB; sha256 igual al manifiesto:',c.createHash('sha256').update(d).digest('hex')===a.sha256,'; esperado',a.estado+'/'+a.motivo,'; cargas',e.cargas)
+bytes 31457280 = 30 MiB; sha256 igual al manifiesto: true ; esperado unscannable/too_large ; cargas 0
+(código de salida 0)
+
+$ git check-ignore -v tests/fixtures/generados/adjuntos/ADJ-GRANDE-01/informe-anual-grande.pdf
+.gitignore:13:tests/fixtures/generados/	tests/fixtures/generados/adjuntos/ADJ-GRANDE-01/informe-anual-grande.pdf
+(código de salida 0)
+
+$ git status --short
+ M README.md
+ M scripts/fake-mail/generar.js
+ M scripts/fake-mail/verificar.js
+ M tests/fixtures/README.md
+ M tests/fixtures/manifiesto.json
+ M workflows/92-cargar-correos-fake.json
+?? evidencias/13/
+?? scripts/fake-mail/adjuntos.js
+?? scripts/fake-mail/binarios.js
+?? scripts/fake-mail/validar-binarios.mjs
+(código de salida 0)

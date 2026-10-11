@@ -1,0 +1,29 @@
+# Evidencia issue #128 paso 01
+# Comando: CP-13-03 - PR #147 @ bc25aa4
+# Fecha: 2026-10-11 16:19:14 -05:00
+# Rama: HEAD  Commit: 07a29a7
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node %TEMP%\qab\cp1303.js   # IHDR, sha256 recalculado y estados frente a la seccion 5.1 del plan
+# Paso 1: dimensiones IHDR, bytes y sha256 recalculado
+ADJ-PIXEL-01  pixel.png       1x1         70 B  sha256=1145af2a2e0cef7f…  inline=true cid=pixel-0001@almacen-ficticio.example.test  estado=skipped/tracking_pixel  OK
+ADJ-ICONO-01  icono-48.png    48x48     2515 B  sha256=839cc09502e5afb9…  inline=true cid=icono-48@agenda-ficticia.example.test  estado=skipped/icon  OK
+ADJ-ICONO-01  icono-200.png   200x200   9475 B  sha256=29046523e2b1fdd4…  inline=true cid=icono-200@agenda-ficticia.example.test  estado=skipped/icon  OK
+ADJ-ICONO-02  plano-201.png   201x201   9527 B  sha256=d290c8fd1bafd02a…  inline=true cid=plano-201@agenda-ficticia.example.test  estado=extracted/null  OK
+ADJ-LOGO-01   logo-marca.png  300x100   6335 B  sha256=494d59dd0695b0ef…  inline=true cid=logo-marca@marca-ficticia.example.test  estado=extracted/null  OK
+ADJ-LOGO-02   logo-marca.png  300x100   6335 B  sha256=494d59dd0695b0ef…  inline=true cid=logo-marca@marca-ficticia.example.test  estado=extracted/null  OK
+ADJ-LOGO-03   logo-marca.png  300x100   6335 B  sha256=494d59dd0695b0ef…  inline=true cid=logo-marca@marca-ficticia.example.test  estado=skipped/repeated_logo  OK
+# Paso 1: limites de la seccion 5.1
+pixel 1x1 y 70 B (<= 2x2 o < 2 KB): true
+icono 48x48 (< 64 px de lado): true
+icono 200x200 y 9475 B (<= 200x200 y < 20480 B): true
+plano 201x201 y 9527 B (fuera de la regla de iconos): true -> estado extracted/ocr
+# Pasos 3-4: logo en 3 correos
+mismo sha256 en los 3 correos: true  (494d59dd0695b0ef2e4a26b8f3aad9ebc08bff352591dee8d64bf49c031c6352)
+mismo remitente: true  (comunicaciones@marca-ficticia.example.test)
+1.º ADJ-LOGO-01: veces que el sha256 ya aparecio antes=0 -> extracted/null
+2.º ADJ-LOGO-02: veces que el sha256 ya aparecio antes=1 -> extracted/null (reutiliza texto de ADJ-LOGO-01)
+3.º ADJ-LOGO-03: veces que el sha256 ya aparecio antes=2 -> skipped/repeated_logo
+regla 5.1 "ya aparecio en >= 2 correos del mismo remitente" -> solo el 3.º repeated_logo: true
+fallos=0
+exit=0
