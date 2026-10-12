@@ -15,7 +15,7 @@
       "parameters": {
         "width": 760,
         "height": 260,
-        "content": "## Una fila por cuenta\nCada cuenta = **trigger** (con su credencial) + nodo **Cuenta: ...** (con su dirección real) -> `Normalizar y guardar`.\n\n- **Añadir cuenta:** copia y pega una fila (trigger + Cuenta), elige la credencial en el trigger y escribe la dirección en `_account`. Para M365 usa `_account_kind = m365`.\n- **Quitar cuenta:** borra su fila.\n- Los triggers solo traen correo que llegue **después** de activar el workflow.\n- Outlook vigila solo la carpeta **Bandeja de entrada** (`Folders to Include`).\n- Recuerda añadir también la cuenta en **04 Ejecutor de acciones**."
+        "content": "## Una fila por cuenta\nCada cuenta = **trigger** (con su credencial) + nodo **Cuenta: ...** (con su dirección real) -> `Normalizar y guardar`.\n\n- **Añadir cuenta:** copia y pega una fila (trigger + Cuenta), elige la credencial en el trigger y escribe la dirección en `_account`. Para M365 usa `_account_kind = m365`.\n- **Quitar cuenta:** borra su fila.\n- Los triggers solo traen correo que llegue **después** de activar el workflow.\n- Outlook vigila solo la carpeta **Bandeja de entrada** (`Folders to Include`).\n- **Adjuntos:** cada trigger los descarga (`Download Attachments`, prefijo `attachment_`) y su nodo **Cuenta** marca `_attachments_downloaded = true`. Al copiar una fila, consérvalos: sin ellos 02 no llama a 08 y el modo estricto de reenvío no se activa (o bloquea los reenvíos con adjuntos).\n- Recuerda añadir también la cuenta en **04 Ejecutor de acciones**."
       }
     },
     {
@@ -40,7 +40,10 @@
           "readStatus": "both",
           "q": "-in:sent -in:chats"
         },
-        "options": {}
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
       }
     },
     {
@@ -54,7 +57,8 @@
           "assignments": [
             { "id": "a1b2c3d4-0001-4000-8000-000000000101", "name": "_account", "value": "tu.cuenta@gmail.com", "type": "string" },
             { "id": "a1b2c3d4-0001-4000-8000-000000000102", "name": "_provider", "value": "gmail", "type": "string" },
-            { "id": "a1b2c3d4-0001-4000-8000-000000000103", "name": "_account_kind", "value": "personal", "type": "string" }
+            { "id": "a1b2c3d4-0001-4000-8000-000000000103", "name": "_account_kind", "value": "personal", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000104", "name": "_attachments_downloaded", "value": true, "type": "boolean" }
           ]
         },
         "includeOtherFields": true,
@@ -82,7 +86,10 @@
           "readStatus": "both",
           "foldersToInclude": ["inbox"]
         },
-        "options": {}
+        "options": {
+          "downloadAttachments": true,
+          "attachmentsPrefix": "attachment_"
+        }
       }
     },
     {
@@ -96,7 +103,8 @@
           "assignments": [
             { "id": "a1b2c3d4-0001-4000-8000-000000000201", "name": "_account", "value": "tu@outlook.com", "type": "string" },
             { "id": "a1b2c3d4-0001-4000-8000-000000000202", "name": "_provider", "value": "outlook", "type": "string" },
-            { "id": "a1b2c3d4-0001-4000-8000-000000000203", "name": "_account_kind", "value": "personal", "type": "string" }
+            { "id": "a1b2c3d4-0001-4000-8000-000000000203", "name": "_account_kind", "value": "personal", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000204", "name": "_attachments_downloaded", "value": true, "type": "boolean" }
           ]
         },
         "includeOtherFields": true,
@@ -124,7 +132,10 @@
           "readStatus": "both",
           "foldersToInclude": ["inbox"]
         },
-        "options": {}
+        "options": {
+          "downloadAttachments": true,
+          "attachmentsPrefix": "attachment_"
+        }
       }
     },
     {
@@ -138,7 +149,8 @@
           "assignments": [
             { "id": "a1b2c3d4-0001-4000-8000-000000000301", "name": "_account", "value": "tu@empresa.com", "type": "string" },
             { "id": "a1b2c3d4-0001-4000-8000-000000000302", "name": "_provider", "value": "outlook", "type": "string" },
-            { "id": "a1b2c3d4-0001-4000-8000-000000000303", "name": "_account_kind", "value": "m365", "type": "string" }
+            { "id": "a1b2c3d4-0001-4000-8000-000000000303", "name": "_account_kind", "value": "m365", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000000304", "name": "_attachments_downloaded", "value": true, "type": "boolean" }
           ]
         },
         "includeOtherFields": true,
