@@ -92,23 +92,16 @@ async function script(args) {
 }
 
 // Estado que deja 08 (antes de 09 y de la extracción): el manifiesto guarda el estado final.
-// - skipped por tracking_pixel, icon o repeated_logo y blocked los decide 08; skipped por archive o unsupported, la
-//   extracción (#60); el resto queda pending para 09.
-// - ADJ-21-ADJUNTOS-01: el manifiesto los da todos por unscannable/too_large; 08 aplica el plan (sección 5.1): los 20
-//   primeros pending y el 21 unscannable/limits_exceeded.
-// - Logos: 08 aplica la regla del plan (sección 5.1), una imagen inline ya vista en >= 2 correos o en otro del mismo
-//   remitente es repeated_logo. El manifiesto solo descarta ADJ-LOGO-03 y da ADJ-LOGO-02 y el logo de
-//   ADJ-INLINE-PDF-01 (ya visto en ADJ-SOLO-INLINE-01, mismo remitente) como extraídos.
+// - skipped por tracking_pixel, icon o repeated_logo, blocked y los topes (unscannable por too_large o
+//   limits_exceeded) los decide 08; skipped por archive o unsupported, la extracción (#60); el resto queda pending
+//   para 09.
 // - Gmail no conserva el cid: mailparser sustituye cada cid: por un data: URI y 02 empareja por MIME y bytes (spike #22).
-function esperado08(esc, a, parte, vistos) {
+function esperado08(esc, a, parte) {
   let status = 'pending';
   let reason = null;
-  const otros = vistos.correos.get(a.sha256) ?? 0;
-  const delRemitente = vistos.remitente.get(`${esc.remitente} ${a.sha256}`) ?? 0;
-  if (esc.id === 'ADJ-21-ADJUNTOS-01') [status, reason] = parte >= 20 ? ['unscannable', 'limits_exceeded'] : ['pending', null];
-  else if (a.estado === 'blocked') [status, reason] = ['blocked', a.motivo];
+  if (a.estado === 'blocked') [status, reason] = ['blocked', a.motivo];
   else if (a.estado === 'skipped' && ['tracking_pixel', 'icon', 'repeated_logo'].includes(a.motivo)) [status, reason] = ['skipped', a.motivo];
-  else if (a.inline && /^image\//.test(a.mime_real) && (otros >= 2 || delRemitente >= 1)) [status, reason] = ['skipped', 'repeated_logo'];
+  else if (a.estado === 'unscannable' && ['too_large', 'limits_exceeded'].includes(a.motivo)) [status, reason] = ['unscannable', a.motivo];
   return {
     part_index: parte, filename: a.nombre == null ? null : a.nombre.slice(0, 255), declared_mime: a.mime_declarado, size_bytes: a.bytes,
     sha256: a.sha256, is_inline: a.inline, content_id: esc.proveedor === 'gmail' ? null : a.cid, status, status_reason: reason,
@@ -244,7 +237,13 @@ const pasos = {
       const c = correos[esc.message_id];
       if (!c) continue;
       if (c.has_attachments !== esc.esperado.has_attachments) difs.push(`${esc.id}: has_attachments ${c.has_attachments}, esperado ${esc.esperado.has_attachments}`);
-      const esperadas = conBinarios(esc).map((a, i) => esperado08(esc, a, i, vistos));
+      const esperadas = conBinarios(esc).map((a, i) => esperado08(esc, a, i));
+      // El manifiesto sigue la regla del plan (sección 5.1): imagen inline ya vista en >= 2 correos, o en otro del
+      // mismo remitente, es repeated_logo.
+      for (const a of conBinarios(esc).filter((x) => x.inline && /^image\//.test(x.mime_real) && !['tracking_pixel', 'icon'].includes(x.motivo))) {
+        const repetida = (vistos.correos.get(a.sha256) ?? 0) >= 2 || (vistos.remitente.get(`${esc.remitente} ${a.sha256}`) ?? 0) >= 1;
+        if (repetida !== (a.motivo === 'repeated_logo')) difs.push(`${esc.id}: ${a.nombre} en el manifiesto ${a.estado}/${a.motivo}, la regla del logo dice ${repetida ? '' : 'no '}repeated_logo`);
+      }
       for (const sha of new Set(conBinarios(esc).map((a) => a.sha256))) {
         vistos.correos.set(sha, (vistos.correos.get(sha) ?? 0) + 1);
         vistos.remitente.set(`${esc.remitente} ${sha}`, (vistos.remitente.get(`${esc.remitente} ${sha}`) ?? 0) + 1);
