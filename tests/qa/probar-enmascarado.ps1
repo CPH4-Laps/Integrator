@@ -55,6 +55,12 @@ function P([string]$nombre, [string]$entrada, [string]$esperado) {
 function N([string]$nombre, [string]$entrada) {
     [pscustomobject]@{ Tipo = '-'; Nombre = $nombre; Entrada = $entrada; Esperado = $entrada }
 }
+# Limite documentado en docs/qa/estrategia-pruebas.md, seccion 10: fija la salida actual.
+function L([string]$nombre, [string]$entrada, [string]$esperado) {
+    [pscustomobject]@{ Tipo = 'L'; Nombre = $nombre; Entrada = $entrada; Esperado = $esperado }
+}
+$enieMin = [string][char]0xF1
+$enieMay = [string][char]0xD1
 
 $casos = @(
     # Huecos de #139
@@ -118,7 +124,61 @@ $casos = @(
     (N 'Clave vacia y otra linea' "password:`nfilas: 40"),
     (N 'Authorization vacia y otra linea' "Authorization:`nBasic texto"),
     (N 'Bearer al final de linea' "Bearer`nabc123def"),
-    (N '--password al final de linea' "--password`nsiguiente")
+    (N '--password al final de linea' "--password`nsiguiente"),
+    # Casos limite de la validacion independiente del PR 233 (#256), en su orden
+    (P 'QA01 Comillas simples y resto' "password='Fake uno' resto" "password='$O' resto"),
+    (P 'QA02 JSON con espacio antes de :' '{"client_secret" : "Fake dos"}' "{`"client_secret`" : `"$O`"}"),
+    (P 'QA03 Varias claves en una linea' 'PGPASSWORD=Fake3a POSTGRES_PASSWORD=Fake3b refresh_token=Fake3c ok' "PGPASSWORD=$O POSTGRES_PASSWORD=$O refresh_token=$O ok"),
+    (P 'QA04 Dos URI en una linea' 'postgres://u1:Fake4a@h1 postgres://u2:Fake4b@h2' "postgres://u1:$O@h1 postgres://u2:$O@h2"),
+    (P 'QA05 Dos Bearer en una linea' 'Bearer Fake.5a y Bearer Fake.5b' "Bearer $O y Bearer $O"),
+    (P 'QA06 Clave con tabulador' "password:`tFake6 fin" "password:`t$O fin"),
+    (P 'QA07 Authorization Bearer y otra linea' "Authorization: Bearer Fake.7`nSiguiente intacta" "Authorization: Bearer $O`nSiguiente intacta"),
+    (N 'QA08 Clave vacia no se come la linea' "password: `nfilas: 40"),
+    (N 'QA09 Rutas y SQL de la guia' 'SELECT e.account, count(DISTINCT e.id) FROM mail.emails e LEFT JOIN LATERAL unnest(e.tags) t ON true GROUP BY 1;'),
+    (N 'QA10 Subdominio de example.test' 'soporte@sub.example.test'),
+    (N 'QA11 Cuentas demo del 90' 'demo@gmail.com demo@outlook.com'),
+    (L 'QA12 Sin comillas con espacios (YAML)' 'POSTGRES_PASSWORD: Fake12 pg con espacios' "POSTGRES_PASSWORD: $O pg con espacios"),
+    (L 'QA13 docker inspect Env con espacios' '"Env": ["POSTGRES_PASSWORD=Fake13 pg uno"]' "`"Env`": [`"POSTGRES_PASSWORD=$O pg uno`"]"),
+    (L 'QA14 Cadena .NET con espacio' 'Host=postgres;Username=mail_app;Password=Fake Pass 21;' "Host=postgres;Username=mail_app;Password=$O Pass 21;"),
+    (L 'QA15 dedupe_key se oculta de mas' 'dedupe_key: gmail-fake-15' "dedupe_key: $O"),
+    (P 'QA16 demo@gmail con sufijo de dominio' 'demo@gmail.com.invalid' $C),
+    (P 'QA17 demo@outlook con sufijo de dominio' 'demo@outlook.com.invalid' $C),
+    (P 'QA18 Dominio que empieza por example.com.' 'alguien@example.com.invalid' $C),
+    (P 'QA19 URI con / en la clave sin codificar' 'postgres://u:Fake/Cl19@h:5432/db' "postgres://u:$O@h:5432/db"),
+    (P 'QA20 URI con @ en la clave sin codificar' 'postgres://u:Fake@Cl20@h:5432/db' "postgres://u:$O@h:5432/db"),
+    (P 'QA21 Comilla de apertura sin cierre' 'password="FakeSinCierre24' "password=`"$O"),
+    (P 'QA22 Comilla escapada en JSON' '{"client_secret":"Fake\"Esc25"}' "{`"client_secret`":`"$O`"}"),
+    (P 'QA23 Valor sin comillas con coma' 'PGPASSWORD=Fake,Coma22 psql' "PGPASSWORD=$O psql"),
+    (P 'QA24 Valor sin comillas con punto y coma' 'PGPASSWORD=Fake;Pyc23 psql' "PGPASSWORD=$O psql"),
+    (P 'QA25 Clave en castellano (contrasena=)' "contrase${enieMin}a=FakeEs15" "contrase${enieMin}a=$O"),
+    # Casos propios de #256
+    (N 'demo@gmail.com con punto final' 'Escribe a demo@gmail.com.'),
+    (N 'demo@outlook.com con coma' 'Escribe a demo@outlook.com, gracias'),
+    (N 'example.test con punto final' 'Contacto: fake@sub.example.test.'),
+    (P 'demo@ en subdominio de gmail' 'demo@mail.gmail.com' $C),
+    (P 'example.org con sufijo' 'x@example.org.invalid' $C),
+    (P 'example.test con guion detras' 'x@example.test-real.invalid' $C),
+    (N 'URL con puerto y @ en la consulta' 'http://localhost:5678/rest/users?email=fake@example.test'),
+    (P 'URI con @ en la ruta' 'https://u:FakeNpm1@registry.example.test/@scope/pkg' "https://u:$O@registry.example.test/@scope/pkg"),
+    (P 'URI dentro de JSON con otro @' '{"a":"postgres://u:Fake2@h","b":"x@example.test"}' "{`"a`":`"postgres://u:$O@h`",`"b`":`"x@example.test`"}"),
+    (P 'URI con / y @ en la clave' 'postgresql://mail_app:Fa/ke@Cl+3=@postgres:5432/mailhub' "postgresql://mail_app:$O@postgres:5432/mailhub"),
+    (P 'Cadena .NET con punto y coma' 'Host=postgres;Username=mail_app;Password=FakeNet1;Database=mailhub' "Host=postgres;Username=mail_app;Password=$O;Database=mailhub"),
+    (P 'YAML en linea con coma' '{password: FakeY1, user: x}' "{password: $O, user: x}"),
+    (P 'JSON sin comillas en el valor' '{"expires_in":3599,"token":Fake9,"x":1}' "{`"expires_in`":3599,`"token`":$O,`"x`":1}"),
+    (P 'Comilla simple sin cierre' "token='FakeAbierta1 resto" "token='$O"),
+    (P 'Comilla sin cierre no salta de linea' "password=`"FakeAb2`nsiguiente" "password=`"$O`nsiguiente"),
+    (P 'JSON con barra invertida al final' '{"password":"Fake\\","x":1}' "{`"password`":`"$O`",`"x`":1}"),
+    (P 'CONTRASENA en mayusculas' "MI_CONTRASE${enieMay}A=FakeEs2" "MI_CONTRASE${enieMay}A=$O"),
+    (P 'contrasena sin tilde' 'contrasena=FakeEs3' "contrasena=$O"),
+    (P 'contrasena como clave JSON' "{`"contrase${enieMin}a`": `"Fake es 4`"}" "{`"contrase${enieMin}a`": `"$O`"}"),
+    (L 'contrasena: sin comillas no se oculta' "contrase${enieMin}a: FakeEs5" "contrase${enieMin}a: FakeEs5"),
+    (L 'Clave de URI con forma de puerto' 'postgres://u:123/abc@h' 'postgres://u:123/abc@h'),
+    (L 'Valor cortado antes de otra clave' 'PGPASSWORD=Fake;Modo=x' "PGPASSWORD=$O;Modo=x"),
+    (N 'clave en prosa' 'Dato clave: el resumen por cuenta'),
+    (N 'contrasena en prosa' "La contrase${enieMin}a no se registra"),
+    (N 'contrasena: en prosa de la guia' "PDF o ZIP con contrase${enieMin}a: nunca se intenta abrir"),
+    (N 'JSON de workflow sin secretos' '{"authentication": "oAuth2", "options": {}, "url": "http://ollama:11434/api/chat"}'),
+    (N 'Ruta de Windows' 'C:\Code\Davi\Integrator\evidencias\139\x.txt')
 )
 
 $fallos = 0
@@ -135,8 +195,9 @@ foreach ($c in $casos) {
 }
 $pos = @($casos | Where-Object { $_.Tipo -eq '+' }).Count
 $neg = @($casos | Where-Object { $_.Tipo -eq '-' }).Count
+$lim = @($casos | Where-Object { $_.Tipo -eq 'L' }).Count
 ''
-'Resultado: {0} casos ({1} positivos, {2} negativos), {3} fallos.' -f $casos.Count, $pos, $neg, $fallos
+'Resultado: {0} casos ({1} positivos, {2} negativos, {3} limites documentados), {4} fallos.' -f $casos.Count, $pos, $neg, $lim, $fallos
 
 if ($Tuberia) {
     ''
@@ -151,7 +212,7 @@ if ($Tuberia) {
             $fallosTuberia++
             "FALLO tuberia: falta la salida esperada de '$($c.Nombre)'"
         }
-        if ($c.Tipo -eq '+' -and $txt.Contains($c.Entrada)) {
+        if ($c.Esperado -cne $c.Entrada -and $txt.Contains($c.Entrada)) {
             $fallosTuberia++
             "FALLO tuberia: la entrada de '$($c.Nombre)' sigue sin enmascarar"
         }

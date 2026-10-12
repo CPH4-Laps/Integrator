@@ -17,10 +17,17 @@ function Hide-Sensitive([string]$t) {
         param($m)
         $v = $m.Groups[2].Value
         $q = ''
-        if ($v.Length -ge 2 -and ($v[0] -eq '"' -or $v[0] -eq "'") -and $v[$v.Length - 1] -eq $v[0]) { $q = [string]$v[0] }
-        $m.Groups[1].Value + $q + '[SECRETO-OCULTO]' + $q
+        $cierre = ''
+        if ($v.Length -ge 1 -and ($v[0] -eq '"' -or $v[0] -eq "'")) {
+            $q = [string]$v[0]
+            if ($v.Length -ge 2 -and $v[$v.Length - 1] -eq $v[0]) { $cierre = $q }
+        }
+        $m.Groups[1].Value + $q + '[SECRETO-OCULTO]' + $cierre
     }
-    $valor = '("[^"\r\n]*"|''[^''\r\n]*''|[^\s"'',;&]+)'
+    # Por orden: comillas dobles (admite \"), comillas simples, sin comillas (sigue tras , o ;
+    # salvo que empiece otra clave, como en Host=h;Password=x) y comilla sin cierre hasta el
+    # final de la linea.
+    $valor = '("(?:[^"\\\r\n]|\\.)*"|''[^''\r\n]*''|[^\s"'',;&]+(?:[,;](?![A-Za-z_][\w.\-]*[ \t]*[:=])[^\s"'',;&]+)*|"[^\r\n]*|''[^\r\n]*)'
 
     $t = [regex]::Replace($t, '-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|\z)', $o)
     $t = [regex]::Replace($t, 'AIza[0-9A-Za-z_\-]{20,}', $o)
@@ -34,7 +41,12 @@ function Hide-Sensitive([string]$t) {
     $t = [regex]::Replace($t, '\beyJ[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]+', $o)
 
     # Contrasena dentro de una URI (postgresql://usuario:clave@host): se conserva el usuario.
-    $t = [regex]::Replace($t, '(?i)(\b[a-z][a-z0-9+.\-]*://[^\s:/?#@]*:)[^\s/?#@]+(?=@)', ('$1' + $o))
+    # La clave puede llevar / o @ sin codificar: llega hasta la primera @ seguida de un host que
+    # termina en / ? # espacio, comilla o fin. Si tras "usuario:" hay 1 a 5 cifras y / ? # o
+    # fin, es un puerto (http://localhost:5678/x?correo=a@b) y no se toca.
+    $t = [regex]::Replace($t,
+        '(?i)(\b[a-z][a-z0-9+.\-]*://[^\s:/?#@"''<>]*:)(?!\d{1,5}(?:[/?#\s"''<>]|$))[^\s"''<>]+?(?=@[^\s/?#@"''<>]+(?:[/?#\s"''<>]|$))',
+        ('$1' + $o))
     # Cabecera Authorization con cualquier esquema (Basic, Bearer, Digest, token...).
     $t = [regex]::Replace($t,
         '(?i)(\b(?:proxy-)?authorization["'']?[ \t]*[:=][ \t]*["'']?(?:[a-z][a-z0-9_\-]*[ \t]+)?)[^\s"'',;]+',
@@ -54,10 +66,17 @@ function Hide-Sensitive([string]$t) {
     # [ \t] y no \s para que una clave vacia no oculte la primera palabra de la linea siguiente.
     $claves = '[a-z0-9_]*(?:password|passwd|passphrase|secret)|[a-z0-9_]*_(?:key|token|pwd)|(?:[a-z0-9]+-)*api-key|api_?key|token|access_token|refresh_token|id_token|auth_token|client_secret|n8n_encryption_key|private_key'
     $t = [regex]::Replace($t, ('(?i)(\b(?:' + $claves + ')["'']?[ \t]*[:=][ \t]*)' + $valor), $conComillas)
+    # contrasena (con o sin enie): solo con = o con la clave entre comillas, porque
+    # "contrasena: nunca se abre" es prosa habitual en las guias.
+    $t = [regex]::Replace($t,
+        ('(?i)(\b[a-z0-9_]*contrase(?:\u00f1|n)a[ \t]*=[ \t]*|["'']contrase(?:\u00f1|n)a["''][ \t]*:[ \t]*)' + $valor),
+        $conComillas)
     $t = [regex]::Replace($t, '(?im)(\b(?:set-)?cookie[ \t]*:[ \t]*)[^\r\n]+', ('$1' + $o))
 
+    # Las excepciones exigen que el dominio termine ahi (se admite un punto final de frase):
+    # demo@gmail.com.invalid o fake@example.com.invalid se ocultan.
     $t = [regex]::Replace($t,
-        '(?i)(?<![A-Z0-9._%+\-])(?!demo@(?:gmail|outlook)\.com\b)[A-Z0-9._%+\-]+@(?!(?:[A-Z0-9\-]+\.)*example\.(?:test|com|org|net)\b)[A-Z0-9\-]+(?:\.[A-Z0-9\-]+)*\.[A-Z]{2,}\b',
+        '(?i)(?<![A-Z0-9._%+\-])(?!demo@(?:gmail|outlook)\.com(?!\.?[A-Z0-9\-]))[A-Z0-9._%+\-]+@(?!(?:[A-Z0-9\-]+\.)*example\.(?:test|com|org|net)(?!\.?[A-Z0-9\-]))[A-Z0-9\-]+(?:\.[A-Z0-9\-]+)*\.[A-Z]{2,}\b',
         '[correo-oculto]')
     return $t
 }
