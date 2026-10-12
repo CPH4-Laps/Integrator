@@ -138,13 +138,13 @@ function arnesFallo(idOutlookInline) {
   w.connections['Ids nuevos'] = { main: [[{ node: 'Normalizar y guardar', type: 'main', index: 0 }]] };
   return w;
 }
-// 08 con el mismo id que falla en su primer nodo, antes de registrar ni anunciar nada.
-function w08Roto() {
-  const w = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '08-guardar-adjuntos.json'), 'utf8'));
-  const n = w.nodes.find((x) => x.name === 'Separar adjuntos');
-  n.parameters.jsCode = `throw new Error('08 roto a proposito (prueba #56)');\n${n.parameters.jsCode}`;
-  return w;
-}
+// 08 falla al registrar: un trigger de la prueba rechaza cualquier fila nueva en mail.attachments. Revocar
+// register_attachments no sirve, porque 02 la usa para anunciar las partes; reimportar y publicar un 08 roto con el
+// mismo id tampoco, porque n8n sigue ejecutando la versión publicada antes.
+const ROMPER_08 = `CREATE FUNCTION public.prueba_08_falla() RETURNS trigger LANGUAGE plpgsql AS
+  $f$ BEGIN RAISE EXCEPTION '08 roto a proposito (prueba #56)'; END $f$;
+  CREATE TRIGGER prueba_08_falla BEFORE INSERT ON mail.attachments FOR EACH ROW EXECUTE FUNCTION public.prueba_08_falla();`;
+const ARREGLAR_08 = 'DROP TRIGGER prueba_08_falla ON mail.attachments; DROP FUNCTION public.prueba_08_falla();';
 
 const E = {};
 const pasos = {
@@ -296,22 +296,17 @@ const pasos = {
   },
 
   async fallo08() {
-    log('\n## 08 falla en su primer nodo, antes de anunciar ni registrar nada: 02 y 03 siguen');
+    log('\n## 08 falla al registrar (trigger de la prueba que rechaza filas en mail.attachments): 02 y 03 siguen');
     const escOutlook = ESCENARIOS.find((e) => e.id === 'ADJ-OUTLOOK-INCOH-01');
-    const importar = async (nombre, w) => {
-      const archivo = path.join(TMP, `${nombre}.json`);
-      fs.writeFileSync(archivo, JSON.stringify(w));
-      await docker(['cp', archivo, `${C.n8n}:/tmp/${nombre}.json`]);
-      const imp = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/tmp/${nombre}.json`]);
-      if (imp.status !== 0) throw new Error(`import de ${nombre}: ${imp.err}`);
-    };
-    await importar('arnes-fallo', arnesFallo(escOutlook.message_id));
-    await importar('08-roto', w08Roto());
-    await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w08}`]);
-    const r = await nExecute(ID.fallo);
-    const rest = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/import/workflows/08-guardar-adjuntos.json']);
-    const pub = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w08}`]);
-    ok(rest.status === 0 && pub.status === 0, '08 del repo restaurado y publicado tras la prueba', rest.err + pub.err);
+    const archivo = path.join(TMP, 'arnes-fallo.json');
+    fs.writeFileSync(archivo, JSON.stringify(arnesFallo(escOutlook.message_id)));
+    await docker(['cp', archivo, `${C.n8n}:/tmp/arnes-fallo.json`]);
+    const imp = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/tmp/arnes-fallo.json']);
+    if (imp.status !== 0) throw new Error(`import de arnes-fallo: ${imp.err}`);
+    await valor(ROMPER_08);
+    let r;
+    try { r = await nExecute(ID.fallo); } finally { await valor(ARREGLAR_08); }
+    ok(await valor("SELECT count(*) FROM pg_trigger WHERE tgname = 'prueba_08_falla';") === '0', 'trigger de la prueba retirado tras la ejecucion');
     const correos = await correosDe('fallo-');
     const con = ESCENARIOS.filter((e) => conBinarios(e).length);
     const ej = await ejecuciones(ID.w08);
@@ -356,7 +351,7 @@ const pasos = {
     let ids = await reclamar();
     ok(!ids.includes(fPdf) && ids.includes(fTxt), 'activo: el reenvio del correo con PDF (08 fallo) queda retenido; el del correo sin adjuntos sale', JSON.stringify(ids));
     ok(!ids.includes(fInline) && !ids.includes(fOutlook),
-      'activo: tambien quedan retenidos los correos con solo imagenes inline (Gmail y Outlook, has_attachments false) cuyo 08 fallo antes de anunciar partes',
+      'activo: tambien quedan retenidos los correos con solo imagenes inline (Gmail y Outlook, has_attachments false) cuyo 08 fallo sin registrar filas',
       JSON.stringify(ids));
     ok(ids.includes(fSinDescarga) && sinDescarga.partes === null && sinDescarga.adjuntos === 0,
       'riesgo aceptado (#127): Outlook con hasAttachments=false no descarga la imagen inline, 02 no tiene partes que anunciar y el reenvio sale',
