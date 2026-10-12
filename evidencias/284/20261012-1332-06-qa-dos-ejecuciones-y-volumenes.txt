@@ -1,0 +1,374 @@
+# QA #289 (#284): probar-migraciones.js y probar-backup.js, dos veces cada uno, en 2b34625
+# 2026-10-12 13:26
+
+PS> docker volume ls -qf dangling=true   # antes
+4fb30ffcba8b910c6b9afea575d8da75ca15160ad94b7a0d3a827ae74509412f
+50e38248ee94c04be40ffab5c7f107ab7c3c5557fb16bdfeeb871db5d13c2303
+5cb5263f9be95c7cf02a1ddfde42f9a8abd2376a7838514de4d653b5c2200f36
+93c8ba3e5c6ddcf8f3c52cc39c895f882467934ad0559976d0d4926b9b8ec15e
+b12754284fe72f67ef9b2ca45af9daeac7507675b0b75d094c46d12651e91e99
+eb6837e92efbf2ea5aaa146ffd12a4f41c7872a2218eb927220fb250e40bd4b8
+f1507873ec3e1a4b9f34d2d4ca5d7c86b3d23fa8cf67a3d6ae228ed71c0f61b0
+mailhub-prueba-firmas
+mh-fixtures-cifrados
+
+PS> node tests/sql/probar-migraciones.js   # ejecucion 1
+Postgres efímero postgres:17-alpine (mailhub-prueba-mig-75af986f, --network none) con sql/init.sql
+Datos fake antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
+
+## Mecanismo de migraciones (scripts/migrate.ps1)
+ok    -List muestra 001-adjuntos pendiente
+ok    una migración que falla corta la ejecución
+ok    y se deshace entera: ni mail.prueba_rota ni fila en mail.schema_migrations
+ok    rechaza nombres que no siguen NNN-slug.sql
+      > Migraciones pendientes: 001-adjuntos, 004-antivirus-reenvios
+      > Copia de seguridad: C:\Users\hilde\AppData\Local\Temp\mailhub-prueba-mig-dhwCA0\backups\mailhub-20261012-132626-antes-de-001-adjuntos.sql (30219 bytes, sha256 29b2b29c26c23f06284d9ec19f276351e8fb1b357624e5a4a4971d4156f61b1b)
+      > Para volver atras: .\scripts\restore.ps1 -Path "C:\Users\hilde\AppData\Local\Temp\mailhub-prueba-mig-dhwCA0\backups\mailhub-20261012-132626-antes-de-001-adjuntos.sql"
+      > Aplicada 001-adjuntos
+      > Aplicada 004-antivirus-reenvios
+ok    aplica 001-adjuntos sobre una base con datos fake
+ok    copia de seguridad previa (scripts/backup.ps1, SQL UTF-8): mailhub-20261012-132626-antes-de-001-adjuntos.sql (30219 bytes)
+ok    sin perder filas: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
+ok    objetos creados: mail.attachments, mail.attachments_safe(bigint), mail.batch_runs, mail.claim_attachments(text,text,integer), mail.finish_attachment(jsonb), mail.register_attachments(jsonb), mail.schema_migrations, mail.try_lease(text,integer)
+ok    segunda ejecución: no reaplica nada
+ok    mail.schema_migrations tiene una fila por migración (001-adjuntos, 004-antivirus-reenvios) y no se hizo otra copia
+ok    -List muestra 001-adjuntos aplicada
+
+## Registro de adjuntos (mail_app)
+ok    registra un PDF pending y un píxel skipped
+ok    registrar otra vez el mismo correo no duplica (idempotente)
+ok    un adjunto blocked genera una alerta
+ok    texto de la alerta: extensión engañosa
+ok    y el forward pendiente de ese correo pasa a error
+ok    registrar un adjunto como clean falla
+ok    storage_path con ".." falla
+ok    sha256 no hexadecimal falla
+ok    correo inexistente falla
+
+## Transiciones (criterio 3) y antivirus (criterio 7)
+ok    claim_attachments('pending','scanning') reserva el PDF
+ok    finish_attachment scanning -> extracted falla con «transición no permitida»
+ok    finish_attachment infected guarda la firma y la fecha de escaneo
+ok    hay una alerta 'antivirus'
+ok    el forward pendiente pasa a error con 'bloqueado por antivirus'
+ok    las demás acciones del correo no cambian
+ok    infected -> clean por finish_attachment falla
+ok    infected -> clean con UPDATE directo también falla (trigger)
+ok    blocked -> pending con UPDATE directo falla (trigger)
+ok    claim_attachments('pending','clean') falla
+
+## Atascados (criterio 5)
+ok    un scanning de hace 31 min se recupera; el de hace 29 min no
+ok    pending -> clean con UPDATE directo falla (sin veredicto)
+
+## Ciclo limpio y attachments_safe
+ok    claim_attachments('clean','extracting')
+ok    attachments_safe: correo sin adjuntos -> true
+ok    attachments_safe: imagen inline sin veredicto (has_attachments = false) -> false
+ok    attachments_safe: con un adjunto infected -> false
+ok    attachments_safe: con un adjunto aún en scanning -> false
+ok    attachments_safe: has_attachments sin adjuntos registrados -> false
+ok    attachments_safe: todos clean/extracted -> true
+ok    attachments_safe: correo inexistente -> false
+
+## try_lease (criterio 4)
+ok    secuencial: la primera llamada gana y la segunda no
+ok    minutos fuera de rango falla
+ok    dos llamadas simultáneas (lease nuevo): t en 1606 ms, f en 3100 ms
+ok    dos llamadas simultáneas (lease vencido): t en 1623 ms, f en 3120 ms
+
+## Permisos (criterio 6)
+ok    mail_reader no lee storage_path
+ok    mail_reader no lee extracted_text
+ok    mail_reader no puede SELECT *
+ok    mail_reader sí lee los metadatos (7 adjuntos)
+ok    mail_reader no lee mail.batch_runs
+ok    mail_reader no ejecuta finish_attachment
+ok    mail_app no lee mail.schema_migrations
+ok    PUBLIC no puede ejecutar ninguna función nueva (001 y 004)
+ok    mail_reader no lee mail.av_service
+
+## Regresión de lo existente
+ok    claim_actions sigue igual (solo el mark_read; los forward bloqueados no salen)
+ok    search_emails (mail_reader) sigue funcionando
+
+## Restaurar la copia previa (scripts/restore.ps1)
+ok    restore.ps1 sin errores
+ok    la base vuelve a como estaba antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones, sin mail.attachments ni migraciones registradas
+ok    y se puede volver a migrar
+
+## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)
+ok    aplica 001-adjuntos sin copia de seguridad (bandeja vacía)
+ok    quedan registradas en mail.schema_migrations
+ok    sin contenedores ni volúmenes de la prueba (2 contenedores y 2 volúmenes anónimos borrados)
+
+Resultado: ok
+exit=0
+PS> docker volume ls -qf dangling=true
+4fb30ffcba8b910c6b9afea575d8da75ca15160ad94b7a0d3a827ae74509412f
+50e38248ee94c04be40ffab5c7f107ab7c3c5557fb16bdfeeb871db5d13c2303
+5cb5263f9be95c7cf02a1ddfde42f9a8abd2376a7838514de4d653b5c2200f36
+93c8ba3e5c6ddcf8f3c52cc39c895f882467934ad0559976d0d4926b9b8ec15e
+b12754284fe72f67ef9b2ca45af9daeac7507675b0b75d094c46d12651e91e99
+eb6837e92efbf2ea5aaa146ffd12a4f41c7872a2218eb927220fb250e40bd4b8
+f1507873ec3e1a4b9f34d2d4ca5d7c86b3d23fa8cf67a3d6ae228ed71c0f61b0
+mailhub-prueba-firmas
+mh-fixtures-cifrados
+
+PS> node tests/sql/probar-backup.js   # ejecucion 1
+Postgres efímero postgres:17-alpine (mailhub-prueba-backup-57f4a95b, --network none) con sql/init.sql
+ok    datos fake cargados; el asunto de bk-1 en la base es exactamente el texto de prueba (131 bytes UTF-8)
+      instantánea: 4069 bytes, sha256 e803f8aee1a5b749b7178c93a24033ef3c3cc1260e528113424a3f346350e55e
+
+## Antes (#165): "pg_dump ... > archivo" en Windows PowerShell 5.1
+      primeros bytes: ff fe 2d 00 2d 00 0d 00; 60558 bytes
+ok    reproducido: el archivo sale en UTF-16 LE con BOM
+ok    reproducido: los acentos quedan corruptos (p. ej. "1	gmail	fake.gmail@example.test	bk-1	\N	\N	facturaci├│n@prov")
+ok    restore.ps1 rechaza esa copia UTF-16 y no toca la base
+ok    restore.ps1 rechaza un .sql con BOM
+
+## Ida y vuelta en .sql
+      > Copia de seguridad: %TEMP%\...\copia.sql (29506 bytes, sha256 87ab885f390eae2bee9820a6b7b4286bc2eb13ff5efc49e6af0c14a5cc753a14)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (87ab885f390eae2b...): bytes idénticos a los del contenedor
+      primeros bytes: 2d 2d 0a 2d 2d 20 50 6f; 29506 bytes
+ok    UTF-8 sin BOM (ni BOM UTF-8 ni UTF-16, ningún byte 00)
+ok    UTF-8 válido en todo el archivo
+ok    el archivo contiene los textos con sus bytes UTF-8 exactos (acentos, ñ, emojis, «comillas»)
+ok    sin mojibake
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok    comparación byte a byte de todas las tablas de mail: idénticas (4069 bytes, sha256 e803f8aee1a5b749...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal n8n_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca «Ñandú» con search_emails
+ok    y sigue sin poder escribir
+
+## Ida y vuelta en .dump
+      > Copia de seguridad: %TEMP%\...\copia.dump (35546 bytes, sha256 2ed608eb4fe258074b5ba13543addf08db6c23e43d4f0f83f69cbe8242b7e6d3)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (2ed608eb4fe25807...): bytes idénticos a los del contenedor
+ok    formato custom de pg_dump (cabecera PGDMP)
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok    comparación byte a byte de todas las tablas de mail: idénticas (4069 bytes, sha256 e803f8aee1a5b749...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal n8n_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca «Ñandú» con search_emails
+ok    y sigue sin poder escribir
+
+## Copia dañada
+ok    una copia truncada falla
+ok    la base actual queda intacta y se limpia la temporal
+ok    sin contenedor ni volúmenes de la prueba (1 volumen anónimo borrado)
+
+Resultado: ok
+exit=0
+PS> docker volume ls -qf dangling=true
+4fb30ffcba8b910c6b9afea575d8da75ca15160ad94b7a0d3a827ae74509412f
+50e38248ee94c04be40ffab5c7f107ab7c3c5557fb16bdfeeb871db5d13c2303
+5cb5263f9be95c7cf02a1ddfde42f9a8abd2376a7838514de4d653b5c2200f36
+93c8ba3e5c6ddcf8f3c52cc39c895f882467934ad0559976d0d4926b9b8ec15e
+b12754284fe72f67ef9b2ca45af9daeac7507675b0b75d094c46d12651e91e99
+e0b34264a602714bc3251cb98c28d3f69266817023f973111ffe4df909c89251
+eb6837e92efbf2ea5aaa146ffd12a4f41c7872a2218eb927220fb250e40bd4b8
+f1507873ec3e1a4b9f34d2d4ca5d7c86b3d23fa8cf67a3d6ae228ed71c0f61b0
+mailhub-prueba-firmas
+mh-fixtures-cifrados
+
+PS> node tests/sql/probar-migraciones.js   # ejecucion 2
+Postgres efímero postgres:17-alpine (mailhub-prueba-mig-1a2dca7b, --network none) con sql/init.sql
+Datos fake antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
+
+## Mecanismo de migraciones (scripts/migrate.ps1)
+ok    -List muestra 001-adjuntos pendiente
+ok    una migración que falla corta la ejecución
+ok    y se deshace entera: ni mail.prueba_rota ni fila en mail.schema_migrations
+ok    rechaza nombres que no siguen NNN-slug.sql
+      > Migraciones pendientes: 001-adjuntos, 004-antivirus-reenvios
+      > Copia de seguridad: C:\Users\hilde\AppData\Local\Temp\mailhub-prueba-mig-uymdjx\backups\mailhub-20261012-132712-antes-de-001-adjuntos.sql (30219 bytes, sha256 4685a44cca8fc352c1efdd62b458d8635be5af149b6883b18f510eca0c6b56fd)
+      > Para volver atras: .\scripts\restore.ps1 -Path "C:\Users\hilde\AppData\Local\Temp\mailhub-prueba-mig-uymdjx\backups\mailhub-20261012-132712-antes-de-001-adjuntos.sql"
+      > Aplicada 001-adjuntos
+      > Aplicada 004-antivirus-reenvios
+ok    aplica 001-adjuntos sobre una base con datos fake
+ok    copia de seguridad previa (scripts/backup.ps1, SQL UTF-8): mailhub-20261012-132712-antes-de-001-adjuntos.sql (30219 bytes)
+ok    sin perder filas: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
+ok    objetos creados: mail.attachments, mail.attachments_safe(bigint), mail.batch_runs, mail.claim_attachments(text,text,integer), mail.finish_attachment(jsonb), mail.register_attachments(jsonb), mail.schema_migrations, mail.try_lease(text,integer)
+ok    segunda ejecución: no reaplica nada
+ok    mail.schema_migrations tiene una fila por migración (001-adjuntos, 004-antivirus-reenvios) y no se hizo otra copia
+ok    -List muestra 001-adjuntos aplicada
+
+## Registro de adjuntos (mail_app)
+ok    registra un PDF pending y un píxel skipped
+ok    registrar otra vez el mismo correo no duplica (idempotente)
+ok    un adjunto blocked genera una alerta
+ok    texto de la alerta: extensión engañosa
+ok    y el forward pendiente de ese correo pasa a error
+ok    registrar un adjunto como clean falla
+ok    storage_path con ".." falla
+ok    sha256 no hexadecimal falla
+ok    correo inexistente falla
+
+## Transiciones (criterio 3) y antivirus (criterio 7)
+ok    claim_attachments('pending','scanning') reserva el PDF
+ok    finish_attachment scanning -> extracted falla con «transición no permitida»
+ok    finish_attachment infected guarda la firma y la fecha de escaneo
+ok    hay una alerta 'antivirus'
+ok    el forward pendiente pasa a error con 'bloqueado por antivirus'
+ok    las demás acciones del correo no cambian
+ok    infected -> clean por finish_attachment falla
+ok    infected -> clean con UPDATE directo también falla (trigger)
+ok    blocked -> pending con UPDATE directo falla (trigger)
+ok    claim_attachments('pending','clean') falla
+
+## Atascados (criterio 5)
+ok    un scanning de hace 31 min se recupera; el de hace 29 min no
+ok    pending -> clean con UPDATE directo falla (sin veredicto)
+
+## Ciclo limpio y attachments_safe
+ok    claim_attachments('clean','extracting')
+ok    attachments_safe: correo sin adjuntos -> true
+ok    attachments_safe: imagen inline sin veredicto (has_attachments = false) -> false
+ok    attachments_safe: con un adjunto infected -> false
+ok    attachments_safe: con un adjunto aún en scanning -> false
+ok    attachments_safe: has_attachments sin adjuntos registrados -> false
+ok    attachments_safe: todos clean/extracted -> true
+ok    attachments_safe: correo inexistente -> false
+
+## try_lease (criterio 4)
+ok    secuencial: la primera llamada gana y la segunda no
+ok    minutos fuera de rango falla
+ok    dos llamadas simultáneas (lease nuevo): f en 3125 ms, t en 1602 ms
+ok    dos llamadas simultáneas (lease vencido): t en 1606 ms, f en 3124 ms
+
+## Permisos (criterio 6)
+ok    mail_reader no lee storage_path
+ok    mail_reader no lee extracted_text
+ok    mail_reader no puede SELECT *
+ok    mail_reader sí lee los metadatos (7 adjuntos)
+ok    mail_reader no lee mail.batch_runs
+ok    mail_reader no ejecuta finish_attachment
+ok    mail_app no lee mail.schema_migrations
+ok    PUBLIC no puede ejecutar ninguna función nueva (001 y 004)
+ok    mail_reader no lee mail.av_service
+
+## Regresión de lo existente
+ok    claim_actions sigue igual (solo el mark_read; los forward bloqueados no salen)
+ok    search_emails (mail_reader) sigue funcionando
+
+## Restaurar la copia previa (scripts/restore.ps1)
+ok    restore.ps1 sin errores
+ok    la base vuelve a como estaba antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones, sin mail.attachments ni migraciones registradas
+ok    y se puede volver a migrar
+
+## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)
+ok    aplica 001-adjuntos sin copia de seguridad (bandeja vacía)
+ok    quedan registradas en mail.schema_migrations
+ok    sin contenedores ni volúmenes de la prueba (2 contenedores y 2 volúmenes anónimos borrados)
+
+Resultado: ok
+exit=0
+PS> docker volume ls -qf dangling=true
+4fb30ffcba8b910c6b9afea575d8da75ca15160ad94b7a0d3a827ae74509412f
+50e38248ee94c04be40ffab5c7f107ab7c3c5557fb16bdfeeb871db5d13c2303
+5cb5263f9be95c7cf02a1ddfde42f9a8abd2376a7838514de4d653b5c2200f36
+93c8ba3e5c6ddcf8f3c52cc39c895f882467934ad0559976d0d4926b9b8ec15e
+b12754284fe72f67ef9b2ca45af9daeac7507675b0b75d094c46d12651e91e99
+e0b34264a602714bc3251cb98c28d3f69266817023f973111ffe4df909c89251
+eb6837e92efbf2ea5aaa146ffd12a4f41c7872a2218eb927220fb250e40bd4b8
+f1507873ec3e1a4b9f34d2d4ca5d7c86b3d23fa8cf67a3d6ae228ed71c0f61b0
+mailhub-prueba-firmas
+mh-fixtures-cifrados
+
+PS> node tests/sql/probar-backup.js   # ejecucion 2
+Postgres efímero postgres:17-alpine (mailhub-prueba-backup-8f46a578, --network none) con sql/init.sql
+ok    datos fake cargados; el asunto de bk-1 en la base es exactamente el texto de prueba (131 bytes UTF-8)
+      instantánea: 4066 bytes, sha256 8dbc1acbb39fc9c2a3ab5fda015674bc9ac075feed163c632bf2162b2a3eef6d
+
+## Antes (#165): "pg_dump ... > archivo" en Windows PowerShell 5.1
+      primeros bytes: ff fe 2d 00 2d 00 0d 00; 60552 bytes
+ok    reproducido: el archivo sale en UTF-16 LE con BOM
+ok    reproducido: los acentos quedan corruptos (p. ej. "1	gmail	fake.gmail@example.test	bk-1	\N	\N	facturaci├│n@prov")
+ok    restore.ps1 rechaza esa copia UTF-16 y no toca la base
+ok    restore.ps1 rechaza un .sql con BOM
+
+## Ida y vuelta en .sql
+      > Copia de seguridad: %TEMP%\...\copia.sql (29503 bytes, sha256 cdd426612b8ee47f6a0b355969dae291c6857c63ca248cf01e2c80f703f19aec)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (cdd426612b8ee47f...): bytes idénticos a los del contenedor
+      primeros bytes: 2d 2d 0a 2d 2d 20 50 6f; 29503 bytes
+ok    UTF-8 sin BOM (ni BOM UTF-8 ni UTF-16, ningún byte 00)
+ok    UTF-8 válido en todo el archivo
+ok    el archivo contiene los textos con sus bytes UTF-8 exactos (acentos, ñ, emojis, «comillas»)
+ok    sin mojibake
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok    comparación byte a byte de todas las tablas de mail: idénticas (4066 bytes, sha256 8dbc1acbb39fc9c2...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal n8n_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca «Ñandú» con search_emails
+ok    y sigue sin poder escribir
+
+## Ida y vuelta en .dump
+      > Copia de seguridad: %TEMP%\...\copia.dump (35548 bytes, sha256 840425fca56b20a6b50a86f282dd7f2939ab27be055e7dec18421c42ac00506c)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (840425fca56b20a6...): bytes idénticos a los del contenedor
+ok    formato custom de pg_dump (cabecera PGDMP)
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok    comparación byte a byte de todas las tablas de mail: idénticas (4066 bytes, sha256 8dbc1acbb39fc9c2...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal n8n_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca «Ñandú» con search_emails
+ok    y sigue sin poder escribir
+
+## Copia dañada
+ok    una copia truncada falla
+ok    la base actual queda intacta y se limpia la temporal
+ok    sin contenedor ni volúmenes de la prueba (1 volumen anónimo borrado)
+
+Resultado: ok
+exit=0
+PS> docker volume ls -qf dangling=true
+4fb30ffcba8b910c6b9afea575d8da75ca15160ad94b7a0d3a827ae74509412f
+50e38248ee94c04be40ffab5c7f107ab7c3c5557fb16bdfeeb871db5d13c2303
+5cb5263f9be95c7cf02a1ddfde42f9a8abd2376a7838514de4d653b5c2200f36
+93c8ba3e5c6ddcf8f3c52cc39c895f882467934ad0559976d0d4926b9b8ec15e
+b12754284fe72f67ef9b2ca45af9daeac7507675b0b75d094c46d12651e91e99
+e0b34264a602714bc3251cb98c28d3f69266817023f973111ffe4df909c89251
+eb6837e92efbf2ea5aaa146ffd12a4f41c7872a2218eb927220fb250e40bd4b8
+f1507873ec3e1a4b9f34d2d4ca5d7c86b3d23fa8cf67a3d6ae228ed71c0f61b0
+mailhub-prueba-firmas
+mh-fixtures-cifrados
+
+# Comparacion antes/despues: nuevos=e0b34264a602714bc3251cb98c28d3f69266817023f973111ffe4df909c89251 desaparecidos=
+PS> docker ps -a --filter name=mailhub-prueba-mig --filter name=mailhub-prueba-backup
+(fin)
+
+# Tercera pasada de control (atribucion del volumen e0b34264...)
+PS> node tests/sql/probar-backup.js -> exit=0; ok    sin contenedor ni volúmenes de la prueba (1 volumen anónimo borrado) | Resultado: ok
+    Postgres de otros al empezar: mailhub-prueba-09-88bf09-postgres-1 postgres:17-alpine; mailhub-postgres-1 postgres:17-alpine
+    huerfanos nuevos:   desaparecidos: 
+PS> node tests/sql/probar-migraciones.js -> exit=0; ok    sin contenedores ni volúmenes de la prueba (2 contenedores y 2 volúmenes anónimos borrados) | Resultado: ok
+    Postgres de otros al empezar: mailhub-postgres-1 postgres:17-alpine
+    huerfanos nuevos: 662440252bda1d22f355606cc11f318eaf7194814353dcfef1dea826124ab55a  desaparecidos: 
+
+# Cuarta pasada vigilada (docker ps -a --no-trunc cada 0,7 s): contenedores de la prueba y sus volumenes
+PS> node tests/sql/probar-migraciones.js; node tests/sql/probar-backup.js
+migraciones: ok sin contenedores ni volumenes de la prueba (2 contenedores y 2 volumenes anonimos borrados) | Resultado: ok
+backup: ok sin contenedor ni volumenes de la prueba (1 volumen anonimo borrado) | Resultado: ok
+huerfanos nuevos: (ninguno)
+13:31:05 mailhub-prueba-mig-1e223ebd|e3233ebf04f51c9b932ebb9b9a0709d55096b08e8b2da11bbcd71b9315edc55c,/run/desktop/mnt/host/c/Code/Davi/Integrator-qa221/sql/init.sql|postgres:17-alpine
+13:31:06 mailhub-prueba-mig-1e223ebd|/run/desktop/mnt/host/c/Code/Davi/Integrator-qa221/sql/init.sql,e3233ebf04f51c9b932ebb9b9a0709d55096b08e8b2da11bbcd71b9315edc55c|postgres:17-alpine
+13:31:32 mailhub-prueba-mig-cf819e37|/run/desktop/mnt/host/c/Code/Davi/Integrator-qa221/sql/init.sql,37eda5adcf765434d70f4f5258fcf26d0a8d8e5a24c38176aa7ff867d07e0dd7|postgres:17-alpine
+13:31:35 mailhub-prueba-mig-cf819e37|37eda5adcf765434d70f4f5258fcf26d0a8d8e5a24c38176aa7ff867d07e0dd7,/run/desktop/mnt/host/c/Code/Davi/Integrator-qa221/sql/init.sql|postgres:17-alpine
+13:31:36 mailhub-prueba-backup-86b2bfc3|692a091ef5e6bfbd0604c8825a6f050330e33820d6047d06b9b1ffc064ab6f8b,/run/desktop/mnt/host/c/Code/Davi/Integrator-qa221/sql/init.sql|postgres:17-alpine
+13:31:37 mailhub-prueba-backup-86b2bfc3|/run/desktop/mnt/host/c/Code/Davi/Integrator-qa221/sql/init.sql,692a091ef5e6bfbd0604c8825a6f050330e33820d6047d06b9b1ffc064ab6f8b|postgres:17-alpine
+
+# Conclusion de QA: los volumenes anonimos de los contenedores de la prueba (e3233ebf, 37eda5ad, 692a091e) no quedan.
+# Los huerfanos e0b34264 (18:26:51Z) y 66244025 (18:30:06Z) aparecieron mientras corrian pruebas efimeras de otros agentes
+# (p. ej. mailhub-prueba-09-*); no son de estos scripts, que verifican el borrado de los suyos. No se borran: no son de QA.
