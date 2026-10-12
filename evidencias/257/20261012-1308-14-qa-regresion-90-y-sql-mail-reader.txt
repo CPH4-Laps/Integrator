@@ -1,0 +1,36 @@
+# Evidencia issue #257 paso 14
+# Comando: 90 Prueba sin cuentas (stack con ollama de la rama) y SQL de solo lectura con mail_reader
+# Fecha: 2026-10-12 13:08:00 -05:00
+# Rama: qa/257-evidencias  Commit: 6c79f96
+# Secretos y correos fuera de example.* enmascarados.
+
+> docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id mhPruebaSinCta90
+  "status": "success",
+  "finished": true
+}
+
+> psql -U mail_reader (solo lectura)
+SELECT account, count(*) AS correos, array_agg(DISTINCT t ORDER BY t) AS tags FROM mail.emails LEFT JOIN LATERAL unnest(tags) t ON true WHERE account LIKE 'demo%@example.test' GROUP BY 1 ORDER BY 1;
+          account          | correos |        tags         
+---------------------------+---------+---------------------
+ demo.gmail@example.test   |       2 | {factura,reenviado}
+ demo.m365@example.test    |       1 | {reenviado}
+ demo.outlook@example.test |       1 | {boletin}
+(3 rows)
+
+SELECT account, action, status, count(*) FROM mail.actions WHERE account LIKE 'demo%@example.test' GROUP BY 1,2,3 ORDER BY 1,2,3;
+          account          |   action   | status  | count 
+---------------------------+------------+---------+-------
+ demo.gmail@example.test   | add_labels | pending |     1
+ demo.gmail@example.test   | forward    | pending |     1
+ demo.outlook@example.test | archive    | pending |     1
+ demo.outlook@example.test | mark_read  | pending |     1
+(4 rows)
+
+SELECT address, provider, kind, enabled FROM mail.accounts WHERE address LIKE 'demo%@example.test' ORDER BY 1;
+          address          | provider |   kind   | enabled 
+---------------------------+----------+----------+---------
+ demo.gmail@example.test   | gmail    | personal | f
+ demo.m365@example.test    | outlook  | m365     | f
+ demo.outlook@example.test | outlook  | personal | f
+(3 rows)

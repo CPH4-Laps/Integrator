@@ -1,0 +1,28 @@
+# Evidencia issue #257 paso 16
+# Comando: gpu-estado.ps1 con umbral forzado + secciones de docs/mediciones/gpu-ollama.md
+# Fecha: 2026-10-12 13:12:13 -05:00
+# Rama: qa/257-evidencias  Commit: 6c79f96
+# Secretos y correos fuera de example.* enmascarados.
+
+> .\scripts\gpu-estado.ps1 -MaxTempC 10 -Etiqueta umbral-forzado
+[umbral-forzado] GPU 13:12:13 vram=3989 MiB (3.9 GiB) de 6141 MiB temp=63 C potencia=21.80 W uso=92 % limites=0x0000000000000024 SUPERA_TEMP(>10 C)
+UMBRAL SUPERADO: para las mediciones y anotalo en el issue #257.
+rc=2 (esperado 2)
+
+> Select-String docs/mediciones/gpu-ollama.md (criterios 5 y 6)
+80: ### Incidente
+82: El 12-oct-2026 el driver de la GPU falló dos veces, a las **11:15** y a las **11:41**, con `0x116 VIDEO_TDR_FAILURE` en `nvlddmkm.sys` y el código `C000009A` (`STATUS_INS
+86: ### Medidas en el repo
+90: | `OLLAMA_GPU_OVERHEAD` (`docker-compose.yml`) | 0 | 1 GiB (`1073741824`) | Ollama descuenta 1 GiB de los 5,0 GiB libres al planificar la carga, así que nunca llena la VR
+92: | `num_ctx` del resumen (`06`) | 16384 | **12288** | Modelo con 3,03 GB frente a 3,12 GB y pico total de la GPU de 3,93 GiB frente a 4,04 GiB. El peor caso (80 correos co
+93: | `OLLAMA_KEEP_ALIVE` | 5m | 1m (variable) y `keepAlive` 2m en los nodos del `06` | La VRAM se libera a los 60 s sin peticiones: 4,04 GiB a las 12:00:12 y 0,19 GiB a las 
+94: | `OLLAMA_CONTEXT_LENGTH` | Automático (4k con 6 GB) | 4096 | Fija el contexto de las peticiones que no lo indican (embeddings, `glm-ocr`) para que no crezca si cambia el
+95: | `numPredict` (`06`) | Sin tope | 2900 en el chat y 1900 en el resumen (medidos en #222: 1,5 × el p99 de la salida) | Corta una generación desbocada: a 25–30 tokens/s, 1
+96: | Modo suave de los medidores | Peticiones seguidas, 3 repeticiones en `medir-ollama.js` y sin tope de salida | Por defecto: pausa de 6 s entre peticiones, descanso de 45
+111: ### Cómo medir en modo suave
+118: Si el driver vuelve a fallar, hay que anotar en #257 la hora, la tanda y la carga (modelo, contexto y tokens de entrada) y no seguir midiendo.
+120: ### Medidas que dependen del usuario (no aplicadas)
+126: | Actualizar el driver de NVIDIA | Instalar el último driver Game Ready o Studio para la RTX 4050 Laptop (o el del fabricante del portátil) con «Instalación limpia», y re
+127: | Desactivar la aceleración por hardware de Cursor | Paleta de comandos → «Preferences: Configure Runtime Arguments» → añadir `"disable-hardware-acceleration": true` en `
+128: | Subir `TdrDelay` | Como administrador: `reg add "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" /v TdrDelay /t REG_DWORD /d 10 /f` y reiniciar. | `reg delete "H
+129: | Plan de energía y refrigeración | Medir siempre enchufado. Usar el modo de rendimiento del fabricante (o «Mejor rendimiento» en Windows), con el portátil sobre una base

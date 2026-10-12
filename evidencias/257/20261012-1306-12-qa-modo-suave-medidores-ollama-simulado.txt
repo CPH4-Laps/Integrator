@@ -1,0 +1,68 @@
+# Evidencia issue #257 paso 12
+# Comando: medidores de #257 contra Ollama simulado: modo suave por defecto y --intensivo
+# Fecha: 2026-10-12 13:06:39 -05:00
+# Rama: qa/257-evidencias  Commit: 6c79f96
+# Secretos y correos fuera de example.* enmascarados.
+
+Criterio 3 de #257: los 4 medidores sin opciones contra un Ollama simulado (no usa la GPU).
+Esperado: una peticion a la vez, +6.0s entre peticiones, +45.0s tras 4, keep_alive=1m y num_predict=2048 si no lo fija la peticion.
+Con --intensivo (pasos 2 y 6): +0.0s, keep_alive y num_predict originales y 3 repeticiones en medir-ollama.
+Los +12s entre pasos son la pausa manual entre scripts. Los FALLO/errores de esquema son esperados: el simulado responde {"ok":true}.
+
+=== 1) medir-ollama.js --ctx 8192,4096 (sin opciones de ritmo)
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+-- descanso de 45 s tras una tanda de 4 peticiones
+rc=0
+=== 2) medir-ollama.js --ctx 8192 --intensivo
+
+rc=0
+=== 3) probar-asistente-06.js --solo chat
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+rc=1
+=== 4) medir-resumen-06.js --bandejas B1,B2
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"variante":"actual","rep":1,"bandeja":"B1","correos":12,"citados":0,"cobertura_sin_publicidad":"0/9","con_cuenta":0,"cuenta_ok":0,"precision_cuenta":"-","exactitud_cuenta":"-","precision_seccion":"-","citado_fuera":0,"degradados":0,"salida_tokens":10,"total_s":0.2,"errores_cuenta":"-","errores_seccion":"-"}
+FILA {"variante":"actual","rep":1,"bandeja":"B2","correos":20,"citados":0,"cobertura_sin_publicidad":"0/15","con_cuenta":0,"cuenta_ok":0,"precision_cuenta":"-","exactitud_cuenta":"-","precision_seccion":"-","citado_fuera":0,"degradados":0,"salida_tokens":10,"total_s":0.2,"errores_cuenta":"-","errores_seccion":"-"}
+rc=0
+=== 5) probar-extraccion.js --solo modelo --casos H01,H02
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+-- descanso de 45 s tras una tanda de 4 peticiones
+H01: errores de esquema [{"ruta":"$","regla":"required","detalle":"categoria"},{"ruta":"$","regla":"required","detalle":"prioridad"},{"ruta":"$","regla":"required","detalle":"requiere_accion"},{"ruta":"$","regla":"required","detalle":"senales_riesgo"},{"ruta":"$","regla":"required","detalle":"resumen"}]
+H02: errores de esquema [{"ruta":"$","regla":"required","detalle":"categoria"},{"ruta":"$","regla":"required","detalle":"prioridad"},{"ruta":"$","regla":"required","detalle":"requiere_accion"},{"ruta":"$","regla":"required","detalle":"senales_riesgo"},{"ruta":"$","regla":"required","detalle":"resumen"}]
+rc=1
+=== 6) probar-extraccion.js --solo modelo --casos H01,H02 --intensivo
+H01: errores de esquema [{"ruta":"$","regla":"required","detalle":"categoria"},{"ruta":"$","regla":"required","detalle":"prioridad"},{"ruta":"$","regla":"required","detalle":"requiere_accion"},{"ruta":"$","regla":"required","detalle":"senales_riesgo"},{"ruta":"$","regla":"required","detalle":"resumen"}]
+H02: errores de esquema [{"ruta":"$","regla":"required","detalle":"categoria"},{"ruta":"$","regla":"required","detalle":"prioridad"},{"ruta":"$","regla":"required","detalle":"requiere_accion"},{"ruta":"$","regla":"required","detalle":"senales_riesgo"},{"ruta":"$","regla":"required","detalle":"resumen"}]
+rc=1
+=== Registro del Ollama simulado (contenedor efimero qa-mock-ollama en mailhub_default; cada linea es una peticion recibida)
+mock-ollama escuchando en 11434
+#1 18:02:26 +-s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=256 num_ctx=8192
+#2 18:02:32 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=256 num_ctx=4096
+#3 18:02:38 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=8 num_ctx=8192
+#4 18:02:44 +6.0s POST /api/generate model=glm-ocr keep_alive=1m num_predict=8 num_ctx=undefined
+#5 18:03:29 +45.0s POST /api/embed model=qwen3-embedding:0.6b keep_alive=1m num_predict=undefined num_ctx=undefined
+#6 18:03:35 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=8 num_ctx=8192
+#7 18:03:48 +13.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=256 num_ctx=8192
+#8 18:03:48 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=256 num_ctx=8192
+#9 18:03:48 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=256 num_ctx=8192
+#10 18:03:48 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=undefined num_predict=8 num_ctx=8192
+#11 18:03:48 +0.0s POST /api/generate model=glm-ocr keep_alive=undefined num_predict=8 num_ctx=undefined
+#12 18:03:48 +0.0s POST /api/embed model=qwen3-embedding:0.6b keep_alive=undefined num_predict=undefined num_ctx=undefined
+#13 18:03:48 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=undefined num_predict=8 num_ctx=8192
+#14 18:04:01 +12.8s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=2048 num_ctx=8192
+#15 18:04:13 +12.6s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=2048 num_ctx=12288
+#16 18:04:19 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=2048 num_ctx=12288
+#17 18:04:32 +12.6s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=400 num_ctx=8192
+#18 18:04:38 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=400 num_ctx=8192
+#19 18:04:44 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=400 num_ctx=8192
+#20 18:04:50 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=2048 num_ctx=8192
+#21 18:05:35 +45.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=2048 num_ctx=8192
+#22 18:05:41 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=2048 num_ctx=8192
+#23 18:05:47 +6.0s POST /api/chat model=qwen3.5:4b keep_alive=1m num_predict=2048 num_ctx=8192
+#24 18:05:59 +12.5s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=400 num_ctx=8192
+#25 18:05:59 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=400 num_ctx=8192
+#26 18:05:59 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=400 num_ctx=8192
+#27 18:05:59 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=undefined num_ctx=8192
+#28 18:05:59 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=undefined num_ctx=8192
+#29 18:05:59 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=undefined num_ctx=8192
+#30 18:05:59 +0.0s POST /api/chat model=qwen3.5:4b keep_alive=5m num_predict=undefined num_ctx=8192
