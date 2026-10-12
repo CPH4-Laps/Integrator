@@ -1,0 +1,58 @@
+# QA #283 (#65) en el stack real mailhub: paso importar (2026-10-12 17:15)
+Codigo: feat/65-orquestador-lotes en be4aeba1ff6c26358627186ff79c2b126a73dddc. Solo datos fake; sin Ollama ni perfil av.
+PS> # workflow_entity de 08, 09, 10 y 13 (superusuario, solo SELECT)
+        id        |        name         | active | publicado 
+------------------+---------------------+--------+-----------
+ mhAdjGuardar0008 | 08 Guardar adjuntos | t      | t
+(1 row)
+PS> n8n import:workflow --input=/tmp/10-extraer-contenido.json
+Acquiring database migration lock... Importing 1 workflows... Successfully imported 1 workflow.
+PS> n8n import:workflow --input=/tmp/13-orquestador-lotes.json
+Acquiring database migration lock... Importing 1 workflows... Successfully imported 1 workflow.
+PS> # workflow_entity de 08, 09, 10 y 13 (superusuario, solo SELECT)
+        id        |               name               | active | publicado 
+------------------+----------------------------------+--------+-----------
+ mhAdjGuardar0008 | 08 Guardar adjuntos              | t      | t
+ mhExtraerConte10 | 10 Extraer contenido de adjuntos | f      | f
+ mhOrquestaLote13 | 13 Orquestador de lotes          | f      | f
+(3 rows)
+PS> docker ps (perfiles tika y av)
+mailhub-clamd-1 Exited (143) 5 hours ago; mailhub-freshclam-1 Exited (143) 5 hours ago; mailhub-clamav-rest-1 Exited (1) 5 hours ago
+PS> .\scripts\publicar-extraccion.ps1 -Container mailhub-n8n-1
+ADVERTENCIA: 10 Extraer contenido de adjuntos (mhExtraerConte10) queda SIN PUBLICAR: tika no responde (EAI_AGAIN). Levanta el perfil tika (docker compose --profile tika up -d), espera a que este healthy y ejecuta scripts\publicar-extraccion.ps1; despues, docker compose restart n8n. Hasta entonces, 13 anota el fallo de la fase 10 y sigue. Si 10 ya estaba publicado, sigue publicado.
+exit 0 en 11,2 s
+PS> .\scripts\publicar-orquestador.ps1 -Container mailhub-n8n-1
+ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (EAI_AGAIN). Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13 ya estaba publicado, sigue publicado.
+exit 0 en 7,0 s
+PS> # workflow_entity de 08, 09, 10 y 13 (superusuario, solo SELECT)
+        id        |               name               | active | publicado 
+------------------+----------------------------------+--------+-----------
+ mhAdjGuardar0008 | 08 Guardar adjuntos              | t      | t
+ mhExtraerConte10 | 10 Extraer contenido de adjuntos | f      | f
+ mhOrquestaLote13 | 13 Orquestador de lotes          | f      | f
+(3 rows)
+
+# QA #283 (#65) en el stack real mailhub: paso tika (2026-10-12 17:18)
+Codigo: feat/65-orquestador-lotes en be4aeba1ff6c26358627186ff79c2b126a73dddc. Solo datos fake; sin Ollama ni perfil av.
+PS> docker compose --profile tika up -d   (desde el repo principal; recrea n8n)
+ Network mailhub_ai_net  Creating  Network mailhub_ai_net  Created  Container mailhub-tika-1  Creating  Container mailhub-n8n-1  Stopping  Container mailhub-tika-1  Created  Container mailhub-n8n-1  Stopped  Container mailhub-postgres-1  Recreate  Container mailhub-postgres-1  Recreated  Container mailhub-n8n-1  Recreate  Container mailhub-n8n-1  Recreated  Container mailhub-tika-1  Starting  Container mailhub-postgres-1  Starting  Container mailhub-tika-1  Started  Container mailhub-postgres-1  Started  Container mailhub-postgres-1  Waiting  Container mailhub-postgres-1  Healthy  Container mailhub-n8n-1  Starting  Container mailhub-n8n-1  Started
+tika y n8n: healthy 
+redes de n8n: mailhub_ai_net mailhub_av_net mailhub_default 
+tika: apache/tika:3.3.1.0-full puertos={} memoria=2684354560
+PS> .\scripts\publicar-extraccion.ps1 -Container mailhub-n8n-1
+10 Extraer contenido de adjuntos (mhExtraerConte10) publicado: tika responde (Apache Tika 3.3.1).
+exit 0 en 6,3 s
+PS> .\scripts\publicar-orquestador.ps1 -Container mailhub-n8n-1
+ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (EAI_AGAIN). Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13 ya estaba publicado, sigue publicado.
+exit 0 en 8,4 s
+PS> docker compose restart n8n
+ Container mailhub-n8n-1  Restarting  Container mailhub-n8n-1  Started
+n8n /healthz tras el reinicio: 200
+PS> # workflow_entity de 08, 09, 10 y 13 (superusuario, solo SELECT)
+        id        |               name               | active | publicado 
+------------------+----------------------------------+--------+-----------
+ mhAdjGuardar0008 | 08 Guardar adjuntos              | t      | t
+ mhExtraerConte10 | 10 Extraer contenido de adjuntos | t      | t
+ mhOrquestaLote13 | 13 Orquestador de lotes          | f      | f
+(3 rows)
+docker stats tika: mailhub-tika-1 188.3MiB / 2.5GiB
