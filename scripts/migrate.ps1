@@ -9,7 +9,7 @@
   Lo llama bootstrap.ps1, pero tambien se puede ejecutar solo (no toca workflows ni credenciales).
 
   Si hay migraciones pendientes y la bandeja ya tiene correos, antes hace una copia de seguridad completa
-  (pg_dump -Fc) en backups\.
+  con scripts/backup.ps1 en backups\ (se restaura con scripts/restore.ps1).
 
 .PARAMETER List
   Solo muestra las migraciones aplicadas y las pendientes; no cambia nada.
@@ -126,15 +126,11 @@ try {
     if (-not $NoBackup) {
         $emails = Invoke-Psql -Tuples (New-SqlFile 'SELECT count(*) FROM mail.emails;')
         if ([int]"$emails".Trim() -gt 0) {
-            if (-not (Test-Path $BackupDir)) { New-Item -ItemType Directory -Path $BackupDir | Out-Null }
-            $dest = Join-Path $BackupDir ("mailhub-{0}-antes-de-{1}.dump" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $pending[0].BaseName)
-            $remoteDump = "/tmp/mailhub-mig-$tag.dump"
-            $script:copied = $true
-            Invoke-InPostgres ('pg_dump -Fc -U $POSTGRES_USER -d $POSTGRES_DB -f ' + $remoteDump) | Out-Host
-            if ($Container) { Invoke-Docker cp "${Container}:$remoteDump" $dest | Out-Null }
-            else { Invoke-Docker compose cp "postgres:$remoteDump" $dest | Out-Null }
-            if (-not (Test-Path $dest) -or (Get-Item $dest).Length -eq 0) { throw "La copia de seguridad $dest esta vacia; no se migra." }
-            Write-Host "Copia de seguridad: $dest (restaurar: README, seccion Operacion)"
+            $dest = Join-Path $BackupDir ("mailhub-{0}-antes-de-{1}.sql" -f (Get-Date -Format 'yyyyMMdd-HHmmss'), $pending[0].BaseName)
+            $backupArgs = @{ Path = $dest }
+            if ($Container) { $backupArgs.Container = $Container }
+            & (Join-Path $PSScriptRoot 'backup.ps1') @backupArgs
+            Write-Host "Para volver atras: .\scripts\restore.ps1 -Path `"$dest`""
         }
     }
 

@@ -1,0 +1,41 @@
+# Evidencia issue #204 paso 01
+# Comando: CP-18-02 - PR #174 @ 7378375
+# Fecha: 2026-10-11 18:38:37 -05:00
+# Rama: HEAD  Commit: 7378375
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> .\scripts\fake-mail\eicar.ps1   # 1.a ejecucion (stdout; los avisos de compose por variables vacias salen porque el worktree de QA no tiene .env)
+275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f  68 bytes  /home/node/.n8n-files/fixtures/eicar.com
+7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1  184 bytes  /home/node/.n8n-files/fixtures/eicar.zip
+Archivos EICAR generados en /home/node/.n8n-files/fixtures (contenedor n8n). En Windows no se ha escrito nada.
+exit=0
+
+PS> docker exec mailhub-n8n-1 ls -ln /home/node/.n8n-files/fixtures ; sha256sum
+1000
+-rw-r--r--    1 1000     1000            68 Oct 11 18:38 /home/node/.n8n-files/fixtures/eicar.com
+-rw-r--r--    1 1000     1000           184 Oct 11 18:38 /home/node/.n8n-files/fixtures/eicar.zip
+275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f  /home/node/.n8n-files/fixtures/eicar.com
+7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1  /home/node/.n8n-files/fixtures/eicar.zip
+
+PS> node -e (dentro del contenedor) # entrada del ZIP: nombre, metodo, tamano y sha256
+entrada eicar.com metodo stored bytes 68 sha256 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
+
+PS> docker exec mailhub-n8n-1 ls -la /tmp | grep mailhub-eicar   # temporales del contenedor
+temporales en /tmp del contenedor: 0
+
+PS> .\scripts\fake-mail\eicar.ps1 -Destino /tmp/x  ;  -Destino /home/node/.n8n-files/../../tmp   # destinos fuera del volumen
+/tmp/x -> rechazado: Destino no admitido: /tmp/x (tiene que estar dentro de /home/node/.n8n-files, el volumen mail_files).
+/home/node/.n8n-files/../../tmp -> rechazado: Destino no admitido: /home/node/.n8n-files/../../tmp (tiene que estar dentro de /home/node/.n8n-files, el volumen mail_files).
+/home/node/.n8n-filesX -> rechazado: Destino no admitido: /home/node/.n8n-filesX (tiene que estar dentro de /home/node/.n8n-files, el volumen mail_files).
+
+PS> Get-ChildItem %TEMP%, repo de QA, repo principal y perfil (Downloads, Desktop, Documents) -Recurse   # nombres eicar* y archivos de 68 bytes con el sha256 de EICAR
+El sistema no puede encontrar el archivo especificado
+archivos revisados: 26994; con el sha256 de EICAR: 0; carpetas mailhub-eicar-* en %TEMP%: 0
+  (se excluyen los scripts eicar.js, eicar.ps1, probar-eicar.js, guardia-eicar.js y las salidas de QA, que no contienen la firma)
+
+PS> .\scripts\fake-mail\eicar.ps1   # 2.a ejecucion: mismos archivos
+275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f  68 bytes  /home/node/.n8n-files/fixtures/eicar.com
+7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1  184 bytes  /home/node/.n8n-files/fixtures/eicar.zip
+Archivos EICAR generados en /home/node/.n8n-files/fixtures (contenedor n8n). En Windows no se ha escrito nada.
+exit=0
+iguales a la 1.a: True

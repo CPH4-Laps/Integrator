@@ -1,0 +1,30 @@
+# Evidencia issue #218 paso 01
+# Comando: CP-39-05: 30 MB y ZIP por encima de los limites desde mailhub-n8n-1
+# Fecha: 2026-10-12 03:07:13 -05:00
+# Rama: HEAD  Commit: be1849d
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec -e FAKE_MAIL=/tmp/qa39 mailhub-n8n-1 node /tmp/qa39/cliente.js http://clamav-rest:8080 casos
+# archivos fake generados en memoria dentro del contenedor REAL de n8n (aleatorios y ZIP con deflate)
+{"caso":"limpio-24mib","http":200,"ms":2904,"bytes":25165824,"apto":true,"espera":"limpio","cumple":true}
+{"caso":"zip-cifrado","http":200,"ms":103,"bytes":1128,"apto":false,"virus":"Heuristics.Encrypted.Zip","espera":"/^Heuristics\\.Encrypted\\.Zip$/","cumple":true}
+{"caso":"grande-30mb","http":413,"ms":322,"bytes":30000000,"apto":false,"espera":"413","cumple":true}
+{"caso":"zip-30mib-dentro","http":200,"ms":360,"bytes":76468,"apto":true,"espera":"limpio","cumple":true}
+{"caso":"zip-120mib-dentro","http":200,"ms":1364,"bytes":122423,"apto":false,"virus":"Heuristics.Limits.Exceeded.MaxScanSize","espera":"/^Heuristics\\.Limits\\.Exceeded\\.MaxScanSize$/","cumple":true}
+{"caso":"zip-5x24mib","http":null,"ms":7,"bytes":183887,"error":"EPIPE","apto":false,"espera":"/^Heuristics\\.Limits\\.Exceeded\\.MaxScanSize$/","cumple":false}
+{"caso":"zip-anidado-12","http":200,"ms":123,"bytes":1176,"apto":false,"virus":"Heuristics.Limits.Exceeded.MaxRecursion","espera":"/^Heuristics\\.Limits\\.Exceeded\\.MaxRecursion$/","cumple":true}
+{"caso":"zip-1200-archivos","http":200,"ms":30529,"bytes":127492,"apto":false,"virus":"Heuristics.Limits.Exceeded.MaxFiles","espera":"/^Heuristics\\.Limits\\.Exceeded\\.MaxFiles$/","cumple":true}
+
+PS> el mismo zip-5x24mib como primera peticion del proceso (CASOS=zip-5x24mib)
+{"caso":"zip-5x24mib","http":200,"ms":3026,"bytes":183887,"apto":false,"virus":"Heuristics.Limits.Exceeded.MaxScanSize","cumple":true}
+PS> secuencias (cliente1.js = cliente.js filtrado por CASOS)
+zip-120mib-dentro,zip-5x24mib   -> 200 MaxScanSize / 200 MaxScanSize
+zip-30mib-dentro,zip-anidado-12 -> 200 limpio / 200 MaxRecursion   (x2)
+limpio-24mib,zip-5x24mib        -> 200 limpio / EPIPE a los 8 ms (sin respuesta: no apto)
+zip-30mib-dentro,zip-5x24mib    -> 200 limpio / EPIPE a los 11-15 ms (x2)
+bateria completa x3             -> 16/17; zip-5x24mib EPIPE las 3 veces; ningun caso no limpio dio apto
+
+Resultado: el archivo de 30 MB da 413 y los ZIP que superan los limites dan Heuristics.Limits.Exceeded.*; NUNCA limpio.
+Observacion: zip-5x24mib (184 KB que se descomprimen a 120 MiB) recibe EPIPE cuando reutiliza la conexion keep-alive
+de una peticion anterior; aislado da MaxScanSize. Falla cerrado, pero el workflow 09 (#48) debe reintentar los errores
+de conexion (EPIPE/ECONNRESET) antes de dejar el adjunto sin escanear.
