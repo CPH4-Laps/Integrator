@@ -345,6 +345,40 @@ async function main() {
     'funciones de la 007: las ejecuta mail_app; ni PUBLIC ni mail_reader');
   valor(`DELETE FROM mail.actions WHERE email_id IN (${['mig-8', 'mig-10', 'mig-11', 'mig-13'].map(id).join(', ')});`);
 
+  console.log('\n## Inline de Outlook que Graph no devolvió (#127, migración 008)');
+  const correoSoloInline = (mid) => valor(`SELECT mail.upsert_email('${JSON.stringify({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: mid,
+      subject: `Solo inline fake ${mid}`, from_addr: 'boletin@tienda.example.test', has_attachments: false, received_at: '2026-10-04T10:00:00Z' })}');
+    SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id(mid)},
+      'actions', '[{"action":"forward","payload":{"to":["contabilidad@example.test"]},"rule":"prueba"}]'::jsonb));`, 'mail_app');
+  const anunciar = (mid, faltan, partes = 0) => `SELECT mail.register_attachments(jsonb_build_object('email_id', ${id(mid)}, 'parts', ${partes},
+    'inline_missing', ${faltan}, 'attachments', '[]'::jsonb));`;
+  const alertasInline = (mid) => valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'inline_sin_obtener' AND email_id = ${id(mid)};`);
+  const faltan = (mid) => valor(`SELECT inline_missing FROM mail.attachment_parts WHERE email_id = ${id(mid)};`);
+  correoSoloInline('mig-30');
+  correoSoloInline('mig-31');
+  ok(sale('mig-30') === 'true,true', 'antes de anunciar nada, el forward de un correo sin adjuntos se reclama (apagado y encendido)', sale('mig-30'));
+  valor(anunciar('mig-30', 2), 'mail_app');
+  ok(faltan('mig-30') === '2' && alertasInline('mig-30') === '1' && sale('mig-30') === 'false,false' && seguro('mig-30') === 'f',
+    'con 2 inline sin obtener: una alerta inline_sin_obtener, el forward no se reclama (apagado y encendido) y attachments_safe -> false', `${faltan('mig-30')} ${alertasInline('mig-30')} ${sale('mig-30')}`);
+  ok(/Reenvío RETENIDO: "Solo inline fake mig-30" tiene 2 imagen\(es\) inline que no se pudieron obtener de Outlook/.test(
+    valor(`SELECT message FROM mail.notifications WHERE rule = 'inline_sin_obtener' AND email_id = ${id('mig-30')};`)), 'la alerta explica qué falta');
+  valor(anunciar('mig-30', 1), 'mail_app');
+  valor(anunciar('mig-30', 0), 'mail_app');
+  ok(faltan('mig-30') === '2' && alertasInline('mig-30') === '1' && sale('mig-30') === 'false,false',
+    'anunciar otra vez (1 o 0) no baja el número ni repite la alerta, y el forward sigue retenido', `${faltan('mig-30')} ${alertasInline('mig-30')}`);
+  valor(anunciar('mig-31', 0, 1), 'mail_app');
+  ok(faltan('mig-31') === '0' && alertasInline('mig-31') === '0', 'inline_missing 0: sin alerta', faltan('mig-31'));
+  esperaError('inline_missing fuera de rango falla', anunciar('mig-31', 101), 'mail_app', /inline_missing debe estar entre 0 y 100/);
+  correoSoloInline('mig-32');
+  rs = await carrera(`BEGIN;\n${anunciar('mig-32', 1)}\nSELECT pg_sleep(1);\nCOMMIT;\n`);
+  ok(alertasInline('mig-32') === '1', `dos anuncios simultáneos del mismo correo: una sola alerta (sesiones ${rs.map((r) => r.trim()).join(' y ')})`, alertasInline('mig-32'));
+  const FUNCIONES_008 = "ARRAY['mail.inline_missing(bigint)', 'mail.register_attachments(jsonb)', 'mail.attachments_safe(bigint)', 'mail.claim_actions(int)']";
+  ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) || ' ' || bool_or(has_function_privilege('mail_reader', f, 'EXECUTE'))
+      || ' ' || bool_and(has_function_privilege('mail_app', f, 'EXECUTE')) FROM unnest(${FUNCIONES_008}) f;`) === 'false false true',
+    'funciones de la 008: las ejecuta mail_app; ni PUBLIC ni mail_reader');
+  esperaError('mail_reader no lee mail.attachment_parts', 'SELECT inline_missing FROM mail.attachment_parts;', 'mail_reader', /permission denied/);
+  valor(`DELETE FROM mail.actions WHERE email_id IN (${['mig-30', 'mig-31', 'mig-32'].map(id).join(', ')});`);
+
   console.log('\n## mail_reader lee mail.batch_runs (012, #366)');
   // Lote de 13 terminado con datos fake, escrito como lo hace 13 con mail_app.
   const STATS = { '08': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0 }, '09': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0, clean: 2, infected: 1 } };
