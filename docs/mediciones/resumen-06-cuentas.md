@@ -44,10 +44,14 @@ Todas con las mismas bandejas y opciones; las variantes son el código de `Prepa
 | `agrupado_definido` | `agrupado` + definición de Informativo y de Publicidad | 1 | 8 | 142/154 | 99 % | 99 % | 88 % | 6 (3,1) | 15,5 | 600 |
 | `agrupado_pub_simple` | `agrupado` sin pedir la publicidad por cuenta | 1 | 12 | 223/231 | 98 % | 96 % | 82 % | 6 (2,0) | 22,9 | 679 |
 | `agrupado_un_punto` | Agrupado + «un punto por correo» en las secciones 1 a 3 | 2 | 20 | 349/385 | 98 % | 77 % | 85 % | 9 (1,9) | 26,0 | 784 |
-| `cronologico_un_punto` | Orden cronológico + «un punto por correo» | 1 | 8 | 121/154 | 87 % | 81 % | 85 % | 2 (1,2) | 25,6 | 760 |
+| `cronologico_un_punto` | Orden cronológico + «un punto por correo» | 1 | 8 (1 fallido¹) | 121/154 | 87 % | 81 % | 85 % | 2 (1,2) | 25,6 | 760 |
 | `por_correo` | Plantilla de línea «- [cuenta] Remitente: …» | 1 | 8 | 152/154 | 83 % | 83 % | 0 % | 0 | 41,3 | 1215 |
 | `agrupado_por_correo` | Agrupado + la plantilla de línea | 1 | 8 | 128/154 | 99 % | 99 % | 31 % | 4 (2,3) | 24,4 | 712 |
 | **Un resumen por cuenta** (`--por-cuenta`) | Prompt actual, una llamada por cuenta | 1 | 12 (36 llamadas) | **227/231** | **100 %** | **100 %** | **91 %** | **3 (1,0)** | 36,3 | 1059 |
+
+¹ Una de sus 8 llamadas generó durante más de 300 s sin terminar y agotó la espera de `fetch` (`UND_ERR_HEADERS_TIMEOUT`). El script la cuenta como un resumen vacío: sus correos salen como no citados, y la cobertura y la exactitud de esa variante incluyen ese fallo. Es la columna `fallos = 1` de la evidencia `20261012-0218-03-variantes-comparadas.txt`. Las demás variantes no tuvieron fallos.
+
+Las evidencias 03 y 04 indican «Commit: f52147f (con cambios sin commitear)». `f52147f` es el commit de las variantes antes del rebase sobre `develop`; tras el rebase es `65a9e8e`. Los cambios sin commitear en ese momento eran este documento y el `README.md`, que entraron en el commit siguiente. El medidor (`scripts/medir-resumen-06.js`) y el conjunto (`tests/fixtures/resumen-06/bandejas.json`) no cambian después de ese commit en esta rama: `git diff 65a9e8e chore/170-cuenta-resumen-06 -- scripts tests` sale vacío.
 
 Por bandeja, el resumen por cuenta (3 repeticiones) da:
 
