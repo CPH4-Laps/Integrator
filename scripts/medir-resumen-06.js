@@ -5,13 +5,19 @@
 // No importa ni ejecuta el workflow en n8n, no toca Postgres y no levanta contenedores.
 // Uso (desde la raíz del repo, con el stack levantado y el perfil ai):
 //   node scripts/medir-resumen-06.js [--variantes actual,agrupado] [--bandejas B1,B4] [--repeticiones 2] [--mostrar B1]
-//        [--solo-prompt] [--compose-dir <ruta>] [--anterior <ref de git>] [--por-cuenta]
+//        [--solo-prompt] [--compose-dir <ruta>] [--anterior <ref de git>] [--por-cuenta] [--sin-tope]
+//        [--reevaluar <salida guardada con --mostrar>]
 // --anterior añade la variante `anterior`: el "Preparar prompt" del workflow 06 en esa referencia de git, para
 //   comparar el prompt de antes y el de ahora (por ejemplo, --anterior origin/develop --variantes anterior,actual).
 // --por-cuenta hace una llamada por cuenta con solo sus correos (un resumen por cuenta).
+// Si el "Preparar prompt" de la variante devuelve varios ítems (uno por cuenta, #222), se hace una llamada por ítem y se
+// unen con el código de "Unir resúmenes" del mismo workflow; la métrica se calcula sobre el resumen unido.
+// Cada llamada usa las opciones de "Ollama (resumen)" del workflow de la variante, numPredict incluido (--sin-tope lo
+// quita para medir la longitud natural de la salida). Al final imprime los tokens de salida por llamada (p50, p95,
+// p99, máximo) y las llamadas cortadas por el tope (done_reason "length").
 // Modo suave por defecto (#257): pausa de 6 s entre peticiones, descanso de 45 s cada 4, keep_alive 1m y num_predict 2048
 // si la petición no lo fija (--pausa-ms, --tanda, --descanso-ms, --keep-alive, --tope-predict); --intensivo lo desactiva.
-// Cada llamada imprime una línea `FILA {json}`; al final, las tablas y una línea `RESUMEN {json}`.
+// Cada resumen imprime una línea `FILA {json}`; al final, las tablas y las líneas `TOKENS {json}` y `RESUMEN {json}`.
 // En el anfitrión se reenvía a sí mismo a `docker compose exec -T n8n node -`, porque Ollama no publica puertos.
 const MODO_CONTENEDOR = typeof globalThis.CTX06 !== 'undefined';
 const args = process.argv.slice(2);
@@ -62,6 +68,7 @@ if (!MODO_CONTENEDOR) {
     wf: JSON.parse(fs.readFileSync(path.join(raiz, 'workflows', '06-asistente-local-ollama.json'), 'utf8')),
     conjunto: JSON.parse(fs.readFileSync(path.join(raiz, 'tests', 'fixtures', 'resumen-06', 'bandejas.json'), 'utf8')),
   };
+  if (opcion('reevaluar')) ctx.salidas = fs.readFileSync(opcion('reevaluar'), 'utf8');
   const ref = opcion('anterior');
   if (ref) {
     const g = spawnSync('git', ['show', `${ref}:workflows/06-asistente-local-ollama.json`], { cwd: raiz, maxBuffer: 1 << 26 });
@@ -73,7 +80,7 @@ if (!MODO_CONTENEDOR) {
   }
   const sinHost = [];
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === '--compose-dir' || args[i] === '--anterior') i += 1;
+    if (args[i] === '--compose-dir' || args[i] === '--anterior' || args[i] === '--reevaluar') i += 1;
     else sinHost.push(args[i]);
   }
   const r = spawnSync('docker', ['compose', 'exec', '-T', 'n8n', 'node', '-', ...sinHost], {
@@ -84,7 +91,7 @@ if (!MODO_CONTENEDOR) {
   process.exit(r.status === null ? 1 : r.status);
 }
 
-const { wf, wfAnterior, conjunto } = globalThis.CTX06;
+const { wf, wfAnterior, conjunto, salidas } = globalThis.CTX06;
 const URL_OLLAMA = opcion('url', 'http://ollama:11434');
 const nodo = (nombre, flujo = wf) => {
   const n = flujo.nodes.find((x) => x.name === nombre);
@@ -195,10 +202,26 @@ const PROMPTS = {
   // Agrupado por cuenta y un punto por correo.
   agrupado_por_correo: codigoPrompt({ agrupar: true, seccion4: PUBLICIDAD_POR_CUENTA, instrucciones: [UN_PUNTO_POR_CORREO] }),
 };
+// Variantes del resumen por cuenta (#222), derivadas del "Preparar prompt" actual, que pide solo el remitente:
+// - cuenta_y_remitente: la frase de antes ("indica la cuenta y el remitente"), primera versión por cuenta.
+// - presupuesto_300: el límite de 300 palabras repartido entre las cuentas según sus correos (mínimo 80).
+const LIMITE = "'En cada punto indica el remitente. Máximo 300 palabras.',";
+if (PROMPTS.actual.includes(LIMITE) && PROMPTS.actual.includes('const own = ')) {
+  PROMPTS.cuenta_y_remitente = PROMPTS.actual.replace(LIMITE, "'En cada punto indica la cuenta y el remitente. Máximo 300 palabras.',");
+  PROMPTS.presupuesto_300 = PROMPTS.actual.replace(
+    LIMITE,
+    '`En cada punto indica la cuenta y el remitente. Máximo ${Math.max(80, Math.round((300 * own.length) / emails.length))} palabras.`,',
+  );
+}
 
-const peticion = (messages) => {
-  const { model, options = {} } = nodo('Ollama (resumen)').parameters;
+// Workflow del que salen las opciones del modelo y "Unir resúmenes" de cada variante; las candidatas usan el actual.
+const flujoDe = (variante) => (variante === 'anterior' ? wfAnterior : wf);
+const SIN_TOPE = args.includes('--sin-tope');
+
+const peticion = (messages, flujo) => {
+  const { model, options = {} } = nodo('Ollama (resumen)', flujo).parameters;
   const cuerpo = { model, messages, stream: false, keep_alive: options.keepAlive, options: { temperature: options.temperature, num_ctx: options.numCtx } };
+  if (options.numPredict !== undefined && !SIN_TOPE) cuerpo.options.num_predict = options.numPredict;
   if (options.think !== undefined) cuerpo.think = options.think;
   return cuerpo;
 };
@@ -218,9 +241,25 @@ const correosDe = (bandeja) => bandeja.correos.map((c) => {
     subject: p.subject, snippet: p.snippet.slice(0, 200), received_at: new Date(ahora - c.minutos * 60000).toISOString(),
   };
 });
-const prepararPrompt = (codigo, correos) => {
+const prepararItems = (codigo, correos) => {
   const $input = { all: () => correos.map(({ ref, seccion, ...json }) => ({ json })) };
-  return new Function('$input', codigo)($input)[0].json.prompt;
+  return new Function('$input', codigo)($input).map((item) => item.json);
+};
+const prepararPrompt = (codigo, correos) => prepararItems(codigo, correos)[0].prompt;
+// Ejecuta "Unir resúmenes" del workflow con los ítems de "Preparar prompt" y los textos del modelo, en el mismo orden.
+const unir = (flujo, items, textos) => {
+  const n = flujo.nodes.find((x) => x.name === 'Unir resúmenes');
+  if (!n) throw new Error('el workflow de la variante devuelve varios ítems y no tiene el nodo "Unir resúmenes"');
+  const $ = (nombre) => {
+    if (nombre !== 'Preparar prompt') throw new Error(`nodo no simulado: ${nombre}`);
+    return { all: () => items.map((json) => ({ json })) };
+  };
+  const $input = { all: () => textos.map((text) => ({ json: { text } })) };
+  return new Function('$input', '$', n.parameters.jsCode)($input, $)[0].json;
+};
+const percentil = (valores, p) => {
+  const v = [...valores].sort((a, b) => a - b);
+  return v.length ? v[Math.min(v.length - 1, Math.ceil((p / 100) * v.length) - 1)] : 0;
 };
 
 // ---------- Métrica ----------
@@ -242,16 +281,25 @@ const SECCIONES = [
  * último subtítulo de cuenta de la sección. sección: el último encabezado de sección anterior a la línea.
  */
 function evaluar(texto, correos) {
-  const lineas = texto.split('\n').map(norm).filter(Boolean);
+  const crudas = texto.split('\n').filter((l) => norm(l));
+  const lineas = crudas.map(norm);
+  // Un encabezado empieza por el nombre de la sección (tras viñeta, numeración o "Sección N") y es corto; una viñeta,
+  // más aún. Así, "* Vencimientos: factura FAC-001…" o "Se identificaron dos correos de boletín:" son contenido y no
+  // cambian la sección ni el subtítulo de cuenta.
+  const seccionDeEncabezado = (i) => {
+    const max = /^\s*([-•+]|\*\s)/.test(crudas[i]) ? 40 : 90;
+    const inicio = lineas[i].replace(/^[^a-z]*(seccion\s*\d*)?[^a-z]*/, '');
+    return lineas[i].length < max ? SECCIONES.find(([, re]) => new RegExp(`^(${re.source})`).test(inicio)) : undefined;
+  };
   const claves = correos.map((c) => ({ c, claves: [norm(c.from_addr), alias(c.from_name)] }));
   const citaRemitente = (l) => claves.some(({ claves: k }) => k.some((x) => l.includes(x)));
   let seccion = null;
   let cuentaContexto = null;
-  const contexto = lineas.map((l) => {
+  const contexto = lineas.map((l, i) => {
     const cuentas = [...l.matchAll(RE_CUENTA)];
     if (!citaRemitente(l)) {
-      const s = SECCIONES.find(([, re]) => re.test(l));
-      if (s && !cuentas.length && l.length < 90) { seccion = s[0]; cuentaContexto = null; }
+      const s = seccionDeEncabezado(i);
+      if (s && !cuentas.length) { seccion = s[0]; cuentaContexto = null; }
       if (cuentas.length === 1) cuentaContexto = `fake.${cuentas[0][1]}@example.test`;
     }
     return { l, seccion, cuentaContexto, cuentas };
@@ -300,24 +348,51 @@ function agregar(res) {
   };
 }
 
+// --reevaluar <archivo>: vuelve a puntuar, sin el modelo, los textos guardados con --mostrar en una salida anterior
+// del script; conserva tokens y tiempos de su línea FILA y solo recalcula la métrica.
+function reevaluar(texto) {
+  const bandejas = new Map(conjunto.bandejas.map((b) => [b.id, b]));
+  const lineas = texto.split(/\r?\n/);
+  const filas = [];
+  let ultima = null;
+  for (let i = 0; i < lineas.length; i += 1) {
+    if (lineas[i].startsWith('FILA ')) ultima = JSON.parse(lineas[i].slice(5));
+    const m = lineas[i].match(/^-- (\S+) rep (\d+) (B\d+):$/);
+    if (!m || m[1].endsWith('+por_cuenta')) continue;
+    const fin = lineas.indexOf('--', i + 1);
+    const res = evaluar(lineas.slice(i + 1, fin).join('\n'), correosDe(bandejas.get(m[3])));
+    const fila = {
+      ...(ultima && ultima.variante === m[1] && ultima.bandeja === m[3] ? ultima : { variante: m[1], rep: +m[2], bandeja: m[3] }),
+      ...agregar(res),
+      errores_cuenta: res.filter((x) => x.citado && x.cuenta && !x.cuenta_ok).map((x) => `${x.ref}:${x.esperada.split('@')[0].slice(5)}→${x.cuenta.split('@')[0].slice(5)}`).join(' ') || '-',
+      errores_seccion: res.filter((x) => x.citado && !x.seccion_ok).map((x) => `${x.ref}→${x.seccion || '?'}`).join(' ') || '-',
+    };
+    filas.push(fila);
+    console.log(`FILA ${JSON.stringify(fila)}`);
+    i = fin;
+  }
+  console.log(`REEVALUADAS ${filas.length}`);
+}
+
 (async () => {
+  if (salidas) { reevaluar(salidas); return; }
   const variantes = opcion('variantes', 'actual').split(',');
   const filtro = opcion('bandejas', '');
   const bandejas = conjunto.bandejas.filter((b) => !filtro || filtro.split(',').includes(b.id));
   const repeticiones = Number(opcion('repeticiones', '1'));
   const p = nodo('Ollama (resumen)').parameters;
-  console.log(`Ollama (resumen): model=${p.model} options=${JSON.stringify(p.options)}`);
+  console.log(`Ollama (resumen): model=${p.model} options=${JSON.stringify(p.options)}${SIN_TOPE ? ' (sin numPredict)' : ''}`);
   if (args.includes('--solo-prompt')) {
     for (const v of variantes) console.log(`== prompt ${v} (${bandejas[0].id})\n${prepararPrompt(PROMPTS[v], correosDe(bandejas[0]))}\n`);
     return;
   }
-  const resumir = async (codigo, correos) => {
+  const resumir = async (prompt, flujo) => {
     try {
-      const r = await post('/api/chat', peticion([{ role: 'user', content: prepararPrompt(codigo, correos) }]));
-      return { texto: r.message.content || '', tokens: r.eval_count, s: r.total_duration / 1e9 };
+      const r = await post('/api/chat', peticion([{ role: 'user', content: prompt }], flujo));
+      return { texto: r.message.content || '', tokens: r.eval_count, s: r.total_duration / 1e9, s_gen: r.eval_duration / 1e9, fin: r.done_reason };
     } catch (e) {
       // Una generación desbocada agota la espera de fetch: cuenta como resumen vacío, no aborta la medición.
-      return { texto: '', tokens: 0, s: 0, error: `${e.message} ${e.cause ? e.cause.code || '' : ''}`.trim() };
+      return { texto: '', tokens: 0, s: 0, s_gen: 0, fin: 'error', error: `${e.message} ${e.cause ? e.cause.code || '' : ''}`.trim() };
     }
   };
   // Con --por-cuenta, una llamada por cuenta con solo sus correos; el resumen final pone cada texto bajo el
@@ -325,28 +400,43 @@ function agregar(res) {
   const porCuenta = args.includes('--por-cuenta');
   const filas = [];
   const totales = [];
+  const tokens = [];
   for (const v of variantes) {
     if (!PROMPTS[v]) throw new Error(`variante desconocida: ${v}`);
+    const flujo = flujoDe(v);
     const nombre = porCuenta ? `${v}+por_cuenta` : v;
     const todos = [];
+    const llamadas = [];
     for (let rep = 1; rep <= repeticiones; rep += 1) {
       for (const b of bandejas) {
         const correos = correosDe(b);
         let res;
-        const r = { texto: '', tokens: 0, s: 0, error: null };
+        const r = { texto: '', tokens: 0, s: 0, error: null, llamadas: [] };
+        const reloj = Date.now();
+        const llamar = async (prompt) => {
+          const parcial = await resumir(prompt, flujo);
+          r.tokens += parcial.tokens;
+          r.s += parcial.s;
+          r.error = r.error || parcial.error;
+          r.llamadas.push(parcial);
+          llamadas.push(parcial);
+          return parcial;
+        };
         if (porCuenta) {
           res = [];
           for (const cuenta of [...new Set(correos.map((c) => c.account))].sort()) {
             const propios = correos.filter((c) => c.account === cuenta);
-            const parcial = await resumir(PROMPTS[v], propios);
+            const parcial = await llamar(prepararPrompt(PROMPTS[v], propios));
             r.texto += `\n## CUENTA ${cuenta}\n${parcial.texto}\n`;
-            r.tokens += parcial.tokens;
-            r.s += parcial.s;
-            r.error = r.error || parcial.error;
             res.push(...evaluar(parcial.texto, propios).map((x) => (x.citado ? { ...x, cuenta, cuenta_ok: true } : x)));
           }
         } else {
-          Object.assign(r, await resumir(PROMPTS[v], correos));
+          const items = prepararItems(PROMPTS[v], correos);
+          const textos = [];
+          for (const item of items) textos.push((await llamar(item.prompt)).texto);
+          r.texto = items.length > 1 || flujo.nodes.some((x) => x.name === 'Unir resúmenes')
+            ? unir(flujo, items, textos).summary
+            : textos[0];
           res = evaluar(r.texto, correos);
         }
         const texto = r.texto;
@@ -354,7 +444,12 @@ function agregar(res) {
         const errores = res.filter((x) => x.citado && x.cuenta && !x.cuenta_ok).map((x) => `${x.ref}:${x.esperada.split('@')[0].slice(5)}→${x.cuenta.split('@')[0].slice(5)}`);
         const erroresSeccion = res.filter((x) => x.citado && !x.seccion_ok).map((x) => `${x.ref}→${x.seccion || '?'}`);
         const fila = {
-          variante: nombre, rep, bandeja: b.id, ...agregar(res), salida_tokens: r.tokens, total_s: +r.s.toFixed(1),
+          variante: nombre, rep, bandeja: b.id, ...agregar(res), llamadas: r.llamadas.length,
+          max_tokens_llamada: Math.max(...r.llamadas.map((x) => x.tokens)), tokens_llamadas: r.llamadas.map((x) => x.tokens).join(' '),
+          cortadas: r.llamadas.filter((x) => x.fin === 'length').length,
+          salida_tokens: r.tokens, total_s: +r.s.toFixed(1), reloj_s: +((Date.now() - reloj) / 1000).toFixed(1),
+          // Velocidad de generación: con la GPU de un portátil varía con la temperatura y el límite de potencia.
+          tok_s: +(r.tokens / (r.llamadas.reduce((a, x) => a + x.s_gen, 0) || 1)).toFixed(1),
           errores_cuenta: r.error || errores.join(' ') || '-', errores_seccion: erroresSeccion.join(' ') || '-',
         };
         filas.push(fila);
@@ -363,10 +458,20 @@ function agregar(res) {
       }
     }
     totales.push({ variante: nombre, repeticiones, ...agregar(todos) });
+    const t = llamadas.map((x) => x.tokens);
+    const opciones = nodo('Ollama (resumen)', flujo).parameters.options || {};
+    tokens.push({
+      variante: nombre, num_predict: SIN_TOPE ? null : opciones.numPredict ?? null, llamadas: t.length,
+      p50: percentil(t, 50), p95: percentil(t, 95), p99: percentil(t, 99), max: Math.max(...t),
+      cortadas: llamadas.filter((x) => x.fin === 'length').length, errores: llamadas.filter((x) => x.fin === 'error').length,
+    });
   }
   console.log('== Por bandeja');
   console.table(filas);
   console.log('== Total por variante');
   console.table(totales);
+  console.log('== Tokens de salida por llamada');
+  console.table(tokens);
+  console.log(`TOKENS ${JSON.stringify(tokens)}`);
   console.log(`RESUMEN ${JSON.stringify(totales)}`);
 })().catch((e) => { console.error(`ERROR: ${e.message} ${e.cause ? `(${e.cause.code || e.cause.message})` : ''}`); process.exit(1); });

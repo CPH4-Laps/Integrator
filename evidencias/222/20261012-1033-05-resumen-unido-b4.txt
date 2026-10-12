@@ -1,0 +1,78 @@
+# Evidencia issue #222 paso 05
+# Comando: #222 Resumen unido de B4
+# Fecha: 2026-10-12 10:33:04 -05:00
+# Rama: feat/222-resumen-por-cuenta  Commit: eaecafa (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+#222 Ejemplo de resumen unido (Unir resumenes) de la bandeja B4: 40 correos en 3 cuentas, configuracion final.
+Comando: node scripts/medir-resumen-06.js --variantes actual --mostrar B4
+Modelo: qwen3.5:4b, think false, temperatura 0.1, num_ctx 16384. Datos: tests/fixtures/resumen-06/bandejas.json (solo example.test).
+
+-- actual rep 1 B4:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Laura Fake**: Solicita confirmación antes de las 17:00 sobre la propuesta Q4 para el comité.
+*   **Inmobiliaria Fake**: Pide una franja horaria hoy para la visita técnica del apartamento mañana.
+*   **Clínica Fake**: Exige respuesta SÍ antes de mañana para mantener la cita del 14/10/2026 a las 09:30.
+
+*fake.m365@example.test*
+*   **Carlos Fake:** Contrato pendiente de firma hoy para iniciar el proyecto.
+*   **Pedro Fake:** Aprobación necesaria de la cotización COT-55 antes del viernes.
+*   **Proveedor Fake SAS:** Factura FAC-001 vence el 15/10/2026 (1.234.567,89 COP).
+
+*fake.outlook@example.test*
+*   **Soporte TI Fake:** Tu contraseña vence mañana (12/10/2026). Debes cambiarla inmediatamente para evitar pérdida de acceso.
+*   **Colegio Fake:** Se requiere confirmación de asistencia hoy para la reunión del jueves 15/10/2026 a las 18:00.
+*   **Banco Digital Fake:** Notificación de transferencia recibida de 500.000 COP desde una cuenta sospechosa. Verifica el origen y actúa con precaución ante posibles estafas.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+*   **Acueducto Fake**: La factura de agua por 98.450 COP está disponible; pago debido hasta el 22/10/2026.
+*   **Pagos Fake**: Confirmación recibida del pago de 150.000 COP (REF-0042).
+*   **Alertas Tarjeta Fake**: Consulta sobre una compra no reconocida de 89.900 COP; sugiere bloquear la tarjeta terminada en 0000 si es sospechosa.
+
+*fake.m365@example.test*
+*   **Seguros Fake:** Renovación de póliza auto vence 30/10/2026 (1.180.000 COP).
+*   **Cloud Fake Inc.:** Factura INV-2026-0042 vencida el 30/10/2026 (USD 1.250,00).
+*   **Telefonía Fake:** Pago del plan móvil vence 18/10/2026 (65.000 COP).
+
+*fake.outlook@example.test*
+*   **Energía Fake:** Factura de septiembre por 245.300 COP. Pago oportuno debido para el 20/10/2026.
+*   **Banco Fake:** Extracto de tarjeta con saldo de 3.210.000 COP y pago mínimo de 320.000 COP (límite 25/10/2026).
+*   **Edificio Fake:** Cuota de administración de octubre por 420.000 COP. Paga antes del 20/10/2026 para obtener descuento.
+
+**3. Informativo**
+
+*fake.gmail@example.test*
+*   **Movilidad Fake**: Restricciones de circulación vigentes esta semana.
+*   **Biblioteca Fake**: Libro reservado disponible para recoger hasta el 18/10/2026.
+*   **Aerolínea Fake**: Check-in en línea disponible para el vuelo FK123 del 20/10/2026.
+*   **Envíos Fake**: Pedido PED-7788 en camino, entrega prevista entre el 13 y 14 de octubre.
+*   **Universidad Fake**: Certificado de notas generado y listo para descarga.
+
+*fake.m365@example.test*
+*   **Comunidad Fake:** Nueva respuesta en el hilo sobre configuración de contenedores.
+*   **Recursos Humanos Fake:** Desprendible de nómina de septiembre disponible en el portal.
+*   **Equipo Proyecto Fake:** Acta de la reunión del lunes con acuerdos y responsables.
+*   **Red Social Fake:** 3 notificaciones nuevas (reacciones a publicaciones).
+*   **Gimnasio Fake:** Horario especial del festivo: 8:00 a 14:00.
+
+*fake.outlook@example.test*
+*   **Nube Fake:** Informe positivo sobre la finalización exitosa de la copia de seguridad semanal sin errores.
+*   **Cine Fake:** Información sobre los estrenos de la semana disponibles con oferta 2x1.
+
+**4. Publicidad y boletines**
+
+*fake.gmail@example.test*
+*   **Remitentes principales**: Tienda Fake, Noticias Fake, Moda Fake, Viajes Fake, Supermercado Fake.
+*   **Número total de correos**: 6
+
+*fake.m365@example.test*
+*   **Tecnología Fake:** Portátiles con 30% de descuento este fin de semana.
+
+*fake.outlook@example.test*
+*   **Remitentes principales:** Librería Fake, Restaurante Fake, Podcast Fake.
+*   **Número de correos:** 3.
+--

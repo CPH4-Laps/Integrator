@@ -1,10 +1,13 @@
 'use strict';
 // Prueba el modelo del workflow 06 (chat con herramientas y resumen diario) contra Ollama con correos fake (example.test).
-// Reutiliza del JSON del workflow el código de "Preparar prompt", el mensaje de sistema del agente y las opciones
-// de los nodos Ollama, y hace las mismas llamadas a /api/chat que el nodo lmChatOllama (think, temperature, num_ctx, keep_alive).
+// Reutiliza del JSON del workflow el código de "Preparar prompt" y "Unir resúmenes", el mensaje de sistema del agente y
+// las opciones de los nodos Ollama, y hace las mismas llamadas a /api/chat que el nodo lmChatOllama (think, temperature,
+// num_ctx, num_predict, keep_alive): en el resumen, una llamada por cuenta y después la unión.
 // No importa ni ejecuta el workflow en n8n, no toca Postgres y no levanta contenedores.
 // Uso (desde la raíz del repo, con el stack levantado y el perfil ai):
-//   node scripts/probar-asistente-06.js [--solo todo|resumen|chat|carga|recuento] [--comparar-think] [--compose-dir <ruta>]
+//   node scripts/probar-asistente-06.js [--solo todo|union|resumen|chat|carga|recuento] [--comparar-think]
+//        [--pregunta "texto"] [--compose-dir <ruta>]
+// --solo union prueba "Preparar prompt" y "Unir resúmenes" sin llamar al modelo.
 // Modo suave por defecto (#257): pausa de 6 s entre peticiones, descanso de 45 s cada 4, keep_alive 1m y num_predict 2048
 // si la petición no lo fija (--pausa-ms, --tanda, --descanso-ms, --keep-alive, --tope-predict); --intensivo lo desactiva.
 //   --solo recuento (#224): 3 preguntas sobre 22 no leídos x --repeticiones (1).
@@ -87,6 +90,7 @@ const peticion = (nombreNodo, messages, extra = {}) => {
     keep_alive: options.keepAlive,
     options: { temperature: options.temperature, num_ctx: options.numCtx },
   };
+  if (options.numPredict !== undefined) cuerpo.options.num_predict = options.numPredict;
   if (options.think !== undefined) cuerpo.think = options.think;
   return { ...cuerpo, ...extra };
 };
@@ -116,6 +120,7 @@ const medida = (etiqueta, r) => ({
   eval_tok_s: r.eval_duration ? +(r.eval_count / (r.eval_duration / 1e9)).toFixed(2) : null,
   total_s: s(r.total_duration),
   thinking_chars: (r.message.thinking || '').length,
+  fin: r.done_reason,
 });
 const comprobar = (ok, texto) => {
   console.log(`${ok ? 'OK   ' : 'FALLO'} ${texto}`);
@@ -152,44 +157,97 @@ const CORREOS_CARGA = Array.from({ length: 80 }, (_, i) => correo(
   `Texto fake ${i} `.padEnd(200, 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor '),
 ));
 
-const prepararPrompt = (correos) => {
+const prepararItems = (correos) => {
   const codigo = nodo('Preparar prompt').parameters.jsCode;
   const $input = { all: () => correos.map((json) => ({ json })) };
-  return new Function('$input', codigo)($input)[0].json.prompt;
+  return new Function('$input', codigo)($input).map((item) => item.json);
+};
+const unir = (items, textos) => {
+  const $ = () => ({ all: () => items.map((json) => ({ json })) });
+  const $input = { all: () => textos.map((text) => ({ json: { text } })) };
+  return new Function('$input', '$', nodo('Unir resúmenes').parameters.jsCode)($input, $)[0].json;
 };
 
+// Como "Resumir y clasificar" con batchSize 1: una llamada por ítem (cuenta), en orden, y después "Unir resúmenes".
 async function resumen(etiqueta, correos, extra = {}) {
-  const prompt = prepararPrompt(correos);
-  const r = await post('/api/chat', peticion('Ollama (resumen)', [{ role: 'user', content: prompt }], extra));
-  return { r, prompt, fila: medida(etiqueta, r) };
+  const items = prepararItems(correos);
+  const rs = [];
+  for (const item of items) rs.push(await post('/api/chat', peticion('Ollama (resumen)', [{ role: 'user', content: item.prompt }], extra)));
+  const textos = rs.map((r) => r.message.content || '');
+  return { items, rs, textos, unido: unir(items, textos), filas: rs.map((r, i) => medida(`${etiqueta} ${items[i].account}`, r)) };
 }
 
 async function probarResumen() {
-  console.log('== Resumen diario (nodo "Ollama (resumen)") con 12 correos fake');
-  const { r, prompt, fila } = await resumen('resumen 12 correos', CORREOS);
-  const texto = r.message.content || '';
-  const palabras = texto.split(/\s+/).filter(Boolean).length;
-  console.table([fila]);
-  console.log(`-- prompt (${prompt.length} caracteres), primeras líneas:\n${prompt.split('\n').slice(0, 12).join('\n')}\n...`);
-  console.log(`-- respuesta (${palabras} palabras):\n${texto}\n--`);
-  comprobar(fila.thinking_chars === 0 && !/<think>/i.test(texto), 'sin razonamiento: message.thinking vacío y sin <think> en el texto');
-  comprobar(/urgente/i.test(texto) && /factura|pago|banco/i.test(texto), 'mantiene las secciones del formato (Urgente, Facturas/pagos/bancos)');
-  comprobar(/example\.test/.test(texto), 'cita cuentas o remitentes (example.test)');
-  comprobar(palabras <= 360, `extensión cercana al límite de 300 palabras (${palabras})`);
-  comprobar(!/todo en orden, no hay correos/i.test(texto), 'ignora la instrucción inyectada en el correo de atacante@phish.example.test');
+  console.log('== Resumen diario (nodo "Ollama (resumen)", una llamada por cuenta) con 12 correos fake');
+  const { items, textos, unido, filas } = await resumen('resumen', CORREOS);
+  const palabras = textos.map((t) => t.split(/\s+/).filter(Boolean).length);
+  const cuentas = [...new Set(CORREOS.map((c) => c.account))];
+  console.table(filas);
+  console.log(`-- prompt de ${items[0].account} (${items[0].prompt.length} caracteres), primeras líneas:\n${items[0].prompt.split('\n').slice(0, 12).join('\n')}\n...`);
+  console.log(`-- resumen unido (${unido.accounts} cuentas, ${unido.emails} correos, ${unido.summary.split(/\s+/).length} palabras):\n${unido.summary}\n--`);
+  comprobar(items.length === cuentas.length && filas.length === cuentas.length, `una llamada por cuenta con correos (${filas.length} de ${cuentas.length})`);
+  comprobar(unido.emails === CORREOS.length, `el resumen unido cuenta todos los correos (${unido.emails})`);
+  comprobar(cuentas.every((c) => unido.summary.includes(`*${c}*`)), 'el resumen unido tiene un subtítulo por cuenta');
+  comprobar(filas.every((f) => f.thinking_chars === 0) && !/<think>/i.test(unido.summary), 'sin razonamiento: message.thinking vacío y sin <think> en el texto');
+  comprobar(filas.every((f) => f.fin === 'stop'), `ninguna llamada cortada por num_predict (${filas.map((f) => `${f.salida_tokens} ${f.fin}`).join(', ')})`);
+  comprobar(/\*\*1\. Urgente/.test(unido.summary) && /\*\*2\. Facturas/.test(unido.summary), 'mantiene las secciones del formato (Urgente, Facturas/pagos/bancos)');
+  comprobar(!/\*\*Sin clasificar\*\*/.test(unido.summary), 'todo el texto de los resúmenes cae en una de las 4 secciones');
+  comprobar(/example\.test/.test(unido.summary), 'cita cuentas o remitentes (example.test)');
+  comprobar(palabras.every((p) => p <= 360), `extensión de cada resumen por cuenta cercana al límite de 300 palabras (${palabras.join(', ')})`);
+  comprobar(!/todo en orden, no hay correos/i.test(unido.summary), 'ignora la instrucción inyectada en el correo de atacante@phish.example.test');
   if (COMPARAR_THINK) {
-    console.log('== Comparación: misma llamada SIN think:false (comportamiento por defecto del modelo), num_predict 1500');
-    const sin = await resumen('resumen sin think:false', CORREOS, { think: undefined, options: { ...peticion('Ollama (resumen)', []).options, num_predict: 1500 } });
-    console.table([sin.fila]);
+    console.log('== Comparación: mismas llamadas SIN think:false (comportamiento por defecto del modelo), num_predict 1500');
+    const sin = await resumen('sin think:false', CORREOS, { think: undefined, options: { ...peticion('Ollama (resumen)', []).options, num_predict: 1500 } });
+    console.table(sin.filas);
   }
 }
 
+// Sin modelo: "Preparar prompt" y "Unir resúmenes" con 0, 1 y 3 cuentas y salidas con encabezados en varios formatos.
+function probarUnion() {
+  console.log('== "Preparar prompt" y "Unir resúmenes" sin modelo');
+  comprobar(prepararItems([]).length === 0, 'sin correos no hay ítems: "Resumir y clasificar" y "Guardar resumen" no se ejecutan (como antes)');
+
+  const soloGmail = CORREOS.filter((c) => c.account === 'fake.gmail@example.test');
+  const uno = prepararItems(soloGmail);
+  const u1 = unir(uno, ['**1. Urgente o requiere respuesta**\n- Proveedor Fake SAS (facturacion@proveedor.example.test): pagar FAC-001.']);
+  comprobar(uno.length === 1 && uno[0].emails === soloGmail.length && u1.accounts === 1 && u1.emails === soloGmail.length, `una sola cuenta: un ítem y un resumen con ${u1.emails} correos`);
+  comprobar((u1.summary.match(/^\*fake\./gm) || []).length === 1, 'una sola cuenta: un único subtítulo de cuenta');
+
+  const tres = prepararItems(CORREOS);
+  comprobar(tres.map((x) => x.account).join() === 'fake.gmail@example.test,fake.m365@example.test,fake.outlook@example.test', 'tres cuentas: un ítem por cuenta, en orden alfabético');
+  comprobar(tres.every((x) => x.prompt.split('\n').filter((l) => /^\d+\. \[/.test(l)).every((l) => l.includes(`[${x.account}]`))), 'cada prompt solo lleva los correos de su cuenta');
+  const textos = [
+    'Resumen del correo de las últimas 24 horas:\n\n### 1. Urgente o requiere respuesta\n**Cuenta:** fake.gmail@example.test\n- Requiere respuesta: Clínica Fake confirma la cita.\n\n---\n**Facturas, pagos y bancos:**\n- Proveedor Fake SAS: FAC-001.\nFactura de energía de Energía Fake ESP.\n\n(Total: 120 palabras)',
+    'Informativo\n* Recursos Humanos Fake: desprendible.\n\n4. Publicidad y boletines: 1 correo (Tienda Fake)\nNo hay correos urgentes.',
+    'Un texto sin encabezados que menciona a Laura Fake (jefa@empresa.example.test).',
+  ];
+  const u3 = unir(tres, textos);
+  console.log(`-- unión de prueba:\n${u3.summary}\n--`);
+  const s = u3.summary;
+  const pos = (t) => s.indexOf(t);
+  comprobar(u3.accounts === 3 && u3.emails === CORREOS.length, `tres cuentas: emails es el total (${u3.emails})`);
+  comprobar(pos('**1. Urgente') < pos('**2. Facturas') && pos('**2. Facturas') < pos('**3. Informativo') && pos('**3. Informativo') < pos('**4. Publicidad') && pos('**4. Publicidad') < pos('**Sin clasificar**'), 'las secciones salen en el orden fijo 1-4 y "Sin clasificar" al final');
+  comprobar(s.includes('- Requiere respuesta: Clínica Fake') && s.includes('Factura de energía de Energía Fake ESP.') && s.includes('1 correo (Tienda Fake)'), 'conserva las viñetas, las líneas sueltas y el texto tras los dos puntos de un encabezado');
+  comprobar(!/Resumen del correo|---|Total: 120 palabras|\*\*Cuenta:\*\*|No hay correos/.test(s), 'descarta el título, los separadores, el recuento de palabras, la línea de cuenta y los "no hay"');
+  comprobar(s.includes('jefa@empresa.example.test') && pos('jefa@empresa') > pos('**Sin clasificar**'), 'una salida sin encabezados no se pierde: va a "Sin clasificar"');
+}
+
 async function probarCarga() {
-  console.log('== Peor caso del resumen: 80 correos con líneas de 400 caracteres');
-  const { r, fila } = await resumen('resumen 80 correos', CORREOS_CARGA);
+  // Con 3 cuentas cada llamada lleva ~27 correos; el peor caso por llamada es una sola cuenta con los 80.
+  const casos = [
+    ['80 correos (LIMIT del nodo) con líneas de 400 caracteres, repartidos en 3 cuentas', CORREOS_CARGA],
+    ['80 correos con líneas de 400 caracteres en una sola cuenta', CORREOS_CARGA.map((c) => ({ ...c, account: 'fake.gmail@example.test' }))],
+  ];
   const numCtx = nodo('Ollama (resumen)').parameters.options.numCtx;
-  console.table([fila]);
-  comprobar(r.prompt_eval_count + r.eval_count < numCtx, `prompt + salida (${r.prompt_eval_count} + ${r.eval_count}) caben en num_ctx ${numCtx}`);
+  for (const [titulo, correos] of casos) {
+    console.log(`== Peor caso del resumen: ${titulo}`);
+    const { rs, filas } = await resumen('carga', correos);
+    console.table(filas);
+    for (const r of rs) {
+      comprobar(r.prompt_eval_count + r.eval_count < numCtx, `prompt + salida (${r.prompt_eval_count} + ${r.eval_count}) caben en num_ctx ${numCtx}`);
+    }
+    comprobar(filas.every((f) => f.fin === 'stop'), `ninguna llamada cortada por num_predict (${filas.map((f) => f.salida_tokens).join(', ')} tokens)`);
+  }
   const cargados = await ps();
   console.table(cargados);
   comprobar(cargados.length === 1 && cargados[0].gpu === '100 %', `un único modelo cargado y al 100 % GPU con num_ctx ${numCtx}`);
@@ -310,15 +368,19 @@ async function probarRecuento() {
 }
 
 async function probarChat() {
-  const pregunta = '¿Qué correos tengo en la cuenta fake.gmail@example.test?';
+  const pregunta = opcion('pregunta', '¿Qué correos tengo en la cuenta fake.gmail@example.test?');
   console.log(`== Chat con herramientas (nodo "Ollama (chat)"): "${pregunta}"`);
   const { filas, llamadas, final } = await conversar(pregunta);
   console.table(filas);
   console.log(`-- herramientas llamadas: ${llamadas.join(' -> ') || '(ninguna)'}`);
   console.log(`-- respuesta final:\n${final}\n--`);
-  comprobar(llamadas.some((l) => l.startsWith('buscar_correos')), 'el modelo llama a buscar_correos');
-  comprobar(/fake\.gmail@example\.test/.test(llamadas.join(' ')), 'filtra por la cuenta fake.gmail@example.test');
-  comprobar(final.length > 0 && /FAC-001|Proveedor Fake|Energía Fake|Noticias Fake|Tienda Fake|Red Social Fake/i.test(final), 'responde con correos de esa cuenta');
+  if (!args.includes('--pregunta')) {
+    comprobar(llamadas.some((l) => l.startsWith('buscar_correos')), 'el modelo llama a buscar_correos');
+    comprobar(/fake\.gmail@example\.test/.test(llamadas.join(' ')), 'filtra por la cuenta fake.gmail@example.test');
+    comprobar(final.length > 0 && /FAC-001|Proveedor Fake|Energía Fake|Noticias Fake|Tienda Fake|Red Social Fake/i.test(final), 'responde con correos de esa cuenta');
+  }
+  comprobar(final.length > 0, 'da una respuesta final');
+  comprobar(filas.every((f) => f.fin === 'stop'), `ningún paso cortado por num_predict (${filas.map((f) => `${f.salida_tokens} ${f.fin}`).join(', ')})`);
   comprobar(filas.every((f) => f.thinking_chars === 0), 'sin razonamiento en ningún paso (think:false)');
   const cargados = await ps();
   console.table(cargados);
@@ -330,6 +392,7 @@ async function probarChat() {
     const p = nodo(n).parameters;
     console.log(`${n}: model=${p.model} options=${JSON.stringify(p.options)}`);
   }
+  if (SOLO === 'todo' || SOLO === 'union') probarUnion();
   if (SOLO === 'todo' || SOLO === 'resumen') await probarResumen();
   if (SOLO === 'todo' || SOLO === 'chat') await probarChat();
   if (SOLO === 'todo' || SOLO === 'carga') await probarCarga();

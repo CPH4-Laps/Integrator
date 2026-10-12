@@ -76,7 +76,7 @@ Implementar el resumen por cuenta en el workflow (#222):
 
 - `Preparar prompt` emite un elemento por cuenta, con el mismo texto de prompt.
 - `Resumir y clasificar` procesa cada elemento.
-- Un nodo nuevo, `Unir resúmenes`, junta los textos bajo `## Cuenta <cuenta>` para `Guardar resumen`.
+- Un nodo nuevo, `Unir resúmenes`, junta los textos para `Guardar resumen` (implementado en #222 con las 4 secciones y un subtítulo por cuenta en cada una; ver más abajo).
 
 De media cuesta unos 6 s más por resumen (36,3 s frente a 29,8 s) y unos 160 tokens más de salida: unos 10 s más con 12 correos y unos 5 s menos con 40, porque cada llamada es corta. Se ejecuta a las 07:00, sin usuario esperando. No conviene aplicar `agrupado` ni `agrupado_un_punto` mientras tanto: cambian un error de cuenta por errores de sección que esconden urgentes y facturas.
 
@@ -84,10 +84,115 @@ De media cuesta unos 6 s más por resumen (36,3 s frente a 29,8 s) y unos 160 to
 
 - **La medición es heurística.** Lee texto libre: si el modelo cita un remitente con otro nombre, no cuenta como citado; si lo nombra en una línea de resumen final («Urgente: 7 correos (…)»), toma la sección de esa línea. Los errores de cuenta y de sección se listan por correo (`errores_cuenta`, `errores_seccion`) para revisarlos a mano.
 - **Hay variación entre ejecuciones** aun con temperatura 0.1: la precisión de sección de una misma variante varía hasta 6 puntos entre ejecuciones (`agrupado`: del 83 % al 89 %; el prompt actual, del 92 % al 94 %). Por eso las variantes candidatas se midieron con 2 o 3 repeticiones y el prompt actual en 4 ejecuciones.
-- **Generación desbocada.** El nodo `Ollama (resumen)` no fija `num_predict`; una variante generó más de 300 s sin terminar. Con el prompt actual no se observó, pero un tope (por ejemplo, 1500 tokens) acotaría el peor caso.
+- **Generación desbocada.** El nodo `Ollama (resumen)` no fijaba `num_predict`; una variante generó más de 300 s sin terminar. Con el prompt actual no se observó. Desde #222 el nodo tiene un tope de 1900 tokens (ver la sección de #222).
 - **El resumen por cuenta hereda el estilo del prompt actual**: a veces junta varios remitentes en un punto («Remitentes principales: …») y repite la cuenta dentro de cada sección. La cuenta no puede salir mal porque cada bloque solo contiene correos de su cuenta, pero el texto es más largo (1059 frente a 897 tokens de media).
 - **Conjunto pequeño y sintético.** Son 40 remitentes con fragmentos cortos y en español; con correos reales (asuntos en inglés, hilos, remitentes de la misma empresa en varias cuentas) las cifras pueden cambiar.
 - **La sección esperada es una decisión de producto.** Un boletín o una recomendación de compra pueden leerse como «Informativo»; el conjunto los anota como «Publicidad», que es lo que pide el prompt.
+
+## Resumen por cuenta en el workflow (#222)
+
+**Qué cambia en el workflow `06`.**
+
+- `Preparar prompt` emite un elemento por cuenta con correo en las últimas 24 h (`account`, `emails`, `prompt`), en orden alfabético. El prompt es el de antes, con solo los correos de esa cuenta y una frase cambiada: «En cada punto indica el remitente» en vez de «la cuenta y el remitente», porque dentro de una llamada la cuenta es siempre la misma y la pone `Unir resúmenes` (variante `solo_remitente`, más abajo). Las cuentas sin correo no generan elemento, y si no hay ningún correo el flujo se detiene en la consulta, como antes.
+- `Resumir y clasificar` usa `batching.batchSize: 1`: una llamada por cuenta, en orden y sin paralelismo (Ollama tiene `OLLAMA_NUM_PARALLEL=1`).
+- El nodo nuevo `Unir resúmenes` junta los textos en un único resumen y `Guardar resumen` guarda una fila en `mail.digests` con el total de correos.
+- `Ollama (resumen)` tiene `numPredict` 1900 y `Ollama (chat)`, 2900.
+
+**Formato del resumen guardado.** Siguen las 4 secciones de siempre, en orden fijo, y dentro de cada una hay un subtítulo por cuenta con lo que el modelo escribió para esa cuenta:
+
+```text
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Remitentes:** Laura Fake (jefa@empresa.example.test), Clínica Fake (citas@clinica.example.test)
+    *   Se requieren confirmaciones antes de las 17:00 hoy y para mantener la cita.
+
+*fake.outlook@example.test*
+*   ...
+
+**2. Facturas, pagos y bancos**
+...
+**4. Publicidad y boletines**
+...
+```
+
+Lo que cambia frente al resumen de una sola llamada:
+
+- Los títulos de sección son siempre los mismos: el modelo escribía «Urgente», «### 2. Facturas…» o «Publicidad y boletines: 3 correos», y la unión los normaliza.
+- La sección 4 se llama «4. Publicidad y boletines», sin el paréntesis del prompt.
+- Se descartan el título y las frases de entrada del modelo, los separadores `---`, las líneas «Cuenta: x» (ya está en el subtítulo), los recuentos de palabras y los «No hay correos…».
+- El texto tras los dos puntos de un encabezado («Publicidad y boletines: 3 correos (…)») se conserva.
+- Si el modelo no escribe ningún encabezado, su texto no se pierde: va a una sección final **Sin clasificar**, con su subtítulo de cuenta. En las mediciones no ha aparecido.
+- La herramienta MCP `ultimo_resumen` devuelve el texto tal cual.
+
+**Cambio en la métrica.** Con varias cuentas en un texto aparecieron líneas de contenido sin remitente que el lector del resumen tomaba por encabezados («* Vencimientos: factura FAC-001…», «Se identificaron dos correos de boletín:»). Esas líneas borraban el subtítulo de cuenta y cambiaban la sección. Ahora un encabezado tiene que **empezar** por el nombre de la sección y ser corto (una viñeta, aún más). Todas las cifras de esta sección usan el lector nuevo: las salidas del prompt anterior se reevaluaron con `--reevaluar`.
+
+### Antes y después (3 repeticiones por bandeja)
+
+| Medición | Resúmenes (llamadas) | Cobertura | Precisión de cuenta | Exactitud de cuenta | Precisión de sección | Degradados | B4: s por resumen | Velocidad |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Anterior (`origin/develop`, una llamada), sin tope | 12 (12) | 215/231 | 85 % | 64 % | 91 % | 10 de 290 | 46,1 | GPU limitada, ~24 tok/s |
+| Por cuenta, prompt de antes, sin tope, mismas condiciones | 12 (36) | 224/231 | **100 %** | **100 %** | 91 % | 6 de 299 | 52,5 | GPU limitada, ~24 tok/s |
+| Por cuenta, prompt de antes, sin tope, alternado con `solo_remitente` | 12 (36) | 226/231 | **100 %** | **100 %** | 91 % | 5 de 301 | 46,9 | ~27 tok/s |
+| **Por cuenta, `solo_remitente` y `numPredict` 1900 (configuración final)** | 12 (36) | 227/231 | **100 %** | **100 %** | **93 %** | **0 de 302** | **44,5 y 44,9** (85,2 en la 3.ª, ver abajo); verificación posterior con 2 repeticiones: 44,7 y 45,9 | ~27–30 tok/s |
+
+Por bandeja, con la configuración final:
+
+| Bandeja | Cobertura | Precisión de cuenta | Precisión de sección | Degradados | Tokens por resumen | Máx. tokens por llamada | Cortadas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B1 (12) | 27/27 | 100 % | 89 % | 0 | 677 | 276 | 0 |
+| B2 (20) | 45/45 | 100 % | 93 % | 0 | 853 | 413 | 0 |
+| B3 (30) | 68/69 | 100 % | 97 % | 0 | 1051 | 446 | 0 |
+| B4 (40) | 87/90 | 100 % | 91 % | 0 | 1190 | 427 | 0 |
+
+**El tiempo depende de la GPU.** El tiempo por resumen es casi todo generación: B4 produce unos 1200 tokens en 3 llamadas.
+
+- **Velocidad nominal:** con la RTX 4050 Laptop a unos 28–30 tok/s, B4 tarda 44,5 y 44,9 s, dentro de los 45 s pedidos y con muy poco margen.
+- **GPU limitada:** con el plan de energía «Equilibrado», la GPU caliente se limita por potencia y temperatura (`clocks_event_reasons` 0x24, ~24 tok/s). Así, el mismo resumen tarda 47–53 s, y el anterior, 46 s.
+- **Tercera repetición:** sus 85,2 s incluyen la espera en la cola de Ollama mientras corría otra medición a la vez (`OLLAMA_NUM_PARALLEL=1`).
+- **B1:** incluye unos 13 s de recarga del modelo al pasar del contexto del chat (8192) al que tenía entonces el resumen (16384). Con 12288 (#257) Ollama también recarga al cambiar de `num_ctx`; esa recarga no se ha medido.
+- **Uso real:** el resumen se ejecuta a las 07:00, sin nadie esperando.
+
+**Tiempo frente al número de cuentas.** Cada llamada añade el procesado de su prompt (≈1 s) y el arranque de la respuesta. Con 6 cuentas, como la base de datos de pruebas actual (3 `fake.*` y 3 `demo.*`), son 6 llamadas; las de 1–3 correos generan poco.
+
+### Variantes probadas para bajar el tiempo
+
+| Variante (en `medir-resumen-06.js`) | Qué cambia | Precisión de cuenta | Precisión de sección | Degradados | Tokens por resumen | B4: s |
+| --- | --- | --- | --- | --- | --- | --- |
+| `presupuesto_300` | El límite de 300 palabras se reparte entre cuentas según sus correos (mínimo 80) | 100 % | 85 % | 6 de 301 | 849 | 43,4 |
+| `solo_remitente` | «En cada punto indica el remitente» (sin «la cuenta»: dentro de una llamada es siempre la misma) | 100 % | 93 % | 0 de 302 | 957 | 47,8 (alternado con el actual: 46,9) |
+
+- **`presupuesto_300`:** con menos palabras el modelo junta correos y clasifica peor, así que se descarta.
+- **`solo_remitente`:** clasifica igual o mejor, sin degradados, y escribe un 9 % menos, aunque en B4 no gana tiempo. **Se aplica:** es el único cambio del texto del prompt, y quita la cuenta repetida en cada punto, que ya va en el subtítulo.
+
+### Tope de salida (`numPredict`)
+
+- **Resumen, 1900 tokens.** El tope se calcula con todas las llamadas medidas con este prompt, sin tope:
+  - Más de 100 llamadas por cuenta: p50 320, p99 656 y máximo 656.
+  - 12 llamadas de una sola vez sobre 12–40 correos, que equivalen a una cuenta con 12–40 correos: máximo 1248.
+  - p99 conjunto de 1248 × 1,5 ≈ 1872, redondeado a 1900.
+
+  Con el tope, ninguna de las 36 llamadas de las 4 bandejas se cortó (`done_reason` `stop`; máximo 446). `probar-asistente-06.js --solo carga` tampoco corta 80 correos en una sola cuenta (7619 tokens de entrada).
+- **Chat, 2900 tokens.** La primera estimación, 4300, salía de extrapolar a 50 resultados los 705 tokens de una lista de 12 correos (unos 56 por correo). Se midió el 12-oct con `scripts/medir-chat-06.js` en modo suave (#257). El script usa el mensaje de sistema del agente y las herramientas emuladas con los mismos filtros y columnas que `mail.search_emails`, `mail.get_email` y `mail.list_accounts`, sobre los 102 correos fake de las 4 bandejas, con 6 conversaciones y una repetición:
+
+  | Conversación | Pasos | Máx. de entrada | Máx. de salida | Fin |
+  | --- | --- | --- | --- | --- |
+  | C1 «¿Qué correos tengo en fake.gmail@…?» y «¿Cuáles son facturas?» | 3 | 5126 | 658 | `stop` |
+  | C2 «Lista todos mis correos … con cuenta, remitente, asunto y fecha» (`buscar_correos` con `limit` 50) | 3 | 6886 | 1306 | **cortada por el contexto** (6886 + 1306 = 8192) |
+  | C2 con `--num-ctx 12288` (diagnóstico) | 3 | 6886 | **1869** | `stop` |
+  | C3 «Los 50 más recientes con cuenta, remitente y asunto» | 2 | 6687 | 1007 | `stop` |
+  | C4 facturas pendientes y «léeme el de Proveedor Fake SAS» | 4 | 875 | 44 | `stop` |
+  | C5 urgentes sin leer / C6 cuentas conectadas | 2 / 2 | 2031 / 974 | 132 / 159 | `stop` |
+
+  El p99 de la salida es 1869 (la lista completa de 50 correos, unos 37 tokens por correo); × 1,5 ≈ 2800, redondeado a **2900**. Ninguna respuesta se cortó por el tope. A ~28 tok/s, el tope corta una generación desbocada en menos de 2 minutos. Con la GPU, el pico total fue de 3,93 GiB y 79 °C, sin pasar de los umbrales de #257. Evidencia: `evidencias/222/20261012-1221-07-tope-chat-modo-suave.png` (y `.txt`).
+
+  **Con `numCtx` 8192, la lista de 50 correos de C2 no cabe:** la entrada ya ocupa 6886 tokens y la respuesta completa necesita unos 8800. No depende del tope de salida. Queda en el bug #282, con las opciones (`numCtx` 12288 en el chat, menos filas o fragmentos más cortos en `buscar_correos`) para que decida el usuario. Este PR mantiene 8192 en el chat.
+
+### Riesgos
+
+- **El tiempo de B4 está en el límite** (44,5–44,9 s a velocidad nominal) y sube con la GPU limitada o compartida. Si hiciera falta bajar de verdad, la palanca es generar en paralelo (`OLLAMA_NUM_PARALLEL` y `batchSize` mayor que 1), que cambia `docker-compose.yml`, multiplica la caché KV y necesita aprobación y una medición de VRAM.
+- **El resumen total es más largo que el de una llamada** (943–1056 tokens frente a 892 de media), porque el límite de 300 palabras es por cuenta.
+- **La unión depende de que el modelo escriba encabezados de sección.** Si no lo hace, el texto va a «Sin clasificar» en vez de perderse (cubierto por `probar-asistente-06.js --solo union`).
 
 ## Cómo repetir
 
@@ -104,6 +209,16 @@ node scripts/medir-resumen-06.js --variantes actual --por-cuenta --repeticiones 
 node scripts/medir-resumen-06.js --anterior origin/develop --variantes anterior,actual --repeticiones 3
 # Solo ver el prompt de una variante
 node scripts/medir-resumen-06.js --solo-prompt --variantes agrupado --bandejas B1
+# Longitud natural de la salida (sin numPredict), para revisar el tope
+node scripts/medir-resumen-06.js --variantes actual --repeticiones 3 --sin-tope
+# Volver a puntuar sin el modelo los textos guardados con --mostrar
+node scripts/medir-resumen-06.js --reevaluar salida.txt
+# Unión y casos de 0, 1 y 3 cuentas sin el modelo; resumen, carga y chat con el modelo
+node scripts/probar-asistente-06.js --solo union
+node scripts/probar-asistente-06.js --solo resumen
+node scripts/probar-asistente-06.js --solo carga
+# Longitud de las respuestas del chat con herramientas (modo suave por defecto en #257), para revisar su tope
+node scripts/medir-chat-06.js --conversaciones C2,C3 --repeticiones 1 --con-tope
 ```
 
-Cada llamada imprime una línea `FILA {json}` en cuanto termina; al final, la tabla por bandeja, el total por variante y una línea `RESUMEN {json}`. Una llamada que agota la espera cuenta como resumen vacío y no aborta la medición. Las salidas de estas mediciones están en `evidencias/170/`.
+Cada resumen imprime una línea `FILA {json}` en cuanto termina, con los tokens de cada llamada (`tokens_llamadas`), las llamadas cortadas por el tope y la velocidad de generación (`tok_s`). Al final salen la tabla por bandeja, el total por variante, los percentiles de tokens por llamada (`TOKENS {json}`) y una línea `RESUMEN {json}`. Una llamada que agota la espera cuenta como resumen vacío y no aborta la medición. Las salidas de estas mediciones están en `evidencias/170/` y `evidencias/222/`.
