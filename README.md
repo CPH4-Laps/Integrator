@@ -81,6 +81,7 @@ node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/9
 # Ejecuta "92 Cargar correos fake" en la UI y después:
 node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
 node scripts/fake-mail/probar-normalizar.js   # sin n8n: has_attachments y attachments_meta de 02 contra el manifiesto
+node scripts/fake-mail/generar.js --evaluacion; node scripts/fake-mail/verificar-evaluacion.js   # 40 correos con la extracción esperada (#74)
 ```
 
 Para borrar los datos de `92`:

@@ -1,0 +1,9 @@
+# Evidencia issue #74 paso 01
+# Comando: generar.js --evaluacion --comprobar y --comprobar del manifiesto
+# Fecha: 2026-10-12 13:47:26 -05:00
+# Rama: feat/74-conjunto-evaluacion-fake  Commit: cbb8c9c (con cambios sin commitear)
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+ok  tests\fixtures\evaluacion\conjunto.json coincide (40 casos, 17 adjuntos)
+ok  82 archivos coinciden con la semilla mailhub-fake-v1.

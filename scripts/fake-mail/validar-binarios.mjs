@@ -4,7 +4,8 @@
 //   docker run --rm --entrypoint node -v "${PWD}:/repo:ro" -v mh-fixtures-cifrados:/cifrados:ro `
 //     docker.n8n.io/n8nio/n8n:2.42.6 /repo/scripts/fake-mail/validar-binarios.mjs
 //
-// Solo lee: /repo/tests/fixtures/generados/adjuntos y, si existe, /cifrados/adjuntos.
+// Solo lee: /repo/tests/fixtures/generados/adjuntos, /repo/tests/fixtures/generados/evaluacion (conjunto de #74)
+// y, si existe, /cifrados/adjuntos.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +30,7 @@ globalThis.DOMMatrix ??= class DOMMatrix {
 const pdfjs = await import(pathToFileURL(path.join(paquete('pdfjs-dist@', 'pdfjs-dist'), 'legacy/build/pdf.mjs')).href);
 const XLSX = (await import(pathToFileURL(path.join(paquete('@e965+xlsx@', '@e965/xlsx'), 'xlsx.mjs')).href));
 
-const RAICES = ['/repo/tests/fixtures/generados/adjuntos', '/cifrados/adjuntos'].filter((r) => fs.existsSync(r));
+const RAICES = ['/repo/tests/fixtures/generados/adjuntos', '/repo/tests/fixtures/generados/evaluacion', '/cifrados/adjuntos'].filter((r) => fs.existsSync(r));
 const archivos = RAICES.flatMap((raiz) => fs.readdirSync(raiz).flatMap((escenario) => fs.readdirSync(path.join(raiz, escenario))
   .map((nombre) => ({ escenario, nombre, ruta: path.join(raiz, escenario, nombre) }))));
 

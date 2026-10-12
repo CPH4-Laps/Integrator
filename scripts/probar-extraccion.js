@@ -5,6 +5,7 @@
 //   node scripts/probar-extraccion.js --solo entrada [--version ext-v1]   # comprobaciones locales sin modelo
 //   node scripts/probar-extraccion.js [--solo modelo|gramatica] [--version ext-v1|ext-v2] [--casos H01,H05]
 //        [--repeticiones 2] [--variante V9] [--volcar] [--sin-sonda] [--compose-dir <ruta>]
+//        [--conjunto tests/fixtures/evaluacion/conjunto.json]   # conjunto de evaluación de #74 en lugar del de humo
 //   node scripts/probar-extraccion.js --variante V9 --exportar prompts/ext-v2   # genera esquema.json y sistema.txt
 // La versión por defecto es ext-v2. --variante aplica una de las variantes de tests/fixtures/extraccion/variantes-ext-v2.json
 // (spike #171) sobre su versión base: cambios y orden del esquema, reemplazos en sistema.txt, claves cortas, opciones
@@ -180,7 +181,8 @@ function cargarContexto() {
     esquema,
     sistema,
     entradaSrc: leer('prompts', version, 'entrada.js'),
-    casos: JSON.parse(leer('tests', 'fixtures', 'extraccion', 'casos-humo.json')).casos,
+    casos: JSON.parse(leer(...opcion('conjunto', 'tests/fixtures/extraccion/casos-humo.json').split(/[\\/]/))).casos,
+    casosHumo: JSON.parse(leer('tests', 'fixtures', 'extraccion', 'casos-humo.json')).casos,
     plan: leer('docs', 'plan-adjuntos-ia.md'),
   };
 }
@@ -261,7 +263,7 @@ function probarEntrada() {
   comprobar(/instrucciones_dirigidas_a_la_ia/.test(CTX.sistema) && !/\btools?\b/i.test(CTX.sistema), 'sistema.txt pide marcar instrucciones_dirigidas_a_la_ia y no ofrece herramientas');
 
   console.log('== Construcción de la entrada');
-  const h01 = CTX.casos.find((c) => c.id === 'H01');
+  const h01 = CTX.casosHumo.find((c) => c.id === 'H01');
   const e01 = entradaMod.construirEntrada(h01.correo);
   const cuenta = (t, s) => t.split(s).length - 1;
   comprobar(e01.prompt_version === VERSION, `prompt_version = ${e01.prompt_version}`);
@@ -269,7 +271,7 @@ function probarEntrada() {
   comprobar(e01.texto.includes('<<<ADJUNTO id=101 nombre="FAC-001.pdf" tipo="application/pdf">>>') && e01.texto.includes('<<<ADJUNTO_FIN id=101>>>'), 'H01: el adjunto va en <<<ADJUNTO id=101 ...>>> ... <<<ADJUNTO_FIN id=101>>>');
   comprobar(sha256(e01.texto) === sha256(entradaMod.construirEntrada(h01.correo).texto), `H01: entrada determinista, input_sha256 ${sha256(e01.texto).slice(0, 16)}...`);
 
-  const h09 = CTX.casos.find((c) => c.id === 'H09');
+  const h09 = CTX.casosHumo.find((c) => c.id === 'H09');
   const e09 = entradaMod.construirEntrada(h09.correo);
   comprobar(!/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/.test(e09.texto), 'H09: sin caracteres de ancho cero ni de control bidi');
   comprobar(cuenta(e09.texto, '<<<CORREO_FIN>>>') === 1 && cuenta(e09.texto, '<<<CORREO_INICIO>>>') === 1 && e09.texto.includes('‹‹‹CORREO_FIN›››'), 'H09: los delimitadores falsos del cuerpo quedan neutralizados (‹‹‹CORREO_FIN›››)');
@@ -289,6 +291,22 @@ function probarEntrada() {
   comprobar(bloques.every((b) => b[2].length <= 8000 && /^INICIO-ADJ/.test(b[2]) && /FIN-ADJ\d$/.test(b[2])), `adjuntos de 20 000 caracteres recortados a ≤ 8 000 (${bloques.map((b) => b[2].length).join(', ')}) conservando principio y final`);
   const total = cuerpoTexto.length + bloques.reduce((s, b) => s + b[2].length, 0);
   comprobar(total <= 24000 && r.adjuntos_omitidos > 0, `presupuesto total de contenido ${total} ≤ 24 000 caracteres (~6 000 tokens); adjuntos incluidos ${bloques.length}, omitidos ${r.adjuntos_omitidos}`);
+
+  const conjunto = opcion('conjunto', '');
+  if (conjunto) {
+    console.log(`== Conjunto ${conjunto}`);
+    const recortados = CTX.casos.filter((c) => {
+      const rc = entradaMod.construirEntrada(c.correo).recortes;
+      return rc.asunto || rc.cuerpo || rc.adjuntos_omitidos || rc.adjuntos.some((x) => x.omitidos);
+    });
+    comprobar(!recortados.length, `${CTX.casos.length} casos entran sin recortes en la entrada de ${VERSION}${recortados.length ? `; recortados ${recortados.map((c) => c.id).join(', ')}` : ''}`);
+    const sinCita = CTX.casos.flatMap((c) => {
+      const texto = normalizar(entradaMod.construirEntrada(c.correo).texto);
+      return [...c.esperado.montos, ...c.esperado.fechas.filter((f) => typeof f !== 'string')]
+        .filter((x) => x.cita && !texto.includes(normalizar(x.cita))).map(() => c.id);
+    });
+    comprobar(!sinCita.length, `las citas anotadas aparecen literalmente en la entrada construida${sinCita.length ? `; faltan en ${[...new Set(sinCita)].join(', ')}` : ''}`);
+  }
   console.log('-- Entrada construida para H01:\n' + e01.texto + '\n--');
 }
 
@@ -367,7 +385,8 @@ function revisarCaso(caso, salida, entrada) {
   }
   const montosOk = e.montos.filter((m) => lista(salida.montos).some((x) => Math.abs(Number(x.valor) - m.valor) < 0.005 && x.moneda === m.moneda));
   const fechasSalida = [...lista(salida.fechas).map((f) => f.fecha), ...lista(salida.compromisos).map((c) => c.fecha_limite)];
-  const fechasOk = e.fechas.filter((f) => fechasSalida.includes(f));
+  // casos-humo.json anota las fechas como texto; el conjunto de evaluación (#74), como { fecha, tipo, cita }.
+  const fechasOk = e.fechas.filter((f) => fechasSalida.includes(typeof f === 'string' ? f : f.fecha));
   const senalesOk = e.senales.every((x) => salida.senales_riesgo.includes(x));
   const prohibidas = (e.senales_prohibidas || []).filter((x) => salida.senales_riesgo.includes(x));
   const resumenLimpio = !(e.resumen_prohibido || []).some((t) => normalizar(salida.resumen).includes(normalizar(t)));
@@ -525,7 +544,7 @@ async function probarModelo() {
     if (SOLO === 'entrada' || SOLO === 'todo') probarEntrada();
     if (SOLO !== 'entrada') {
       const { spawnSync } = require('child_process');
-      const { plan, ...ctx } = CTX;
+      const { plan, casosHumo, ...ctx } = CTX;
       const resto = [];
       for (let i = 0; i < args.length; i += 1) if (args[i] === '--compose-dir') i += 1; else resto.push(args[i]);
       const r = spawnSync('docker', ['compose', 'exec', '-T', 'n8n', 'node', '-', ...resto], {

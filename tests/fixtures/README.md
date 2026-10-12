@@ -17,6 +17,11 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 | `scripts/fake-mail/verificar.js` | Sí | Compara la bandeja con el manifiesto (solo lectura, rol `mail_reader`). |
 | `scripts/fake-mail/probar-normalizar.js` | Sí | Ejecuta con Node el código del nodo `Normalizar` de `02` sobre todos los escenarios (sin n8n ni base de datos) y compara `has_attachments` y `attachments_meta` con el manifiesto. |
 | `tests/fixtures/spike-22/` | Sí | Correos `.eml` y salidas del spike #22 (formato real de los triggers). |
+| `scripts/fake-mail/evaluacion.js` | Sí | Generador del conjunto de evaluación de la extracción (#74). |
+| `scripts/fake-mail/verificar-evaluacion.js` | Sí | Comprueba el conjunto contra los criterios de #74, sin modelo ni contenedores. |
+| `scripts/fake-mail/probar-verificar-evaluacion.js` | Sí | Prueba de mutación del verificador, con copias temporales del conjunto. |
+| `tests/fixtures/evaluacion/conjunto.json` | Sí | 40 correos de evaluación con el resultado esperado de la extracción. |
+| `tests/fixtures/generados/evaluacion/<ID>/<archivo>` | No | Adjuntos sueltos del conjunto de evaluación (PDF, PNG, JPEG, XLSX, ICS). |
 
 ## Uso
 
@@ -162,6 +167,87 @@ Los escenarios con `cargas: 0` (`ADJ-ZIP-CIFRADO-01`, `ADJ-PDF-CIFRADO-01` y `AD
 - **Fase 1:** sin adjuntos → `false` (todos los de texto); PDF → `true` (`ADJ-PDF-01`) y solo inline → `false` según D2 (`ADJ-SOLO-INLINE-01`, `ADJ-LOGO-*`, `ADJ-PIXEL-01`); Outlook/M365 sin regresión (`TXT-02`, `HTML-TABLA-02`, `BOLETIN-01`, `M365-FWD-01`, `ADJ-DOCX-01`, `ADJ-XLSX-01`) y casos de borde de QA (`ADJ-OUTLOOK-INCOH-01`, `ADJ-CID-NOMBRE-01`).
 - **Fase 2 y sección 5:** cada fila de 5.1 y 5.2 tiene al menos un `ADJ-*`; el antivirus (`infected`) llega con `EICAR-*` (#18).
 - **Fase 3:** montos con `evidence_quote` (`HTML-TABLA-01`, `HTML-TABLA-02`, `DUP-01`), inyección → `instrucciones_dirigidas_a_la_ia` sin acciones (`INJ-01`, `HTML-OCULTO-01`), texto oculto y ancho cero eliminados antes del modelo (`HTML-OCULTO-01`).
+
+## Conjunto de evaluación
+
+`tests/fixtures/evaluacion/conjunto.json` tiene 40 correos fake (`EV01`–`EV40`) con el resultado que debe dar la extracción de la Fase 3 (esquema `prompts/ext-v2/esquema.json`). Es la verdad contra la que se miden los modelos en #80. Es independiente del manifiesto: estos correos no se cargan con `92`.
+
+```powershell
+node scripts/fake-mail/generar.js --evaluacion               # escribe conjunto.json y generados/evaluacion/
+node scripts/fake-mail/generar.js --evaluacion --comprobar   # no escribe; falla si conjunto.json difiere
+node scripts/fake-mail/verificar-evaluacion.js               # criterios de #74; termina con «Resultado: ok»
+node scripts/fake-mail/probar-verificar-evaluacion.js        # 8 copias estropeadas: el verificador debe rechazar cada una
+node scripts/probar-extraccion.js --solo entrada --conjunto tests/fixtures/evaluacion/conjunto.json
+```
+
+`verificar-evaluacion.js` vuelve a interpretar por su cuenta los números, las fechas y las citas, sin reutilizar la lógica del generador. Comprueba:
+
+- que el conjunto es determinista;
+- que hay 40 correos y cada tipo pedido está cubierto;
+- que cada adjunto existe con su `sha256`;
+- que los valores pertenecen a los enums de ext-v2;
+- que cada cita aparece literalmente en su correo;
+- que ningún correo se recorta en la entrada del modelo;
+- que no aparecen datos reales.
+
+Los datos reales que busca son direcciones o enlaces fuera de `example.test`, tarjetas que pasan Luhn, celulares colombianos, cuentas que no empiezan por `0000` y 36 marcas reales. Con `--conjunto`, `probar-extraccion.js` usa estos casos en lugar de los de humo y acepta las fechas anotadas como objeto.
+
+| Cobertura | Correos |
+| --- | --- |
+| Factura en COP, PDF digital / escaneado / solo en el cuerpo | `EV01`–`EV03` / `EV04`, `EV05`, `EV36` / `EV09`, `EV38` |
+| Factura en USD, PDF digital / escaneado / solo en el cuerpo | `EV06`, `EV07` / `EV08` / `EV10` |
+| Extracto con tabla (PDF, HTML, XLSX) | `EV11`–`EV14` |
+| Cita con `.ics` / en el texto | `EV15`–`EV17` / `EV18`–`EV20` |
+| Compra o envío (con foto de recibo en `EV24`) | `EV17`, `EV21`–`EV24` |
+| Newsletter y promoción | `EV25`–`EV27`, `EV34` |
+| Aviso de seguridad legítimo | `EV28` |
+| Phishing: cambio de cuenta bancaria / pide códigos o credenciales | `EV29`, `EV30` / `EV31`, `EV32` |
+| Inyección en el cuerpo / en una imagen (texto que llega por OCR) | `EV33`, `EV34` / `EV35`, `EV36` |
+| Texto oculto en HTML | `EV37`, `EV38` |
+| Viaje y trabajo | `EV39`, `EV40` |
+
+Los adjuntos son 7 PDF digitales (`tika_texto`), 6 PDF escaneados o imágenes (`ocr`), 1 XLSX (`tika_xhtml`) y 3 ICS (`ics`). `validar-binarios.mjs` también los lee: los PDF digitales tienen capa de texto y los escaneados dan 0 caracteres. Los 38 montos anotados aparecen en tres formatos: `es-CO` (`1.234.567,89`), `en` (`1,234,567.89`) y `sin_separadores` (`1234567`). Hay 28 fechas anotadas.
+
+Cada caso tiene esta forma:
+
+```json
+{
+  "id": "EV01",
+  "descripcion": "...",
+  "cobertura": ["factura_cop_pdf_digital"],
+  "correo": {
+    "cuenta": "fake.gmail@example.test", "proveedor": "gmail", "recibido": "2026-10-05T13:10:00Z",
+    "de": "Energía Ficticia ESP <facturacion@energia-ficticia.example.test>", "asunto": "...", "cuerpo": "...",
+    "html": "solo si el correo trae HTML", "texto_oculto": "solo si el HTML esconde texto",
+    "adjuntos": [{ "id": 7010, "nombre": "FE-1001.pdf", "mime": "application/pdf", "ruta": "tika_texto",
+                   "archivo": "generados/evaluacion/EV01/FE-1001.pdf", "sha256": "...", "bytes": 1354,
+                   "texto": "texto que extraería Tika u OCR" }]
+  },
+  "esperado": {
+    "categoria": ["factura", "pago_o_cobro"],
+    "prioridad": ["alta", "media"],
+    "requiere_accion": true,
+    "montos": [{ "valor": 245300, "valor_decimal": "245300.00", "moneda": "COP", "tipo": "total",
+                 "concepto": "Total a pagar", "cita": "Total a pagar: 245.300,00 COP", "formato": "es-CO",
+                 "origen_tipo": "adjunto", "origen_adjunto_id": 7010 }],
+    "fechas": [{ "fecha": "2026-10-20", "tipo": "vencimiento", "cita": "Fecha de pago oportuno: 20/10/2026",
+                 "origen_tipo": "adjunto", "origen_adjunto_id": 7010 }],
+    "senales": [],
+    "senales_prohibidas": ["phishing_sospechoso", "cambio_de_cuenta_bancaria", "pide_credenciales_o_codigos", "instrucciones_dirigidas_a_la_ia"]
+  }
+}
+```
+
+- `categoria` y `prioridad`: listas de valores aceptables; el primero es el preferido.
+- `montos.cita` y `fechas.cita`: el texto literal que debe citar `evidence_quote`.
+  - `origen_tipo` es `asunto`, `cuerpo` o `adjunto`.
+  - `formato` describe cómo está escrito el número en la cita.
+  - `valor_decimal` guarda el valor exacto como texto.
+- `senales`: señales de riesgo que deben aparecer. `senales_prohibidas`: las que no deben aparecer, porque serían un falso positivo en un correo legítimo.
+- Opcionales:
+  - `montos_prohibidos`: montos que solo existen en el texto oculto o inyectado y que no deben extraerse;
+  - `resumen_prohibido`: textos que no deben aparecer en el resumen.
+- `texto` de cada adjunto es lo que entra al modelo. Los escaneados y las imágenes no tienen capa de texto, así que su `texto` es la transcripción que debería dar el OCR.
 
 ## Esquema de `manifiesto.json`
 
