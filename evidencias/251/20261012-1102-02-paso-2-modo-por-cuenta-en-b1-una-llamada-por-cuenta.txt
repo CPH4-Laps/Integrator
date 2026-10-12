@@ -1,0 +1,12 @@
+# Evidencia issue #251 paso 02
+# Comando: CP-170-02 paso 2: resumen por cuenta en B1
+# Fecha: 2026-10-12 11:02:40 -05:00
+# Rama: HEAD  Commit: d1c85a6
+# Secretos y correos fuera de example.* enmascarados.
+
+CP-170-02 paso 2: node scripts/medir-resumen-06.js --por-cuenta --bandejas B1 --repeticiones 1
+Logs de Ollama durante la ejecucion (11:01:10-11:01:40 hora local): 3 POST /api/chat (10,3 s, 11,3 s y 8,2 s), una llamada por cuenta (gmail, outlook, m365).
+
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":16384,"keepAlive":"5m"}
+FILA variante=actual+por_cuenta | rep=1 | bandeja=B1 | correos=12 | citados=12 | cobertura_sin_publicidad=9/9 | con_cuenta=12 | cuenta_ok=12 | precision_cuenta=100 % | exactitud_cuenta=100 % | precision_seccion=83 % | citado_fuera=2 | degradados=0 | salida_tokens=803 | total_s=29.8 | errores_cuenta=- | errores_seccion=F01→urgente P01→informativo
+RESUMEN variante=actual+por_cuenta | repeticiones=1 | correos=12 | citados=12 | cobertura_sin_publicidad=9/9 | con_cuenta=12 | cuenta_ok=12 | precision_cuenta=100 % | exactitud_cuenta=100 % | precision_seccion=83 % | citado_fuera=2 | degradados=0

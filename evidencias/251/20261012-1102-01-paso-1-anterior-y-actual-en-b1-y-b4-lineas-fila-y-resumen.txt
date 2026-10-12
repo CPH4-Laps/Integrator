@@ -1,0 +1,17 @@
+# Evidencia issue #251 paso 01
+# Comando: CP-170-02 paso 1: medicion corta anterior frente a actual
+# Fecha: 2026-10-12 11:02:36 -05:00
+# Rama: HEAD  Commit: d1c85a6
+# Secretos y correos fuera de example.* enmascarados.
+
+CP-170-02 paso 1: node scripts/medir-resumen-06.js --anterior origin/develop --variantes anterior,actual --bandejas B1,B4 --repeticiones 1
+PR #223 @ 57a47db (evidencia de QA en d1c85a6); develop en 7768096. Ollama comprobado libre antes de medir; 4 llamadas /api/chat, todas de esta medicion.
+Se omiten las tablas de console.table (caracteres de dibujo de caja); los mismos datos estan en las lineas FILA y RESUMEN.
+
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":16384,"keepAlive":"5m"}
+FILA variante=anterior | rep=1 | bandeja=B1 | correos=12 | citados=12 | cobertura_sin_publicidad=9/9 | con_cuenta=8 | cuenta_ok=6 | precision_cuenta=75 % | exactitud_cuenta=50 % | precision_seccion=100 % | citado_fuera=0 | degradados=0 | salida_tokens=503 | total_s=24.6 | errores_cuenta=F01:gmail→m365 U03:outlook→gmail | errores_seccion=-
+FILA variante=anterior | rep=1 | bandeja=B4 | correos=40 | citados=37 | cobertura_sin_publicidad=27/30 | con_cuenta=24 | cuenta_ok=21 | precision_cuenta=88 % | exactitud_cuenta=57 % | precision_seccion=89 % | citado_fuera=4 | degradados=2 | salida_tokens=1034 | total_s=40.1 | errores_cuenta=U05:outlook→m365 I01:m365→gmail I04:gmail→m365 | errores_seccion=I07→publicidad U05→informativo F08→informativo I08→publicidad
+FILA variante=actual | rep=1 | bandeja=B1 | correos=12 | citados=12 | cobertura_sin_publicidad=9/9 | con_cuenta=8 | cuenta_ok=6 | precision_cuenta=75 % | exactitud_cuenta=50 % | precision_seccion=100 % | citado_fuera=0 | degradados=0 | salida_tokens=473 | total_s=17.3 | errores_cuenta=F01:gmail→m365 U03:outlook→gmail | errores_seccion=-
+FILA variante=actual | rep=1 | bandeja=B4 | correos=40 | citados=37 | cobertura_sin_publicidad=27/30 | con_cuenta=28 | cuenta_ok=24 | precision_cuenta=86 % | exactitud_cuenta=65 % | precision_seccion=92 % | citado_fuera=3 | degradados=2 | salida_tokens=1450 | total_s=50.2 | errores_cuenta=F05:outlook→m365 U05:outlook→m365 I12:gmail→m365 I01:m365→gmail | errores_seccion=U05→informativo F08→informativo P01→informativo
+RESUMEN variante=anterior | repeticiones=1 | correos=52 | citados=49 | cobertura_sin_publicidad=36/39 | con_cuenta=32 | cuenta_ok=27 | precision_cuenta=84 % | exactitud_cuenta=55 % | precision_seccion=92 % | citado_fuera=4 | degradados=2
+RESUMEN variante=actual | repeticiones=1 | correos=52 | citados=49 | cobertura_sin_publicidad=36/39 | con_cuenta=36 | cuenta_ok=30 | precision_cuenta=83 % | exactitud_cuenta=61 % | precision_seccion=94 % | citado_fuera=3 | degradados=2

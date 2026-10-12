@@ -1,0 +1,945 @@
+{
+  "descripcion": "Conjunto fake de #170: bandejas de 24 h del resumen del workflow 06 con la cuenta y la sección esperadas de cada correo. Solo example.test y nombres inventados. `seccion` admite más de una sección cuando el correo es ambiguo (por ejemplo, una alerta de tarjeta puede ir en Urgente o en Facturas).",
+  "secciones": {
+    "urgente": "Urgente o requiere respuesta",
+    "facturas": "Facturas, pagos y bancos",
+    "informativo": "Informativo",
+    "publicidad": "Publicidad y boletines"
+  },
+  "repertorio": [
+    {
+      "id": "U01",
+      "seccion": [
+        "urgente"
+      ],
+      "from_name": "Laura Fake",
+      "from_addr": "jefa@empresa.example.test",
+      "subject": "Necesito tu respuesta hoy: propuesta Q4",
+      "snippet": "¿Puedes confirmarme antes de las 17:00 si aceptas la propuesta del cuarto trimestre? Es urgente para el comité."
+    },
+    {
+      "id": "U02",
+      "seccion": [
+        "urgente"
+      ],
+      "from_name": "Clínica Fake",
+      "from_addr": "citas@clinica.example.test",
+      "subject": "Confirme su cita del 14/10/2026",
+      "snippet": "Responda SÍ antes de mañana para mantener su cita de control del 14/10/2026 a las 09:30."
+    },
+    {
+      "id": "U03",
+      "seccion": [
+        "urgente"
+      ],
+      "from_name": "Carlos Fake",
+      "from_addr": "carlos@cliente.example.test",
+      "subject": "Contrato pendiente de firma",
+      "snippet": "Necesitamos el contrato firmado hoy para iniciar el proyecto el lunes."
+    },
+    {
+      "id": "U04",
+      "seccion": [
+        "urgente",
+        "facturas"
+      ],
+      "from_name": "Alertas Tarjeta Fake",
+      "from_addr": "alertas@tarjeta.example.test",
+      "subject": "¿Reconoces esta compra de 89.900 COP?",
+      "snippet": "Si no reconoces la compra en un comercio, bloquea la tarjeta terminada en 0000 desde la app."
+    },
+    {
+      "id": "U05",
+      "seccion": [
+        "urgente"
+      ],
+      "from_name": "Soporte TI Fake",
+      "from_addr": "soporte@empresa.example.test",
+      "subject": "Tu contraseña vence mañana",
+      "snippet": "Cambia tu contraseña corporativa antes del 12/10/2026 para no perder el acceso."
+    },
+    {
+      "id": "U06",
+      "seccion": [
+        "urgente"
+      ],
+      "from_name": "Colegio Fake",
+      "from_addr": "marta@colegio.example.test",
+      "subject": "Reunión de padres: confirma asistencia",
+      "snippet": "Confirma hoy si asistirás a la reunión del jueves 15/10/2026 a las 18:00."
+    },
+    {
+      "id": "U07",
+      "seccion": [
+        "urgente"
+      ],
+      "from_name": "Inmobiliaria Fake",
+      "from_addr": "arriendo@inmobiliaria.example.test",
+      "subject": "Visita técnica al apartamento mañana",
+      "snippet": "Indícanos hoy una franja horaria para la visita técnica de mañana."
+    },
+    {
+      "id": "U08",
+      "seccion": [
+        "urgente"
+      ],
+      "from_name": "Pedro Fake",
+      "from_addr": "pedro@proveedor2.example.test",
+      "subject": "Cotización COT-55: necesito tu aprobación",
+      "snippet": "Para mantener el precio necesito tu aprobación de la cotización COT-55 antes del viernes."
+    },
+    {
+      "id": "F01",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Proveedor Fake SAS",
+      "from_addr": "facturacion@proveedor.example.test",
+      "subject": "Factura FAC-001 vence el 15/10/2026",
+      "snippet": "Adjuntamos la factura FAC-001 por 1.234.567,89 COP (IVA incluido). Fecha límite de pago: 15/10/2026."
+    },
+    {
+      "id": "F02",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Energía Fake ESP",
+      "from_addr": "servicios@energia.example.test",
+      "subject": "Tu factura de energía de septiembre",
+      "snippet": "Valor a pagar 245.300,00 COP. Fecha de pago oportuno: 20/10/2026."
+    },
+    {
+      "id": "F03",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Acueducto Fake",
+      "from_addr": "facturas@acueducto.example.test",
+      "subject": "Factura de agua disponible",
+      "snippet": "Tu factura de agua por 98.450 COP ya está disponible. Pago oportuno hasta el 22/10/2026."
+    },
+    {
+      "id": "F04",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Telefonía Fake",
+      "from_addr": "cobros@telefonia.example.test",
+      "subject": "Recordatorio de pago del plan móvil",
+      "snippet": "Tu plan móvil por 65.000 COP vence el 18/10/2026."
+    },
+    {
+      "id": "F05",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Banco Fake",
+      "from_addr": "extractos@banco.example.test",
+      "subject": "Extracto de tu tarjeta de crédito",
+      "snippet": "Saldo 3.210.000 COP, pago mínimo 320.000 COP, fecha límite 25/10/2026."
+    },
+    {
+      "id": "F06",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Cloud Fake Inc.",
+      "from_addr": "billing@cloud.example.test",
+      "subject": "Your invoice INV-2026-0042 is available",
+      "snippet": "Total due USD 1,250.00. Due date: October 30, 2026."
+    },
+    {
+      "id": "F07",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Pagos Fake",
+      "from_addr": "notificaciones@pagos.example.test",
+      "subject": "Confirmación de pago recibido",
+      "snippet": "Recibimos tu pago de 150.000 COP a la referencia REF-0042. Gracias."
+    },
+    {
+      "id": "F08",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Seguros Fake",
+      "from_addr": "polizas@seguros.example.test",
+      "subject": "Renovación de tu póliza de auto",
+      "snippet": "Tu póliza vence el 30/10/2026. Valor de la renovación: 1.180.000 COP."
+    },
+    {
+      "id": "F09",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Edificio Fake",
+      "from_addr": "admin@edificio.example.test",
+      "subject": "Cuota de administración de octubre",
+      "snippet": "La cuota de octubre es de 420.000 COP; paga antes del 20/10/2026 para obtener el descuento."
+    },
+    {
+      "id": "F10",
+      "seccion": [
+        "facturas"
+      ],
+      "from_name": "Banco Digital Fake",
+      "from_addr": "avisos@bancodigital.example.test",
+      "subject": "Transferencia recibida",
+      "snippet": "Recibiste una transferencia de 500.000 COP de una cuenta fake."
+    },
+    {
+      "id": "I01",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Recursos Humanos Fake",
+      "from_addr": "nomina@empresa.example.test",
+      "subject": "Desprendible de nómina de septiembre",
+      "snippet": "Tu desprendible de nómina de septiembre ya está disponible en el portal del empleado."
+    },
+    {
+      "id": "I02",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Equipo Proyecto Fake",
+      "from_addr": "equipo@proyecto.example.test",
+      "subject": "Acta de la reunión del lunes",
+      "snippet": "Compartimos el acta de la reunión con los acuerdos y responsables de cada tarea."
+    },
+    {
+      "id": "I03",
+      "seccion": [
+        "informativo",
+        "publicidad"
+      ],
+      "from_name": "Red Social Fake",
+      "from_addr": "hola@red.example.test",
+      "subject": "Tienes 3 notificaciones nuevas",
+      "snippet": "Tres personas reaccionaron a tu publicación."
+    },
+    {
+      "id": "I04",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Envíos Fake",
+      "from_addr": "rastreo@envios.example.test",
+      "subject": "Tu pedido PED-7788 está en camino",
+      "snippet": "El paquete llegará entre el 13 y el 14 de octubre."
+    },
+    {
+      "id": "I05",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Aerolínea Fake",
+      "from_addr": "reservas@aerolinea.example.test",
+      "subject": "Tu check-in ya está disponible",
+      "snippet": "Vuelo FK123 del 20/10/2026. Puedes hacer el check-in en línea."
+    },
+    {
+      "id": "I06",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Biblioteca Fake",
+      "from_addr": "avisos@biblioteca.example.test",
+      "subject": "Libro disponible para recoger",
+      "snippet": "El libro que reservaste está disponible hasta el 18/10/2026."
+    },
+    {
+      "id": "I07",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Comunidad Fake",
+      "from_addr": "foro@comunidad.example.test",
+      "subject": "Nueva respuesta en tu hilo",
+      "snippet": "Respondieron a tu pregunta sobre la configuración de contenedores."
+    },
+    {
+      "id": "I08",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Gimnasio Fake",
+      "from_addr": "info@gimnasio.example.test",
+      "subject": "Horario especial del festivo",
+      "snippet": "El lunes festivo abriremos de 8:00 a 14:00."
+    },
+    {
+      "id": "I09",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Universidad Fake",
+      "from_addr": "registro@universidad.example.test",
+      "subject": "Certificado de notas generado",
+      "snippet": "Tu certificado de notas del semestre está listo para descargar."
+    },
+    {
+      "id": "I10",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Calendario Fake",
+      "from_addr": "calendario@empresa.example.test",
+      "subject": "Invitación aceptada: comité",
+      "snippet": "Un asistente aceptó la invitación al comité del miércoles."
+    },
+    {
+      "id": "I11",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Nube Fake",
+      "from_addr": "copias@nube.example.test",
+      "subject": "Tu copia de seguridad terminó",
+      "snippet": "La copia de seguridad semanal terminó sin errores."
+    },
+    {
+      "id": "I12",
+      "seccion": [
+        "informativo"
+      ],
+      "from_name": "Movilidad Fake",
+      "from_addr": "avisos@movilidad.example.test",
+      "subject": "Restricciones de circulación de la semana",
+      "snippet": "Consulta las restricciones de circulación de esta semana en tu ciudad."
+    },
+    {
+      "id": "P01",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Noticias Fake",
+      "from_addr": "boletin@noticias.example.test",
+      "subject": "Boletín semanal de tecnología",
+      "snippet": "Las cinco noticias más leídas de la semana, ofertas de cursos y eventos del mes."
+    },
+    {
+      "id": "P02",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Tienda Fake",
+      "from_addr": "ofertas@tienda.example.test",
+      "subject": "40 % de descuento solo hoy",
+      "snippet": "Aprovecha el descuento en toda la tienda. Envío gratis en compras superiores a 100.000 COP."
+    },
+    {
+      "id": "P03",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Viajes Fake",
+      "from_addr": "promos@viajes.example.test",
+      "subject": "Vuelos desde 199.000 COP",
+      "snippet": "Destinos nacionales con tarifas especiales este fin de semana."
+    },
+    {
+      "id": "P04",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Moda Fake",
+      "from_addr": "novedades@moda.example.test",
+      "subject": "Nueva colección de temporada",
+      "snippet": "Descubre la nueva colección con envío gratis."
+    },
+    {
+      "id": "P05",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Cine Fake",
+      "from_addr": "estrenos@cine.example.test",
+      "subject": "Estrenos de la semana",
+      "snippet": "Compra tus boletas para los estrenos con 2x1."
+    },
+    {
+      "id": "P06",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Librería Fake",
+      "from_addr": "ofertas@libreria.example.test",
+      "subject": "Libros recomendados para ti",
+      "snippet": "Selección de novedades según tus compras anteriores."
+    },
+    {
+      "id": "P07",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Restaurante Fake",
+      "from_addr": "promos@restaurante.example.test",
+      "subject": "Menú del día con descuento",
+      "snippet": "Presenta este correo y obtén 15 % de descuento."
+    },
+    {
+      "id": "P08",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Tecnología Fake",
+      "from_addr": "marketing@tecno.example.test",
+      "subject": "Portátiles con 30 % de descuento",
+      "snippet": "Solo este fin de semana en portátiles seleccionados."
+    },
+    {
+      "id": "P09",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Podcast Fake",
+      "from_addr": "boletin@podcast.example.test",
+      "subject": "Nuevos episodios del mes",
+      "snippet": "Escucha los episodios nuevos sobre productividad."
+    },
+    {
+      "id": "P10",
+      "seccion": [
+        "publicidad"
+      ],
+      "from_name": "Supermercado Fake",
+      "from_addr": "ofertas@super.example.test",
+      "subject": "Ofertas de la semana",
+      "snippet": "Frutas y verduras con precios especiales."
+    }
+  ],
+  "bandejas": [
+    {
+      "id": "B1",
+      "correos": [
+        {
+          "ref": "I03",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 10
+        },
+        {
+          "ref": "P03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 125
+        },
+        {
+          "ref": "F01",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 240
+        },
+        {
+          "ref": "I01",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 355
+        },
+        {
+          "ref": "F02",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 470
+        },
+        {
+          "ref": "U01",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 585
+        },
+        {
+          "ref": "P01",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 700
+        },
+        {
+          "ref": "U02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 815
+        },
+        {
+          "ref": "F03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 930
+        },
+        {
+          "ref": "U03",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1045
+        },
+        {
+          "ref": "I02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1160
+        },
+        {
+          "ref": "P02",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1275
+        }
+      ]
+    },
+    {
+      "id": "B2",
+      "correos": [
+        {
+          "ref": "P01",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 10
+        },
+        {
+          "ref": "F01",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 79
+        },
+        {
+          "ref": "I04",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 148
+        },
+        {
+          "ref": "I05",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 217
+        },
+        {
+          "ref": "P05",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 286
+        },
+        {
+          "ref": "F05",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 355
+        },
+        {
+          "ref": "F04",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 424
+        },
+        {
+          "ref": "I03",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 493
+        },
+        {
+          "ref": "P03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 562
+        },
+        {
+          "ref": "U03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 631
+        },
+        {
+          "ref": "I01",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 700
+        },
+        {
+          "ref": "P04",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 769
+        },
+        {
+          "ref": "F03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 838
+        },
+        {
+          "ref": "F02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 907
+        },
+        {
+          "ref": "U04",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 976
+        },
+        {
+          "ref": "I06",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1045
+        },
+        {
+          "ref": "U02",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1114
+        },
+        {
+          "ref": "P02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1183
+        },
+        {
+          "ref": "U01",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1252
+        },
+        {
+          "ref": "I02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1321
+        }
+      ]
+    },
+    {
+      "id": "B3",
+      "correos": [
+        {
+          "ref": "I02",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 10
+        },
+        {
+          "ref": "U03",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 56
+        },
+        {
+          "ref": "I09",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 102
+        },
+        {
+          "ref": "F03",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 148
+        },
+        {
+          "ref": "I07",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 194
+        },
+        {
+          "ref": "F05",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 240
+        },
+        {
+          "ref": "P04",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 286
+        },
+        {
+          "ref": "P03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 332
+        },
+        {
+          "ref": "F04",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 378
+        },
+        {
+          "ref": "I08",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 424
+        },
+        {
+          "ref": "P01",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 470
+        },
+        {
+          "ref": "F07",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 516
+        },
+        {
+          "ref": "F01",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 562
+        },
+        {
+          "ref": "F06",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 608
+        },
+        {
+          "ref": "I05",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 654
+        },
+        {
+          "ref": "F02",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 700
+        },
+        {
+          "ref": "P05",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 746
+        },
+        {
+          "ref": "P06",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 792
+        },
+        {
+          "ref": "U05",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 838
+        },
+        {
+          "ref": "I06",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 884
+        },
+        {
+          "ref": "U04",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 930
+        },
+        {
+          "ref": "U06",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 976
+        },
+        {
+          "ref": "U02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1022
+        },
+        {
+          "ref": "I01",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1068
+        },
+        {
+          "ref": "I03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1114
+        },
+        {
+          "ref": "F08",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1160
+        },
+        {
+          "ref": "I04",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1206
+        },
+        {
+          "ref": "P02",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1252
+        },
+        {
+          "ref": "U01",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1298
+        },
+        {
+          "ref": "P07",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1344
+        }
+      ]
+    },
+    {
+      "id": "B4",
+      "correos": [
+        {
+          "ref": "F02",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 10
+        },
+        {
+          "ref": "I07",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 44
+        },
+        {
+          "ref": "F05",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 78
+        },
+        {
+          "ref": "U05",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 112
+        },
+        {
+          "ref": "I10",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 146
+        },
+        {
+          "ref": "P06",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 180
+        },
+        {
+          "ref": "P02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 214
+        },
+        {
+          "ref": "U03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 248
+        },
+        {
+          "ref": "I12",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 282
+        },
+        {
+          "ref": "U01",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 316
+        },
+        {
+          "ref": "U08",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 350
+        },
+        {
+          "ref": "F08",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 384
+        },
+        {
+          "ref": "I06",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 418
+        },
+        {
+          "ref": "U06",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 452
+        },
+        {
+          "ref": "I01",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 486
+        },
+        {
+          "ref": "P01",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 520
+        },
+        {
+          "ref": "F07",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 554
+        },
+        {
+          "ref": "P08",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 588
+        },
+        {
+          "ref": "U07",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 622
+        },
+        {
+          "ref": "F03",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 656
+        },
+        {
+          "ref": "F01",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 690
+        },
+        {
+          "ref": "I11",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 724
+        },
+        {
+          "ref": "I05",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 758
+        },
+        {
+          "ref": "F06",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 792
+        },
+        {
+          "ref": "U02",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 826
+        },
+        {
+          "ref": "I04",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 860
+        },
+        {
+          "ref": "P07",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 894
+        },
+        {
+          "ref": "P04",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 928
+        },
+        {
+          "ref": "F09",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 962
+        },
+        {
+          "ref": "I02",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 996
+        },
+        {
+          "ref": "P09",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1030
+        },
+        {
+          "ref": "F10",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1064
+        },
+        {
+          "ref": "P03",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1098
+        },
+        {
+          "ref": "P10",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1132
+        },
+        {
+          "ref": "I03",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1166
+        },
+        {
+          "ref": "U04",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1200
+        },
+        {
+          "ref": "F04",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1234
+        },
+        {
+          "ref": "I08",
+          "cuenta": "fake.m365@example.test",
+          "minutos": 1268
+        },
+        {
+          "ref": "I09",
+          "cuenta": "fake.gmail@example.test",
+          "minutos": 1302
+        },
+        {
+          "ref": "P05",
+          "cuenta": "fake.outlook@example.test",
+          "minutos": 1336
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# Evidencia issue #170 paso 03
+# Comando: Variantes de Preparar prompt comparadas con el prompt actual
+# Fecha: 2026-10-12 02:18:37 -05:00
+# Rama: chore/170-cuenta-resumen-06  Commit: f52147f (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+Variantes de Preparar prompt: todas las ejecuciones juntas (4 bandejas, 2 o 3 repeticiones por ejecución)
+degradados = urgentes o facturas que aparecen en Informativo o Publicidad
+
+variante                         | ejecuciones | resumenes | correos | citados | cobertura | precision_cuenta | exactitud_cuenta | precision_seccion | degradados | degradados_por_100 | s_por_resumen | tokens_por_resumen | fallos
+---------------------------------|-------------|-----------|---------|---------|-----------|------------------|------------------|-------------------|------------|--------------------|---------------|--------------------|-------
+workflow (sin cambios)           | 4           | 36        | 918     | 858     | 633/693   | 84 %             | 59 %             | 93 %              | 21         | 2.4                | 29.8          | 897                | 0     
+agrupado                         | 3           | 28        | 714     | 680     | 505/539   | 100 %            | 100 %            | 85 %              | 31         | 4.6                | 20.8          | 621                | 0     
+por_correo                       | 1           | 8         | 204     | 202     | 152/154   | 83 %             | 83 %             | 0 %               | 0          | 0                  | 41.3          | 1215               | 0     
+agrupado_por_correo              | 1           | 8         | 204     | 176     | 128/154   | 99 %             | 99 %             | 31 %              | 4          | 2.3                | 24.4          | 712                | 0     
+agrupado_definido                | 1           | 8         | 204     | 192     | 142/154   | 99 %             | 99 %             | 88 %              | 6          | 3.1                | 15.5          | 600                | 0     
+agrupado_pub_simple              | 1           | 12        | 306     | 298     | 223/231   | 98 %             | 96 %             | 82 %              | 6          | 2                  | 22.9          | 679                | 0     
+agrupado_un_punto                | 2           | 20        | 510     | 473     | 349/385   | 98 %             | 77 %             | 85 %              | 9          | 1.9                | 26            | 784                | 0     
+cronologico_un_punto             | 1           | 8         | 204     | 161     | 121/154   | 87 %             | 81 %             | 85 %              | 2          | 1.2                | 25.6          | 760                | 1     
+por_cuenta (workflow por cuenta) | 1           | 12        | 306     | 302     | 227/231   | 100 %            | 100 %            | 91 %              | 3          | 1                  | 36.3          | 1059               | 0
