@@ -1,0 +1,21 @@
+# Evidencia issue #139 paso 09
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa233\salida-qa233.ps1 -Raiz (Get-Location).Path
+# Fecha: 2026-10-12 11:34:15 -05:00
+# Rama: qa/233-validacion  Commit: b9d539c
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+Evidencia: evidencias/999998/20261012-1133-01-qa233-codigo-1.png (18 KB). Revisa la imagen antes de commitearla.
+ok    Error no terminante de cmdlet: esperado 1, obtenido 1
+Evidencia: evidencias/999998/20261012-1133-02-qa233-codigo-2.png (17 KB). Revisa la imagen antes de commitearla.
+ok    stderr nativo con exit 0: esperado 0, obtenido 0
+Evidencia: evidencias/999998/20261012-1133-03-qa233-codigo-3.png (15 KB). Revisa la imagen antes de commitearla.
+ok    exit 3 de un comando nativo: esperado 3, obtenido 3
+Evidencia: evidencias/999998/20261012-1133-04-qa233-codigo-4.png (14 KB). Revisa la imagen antes de commitearla.
+ok    Comando correcto: esperado 0, obtenido 0
+Evidencia: evidencias/999998/20261012-1133-05-qa233-aviso-20.png (30 KB). Revisa la imagen antes de commitearla.
+ok    20 lineas: aviso=False (sin aviso)
+Evidencia: evidencias/999998/20261012-1134-06-qa233-aviso-900.png (717 KB). Revisa la imagen antes de commitearla.
+ok    900 lineas: aviso=True (La salida (900 lineas) no cabe en 16000 px: el PNG queda cortado. La salida completa esta solo si repites con -GuardarTxt.)
+ok    perfiles mailhub-evidencia-edge* en TEMP: antes 1, despues 1
+ok    procesos de Edge con perfil mailhub al terminar: [2340:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9, 10484:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9, 2584:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9, 23540:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9, 31928:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9, 8128:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9, 28984:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9, 19200:mailhub-evidencia-edge-2dac9bd5fdee4e50aa11d572ece12ec9]; a los 3 s: []
