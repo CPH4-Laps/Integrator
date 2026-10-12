@@ -84,6 +84,20 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
 
 - Las políticas de acceso condicional (dispositivo administrado, MFA, ubicación) también pueden bloquear la conexión o el refresco del token. Eso solo lo resuelve el administrador.
 - **Cumplimiento:** copiar correo corporativo a una base de datos personal o reenviarlo fuera de la empresa puede incumplir la política de tu empresa (DLP, retención, confidencialidad). En `mail.accounts` estas cuentas quedan con `kind = 'm365'`, y las reglas de ejemplo **no reenvían** correos de cuentas `m365`. Revísalo con tu empresa antes de activar la ingesta.
+- **El correo de una cuenta `m365` nunca se reenvía** (#333, migración 009). Hay varias barreras y cada una basta por sí sola. `03` solo encola un `forward` en cuentas `personal`. La base rechaza cualquier `forward` de una cuenta `m365`, venga de una regla, de una inserción a mano o de otro workflow, y `claim_actions` no lo entrega. `04` lo vuelve a comprobar antes de construir la petición y, si llega uno, lo deja en `error` sin llamar al proveedor.
+- **Cómo se fija el tipo.** Lo decide `_account_kind` (`personal` o `m365`) en el nodo `Cuenta: ...` de `01` y se valida en **cada** ingesta:
+  - Sin `_account_kind`, o con otro valor, `02` falla con un mensaje que lo pide y no guarda nada. Nunca supone `personal`.
+  - Si una cuenta guardada como `personal` recibe un correo con `_account_kind = m365`, pasa a `m365`.
+  - Una cuenta `m365` nunca se rebaja sola. Si `01` la marca `personal`, sigue como `m365` y aparece una alerta `politica_m365` de discrepancia.
+- **Al pasar una cuenta a `m365`** (por la ingesta o a mano), sus `forward` pendientes o reintentables quedan en `error` sin reintentos, con el motivo «bloqueado: política M365», y aparece **una** alerta `politica_m365` para la cuenta (sin cuerpo ni adjuntos).
+- **Si aun así un `forward` de una cuenta `m365` llega a la cola** (por ejemplo, insertado como superusuario), no sale: `claim_actions` no lo entrega a `04` y lo deja en `error` sin reintentos, con **una** alerta `politica_m365` que da el número de la acción. Lo mismo si `04` lo recibe por otra vía y lo bloquea: una sola alerta por acción, aunque `04` vuelva a pasar.
+- **Consultar o corregir el tipo.** `.\scripts\tipo-cuenta.ps1` lista las cuentas y su tipo. Para subir una a `m365` sin esperar a un correo:
+
+  ```powershell
+  .\scripts\tipo-cuenta.ps1 -Cuenta tu@empresa.com -Tipo m365
+  ```
+
+  Rebajar una cuenta de `m365` a `personal` solo lo puede hacer el superusuario de Postgres; `mail_app`, la credencial de los workflows, no puede. El script lo hace como superusuario y pide `-Confirmar` (`-Tipo personal -Confirmar`; con `-Proveedor gmail|outlook` si la dirección existe en los dos). Hazlo solo si la cuenta de verdad no es corporativa y corrige también `_account_kind` en `01`, o la siguiente ingesta la volverá a subir. Los reenvíos ya cancelados siguen cancelados.
 
 ---
 
