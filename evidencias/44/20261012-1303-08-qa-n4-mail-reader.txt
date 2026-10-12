@@ -1,0 +1,14 @@
+# QA #221 (CP-44-11 paso 3): mail_reader sin escritura en mail.attachments, stack real
+# 2026-10-12 12:58 - develop 1a6d05d en el stack (migraciones 001-004 aplicadas)
+
+> psql -U mail_reader (stack real mailhub-postgres-1): UPDATE mail.attachments SET status = 'clean' WHERE false;
+ERROR:  permission denied for table attachments
+> psql -U mail_reader (stack real mailhub-postgres-1): INSERT INTO mail.attachments (email_id, part_index, filename, sha256, status) SELECT 1, 0, 'x', repeat('0',64), 'pending' WHERE false;
+ERROR:  permission denied for table attachments
+> psql -U mail_reader (stack real mailhub-postgres-1): DELETE FROM mail.attachments WHERE false;
+ERROR:  permission denied for table attachments
+> psql -U mail_reader (stack real mailhub-postgres-1): SELECT count(*) AS filas_attachments FROM mail.attachments;
+0
+
+> GET http://localhost:5678/healthz
+{"status":"ok"}
