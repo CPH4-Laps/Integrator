@@ -1,0 +1,350 @@
+{
+  "id": "mhPruebaAdjunt91",
+  "name": "91 Prueba de adjuntos",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "91a00000-0000-4000-8000-000000000001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -420
+      ],
+      "parameters": {
+        "width": 1000,
+        "height": 300,
+        "content": "## 91 Prueba de adjuntos (sin cuentas)\nInyecta por 02 → 08 → 03 un correo fake por caso (PDF limpio, EICAR suelto y en ZIP, ZIP y PDF cifrados, píxel 1×1, PDF de 30 MiB y `factura.pdf` que empieza por MZ) en la cuenta `fake.adjuntos@example.test`, **desactivada**, ejecuta 09 y muestra en **Resumen** Pasa/Falla por caso y un TOTAL.\n- **Antes:** genera los adjuntos en el volumen con `.\\scripts\\fake-mail\\fixtures-91.ps1` (también EICAR y los cifrados, que nunca tocan Windows). Este JSON no lleva binarios ni la firma EICAR.\n- **Antivirus:** sin el perfil `av` los adjuntos que escanea 09 se quedan `pending` y Resumen lo dice. Con el perfil levantado, vuelve a ejecutar 91.\n- **Repetible:** los correos ya guardados no se duplican (02 solo sigue con los nuevos); cada ejecución vuelve a llamar a 09 y a comprobar el estado.\n- **Limpieza:** SQL en `tests/fixtures/README.md` (sección «Workflow 91»).\nNecesita 02, 03, 08 y 09 publicados (los publica el bootstrap). Plan: docs/plan-adjuntos-ia.md, sección 4.1."
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000002",
+      "name": "Ejecutar prueba",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000003",
+      "name": "Crear cuenta fake desactivada",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO mail.accounts (provider, address, kind, enabled)\nVALUES ('gmail', 'fake.adjuntos@example.test', 'personal', false)\nON CONFLICT (provider, address) DO UPDATE SET kind = EXCLUDED.kind, enabled = false\nRETURNING provider, address, kind, enabled;",
+        "options": {
+          "queryBatching": "single"
+        }
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000004",
+      "name": "Casos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Casos de 91 (#53). Ningún binario va en este JSON: se leen de ~/.n8n-files/fixtures (volumen mail_files), donde\n// los escribe scripts/fake-mail/fixtures-91.ps1 dentro del contenedor (EICAR y los cifrados nunca tocan Windows).\n// esperado: estado tras 08 y 09, el que comprueba Resumen. final: estado del manifiesto tras la extracción\n// (tests/fixtures/manifiesto.json; los EICAR, en la tabla «Planificados» de tests/fixtures/README.md).\n// tests/av/probar-91.js comprueba que esta lista coincide con el manifiesto.\nconst CUENTA = \"fake.adjuntos@example.test\";\nconst BASE = '/home/node/.n8n-files/fixtures/';\nconst CASOS = [{\"id\":\"PDF-LIMPIO\",\"manifiesto\":\"ADJ-PDF-01\",\"message_id\":\"mh91-pdf-limpio\",\"de\":{\"nombre\":\"Suministros Ficticios\",\"direccion\":\"facturacion@suministros-ficticios.example.test\"},\"asunto\":\"Prueba 91: factura PDF limpia\",\"texto\":\"Adjuntamos la factura FE-2026-0101 en PDF (prueba 91).\",\"has_attachments\":true,\"reenvio\":null,\"adjuntos\":[{\"archivo\":\"ADJ-PDF-01/factura-FE-2026-0101.pdf\",\"nombre\":\"factura-FE-2026-0101.pdf\",\"mime\":\"application/pdf\",\"inline\":false,\"sha256\":\"7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1\",\"bytes\":2194,\"esperado\":{\"estados\":[\"clean\",\"extracting\",\"extracted\"],\"motivos\":null,\"alerta\":false},\"final\":{\"estado\":\"extracted\",\"motivo\":null}}]},{\"id\":\"EICAR\",\"manifiesto\":\"EICAR-01\",\"message_id\":\"mh91-eicar\",\"de\":{\"nombre\":\"Banco Ficticio\",\"direccion\":\"avisos@banco.example.test\"},\"asunto\":\"Prueba 91: archivo EICAR suelto\",\"texto\":\"Archivo de prueba de antivirus EICAR (inofensivo, prueba 91).\",\"has_attachments\":true,\"reenvio\":\"error\",\"adjuntos\":[{\"archivo\":\"eicar.com\",\"nombre\":\"eicar.com\",\"mime\":\"application/octet-stream\",\"inline\":false,\"sha256\":\"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f\",\"bytes\":68,\"esperado\":{\"estados\":[\"infected\"],\"motivos\":[\"firma\"],\"alerta\":true,\"neutralizado\":true},\"final\":{\"estado\":\"infected\",\"motivo\":\"firma\"}}]},{\"id\":\"EICAR-ZIP\",\"manifiesto\":\"EICAR-ZIP-01\",\"message_id\":\"mh91-eicar-zip\",\"de\":{\"nombre\":\"Descargas Ficticias\",\"direccion\":\"soporte@descargas-ficticias.example.test\"},\"asunto\":\"Prueba 91: EICAR dentro de un ZIP\",\"texto\":\"El archivo EICAR dentro de un ZIP sin comprimir (prueba 91).\",\"has_attachments\":true,\"reenvio\":null,\"adjuntos\":[{\"archivo\":\"eicar.zip\",\"nombre\":\"eicar.zip\",\"mime\":\"application/zip\",\"inline\":false,\"sha256\":\"7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1\",\"bytes\":184,\"esperado\":{\"estados\":[\"infected\"],\"motivos\":[\"firma\"],\"alerta\":true,\"neutralizado\":true},\"final\":{\"estado\":\"infected\",\"motivo\":\"firma\"}}]},{\"id\":\"ZIP-CIFRADO\",\"manifiesto\":\"ADJ-ZIP-CIFRADO-01\",\"message_id\":\"mh91-zip-cifrado\",\"de\":{\"nombre\":\"Suministros Ficticios\",\"direccion\":\"facturacion@suministros-ficticios.example.test\"},\"asunto\":\"Prueba 91: soportes en un ZIP cifrado\",\"texto\":\"Soportes protegidos con contraseña (prueba 91).\",\"has_attachments\":true,\"reenvio\":null,\"adjuntos\":[{\"archivo\":\"ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip\",\"nombre\":\"soportes-protegidos.zip\",\"mime\":\"application/zip\",\"inline\":false,\"sha256\":\"d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89\",\"bytes\":2352,\"esperado\":{\"estados\":[\"unscannable\"],\"motivos\":[\"encrypted\"],\"alerta\":true},\"final\":{\"estado\":\"unscannable\",\"motivo\":\"encrypted\"}}]},{\"id\":\"PDF-CIFRADO\",\"manifiesto\":\"ADJ-PDF-CIFRADO-01\",\"message_id\":\"mh91-pdf-cifrado\",\"de\":{\"nombre\":\"Suministros Ficticios\",\"direccion\":\"facturacion@suministros-ficticios.example.test\"},\"asunto\":\"Prueba 91: PDF con contraseña\",\"texto\":\"Documento protegido con contraseña (prueba 91).\",\"has_attachments\":true,\"reenvio\":null,\"adjuntos\":[{\"archivo\":\"ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf\",\"nombre\":\"factura-FE-2026-0103-protegida.pdf\",\"mime\":\"application/pdf\",\"inline\":false,\"sha256\":\"85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c\",\"bytes\":2231,\"esperado\":{\"estados\":[\"unscannable\"],\"motivos\":[\"encrypted\"],\"alerta\":true},\"final\":{\"estado\":\"unscannable\",\"motivo\":\"encrypted\"}}]},{\"id\":\"PIXEL\",\"manifiesto\":\"ADJ-PIXEL-01\",\"message_id\":\"mh91-pixel\",\"de\":{\"nombre\":\"Almacén Ficticio\",\"direccion\":\"promociones@almacen-ficticio.example.test\"},\"asunto\":\"Prueba 91: boletín con píxel de seguimiento\",\"texto\":\"Novedades de temporada (prueba 91).\",\"has_attachments\":false,\"reenvio\":null,\"adjuntos\":[{\"archivo\":\"ADJ-PIXEL-01/pixel.png\",\"nombre\":\"pixel.png\",\"mime\":\"image/png\",\"inline\":true,\"sha256\":\"1145af2a2e0cef7ff1fd1e4e67d36f1c5baa0f7b9bddf80b7a18aef91d48630d\",\"bytes\":70,\"esperado\":{\"estados\":[\"skipped\"],\"motivos\":[\"tracking_pixel\"],\"alerta\":false},\"final\":{\"estado\":\"skipped\",\"motivo\":\"tracking_pixel\"}}]},{\"id\":\"GRANDE\",\"manifiesto\":\"ADJ-GRANDE-01\",\"message_id\":\"mh91-grande\",\"de\":{\"nombre\":\"Documentos Ficticios\",\"direccion\":\"archivo@documentos-ficticios.example.test\"},\"asunto\":\"Prueba 91: informe de 30 MiB\",\"texto\":\"Informe anual en un PDF de 30 MiB (prueba 91).\",\"has_attachments\":true,\"reenvio\":null,\"adjuntos\":[{\"archivo\":\"ADJ-GRANDE-01/informe-anual-grande.pdf\",\"nombre\":\"informe-anual-grande.pdf\",\"mime\":\"application/pdf\",\"inline\":false,\"sha256\":\"bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b\",\"bytes\":31457280,\"esperado\":{\"estados\":[\"unscannable\"],\"motivos\":[\"too_large\"],\"alerta\":true},\"final\":{\"estado\":\"unscannable\",\"motivo\":\"too_large\"}}]},{\"id\":\"MZ\",\"manifiesto\":\"ADJ-MZ-01\",\"message_id\":\"mh91-mz\",\"de\":{\"nombre\":\"Cobros Urgentes\",\"direccion\":\"cobros@pagos-urgentes.example.test\"},\"asunto\":\"Prueba 91: factura.pdf que es un ejecutable\",\"texto\":\"Factura pendiente (prueba 91): el PDF empieza por MZ.\",\"has_attachments\":true,\"reenvio\":null,\"adjuntos\":[{\"archivo\":\"ADJ-MZ-01/factura.pdf\",\"nombre\":\"factura.pdf\",\"mime\":\"application/pdf\",\"inline\":false,\"sha256\":\"a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830\",\"bytes\":512,\"esperado\":{\"estados\":[\"blocked\"],\"motivos\":[\"mime_mismatch\"],\"alerta\":true},\"final\":{\"estado\":\"blocked\",\"motivo\":\"mime_mismatch\"}}]}];\nreturn CASOS.flatMap((caso) => caso.adjuntos.map((a, parte) => ({ json: { cuenta: CUENTA, caso, parte, ruta: BASE + a.archivo } })));"
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000005",
+      "name": "Leer adjunto de prueba",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.ruta }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000006",
+      "name": "Armar correos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Un correo Gmail por caso, con la forma que entrega el trigger (simple: false, como generar.js) y sus adjuntos como\n// attachment_N. Gmail cambia cada cid: inline por un data: URI en el html y 02 lo empareja por MIME y bytes.\nconst FECHA = Date.UTC(2026, 9, 15, 17, 0, 0);\nconst items = $input.all();\nconst casos = new Map();\nconst leidos = new Set();\nfor (let i = 0; i < items.length; i++) {\n  // El nodo de lectura usa un patrón: si el archivo no existe no da error, sino ningún ítem. Lo que falta se\n  // calcula abajo contra la lista completa de Casos.\n  const b = items[i].binary?.data;\n  let origen = null;\n  try { origen = b ? $('Casos').itemMatching(i)?.json : null; } catch { origen = null; }\n  if (!origen) continue;\n  leidos.add(origen.ruta);\n  const { caso, cuenta, parte } = origen;\n  if (!casos.has(caso.id)) casos.set(caso.id, { caso, cuenta, binary: {}, inline: [], indice: i });\n  const c = casos.get(caso.id);\n  const a = caso.adjuntos[parte];\n  // fileSize es un texto aproximado: el tamaño exacto sale del buffer.\n  const datos = await this.helpers.getBinaryDataBuffer(i, 'data');\n  c.binary['attachment_' + parte] = { ...b, fileName: a.nombre, mimeType: a.mime, fileExtension: a.nombre.split('.').pop(), bytes: datos.length };\n  if (a.inline) c.inline.push('<img src=\"data:' + a.mime + ';base64,' + datos.toString('base64') + '\" width=\"1\" height=\"1\" alt=\"\">');\n}\nconst faltan = $('Casos').all().map((i) => i.json.ruta).filter((ruta) => !leidos.has(ruta));\nif (faltan.length) {\n  throw new Error('Faltan adjuntos de prueba en el volumen: ' + faltan.join(', ')\n    + '. Genéralos con .\\\\scripts\\\\fake-mail\\\\fixtures-91.ps1 (ver tests/fixtures/README.md).');\n}\nlet n = 0;\nreturn [...casos.values()].map(({ caso, cuenta, binary, inline, indice }) => {\n  const fecha = new Date(FECHA + (n++) * 60000);\n  const mid = '<' + caso.message_id + '@prueba-91.example.test>';\n  const soloInline = caso.adjuntos.every((a) => a.inline);\n  return {\n    json: {\n      id: caso.message_id, threadId: caso.message_id, labelIds: ['INBOX', 'UNREAD'],\n      headers: {\n        from: 'From: \"' + caso.de.nombre + '\" <' + caso.de.direccion + '>', to: 'To: ' + cuenta, subject: 'Subject: ' + caso.asunto,\n        date: 'Date: ' + fecha.toUTCString(), 'message-id': 'Message-ID: ' + mid, 'mime-version': 'MIME-Version: 1.0',\n        'content-type': 'Content-Type: multipart/' + (soloInline ? 'related' : 'mixed') + '; boundary=\"' + caso.message_id + '\"',\n      },\n      text: caso.texto + '\\n', textAsHtml: '<p>' + caso.texto + '</p>',\n      html: inline.length ? '<html><body><p>' + caso.texto + '</p>' + inline.join('') + '</body></html>' : false,\n      subject: caso.asunto, date: fecha.toISOString(),\n      to: { value: [{ address: cuenta, name: 'Cuenta Fake Adjuntos' }], text: '\"Cuenta Fake Adjuntos\" <' + cuenta + '>' },\n      from: { value: [{ address: caso.de.direccion, name: caso.de.nombre }], text: '\"' + caso.de.nombre + '\" <' + caso.de.direccion + '>' },\n      messageId: mid,\n      _account: cuenta, _provider: 'gmail', _account_kind: 'personal', _attachments_downloaded: true,\n    },\n    binary,\n    pairedItem: { item: indice },\n  };\n});"
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000007",
+      "name": "Normalizar y guardar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "mhNormalizarGua2",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000008",
+      "name": "Desactivar cuenta fake",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "executeOnce": true,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE mail.accounts SET enabled = false WHERE address = 'fake.adjuntos@example.test'\nRETURNING provider, address, kind, enabled;",
+        "options": {
+          "queryBatching": "single"
+        }
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000009",
+      "name": "Preparar 09",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// 09 reserva como mucho «lote» adjuntos pending por ejecución (50 por defecto): con el máximo, los de 91 entran\n// aunque haya otros esperando.\nreturn [{ json: { lote: 200 } }];"
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000010",
+      "name": "Antivirus (09)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        0
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "mhAntivirusAdj09",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000011",
+      "name": "Estado de los adjuntos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1980,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Estado de los correos de 91 y de sus adjuntos, alertas del antivirus y reenvíos.\nSELECT e.message_id, e.has_attachments,\n       (SELECT count(*)::int FROM mail.emails d WHERE d.account = e.account AND d.message_id = e.message_id) AS filas,\n       coalesce((SELECT json_agg(json_build_object('parte', a.part_index, 'nombre', a.filename, 'sha256', a.sha256,\n                   'bytes', a.size_bytes, 'inline', a.is_inline, 'estado', a.status, 'motivo', a.status_reason,\n                   'firma', a.av_signature, 'en_disco', a.storage_path IS NOT NULL) ORDER BY a.part_index)\n                   FROM mail.attachments a WHERE a.email_id = e.id), '[]') AS adjuntos,\n       (SELECT count(*)::int FROM mail.notifications n WHERE n.email_id = e.id AND n.rule = 'antivirus') AS alertas,\n       coalesce((SELECT json_agg(x.status ORDER BY x.id) FROM mail.actions x\n                  WHERE x.email_id = e.id AND x.action = 'forward'), '[]') AS reenvios\n  FROM mail.emails e\n WHERE e.account = 'fake.adjuntos@example.test' AND e.message_id LIKE 'mh91-%'\n ORDER BY e.message_id;",
+        "options": {
+          "queryBatching": "single"
+        }
+      }
+    },
+    {
+      "id": "91a00000-0000-4000-8000-000000000012",
+      "name": "Resumen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Pasa/Falla por caso: cada adjunto en el estado esperado tras 08 y 09, con el sha256 y el tamaño del manifiesto,\n// las alertas del antivirus que tocan, los infectados sin binario (D15) y el reenvío bloqueado si 03 encoló uno.\nconst casos = [...new Map($('Casos').all().map((i) => [i.json.caso.id, i.json.caso])).values()];\nconst filas = new Map($input.all().filter((i) => i.json.message_id).map((i) => [i.json.message_id, i.json]));\nconst error09 = $('Antivirus (09)').all().map((i) => i.json.error).find(Boolean);\nlet pendientes = 0;\nconst salida = casos.map((caso) => {\n  const f = filas.get(caso.message_id);\n  const fallos = [];\n  const obtenido = [];\n  const notas = [];\n  if (!f) {\n    fallos.push('el correo no está en mail.emails');\n  } else {\n    if (f.filas !== 1) fallos.push(f.filas + ' filas con el mismo message_id');\n    if (f.has_attachments !== caso.has_attachments) fallos.push('has_attachments ' + f.has_attachments + ', esperado ' + caso.has_attachments);\n    caso.adjuntos.forEach((a, parte) => {\n      const r = (f.adjuntos || []).find((x) => x.parte === parte);\n      if (!r) {\n        fallos.push(a.nombre + ': sin fila en mail.attachments');\n        return;\n      }\n      obtenido.push(a.nombre + ': ' + r.estado + (r.motivo ? '/' + r.motivo : '') + (r.firma ? ' (' + r.firma + ')' : '') + (r.en_disco ? '' : ', sin binario'));\n      if (r.estado === 'pending' || r.estado === 'scanning') pendientes++;\n      if (r.sha256 !== a.sha256) fallos.push(a.nombre + ': sha256 ' + r.sha256 + ', esperado ' + a.sha256);\n      if (Number(r.bytes) !== a.bytes) fallos.push(a.nombre + ': ' + r.bytes + ' bytes, esperados ' + a.bytes);\n      if (r.inline !== a.inline) fallos.push(a.nombre + ': inline ' + r.inline + ', esperado ' + a.inline);\n      const e = a.esperado;\n      if (!e.estados.includes(r.estado) || (e.motivos && !e.motivos.includes(r.motivo))) {\n        fallos.push(a.nombre + ': ' + r.estado + '/' + (r.motivo ?? '-') + ', esperado ' + e.estados.join('|') + '/' + (e.motivos ? e.motivos.join('|') : 'cualquiera'));\n      }\n      if (e.neutralizado && r.en_disco) fallos.push(a.nombre + ': infectado y con binario en disco (debería quedar a 0 bytes y sin storage_path)');\n    });\n    const conAlerta = caso.adjuntos.some((a) => a.esperado.alerta);\n    if (conAlerta && f.alertas < 1) fallos.push('sin alerta del antivirus');\n    if (!conAlerta && f.alertas > 0) fallos.push(f.alertas + ' alertas del antivirus inesperadas');\n    obtenido.push(f.alertas + ' alerta(s)');\n    if (caso.reenvio) {\n      const reenvios = f.reenvios || [];\n      if (!reenvios.length) notas.push('03 no encoló ningún reenvío: no hay bloqueo que comprobar');\n      else if (reenvios.some((s) => s !== caso.reenvio)) fallos.push('reenvíos ' + reenvios.join(', ') + ', esperado ' + caso.reenvio);\n      else obtenido.push('reenvío ' + reenvios.join(', '));\n    }\n  }\n  return {\n    json: {\n      caso: caso.id, manifiesto: caso.manifiesto, resultado: fallos.length ? 'Falla' : 'Pasa',\n      esperado: caso.adjuntos.map((a) => a.nombre + ': ' + a.esperado.estados.join('|') + (a.esperado.motivos ? '/' + a.esperado.motivos.join('|') : '')).join('; '),\n      obtenido: obtenido.join('; '),\n      detalle: [...fallos, ...notas].join('; '),\n    },\n  };\n});\nconst fallan = salida.filter((s) => s.json.resultado === 'Falla').length;\nconst avisos = [];\nif (pendientes) avisos.push(pendientes + ' adjunto(s) siguen pending: ¿antivirus apagado? Levanta el perfil av y vuelve a ejecutar 91');\nif (error09) avisos.push('09 falló: ' + String(error09.message ?? error09).slice(0, 300));\nsalida.push({ json: { caso: 'TOTAL', manifiesto: null, resultado: fallan ? 'Falla' : 'Pasa', esperado: casos.length + ' casos',\n  obtenido: (casos.length - fallan) + ' pasan, ' + fallan + ' fallan', detalle: avisos.join('; ') } });\nreturn salida;"
+      }
+    }
+  ],
+  "connections": {
+    "Ejecutar prueba": {
+      "main": [
+        [
+          {
+            "node": "Crear cuenta fake desactivada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear cuenta fake desactivada": {
+      "main": [
+        [
+          {
+            "node": "Casos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Casos": {
+      "main": [
+        [
+          {
+            "node": "Leer adjunto de prueba",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer adjunto de prueba": {
+      "main": [
+        [
+          {
+            "node": "Armar correos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar correos": {
+      "main": [
+        [
+          {
+            "node": "Normalizar y guardar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar y guardar": {
+      "main": [
+        [
+          {
+            "node": "Desactivar cuenta fake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Desactivar cuenta fake": {
+      "main": [
+        [
+          {
+            "node": "Preparar 09",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar 09": {
+      "main": [
+        [
+          {
+            "node": "Antivirus (09)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Antivirus (09)": {
+      "main": [
+        [
+          {
+            "node": "Estado de los adjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado de los adjuntos": {
+      "main": [
+        [
+          {
+            "node": "Resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
