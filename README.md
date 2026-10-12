@@ -426,5 +426,6 @@ scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
 tests/sql/                 Pruebas en un Postgres efímero: migraciones, copia/restauración y aviso de reenvíos retenidos (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
+docs/guia-prueba-real.md   Prueba final con cuentas reales: arranque, checklist por funcionalidad, riesgos y rollback
 .cursor/mcp.json           Conexión MCP de Cursor
 ```
