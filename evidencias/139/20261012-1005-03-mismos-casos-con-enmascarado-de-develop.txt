@@ -1,0 +1,75 @@
+# Evidencia issue #139 paso 03
+# Comando: .\tests\qa\probar-enmascarado.ps1 -Enmascarador <Hide-Sensitive de develop 412796d>
+# Fecha: 2026-10-12 10:05:16 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 412796d (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+Enmascarado anterior (Hide-Sensitive de origin/develop 412796d, scripts/qa/evidencia.ps1:61-77) con los mismos casos.
+Se muestran solo el veredicto y el nombre del caso; los FALLO son los huecos que cubre #139.
+
+FALLO [+]  1. PGPASSWORD en variable de entorno
+FALLO [+]  2. PGPASSWORD con comillas y espacios
+FALLO [+]  3. URI postgresql con usuario y clave
+FALLO [+]  4. URI postgres corta
+FALLO [+]  5. URI sin usuario
+FALLO [+]  6. URI https con clave
+FALLO [+]  7. Authorization Basic
+FALLO [+]  8. Authorization Basic en JSON
+FALLO [+]  9. Authorization con otro esquema
+FALLO [+] 10. Authorization sin esquema
+ok    [+] 11. Bearer suelto | curl -H Bearer [SECRETO-OCULTO] https://n8n.example.test
+FALLO [+] 12. client_secret entre comillas con espacios
+ok    [+] 13. refresh_token en JSON | {"refresh_token": "[SECRETO-OCULTO]", "expires_in": 3599}
+FALLO [+] 14. refresh_token en parametro de URL
+ok    [+] 15. access_token en parametro de URL | GET /me?access_token=[SECRETO-OCULTO]
+FALLO [+] 16. N8N_ENCRYPTION_KEY con comillas
+ok    [+] 17. Cabecera X-N8N-API-KEY | X-N8N-API-KEY: [SECRETO-OCULTO]
+FALLO [+] 18. Opcion --password [SECRETO-OCULTO] espacio
+FALLO [+] 19. Opcion --token [SECRETO-OCULTO] comillas
+FALLO [+] 20. curl -u usuario:[SECRETO-OCULTO]
+FALLO [+] 21. Variable *_PWD
+FALLO [+] 22. Variable *PASSPHRASE
+FALLO [+] 23. Cookie de sesion
+FALLO [+] 24. Token fine-grained de GitHub
+FALLO [+] 25. Token de Slack
+FALLO [+] 26. Clave de acceso de AWS
+FALLO [+] 27. Access token de Google
+FALLO [+] 28. Refresh token de Google
+FALLO [+] 29. demo@ con dominio real
+ok    [+] 30. Clave de Google AI | GEMINI [SECRETO-OCULTO]
+ok    [+] 31. Clave sk- | valor [SECRETO-OCULTO]
+ok    [+] 32. Token de GitHub | valor [SECRETO-OCULTO]
+ok    [+] 33. JWT | valor [SECRETO-OCULTO]
+ok    [+] 34. Clave privada PEM | clave [SECRETO-OCULTO] fin
+ok    [+] 35. password: [SECRETO-OCULTO] YAML | password: [SECRETO-OCULTO]
+ok    [+] 36. POSTGRES_PASSWORD | POSTGRES_PASSWORD=[SECRETO-OCULTO]
+ok    [+] 37. Correo de dominio real | De: [correo-oculto]
+ok    [-] 38. PWD es el directorio actual | PWD=/home/node
+ok    [-] 39. max_tokens y tokens por resumen | max_tokens=512 tokens_por_resumen: 897 eval rate: 25.1 tokens/s
+ok    [-] 40. token_count | token_count=120
+ok    [-] 41. password_policy | password_policy: strict
+ok    [-] 42. secret_scanning | secret_scanning: enabled
+FALLO [-] 43. Bearer en prosa
+ok    [-] 44. Authorization en prosa | La cabecera Authorization no se registra
+ok    [-] 45. URL sin credenciales | http://localhost:5678/rest/workflows?limit=10
+ok    [-] 46. host y puerto | postgres:5432 ollama:11434
+ok    [-] 47. Correo de example.test | fake.cliente@example.test
+ok    [-] 48. Cuenta demo del workflow 90 | demo@gmail.com demo@outlook.com
+ok    [-] 49. Hash sha256 | sha256:3f7a9c2e1b0d4f6a8c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a
+ok    [-] 50. Conteos | filas: 40, cuentas: 4, adjuntos: 0
+ok    [-] 51. Opcion --pass-through | docker run --pass-through x
+ok    [-] 52. Texto en castellano | contrasena incorrecta para mail_reader (codigo 28P01)
+ok    [-] 53. Ya enmascarado | password=[SECRETO-OCULTO] Authorization: Basic [SECRETO-OCULTO]
+FALLO [+] 54. Authorization sin esquema y otra linea
+siguiente linea | obtenido: Proxy-Authorization: [SECRETO-OCULTO]
+siguiente linea
+FALLO [-] 55. Clave vacia y otra linea
+filas: 40 | obtenido: password:
+[SECRETO-OCULTO] 40
+ok    [-] 56. Authorization vacia y otra linea | Authorization: [SECRETO-OCULTO] Basic texto
+FALLO [-] 57. Bearer al final de linea
+abc123def | obtenido: Bearer
+[SECRETO-OCULTO]
+ok    [-] 58. --password [SECRETO-OCULTO] final de linea | --password [SECRETO-OCULTO] siguiente
+
+Resultado: 58 casos (38 positivos, 20 negativos), 29 fallos.

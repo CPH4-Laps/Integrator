@@ -1,0 +1,28 @@
+# Evidencia issue #256 paso 16
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-adversario.ps1 | Select-String -Pattern "FALLO|R0|Resultado" | % { $_.Line }; ""; powershell -NoProfile -ExecutionPolicy Bypass -File tests\qa\probar-enmascarado.ps1 | Select-String -Pattern "Resultado|Rendimiento: 10" | % { $_.Line }; node scripts/validate-workflows.js | Select-Object -Last 1; $m = git log --format="%B" origin/develop..HEAD | Select-String -Pattern "(?i)co-authored|cursor|claude|anthropic|generated with|made with"; "atribucion en origin/develop..HEAD: $(@($m).Count) coincidencias"; ""; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-limites-repo.ps1 | Select-String -Pattern "Archivos:|altera:|difiere|workflows/ o sql/" | % { $_.Line }
+# Fecha: 2026-10-12 12:32:55 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 7077ae2
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+FALLO U13 [F] postgres://u:[SECRETO-OCULTO]@ke/x38@h/db
+ok    R01 38 ms
+ok    R02 22 ms
+ok    R03 11 ms
+ok    R04 36 ms
+ok    R05 4 ms
+ok    R06 20 ms
+ok    R07 22 ms
+ok    R08 126 ms
+Resultado: 65 casos + 8 de rendimiento, 1 fallos.
+
+Resultado: 124 casos (82 positivos, 33 negativos, 9 limites documentados), 0 fallos.
+Rendimiento: 10 entradas de unos 20000 caracteres, maximo 1000 ms cada una
+Rendimiento: 10 entradas, 0 fallos.
+ok    sin la firma EICAR en 405 archivos del repo
+atribucion en origin/develop..HEAD: 0 coincidencias
+
+Archivos: 68 (sin evidencias/), lineas: 14601
+Lineas que el enmascarado nuevo altera: 159
+Lineas donde la version nueva difiere de la anterior (3bcd90b): 21
+Lineas alteradas en workflows/ o sql/: workflows/02-normalizar-y-guardar.json=1, workflows/90-prueba-sin-cuentas.json=1, sql/init.sql=2, workflows/01-ingesta-correo.json=18, workflows/05-servidor-mcp.json=1, workflows/04-ejecutor-acciones.json=15

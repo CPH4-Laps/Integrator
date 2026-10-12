@@ -1,0 +1,27 @@
+# Evidencia issue #256 paso 08
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File tests\qa\probar-enmascarado.ps1 | Select-Object -Last 2; node scripts/validate-workflows.js; "Commits del PR sin atribucion (co-authored, cursor, claude, generated with):"; git log --format="%h %an | %s" origin/develop..HEAD; $m = git log --format="%B" origin/develop..HEAD | Select-String -Pattern "(?i)co-authored|cursor|claude|anthropic|generated with|made with"; "coincidencias: $(@($m).Count)"
+# Fecha: 2026-10-12 12:15:12 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 8b2aa5c
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+
+Resultado: 110 casos (70 positivos, 33 negativos, 7 limites documentados), 0 fallos.
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 389 archivos del repo
+Commits del PR sin atribucion (co-authored, cursor, claude, generated with):
+8b2aa5c Hilder Arrieta | test(qa): evidencias del arreglo de Hide-Sensitive (#256)
+5529adc Hilder Arrieta | test(qa): la comprobacion por tuberia admite el tabulador expandido por evidencia.ps1 (#256)
+f4f8e8a Hilder Arrieta | docs(qa): limites conocidos del enmascarado en la seccion 10 (#256)
+60e3447 Hilder Arrieta | fix(qa): excepciones de correo exactas y claves de URI, comillas y contrasena en Hide-Sensitive (#256)
+3bcd90b Hilder Arrieta | test(qa): evidencias de la validacion independiente del PR 233 (#139)
+b9d539c Hilder Arrieta | chore(qa): ampliar el enmascarado de evidencias y pulir evidencia.ps1 (#139)
+coincidencias: 0

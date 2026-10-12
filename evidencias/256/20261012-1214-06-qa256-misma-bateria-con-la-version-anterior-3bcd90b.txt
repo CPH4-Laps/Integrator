@@ -1,0 +1,84 @@
+# Evidencia issue #256 paso 06
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-adversario.ps1 -Enmascarador $env:TEMP\enmascarar-anterior.ps1
+# Fecha: 2026-10-12 12:14:20 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 8b2aa5c
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+FALLO B01 [P] [correo-oculto]
+FALLO B02 [P] [correo-oculto]
+FALLO B03 [P] [correo-oculto]
+FALLO B04 [P] postgres://u:[SECRETO-OCULTO]@h:5432/db
+FALLO B05 [P] password="[SECRETO-OCULTO]
+FALLO B06 [P] postgres://u:[SECRETO-OCULTO]@h:5432/db
+FALLO B07 [P] {"client_secret":"[SECRETO-OCULTO]"Esc25"}
+FALLO B08 [P] PGPASSWORD=[SECRETO-OCULTO] psql
+FALLO B09 [P] PGPASSWORD=[SECRETO-OCULTO] psql
+FALLO B10 [P] contraseÑa=[SECRETO-OCULTO]
+ok    U01 [P] postgres://u:[SECRETO-OCULTO]@h
+ok    U02 [P] {"url":"postgres://u:[SECRETO-OCULTO]@h:5432/db"}
+ok    U03 [P] redis://:[SECRETO-OCULTO]@h:6379
+ok    U04 [P] postgres://u:[SECRETO-OCULTO]@h/db
+ok    U05 [P] postgres://u:[SECRETO-OCULTO]@h/db
+FALLO U06 [P] postgres://u:[SECRETO-OCULTO]@h/db
+FALLO U07 [P] postgres://u:[SECRETO-OCULTO]@h/db
+ok    U08 [P] postgres://u:[SECRETO-OCULTO]@h/db
+ok    U09 [P] a postgres://u:[SECRETO-OCULTO]@h1/db y amqp://v:[SECRETO-OCULTO]@h2/x fin
+ok    U10 [P] uno\r\npostgres://u:[SECRETO-OCULTO]@h\r\ntres
+ok    U11 [P] postgres://u:[SECRETO-OCULTO]@postgres:5432/n8n
+FALLO U12 [P] postgres://u:[SECRETO-OCULTO]@h/db?sslmode=disable&x=a@example.test
+FALLO U13 [F] postgres://u:[SECRETO-OCULTO]@ke/x38@h/db
+ok    U14 [F] postgres://u:[SECRETO-OCULTO]@h/db
+ok    V01 [P] {"client_secret":"[SECRETO-OCULTO]"}
+FALLO V02 [P] {"password":"[SECRETO-OCULTO]"b\"c40","user":"u@example.test"}
+FALLO V03 [P] password='[SECRETO-OCULTO]
+ok    V04 [P] Host=postgres;Password=[SECRETO-OCULTO];Database=mailhub
+ok    V05 [P] PGPASSWORD=[SECRETO-OCULTO] psql -U mail_reader -d n8n
+ok    V06 [P] "Env": ["POSTGRES_USER=mailhub", "POSTGRES_PASSWORD=[SECRETO-OCULTO]", "TZ=UTC"]
+ok    V07 [P] https://h.example.test/cb?access_token=[SECRETO-OCULTO]&state=x
+ok    V08 [P] password = "[SECRETO-OCULTO]" ; token = '[SECRETO-OCULTO]'
+FALLO V09 [P] api_key=[SECRETO-OCULTO] resto
+ok    V10 [P] {"password":[SECRETO-OCULTO],"user":"x"}
+ok    V11 [P] MAIL_READER_PASSWORD=[SECRETO-OCULTO]
+ok    V12 [P] N8N_ENCRYPTION_KEY: [SECRETO-OCULTO]
+FALLO V13 [F] POSTGRES_PASSWORD=[SECRETO-OCULTO]&Amp47
+FALLO V14 [F] password=[SECRETO-OCULTO]"ke48
+FALLO C01 [P] "contraseÑa": "[SECRETO-OCULTO]"
+FALLO C02 [P] CONTRASEÑA=[SECRETO-OCULTO]
+FALLO C03 [P] contrasena=[SECRETO-OCULTO]
+FALLO C04 [P] mi_contraseÑa = [SECRETO-OCULTO]
+ok    E01 [N] DEMO@GMAIL.COM
+ok    E02 [N] cuentas: demo@gmail.com, demo@outlook.com.
+ok    E03 [P] [correo-oculto]
+FALLO E04 [P] [correo-oculto]
+FALLO E05 [P] [correo-oculto]
+ok    E06 [P] [correo-oculto]
+ok    E07 [P] [correo-oculto]
+ok    E08 [P] [correo-oculto]
+ok    E09 [N] fake@sub.example.test y fake@EXAMPLE.ORG; fake@example.net.
+ok    E10 [P] De: <[correo-oculto]>
+ok    E11 [P] [correo-oculto]
+ok    E12 [P] [correo-oculto]
+ok    S01 [N] http://localhost:5678/rest?email=fake@example.test
+ok    S02 [N] https://h.example.test:443/path
+ok    S03 [N] postgres://u@h:5432/db
+ok    S04 [N] ZIP con contraseÑa: nunca se intenta abrir
+ok    S05 [N] la clave: nunca se registra
+ok    S06 [N] SELECT count(*) FROM mail.emails WHERE account LIKE 'demo@%'
+ok    S07 [N] max_tokens=512 token_count: 3
+ok    S08 [N] mailhub-postgres-1   postgres:17   "docker-entrypoint.s..."   postgres   Up 2 hours (healthy)   5432/tcp
+ok    S09 [N] http://n8n:5678/webhook/abc?x=1
+ok    S10 [N] Bearer authentication
+ok    S11 [N] mail_reader sin escritura: GRANT SELECT ON mail.emails TO mail_reader;
+
+Rendimiento (entradas de 20000 caracteres):
+FALLO R01 5223 ms
+ok    R02 34 ms
+ok    R03 26 ms
+ok    R04 35 ms
+ok    R05 6 ms
+ok    R06 29 ms
+ok    R07 28 ms
+ok    R08 19 ms
+
+Resultado: 65 casos + 8 de rendimiento, 26 fallos.

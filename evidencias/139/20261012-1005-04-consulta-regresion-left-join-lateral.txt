@@ -1,0 +1,38 @@
+# Evidencia issue #139 paso 04
+# Comando: psql -U mail_reader: consulta 4.1 anterior frente a corregida (solo lectura)
+# Fecha: 2026-10-12 10:05:18 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 412796d (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+--- consulta anterior (pares correo-etiqueta; omite correos sin etiquetas)
+          account          | count |      array_agg      
+---------------------------+-------+---------------------
+ demo.gmail@example.test   |     2 | {factura,reenviado}
+ demo.m365@example.test    |     1 | {reenviado}
+ demo.outlook@example.test |     1 | {boletin}
+ fake.gmail@example.test   |     7 | {boletin,factura}
+ fake.m365@example.test    |     1 | {reenviado}
+ fake.outlook@example.test |     3 | {boletin,factura}
+(6 rows)
+
+--- consulta corregida (LEFT JOIN LATERAL + count(DISTINCT e.id))
+          account          | correos |      etiquetas      
+---------------------------+---------+---------------------
+ demo.gmail@example.test   |       2 | {factura,reenviado}
+ demo.m365@example.test    |       1 | {reenviado}
+ demo.outlook@example.test |       1 | {boletin}
+ fake.gmail@example.test   |      22 | {boletin,factura}
+ fake.m365@example.test    |       3 | {reenviado}
+ fake.outlook@example.test |       9 | {boletin,factura}
+(6 rows)
+
+--- control: correos por cuenta sin unnest
+          account          | correos 
+---------------------------+---------
+ demo.gmail@example.test   |       2
+ demo.m365@example.test    |       1
+ demo.outlook@example.test |       1
+ fake.gmail@example.test   |      22
+ fake.m365@example.test    |       3
+ fake.outlook@example.test |       9
+(6 rows)

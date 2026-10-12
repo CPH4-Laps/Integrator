@@ -1,0 +1,89 @@
+# Evidencia issue #256 paso 07
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-limites-repo.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-perf.ps1 (Resolve-Path scripts\qa\enmascarar.ps1)
+# Fecha: 2026-10-12 12:15:09 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 8b2aa5c
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+== Limites documentados (seccion 10) ==
+L1a  POSTGRES_PASSWORD: [SECRETO-OCULTO] pg con espacios  <- valor sin comillas con espacios: deja ver el resto
+L1b  POSTGRES_PASSWORD: [SECRETO-OCULTO]  <- secreto hex de new-env.ps1 (sin espacios): oculto entero
+L1c  "Env": ["POSTGRES_PASSWORD=[SECRETO-OCULTO]"]  <- docker inspect con secreto hex: oculto entero
+L2   dedupe_key: [SECRETO-OCULTO]  <- *_key no secreto: oculta de mas
+L3a  Contraseña: FakeL3  <- contrasena: sin comillas no se oculta
+L3b  ZIP con contraseña: nunca se intenta abrir  <- prosa intacta
+L4   postgres://u:123/abc@h/db  <- 1-5 cifras y / tomado como puerto
+L5   PGPASSWORD=[SECRETO-OCULTO];Modo=x psql  <- corte en ;nombre=
+L5b  PGPASSWORD=[SECRETO-OCULTO];Modo=x psql  <- secreto hex: oculto entero
+
+== Sobreenmascarado en el repo: archivos de texto versionados ==
+Archivos: 68 (sin evidencias/), lineas: 14548
+Lineas que el enmascarado nuevo altera: 142
+     6  docker-compose.yml
+     1  docs/plan-adjuntos-ia.md
+     5  docs/qa/estrategia-pruebas.md
+     2  docs/setup-oauth.md
+     4  README.md
+     5  scripts/add-gemini-credential.ps1
+     3  scripts/bootstrap.ps1
+     4  scripts/qa/enmascarar.ps1
+     1  scripts/set-mcp-token.ps1
+     2  sql/init.sql
+     3  tests/av/probar-antivirus.js
+    66  tests/qa/probar-enmascarado.ps1
+     2  tests/sql/probar-backup.js
+     2  tests/sql/probar-migraciones.js
+    18  workflows/01-ingesta-correo.json
+     1  workflows/02-normalizar-y-guardar.json
+    15  workflows/04-ejecutor-acciones.json
+     1  workflows/05-servidor-mcp.json
+     1  workflows/90-prueba-sin-cuentas.json
+Lineas donde la version nueva difiere de la anterior (3bcd90b): 15
+docs/qa/estrategia-pruebas.md:206
+   antes:   - los valores de `clave=valor`, `clave: valor` y `"clave": "valor"` cuando la clave es de tipo contraseña, secreto o token (`PGPASSWORD`, `*_PASSWORD`, `*_KEY`, `*_TOKEN`, `*SECRET`, `client_secret`, `refresh_token`, `N8N_ENCRYPTION_KEY`, `X-N8N-API-KEY`…), `contraseña=[SECRETO-OCULTO] y `"contraseña": [SECRETO-OCULTO], y opciones como `--password …`. Un valor entre comillas se oculta completo, aunque tenga espacios o `\"`; con una comilla de apertura sin cierre se oculta hasta el final de la línea; sin comillas, el valor sigue tras `,` o `;` (`Fake,Coma22`) salvo que detrás empiece otra clave (`Password=[SECRETO-OCULTO];Database=mailhub`);
+   ahora:   - los valores de `clave=valor`, `clave: valor` y `"clave": "valor"` cuando la clave es de tipo contraseña, secreto o token (`PGPASSWORD`, `*_PASSWORD`, `*_KEY`, `*_TOKEN`, `*SECRET`, `client_secret`, `refresh_token`, `N8N_ENCRYPTION_KEY`, `X-N8N-API-KEY`…), `contraseña=[SECRETO-OCULTO] y `"contraseña": [SECRETO-OCULTO], y opciones como `--password …`. Un valor entre comillas se oculta completo, aunque tenga espacios o `\"`; con una comilla de apertura sin cierre se oculta hasta el final de la línea; sin comillas, el valor sigue tras `,` o `;` (`Fake,Coma22`) salvo que detrás empiece otra clave (`Password=[SECRETO-OCULTO];Database=mailhub`);
+docs/qa/estrategia-pruebas.md:207
+   antes:   - las direcciones de correo fuera de `example.test`, `example.com`, `example.org` y `example.net` (y sus subdominios), salvo `demo@gmail.com` y `demo@outlook.com` exactos (cuentas del workflow 90). Un sufijo detrás, como en `[correo-oculto]` o `[correo-oculto]`, hace que se oculte.
+   ahora:   - las direcciones de correo fuera de `example.test`, `example.com`, `example.org` y `example.net` (y sus subdominios), salvo `demo@gmail.com` y `demo@outlook.com` exactos (cuentas del workflow 90). Un sufijo detrás, como en `[correo-oculto]` o `[correo-oculto]`, hace que se oculte.
+scripts/qa/enmascarar.ps1:77
+   antes:     # [correo-oculto] o [correo-oculto] se ocultan.
+   ahora:     # [correo-oculto] o [correo-oculto] se ocultan.
+tests/qa/probar-enmascarado.ps1:144
+   antes:     (P 'QA16 demo@gmail con sufijo de dominio' '[correo-oculto]' $C),
+   ahora:     (P 'QA16 demo@gmail con sufijo de dominio' '[correo-oculto]' $C),
+tests/qa/probar-enmascarado.ps1:145
+   antes:     (P 'QA17 demo@outlook con sufijo de dominio' '[correo-oculto]' $C),
+   ahora:     (P 'QA17 demo@outlook con sufijo de dominio' '[correo-oculto]' $C),
+tests/qa/probar-enmascarado.ps1:146
+   antes:     (P 'QA18 Dominio que empieza por example.com.' '[correo-oculto]' $C),
+   ahora:     (P 'QA18 Dominio que empieza por example.com.' '[correo-oculto]' $C),
+tests/qa/probar-enmascarado.ps1:147
+   antes:     (P 'QA19 URI con / en la clave sin codificar' 'postgres://u:[SECRETO-OCULTO]@h:5432/db' "postgres://u:[SECRETO-OCULTO]@h:5432/db"),
+   ahora:     (P 'QA19 URI con / en la clave sin codificar' 'postgres://u:[SECRETO-OCULTO]@h:5432/db' "postgres://u:[SECRETO-OCULTO]@h:5432/db"),
+tests/qa/probar-enmascarado.ps1:148
+   antes:     (P 'QA20 URI con @ en la clave sin codificar' 'postgres://u:[SECRETO-OCULTO]@h:5432/db' "postgres://u:[SECRETO-OCULTO]@h:5432/db"),
+   ahora:     (P 'QA20 URI con @ en la clave sin codificar' 'postgres://u:[SECRETO-OCULTO]@h:5432/db' "postgres://u:[SECRETO-OCULTO]@h:5432/db"),
+tests/qa/probar-enmascarado.ps1:150
+   antes:     (P 'QA22 Comilla escapada en JSON' '{"client_secret":"[SECRETO-OCULTO]"Esc25"}' "{`"client_secret`":`"$O`"}"),
+   ahora:     (P 'QA22 Comilla escapada en JSON' '{"client_secret":"[SECRETO-OCULTO]"}' "{`"client_secret`":`"$O`"}"),
+tests/qa/probar-enmascarado.ps1:151
+   antes:     (P 'QA23 Valor sin comillas con coma' 'PGPASSWORD=[SECRETO-OCULTO] psql' "PGPASSWORD=[SECRETO-OCULTO] psql"),
+   ahora:     (P 'QA23 Valor sin comillas con coma' 'PGPASSWORD=[SECRETO-OCULTO] psql' "PGPASSWORD=[SECRETO-OCULTO] psql"),
+tests/qa/probar-enmascarado.ps1:152
+   antes:     (P 'QA24 Valor sin comillas con punto y coma' 'PGPASSWORD=[SECRETO-OCULTO] psql' "PGPASSWORD=[SECRETO-OCULTO] psql"),
+   ahora:     (P 'QA24 Valor sin comillas con punto y coma' 'PGPASSWORD=[SECRETO-OCULTO] psql' "PGPASSWORD=[SECRETO-OCULTO] psql"),
+tests/qa/probar-enmascarado.ps1:159
+   antes:     (P 'example.org con sufijo' '[correo-oculto]' $C),
+   ahora:     (P 'example.org con sufijo' '[correo-oculto]' $C),
+tests/qa/probar-enmascarado.ps1:160
+   antes:     (P 'example.test con guion detras' '[correo-oculto]' $C),
+   ahora:     (P 'example.test con guion detras' '[correo-oculto]' $C),
+tests/qa/probar-enmascarado.ps1:164
+   antes:     (P 'URI con / y @ en la clave' 'postgresql://mail_app:[SECRETO-OCULTO]@postgres:5432/mailhub' "postgresql://mail_app:[SECRETO-OCULTO]@postgres:5432/mailhub"),
+   ahora:     (P 'URI con / y @ en la clave' 'postgresql://mail_app:[SECRETO-OCULTO]@postgres:5432/mailhub' "postgresql://mail_app:[SECRETO-OCULTO]@postgres:5432/mailhub"),
+tests/qa/probar-enmascarado.ps1:172
+   antes:     (P 'contrasena sin tilde' 'contrasena=[SECRETO-OCULTO]' "contrasena=[SECRETO-OCULTO]"),
+   ahora:     (P 'contrasena sin tilde' 'contrasena=[SECRETO-OCULTO]' "contrasena=[SECRETO-OCULTO]"),
+Lineas alteradas en workflows/ o sql/: workflows/02-normalizar-y-guardar.json=1, workflows/90-prueba-sin-cuentas.json=1, sql/init.sql=2, workflows/01-ingesta-correo.json=18, workflows/05-servidor-mcp.json=1, workflows/04-ejecutor-acciones.json=15
+workflows minificados (424569 car.): 506 ms
+700 URLs pegadas sin espacios (20300 car.): 22 ms
