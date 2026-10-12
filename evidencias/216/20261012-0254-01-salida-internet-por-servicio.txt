@@ -1,0 +1,44 @@
+# Evidencia issue #216 paso 01
+# Comando: CP-39-03: salida a Internet de n8n, clamd, clamav-rest y freshclam
+# Fecha: 2026-10-12 02:54:52 -05:00
+# Rama: HEAD  Commit: be1849d
+# Secretos y correos fuera de example.* enmascarados.
+
+## n8n (mailhub-n8n-1): conserva su salida a Internet tras unirse a av_net
+{"prueba":"dns","host":"database.clamav.net","ips":["104.18.203.90","104.17.196.15",...]}
+{"prueba":"tcp","destino":"database.clamav.net:443","ms":33,"conecta":true}
+{"prueba":"tcp","destino":"1.1.1.1:443","ms":12,"conecta":true}
+{"prueba":"tcp","destino":"postgres:5432","ms":3,"conecta":true}
+
+## clamd (mailhub-clamd-1, solo mailhub_clamd_net, internal=true)
+--- nslookup database.clamav.net
+** server can't find database.clamav.net: SERVFAIL
+--- wget https://database.clamav.net/ (5 s)
+wget: bad address 'database.clamav.net'
+rc=1
+--- wget http://1.1.1.1/ (IP directa, 5 s)
+wget: can't connect to remote host (1.1.1.1): Network unreachable
+rc=1
+--- nc n8n 5678 / postgres 5432
+nc: bad address 'n8n'         -> n8n:5678 no conecta
+nc: bad address 'postgres'    -> postgres:5432 no conecta
+
+## clamav-rest (mailhub-clamav-rest-1, mailhub_av_net + mailhub_clamd_net, ambas internal=true)
+dns database.clamav.net EAI_AGAIN
+1.1.1.1:443 ENETUNREACH
+database.clamav.net:443 EAI_AGAIN
+clamd:3310 CONECTA            (su unico destino previsto)
+n8n:5678 CONECTA              (comparten av_net, por diseno)
+postgres:5432 EAI_AGAIN
+
+## freshclam (mailhub-freshclam-1, solo mailhub_clam_egress, internal=false)
+--- nslookup database.clamav.net
+Address: 104.18.203.90
+--- wget https://database.clamav.net/ (5 s)
+wget: server returned error: HTTP/1.1 403 Forbidden     (responde el CDN: hay conexion; la raiz no se sirve)
+--- wget http://1.1.1.1/ (IP directa, 5 s)
+rc=0
+--- nc n8n 5678 / postgres 5432
+nc: bad address 'n8n'         -> n8n:5678 no conecta
+nc: bad address 'postgres'    -> postgres:5432 no conecta
+(y descargo daily 28151, main 63 y bytecode 339: ver CP-39-01)

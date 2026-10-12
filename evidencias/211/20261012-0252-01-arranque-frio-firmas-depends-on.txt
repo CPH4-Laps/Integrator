@@ -1,0 +1,76 @@
+# Evidencia issue #211 paso 01
+# Comando: CP-39-01: docker compose --profile av up -d en el stack real (frio)
+# Fecha: 2026-10-12 02:52:17 -05:00
+# Rama: HEAD  Commit: be1849d
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker compose --profile av up -d   (02:50:32; volumen mailhub_clam_db no existia: arranque en frio con descarga)
+up -d devolvio a los 44 s; los tres "healthy" a los 54 s
+
+PS> docker ps (servicios av)
+mailhub-clamav-rest-1  benzino77/clamav-rest-api:1.6.16  Up 28 seconds (healthy)
+mailhub-clamd-1  clamav/clamav:1.5.4_base  Up 59 seconds (healthy)
+mailhub-freshclam-1  clamav/clamav:1.5.4_base  Up About a minute (healthy)
+mailhub-n8n-1  docker.n8n.io/n8nio/n8n:2.42.6  Up 2 minutes
+mailhub-prueba-08-b0e204-clamav-rest-1  benzino77/clamav-rest-api:1.6.16  Up About a minute (healthy)
+mailhub-prueba-08-b0e204-n8n-1  docker.n8n.io/n8nio/n8n:2.42.6  Up 2 minutes
+mailhub-prueba-08-b0e204-clamd-1  clamav/clamav:1.5.4_base  Up 2 minutes (healthy)
+mailhub-prueba-08-b0e204-postgres-1  postgres:17-alpine  Up 2 minutes (healthy)
+mailhub-prueba-08-b0e204-freshclam-1  clamav/clamav:1.5.4_base  Up 2 minutes (healthy)
+mailhub-ollama-1  ollama/ollama:latest  Up 11 hours
+mailhub-postgres-1  postgres:17-alpine  Up 11 hours (healthy)
+
+PS> docker compose logs freshclam (lineas de descarga)
+Updating initial database
+ClamAV update process started at Mon Oct 12 07:50:34 2026
+daily database available for download (remote version: 28151)
+Testing database: '/var/lib/clamav/tmp.483efcf7d8/daily.cvd' ...
+Database test passed.
+daily.cvd updated (version: 28151, sigs: 355760, f-level: 90, builder: svc.clamav-publisher)
+main database available for download (remote version: 63)
+Testing database: '/var/lib/clamav/tmp.483efcf7d8/main.cvd' ...
+Database test passed.
+main.cvd updated (version: 63, sigs: 3287027, f-level: 90, builder: tomjudge)
+bytecode database available for download (remote version: 339)
+Testing database: '/var/lib/clamav/tmp.483efcf7d8/bytecode.cvd' ...
+Database test passed.
+bytecode.cvd updated (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+ClamAV update process started at Mon Oct 12 07:50:41 2026
+daily.cvd database is up-to-date (version: 28151, sigs: 355760, f-level: 90, builder: svc.clamav-publisher)
+main.cvd database is up-to-date (version: 63, sigs: 3287027, f-level: 90, builder: tomjudge)
+bytecode.cvd database is up-to-date (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+
+PS> ls -l del volumen clam_db (desde freshclam)
+total 110200
+-rw-r--r--    1 clamav   clamav        9078 Oct 12 07:50 bytecode-339.cvd.sign
+-rw-r--r--    1 clamav   clamav      281702 Oct 12 07:50 bytecode.cvd
+-rw-r--r--    1 clamav   clamav        9078 Oct 12 07:50 daily-28151.cvd.sign
+-rw-r--r--    1 clamav   clamav    23442295 Oct 12 07:50 daily.cvd
+-rw-r--r--    1 clamav   clamav          90 Oct 12 07:50 freshclam.dat
+-rw-r--r--    1 clamav   clamav        9078 Oct 12 07:50 main-63.cvd.sign
+-rw-r--r--    1 clamav   clamav    89072577 Oct 12 07:50 main.cvd
+107.6M    /var/lib/clamav
+
+PS> docker compose config: depends_on de clamd y clamav-rest
+  clamav-rest:
+      clamd:
+        condition: service_healthy
+        required: true
+  clamd:
+      freshclam:
+        condition: service_healthy
+        required: true
+
+PS> clamd: logs de arranque
+Starting ClamAV
+Mon Oct 12 07:51:11 2026 -> Limits: Global size limit set to 104857600 bytes.
+Mon Oct 12 07:51:11 2026 -> Limits: File size limit set to 104857600 bytes.
+Mon Oct 12 07:51:11 2026 -> Limits: Recursion level limit set to 10.
+Mon Oct 12 07:51:11 2026 -> Limits: Files limit set to 1000.
+Mon Oct 12 07:51:11 2026 -> Archive support enabled.
+(socket de clamd listo tras 26 reintentos de 1 s mientras carga ~3,6 M firmas)
+
+PS> docker inspect StartedAt / healthy
+freshclam StartedAt=2026-10-12T07:50:34.021864057Z health=healthy
+clamd StartedAt=2026-10-12T07:50:44.946214736Z health=healthy
+clamav-rest StartedAt=2026-10-12T07:51:15.86175529Z health=healthy

@@ -1,0 +1,12 @@
+# Evidencia issue #213 paso 01
+# Comando: CP-39-02: GET /api/v1/version desde mailhub-n8n-1
+# Fecha: 2026-10-12 02:54:48 -05:00
+# Rama: HEAD  Commit: be1849d
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker exec mailhub-n8n-1 node /tmp/qa39/sonda.js      # desde el contenedor REAL de n8n (redes mailhub_default + mailhub_av_net)
+{"prueba":"GET http://clamav-rest:8080/api/v1/version","http":200,"cuerpo":{"success":true,"data":{"version":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026\n"}}}
+
+Motor: ClamAV 1.5.4
+Base:  28151 (daily.cvd 28151, main.cvd 63, bytecode.cvd 339; las descargo freshclam a las 07:50 UTC)
+Fecha de la base: Mon Oct 12 06:24:02 2026

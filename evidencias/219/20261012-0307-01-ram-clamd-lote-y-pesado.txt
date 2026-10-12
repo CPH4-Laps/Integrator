@@ -1,0 +1,22 @@
+# Evidencia issue #219 paso 01
+# Comando: CP-39-06: RAM de clamd y clamav-rest durante lote 1000x8 y pesado 4
+# Fecha: 2026-10-12 03:07:17 -05:00
+# Rama: HEAD  Commit: be1849d
+# Secretos y correos fuera de example.* enmascarados.
+
+Reposo (docker stats --no-stream, tras arrancar en frio):
+mailhub-freshclam-1=113.5MiB / 1.5GiB | mailhub-clamd-1=950.5MiB / 2.5GiB | mailhub-clamav-rest-1=43.64MiB / 256MiB
+
+PS> docker stats --format "{{.Name}};{{.MemUsage}}" mailhub-clamd-1 mailhub-clamav-rest-1   (continuo, ~1 muestra/s)
+PS> docker exec ... mailhub-n8n-1 node /tmp/qa39/cliente.js http://clamav-rest:8080 lote 1000 8
+{"caso":"lote","total":1000,"concurrencia":8,"fallos":0,"ms_total":5039,"ms_mediana":35,"ms_p95":66}
+PS> docker exec ... mailhub-n8n-1 node /tmp/qa39/cliente.js http://clamav-rest:8080 pesado 4      # 4 ZIP de 90 MiB descomprimidos a la vez
+{"caso":"pesado","concurrencia":4,"ms_total":12197,"resultados":[{"http":200,"ms":11420,"apto":true},{"http":200,"ms":6012,"apto":true},{"http":200,"ms":5625,"apto":true},{"http":200,"ms":12075,"apto":true}]}
+
+clamd:       pico 1.205 MiB, minimo 951 MiB, 202 muestras   (limite del contenedor 2.560 MiB; criterio < 3 GB)
+clamav-rest: pico 60 MiB, minimo 57 MiB, 202 muestras      (limite 256 MiB)
+clamd oom=false restarts=0 health=healthy
+clamav-rest oom=false restarts=0 health=healthy
+
+Ejecucion anterior (lote 200 8 + pesado 4, muestreo cada ~3 s): clamd pico 1.151 MiB; lote 200: 0 fallos, mediana 38 ms, p95 72 ms.
+Nota: durante la medida tambien corria otro stack efimero ajeno (mailhub-prueba-08-b0e204-*); no afecta a la memoria por contenedor.
