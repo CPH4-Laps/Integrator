@@ -386,7 +386,7 @@ Credenciales: no hacen falta nuevas. Se reutilizan `mailhubPgApp0001` (escritura
 | C3 | `02 Normalizar y guardar` → `Normalizar` | Corregir `has_attachments`: en Gmail, `true` si hay binarios no inline o si la cabecera es `multipart/mixed`; en Outlook, mantener `hasAttachments` y sumar los binarios inline cuando se descarguen. Conservar `binary` en la salida y añadir `attachments_meta` (nombre, MIME declarado, tamaño, inline, `cid`). | 1 | Hoy `m.attachments` es `undefined` en la salida raw de Gmail y el valor queda siempre `false` **[A]**. |
 | C4 | `01 Ingesta de correo` → cada trigger | `options.downloadAttachments = true` (y `attachmentPrefix` en Gmail) **[P]**. | 2 | Sin esto no llegan binarios. En Gmail con `simple: false` el mensaje completo ya se descarga para parsearlo, así que el coste extra es bajo **[P]**. |
 | C5 | `02` | Nodo nuevo «Guardar adjuntos» (Execute Workflow → `mhAdjGuardar0008`) tras «Guardar en bandeja», solo con `inserted = true` y binarios, con `onError: continueRegularOutput`. Como el nodo Postgres no propaga binarios, un Code recupera `binary` de `Normalizar` por `pairedItem` **[P]**. | 2 | Un fallo con adjuntos no debe frenar la ingesta ni las reglas. |
-| C6 | Función `mail.claim_actions` (la usa `04`; su JSON no cambia) | `CREATE OR REPLACE` en una migración, añadiendo `AND (a.action <> 'forward' OR mail.attachments_safe(a.email_id))`. | 2 | `03` encola reenvíos antes de que el antivirus termine; así quedan retenidos hasta que todo esté limpio, y `finish_attachment` los bloquea si hay infección. |
+| C6 | Función `mail.claim_actions` (la usa `04`; su JSON no cambia) | `CREATE OR REPLACE` en una migración, añadiendo `AND (a.action <> 'forward' OR mail.attachments_safe(a.email_id))`. Hecho en `sql/migrations/004-antivirus-reenvios.sql` (#51) con un filtro distinto: retiene el reenvío mientras algún adjunto **registrado** (fila de `mail.attachments`) no tenga veredicto limpio; un correo sin filas se reenvía como antes aunque `has_attachments` sea `true` (#200), así la 004 no rompe nada aunque 08 no esté conectado. `mail.attachments_safe` (001) no cambia. | 2 | `03` encola reenvíos antes de que el antivirus termine; así quedan retenidos hasta que todo esté limpio, y `finish_attachment` los bloquea si hay infección. |
 | C7 | `docker-compose.yml` | Servicios nuevos `clamd`, `freshclam`, `clamav-rest`, `tika`; redes `av_net`/`ai_net` (`internal: true`) y `clam_egress`; volúmenes `mail_files`, `clam_db`. | 2 | Ver el borrador más abajo. |
 | C8 | `docker-compose.yml` → `postgres` | Imagen con pgvector (sección 3.4). | 4 | Búsqueda semántica. |
 | C9 (opcional) | `05` / `06` | Añadir herramientas de extracciones y búsqueda semántica (alternativa a crear `15`). | 4 | Menos workflows, pero toca piezas existentes. |
@@ -634,14 +634,32 @@ Entrada al modelo: el *system prompt* fija que el contenido es dato no confiable
 | `is_infected: false` | `clean` |
 | Firma `Heuristics.Encrypted.*` (requiere `AlertEncrypted yes`) | `unscannable` / `encrypted` (PDF o ZIP con contraseña: nunca se intenta abrir) |
 | Firma `Heuristics.Limits.Exceeded*` (requiere `AlertExceedsMax yes`) | `unscannable` / `limits_exceeded` |
-| Firma `Heuristics.OLE2.ContainsMacros` (requiere `AlertOLE2Macros yes`) | `infected` / `macros` (decisión D6) |
+| Firma `Heuristics.OLE2.ContainsMacros` (requiere `AlertOLE2Macros yes`; ClamAV 1.5.4 la da como `Heuristics.OLE2.ContainsMacros.VBA`, así que 09 compara por prefijo) | `infected` / `macros` (decisión D6) |
 | Cualquier otra firma, incluida `Heuristics.Phishing.*` | `infected` |
 | 413 o tamaño excedido | `unscannable` / `too_large` |
-| Timeout, 5xx, conexión rechazada, `success: false` o `is_infected: null` | vuelve a `pending` (reintento con espera); a los 5 intentos → `error`. **Nunca `clean`.** |
+| Timeout, 5xx o conexión rechazada | caída del antivirus si `GET /api/v1/version` tampoco responde (vuelve a `pending` sin gastar intento); si responde, fallo del archivo (a los 5 → `error` / `escaneo_fallido`). **Nunca `clean`.** |
+| Otra respuesta (`success: false`, `is_infected: null`, 4xx) | fallo del archivo: vuelve a `pending`; a los 5 intentos → `error` / `escaneo_fallido`. **Nunca `clean`.** |
 
 Regla de 09 (fail-closed, comprobada en #39): **solo** `HTTP 200` + `success === true` + `is_infected === false` es `clean`; cualquier otra combinación no lo es. Con `clamd` parado, `clamav-rest` responde 500 a todo (y su healthcheck pasa a `unhealthy`); con `clamav-rest` parado, la conexión falla. Si el `/tmp` de `clamd` se llena, el escaneo da `ERROR` y también 500. Un archivo de 0 bytes lo da por limpio `clamav-rest-api` sin consultar a `clamd` (no puede contener nada).
 
-- **Cuarentena (`infected`):** no se procesa, se crea una alerta en `mail.notifications` (`rule = 'antivirus'`, visible en la herramienta MCP `alertas_recientes`), los reenvíos de ese correo quedan bloqueados (C6 + `finish_attachment`) y el binario se **neutraliza** al momento sobrescribiéndolo con 0 bytes mediante *Read/Write Files from Disk* **[P]** (n8n 2.x no tiene nodo para borrar sin Execute Command). El original sigue en el buzón si hiciera falta revisar un falso positivo.
+Cómo lo aplica 09 (#48), además de la tabla:
+
+| Caso | Estado / motivo |
+|---|---|
+| Archivo de 0 bytes (y `sha256` del vacío) | `clean` / `empty`, decidido en 09 sin preguntar al antivirus |
+| Tamaño o `sha256` en disco distintos de los registrados | `error` / `integridad` |
+| Sin archivo, `storage_path` nula o con caracteres fuera de `[A-Za-z0-9_.-]` y `/` (el nodo de lectura usa patrones glob) | `error` / `sin_binario` |
+| Mismo `sha256` y tamaño con un escaneo limpio de hace < 24 h | `clean` / `dedupe_24h` (`mail.reuse_clean_scan`, que copia el `av_scanned_at` del escaneo original: encadenar reutilizaciones no alarga la ventana) |
+| Antivirus caído (sin respuesta a la versión antes de reservar) | no se reserva nada: los adjuntos siguen `pending` sin gastar intentos |
+| `clamav-rest` corta la conexión antes de responder (`EPIPE`, `ECONNRESET`, `socket hang up`; #231) | se reenvía una vez por una conexión nueva sin gastar el intento; si vuelve a cortarse, sigue las dos filas siguientes. Todas las llamadas van con `Connection: close`, sin reutilizar conexiones keep-alive |
+| Escaneo sin respuesta o 5xx y la versión tampoco responde después | `pending` sin gastar el intento (`mail.finish_scan` con `deferred`) y el antivirus queda marcado caído |
+| Escaneo sin respuesta o 5xx con la versión respondiendo | fallo del archivo: `pending`; al quinto intento, `error` / `escaneo_fallido` |
+| Ya no está el escaneo de referencia de `dedupe_24h` (carrera) | `pending` sin gastar el intento; se escanea en la siguiente ejecución |
+| Archivo compartido por varios adjuntos (08 lo nombra por `sha256`) | mismo contenido y mismo veredicto: si es `infected`, vaciarlo es correcto para todos (comprobado en `probar-09.js`) |
+
+**Caída del antivirus (#200).** `mail.av_service` (una fila) guarda desde cuándo está caído, los fallos seguidos y cuándo toca volver a comprobarlo. 09 empieza con `mail.av_wait_state()`: si está caído y dentro de la espera, termina sin consultar `clamav-rest` ni reservar. Si no, pregunta la versión y lo anota con `mail.av_report`: con respuesta vuelve a disponible; sin ella suma un fallo y fija la espera en `base * 2^(fallos-1)` minutos con tope (5, 10, 20, 40 y 60 min con los valores del nodo `Config`). Con 13 cada 15 min, el antivirus se vuelve a probar a los 15, 30, 60, 105 min, etc., y los adjuntos pasan solos a `clean`/`infected` en la primera ejecución tras volver (hasta 60 min de retraso). La alerta `antivirus_no_disponible` (`email_id NULL`) sale al caer y luego como mucho una vez por hora mientras dure. Riesgo residual: un archivo que tumbe a `clamd` al escanearlo cuenta como caída y no gasta intentos; la espera creciente limita a uno los intentos por periodo, y la alerta horaria lo hace visible. La alerta `antivirus_firmas_desactualizadas` la crea `mail.check_av_signatures` (migración 004) con `email_id NULL`, como mucho una cada 24 h; la herramienta MCP `alertas_recientes` todavía no muestra las alertas sin correo (#199).
+
+- **Cuarentena (`infected`):** no se procesa, se crea una alerta en `mail.notifications` (`rule = 'antivirus'`, visible en la herramienta MCP `alertas_recientes`), los reenvíos de ese correo quedan bloqueados (C6 + `finish_attachment`) y el binario se **neutraliza** al momento sobrescribiéndolo con 0 bytes mediante *Read/Write Files from Disk* **[V]** (#48) (n8n 2.x no tiene nodo para borrar sin Execute Command). El original sigue en el buzón si hiciera falta revisar un falso positivo.
 - **No escaneables (`unscannable`):** alerta, sin parsing, binario conservado 7 días para revisión manual y luego neutralizado.
 - **Frescura de firmas:** 09 lee `GET /api/v1/version`, que devuelve la cadena de versión del motor, la base y su fecha, y la guarda en `av_engine`. Si la base tiene más de 3 días, crea una alerta `antivirus_firmas_desactualizadas`.
 - **Deduplicación:** un `sha256` escaneado `clean` en las últimas 24 h no se reescanea. Pasado ese tiempo se vuelve a escanear (escanear es barato y las firmas nuevas pueden detectar lo que antes no). El texto extraído sí se reutiliza siempre.
@@ -694,7 +712,7 @@ Aplicado en `config/clamav/clamd.conf` (#39) con dos cambios sobre la propuesta,
 
 | Fase | Recurso | Límite por ejecución |
 |---|---|---|
-| 09 Antivirus | CPU | 200 archivos |
+| 09 Antivirus | CPU | 50 archivos (hasta 200 en su nodo `Config`: cada binario leído se copia al almacén de binarios de n8n mientras dura la ejecución) |
 | 10a Tika | CPU | 50 documentos |
 | 10b OCR (`glm-ocr`) | GPU | 40 páginas |
 | 10c Visión (`qwen3.5:4b`) | GPU | 15 imágenes |
@@ -781,6 +799,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 | `extracted_text`, `mail.extractions`, `mail.chunks` | Mientras exista el correo (`ON DELETE CASCADE`) |
 
 - n8n 2.x no tiene nodo de borrado sin Execute Command. Opciones: (a) neutralizar sobrescribiendo con 0 bytes (recomendada, sin privilegios extra); (b) un contenedor «janitor» mínimo con `find -delete` sobre el volumen; (c) `NODE_FUNCTION_ALLOW_BUILTIN=fs` (no recomendada). Decisión D15.
+- Implementado en 09 (#48): al final de cada ejecución, una rama sobrescribe con 0 bytes los binarios `infected` y `blocked` con *Read/Write Files from Disk* y deja `storage_path = NULL` (`mail.attachment_neutralized`) para no repetirlo; si la escritura falla, se reintenta en la siguiente. Si dos adjuntos compartieran archivo, neutralizar uno vaciaría el del otro: 08 debe guardar un archivo por adjunto (o 10 comprobar el `sha256` antes de extraer).
 - Ejecuciones de n8n: `EXECUTIONS_DATA_SAVE_ON_SUCCESS=none` ya evita guardar binarios de las exitosas. Las fallidas se guardan hasta 168 h y **pueden contener adjuntos**: tenerlo en cuenta.
 - Las copias de seguridad de Postgres pasan a contener texto de adjuntos: deben guardarse cifradas.
 - Los logs no deben incluir contenido de correos ni adjuntos (solo `id`, `sha256` y estados).
@@ -860,7 +879,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 - **Vulnerabilidades en parsers** (Tika, PDFBox, POI): mitigadas con aislamiento sin red y actualizaciones, no eliminadas.
 - **Wrapper con un solo mantenedor:** el plan B (microservicio propio) está descrito.
 - **Datos sensibles en Postgres y en las copias:** el texto de adjuntos amplía el impacto de una fuga → copias cifradas y roles mínimos.
-- **Carrera entre `03` y el antivirus:** cubierta por C6. Si 08 falla, el reenvío queda retenido y `14` avisa pasada 1 h.
+- **Carrera entre `03` y el antivirus:** cubierta por C6 si 02 llama a 08 antes de 03 (#56): las filas de adjuntos existen antes de que se encole el reenvío. Si 08 falla sin registrar nada, el correo no tiene filas y su reenvío sale como antes de la 004 (sin escanear); por eso 08 (#44) debe registrar como `unscannable` lo que no pueda guardar, y solo quede expuesto un fallo total de 08 (p. ej. sin base de datos, y entonces tampoco hay reenvíos).
 
 ---
 
