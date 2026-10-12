@@ -761,6 +761,24 @@ Aplicado en `config/clamav/clamd.conf` (#39) con dos cambios sobre la propuesta,
 
 Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo pendiente pasa al siguiente lote. Las fases GPU van en orden (OCR → visión/LLM → embeddings) para cambiar de modelo como mucho 3 veces por lote. Con `OLLAMA_MAX_LOADED_MODELS=1`, Ollama descarga un modelo antes de cargar otro. Opcional: un modo nocturno (01:00–06:00) para el histórico, con límites mayores.
 
+**Implementación (`13-orquestador-lotes.json`, #65) [V].** El orquestador no necesita migración nueva: usa `mail.try_lease` y `mail.batch_runs` de la 001, con `mail_app`. Funciona así:
+
+- **Lease.** Toma el lease `orquestador_lotes` durante 20 min. Si no lo consigue, termina sin hacer nada.
+- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, desde, hacia, lote, max}`). Hoy solo tiene `09`, con rondas de 50 y un máximo de 200 por lote; `10`, `11` y `12` se añaden ahí. En cada ronda:
+  1. cuenta lo que reservaría `claim_attachments(desde, hacia)`, incluido lo atascado más de 30 min;
+  2. llama al workflow con `{lote}` y espera a que termine;
+  3. vuelve a contar.
+- **Paradas de cada fase.**
+  - `sin_trabajo`: no queda nada pendiente.
+  - `limite_fase`: ya pidió `max`.
+  - `sin_avance`: la ronda no redujo lo pendiente; por ejemplo, todos los archivos fallaron y volvieron a `pending`.
+  - `antivirus_en_espera`: lo mismo, pero con `mail.av_service` en espera.
+  - `presupuesto`: pasados los 12 min no empieza ninguna ronda más, tampoco de las fases siguientes. La ronda en curso termina, y el lease de 20 min la cubre.
+- **El antivirus caído es cosa de 09.** 13 no lo comprueba antes de llamarlo, así que 09 sigue gestionando la espera creciente y la alerta horaria.
+- **Cierre.** Escribe `last_finished` y `last_stats` y suelta el lease, pero solo si `last_started` sigue siendo el de esta ejecución: si el lease caducó y lo tomó otra, no la pisa. `last_stats` contiene `inicio`, `duracion_s` y, por fase, `rondas`, `pedidos`, `pendientes_al_empezar`, `motivo`, `pendientes` y, en 09, los `veredictos` de este lote.
+- **Publicación.** `bootstrap.ps1` no publica 13: con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora.
+- **Prueba.** `tests/av/probar-13.js`.
+
 Qué correos pasan por el LLM (decisión D9). Propuesta: correos nuevos de los últimos 30 días que no tengan etiqueta `newsletter`/`promo` de `03`, más todos los que traigan adjuntos.
 
 ### 8.2 VRAM (RTX 4050 Laptop, 6 GB) **[E]**
