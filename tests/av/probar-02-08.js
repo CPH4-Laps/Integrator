@@ -123,15 +123,26 @@ const accionesManifiesto = (esc) => JSON.stringify((esc.esperado.acciones || [])
 const accionesBd = (c) => JSON.stringify(c.acciones.map((x) => ({ action: x.action, payload: x.payload ?? {} })));
 
 // 92 con otros message_id, para tener correos nuevos sin borrar los anteriores.
-function arnesFallo() {
+// El correo M365 con hasAttachments=true y solo una imagen inline descargada pasa a la cuenta Outlook personal: así hay
+// un Outlook con solo inline que sí puede reenviar (M365 nunca reenvía).
+function arnesFallo(idOutlookInline) {
   const w = JSON.parse(W92);
   w.id = ID.fallo;
   w.name = 'zz Prueba 92 con ids nuevos (#56)';
   w.nodes = w.nodes.filter((n) => n.type !== 'n8n-nodes-base.stickyNote');
   w.nodes.push({ id: '92f00000-0092-4000-8000-000000000001', name: 'Ids nuevos', type: 'n8n-nodes-base.code', typeVersion: 2, position: [0, 300],
-    parameters: { jsCode: "return $input.all().map((i) => ({ json: { ...i.json, id: 'fallo-' + i.json.id }, ...(i.binary ? { binary: i.binary } : {}) }));" } });
+    parameters: { jsCode: `const personal = ${JSON.stringify(idOutlookInline)};\n`
+      + "return $input.all().map((i) => ({ json: { ...i.json, id: 'fallo-' + i.json.id,\n"
+      + "  ...(i.json.id === personal ? { _account: 'fake.outlook@example.test', _account_kind: 'personal' } : {}) }, ...(i.binary ? { binary: i.binary } : {}) }));" } });
   w.connections['Correos fake'] = { main: [[{ node: 'Ids nuevos', type: 'main', index: 0 }]] };
   w.connections['Ids nuevos'] = { main: [[{ node: 'Normalizar y guardar', type: 'main', index: 0 }]] };
+  return w;
+}
+// 08 con el mismo id que falla en su primer nodo, antes de registrar ni anunciar nada.
+function w08Roto() {
+  const w = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '08-guardar-adjuntos.json'), 'utf8'));
+  const n = w.nodes.find((x) => x.name === 'Separar adjuntos');
+  n.parameters.jsCode = `throw new Error('08 roto a proposito (prueba #56)');\n${n.parameters.jsCode}`;
   return w;
 }
 
@@ -164,9 +175,15 @@ const pasos = {
       && g.onError === 'continueRegularOutput' && g.alwaysOutputData === true,
     '02: Guardar adjuntos llama a 08 por correo, espera y sigue si falla (onError continueRegularOutput)', JSON.stringify(g && { ...g.parameters, onError: g.onError }));
     const sig = (n, i = 0) => (w02.connections[n]?.main?.[i] ?? []).map((x) => x.node).join(',');
-    ok(sig('Solo nuevos') === 'Con adjuntos' && sig('Con adjuntos', 0) === 'Preparar adjuntos' && sig('Con adjuntos', 1) === 'Aplicar reglas'
+    ok(sig('Solo nuevos') === 'Con adjuntos' && sig('Con adjuntos', 0) === 'Anunciar partes' && sig('Anunciar partes') === 'Preparar adjuntos'
+      && sig('Con adjuntos', 1) === 'Aplicar reglas'
       && sig('Preparar adjuntos') === 'Guardar adjuntos' && sig('Guardar adjuntos') === 'Seguir con reglas' && sig('Seguir con reglas') === 'Aplicar reglas',
-    '02: Solo nuevos -> Con adjuntos -> (si) Preparar -> Guardar adjuntos (08) -> Seguir con reglas -> 03; (no) -> 03 directamente');
+    '02: Solo nuevos -> Con adjuntos -> (si) Anunciar partes -> Preparar -> Guardar adjuntos (08) -> Seguir con reglas -> 03; (no) -> 03 directamente');
+    const an = w02.nodes.find((n) => n.name === 'Anunciar partes');
+    ok(an && an.credentials?.postgres?.id === 'mailhubPgApp0001' && /mail\.register_attachments\(\$1::jsonb\)/.test(an.parameters.query)
+      && /parts: Math\.min\(\(\$\('Normalizar'\)\.item\.json\.attachments_meta \|\| \[\]\)\.length, 100\), attachments: \[\]/.test(an.parameters.options.queryReplacement)
+      && !an.onError,
+    '02: Anunciar partes registra con mail_app las partes de attachments_meta (inline incluidos) antes de 08; si falla, 02 para antes de 03');
   },
 
   async levantar() {
@@ -279,15 +296,22 @@ const pasos = {
   },
 
   async fallo08() {
-    log('\n## 08 falla (sin permiso para register_attachments): 02 y 03 siguen');
-    await valor(`REVOKE EXECUTE ON FUNCTION mail.register_attachments(jsonb) FROM mail_app;`);
-    const archivo = path.join(TMP, 'arnes-fallo.json');
-    fs.writeFileSync(archivo, JSON.stringify(arnesFallo()));
-    await docker(['cp', archivo, `${C.n8n}:/tmp/arnes-fallo.json`]);
-    const imp = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/tmp/arnes-fallo.json']);
-    if (imp.status !== 0) throw new Error(`import del arnes: ${imp.err}`);
+    log('\n## 08 falla en su primer nodo, antes de anunciar ni registrar nada: 02 y 03 siguen');
+    const escOutlook = ESCENARIOS.find((e) => e.id === 'ADJ-OUTLOOK-INCOH-01');
+    const importar = async (nombre, w) => {
+      const archivo = path.join(TMP, `${nombre}.json`);
+      fs.writeFileSync(archivo, JSON.stringify(w));
+      await docker(['cp', archivo, `${C.n8n}:/tmp/${nombre}.json`]);
+      const imp = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/tmp/${nombre}.json`]);
+      if (imp.status !== 0) throw new Error(`import de ${nombre}: ${imp.err}`);
+    };
+    await importar('arnes-fallo', arnesFallo(escOutlook.message_id));
+    await importar('08-roto', w08Roto());
+    await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w08}`]);
     const r = await nExecute(ID.fallo);
-    await valor(`GRANT EXECUTE ON FUNCTION mail.register_attachments(jsonb) TO mail_app;`);
+    const rest = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/import/workflows/08-guardar-adjuntos.json']);
+    const pub = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w08}`]);
+    ok(rest.status === 0 && pub.status === 0, '08 del repo restaurado y publicado tras la prueba', rest.err + pub.err);
     const correos = await correosDe('fallo-');
     const con = ESCENARIOS.filter((e) => conBinarios(e).length);
     const ej = await ejecuciones(ID.w08);
@@ -298,19 +322,27 @@ const pasos = {
     for (const esc of ESCENARIOS) {
       const c = correos[esc.message_id];
       if (!c) continue;
-      if (c.adjuntos !== 0 || c.partes !== null) difs.push(`${esc.id}: ${c.adjuntos} filas, partes ${c.partes}`);
+      const partes = conBinarios(esc).length || null;
+      if (c.adjuntos !== 0 || c.partes !== partes) difs.push(`${esc.id}: ${c.adjuntos} filas, partes ${c.partes}, esperadas ${partes}`);
       if (accionesBd(c) !== accionesManifiesto(esc)) difs.push(`${esc.id}: acciones ${accionesBd(c)}, esperadas ${accionesManifiesto(esc)}`);
     }
-    ok(difs.length === 0, 'sin filas de adjuntos y 03 aplica las mismas acciones que con 08 funcionando', difs.join('\n'));
+    ok(difs.length === 0, 'sin filas de adjuntos, con las partes que anuncio 02 antes de llamar a 08 (inline incluidos) y las mismas acciones de 03',
+      difs.join('\n'));
 
     log('\n## Reenvios de esos correos (como los encola 03), con el modo estricto activo');
     const cuenta = 'fake.gmail@example.test';
     const pdf = correos[ESCENARIOS.find((e) => e.id === 'ADJ-PDF-01').message_id];
     const txt = correos[ESCENARIOS.find((e) => e.id === 'TXT-01').message_id];
     const inline = correos[ESCENARIOS.find((e) => e.id === 'ADJ-SOLO-INLINE-01').message_id];
-    await valor(`UPDATE mail.accounts SET enabled = true WHERE address = '${cuenta}';`);
-    const forward = async (emailId, minutos = 0) => Number(await valor(`INSERT INTO mail.actions (provider, account, email_id, action, payload, source, created_at)
-      VALUES ('gmail', '${cuenta}', ${emailId}, 'forward', '{"to": "destino@example.test"}', 'manual', now() - interval '${minutos} minutes') RETURNING id;`));
+    const outlookInline = correos[escOutlook.message_id];
+    const sinDescarga = correos[ESCENARIOS.find((e) => e.id === 'ADJ-OUTLOOK-INLINE-01').message_id];
+    const cuentaOutlook = 'fake.outlook@example.test';
+    await valor(`UPDATE mail.accounts SET enabled = true WHERE address IN ('${cuenta}', '${cuentaOutlook}');`);
+    const forward = async (emailId, minutos = 0, proveedor = 'gmail', de = cuenta) => Number(await valor(`INSERT INTO mail.actions (provider, account, email_id, action, payload, source, created_at)
+      VALUES ('${proveedor}', '${de}', ${emailId}, 'forward', '{"to": "destino@example.test"}', 'manual', now() - interval '${minutos} minutes') RETURNING id;`));
+    const outlook = (await filas(`SELECT provider, account, has_attachments FROM mail.emails WHERE id = ${outlookInline.id}`))[0];
+    ok(outlook.provider === 'outlook' && outlook.account === cuentaOutlook && outlook.has_attachments === false && outlookInline.partes === 1,
+      'Outlook personal con solo una imagen inline descargada: has_attachments false y 1 parte anunciada por 02', JSON.stringify({ ...outlook, partes: outlookInline.partes }));
     const reclamar = async () => {
       const ids = (await filas('SELECT id FROM mail.claim_actions(100)', 'mail_app')).map((x) => Number(x.id));
       if (ids.length) await valor(`UPDATE mail.actions SET status = 'pending', attempts = 0 WHERE id IN (${ids.join(',')});`);
@@ -319,16 +351,26 @@ const pasos = {
     const fPdf = await forward(pdf.id);
     const fTxt = await forward(txt.id);
     const fInline = await forward(inline.id);
+    const fOutlook = await forward(outlookInline.id, 0, 'outlook', cuentaOutlook);
+    const fSinDescarga = await forward(sinDescarga.id, 0, 'outlook', cuentaOutlook);
     let ids = await reclamar();
     ok(!ids.includes(fPdf) && ids.includes(fTxt), 'activo: el reenvio del correo con PDF (08 fallo) queda retenido; el del correo sin adjuntos sale', JSON.stringify(ids));
-    ok(ids.includes(fInline), 'riesgo conocido: un correo solo con imagenes inline (has_attachments false) cuyo 08 fallo antes de anunciar partes no se retiene');
-    await valor(`UPDATE mail.actions SET created_at = now() - interval '61 minutes' WHERE id = ${fPdf};`);
+    ok(!ids.includes(fInline) && !ids.includes(fOutlook),
+      'activo: tambien quedan retenidos los correos con solo imagenes inline (Gmail y Outlook, has_attachments false) cuyo 08 fallo antes de anunciar partes',
+      JSON.stringify(ids));
+    ok(ids.includes(fSinDescarga) && sinDescarga.partes === null && sinDescarga.adjuntos === 0,
+      'riesgo aceptado (#127): Outlook con hasAttachments=false no descarga la imagen inline, 02 no tiene partes que anunciar y el reenvio sale',
+      JSON.stringify({ partes: sinDescarga.partes, adjuntos: sinDescarga.adjuntos }));
+    const retenidos = [[fPdf, pdf], [fInline, inline], [fOutlook, outlookInline]];
+    await valor(`UPDATE mail.actions SET created_at = now() - interval '61 minutes' WHERE id IN (${retenidos.map(([f]) => f).join(',')});`);
     ids = await reclamar();
-    const estado = (await filas(`SELECT status, attempts, last_error FROM mail.actions WHERE id = ${fPdf}`))[0];
-    const alertas = await filas(`SELECT message FROM mail.notifications WHERE rule = 'adjuntos_sin_procesar' AND email_id = ${pdf.id}`);
-    ok(!ids.includes(fPdf) && estado.status === 'error' && estado.attempts === 99 && estado.last_error === BLOQUEO && alertas.length === 1,
-      'activo: pasado el tiempo maximo queda bloqueado (error, attempts 99) con una alerta adjuntos_sin_procesar; nunca sale sin escanear',
-      `${JSON.stringify(estado)} ${alertas.map((a) => a.message).join(' ')}`);
+    for (const [f, c] of retenidos) {
+      const estado = (await filas(`SELECT status, attempts, last_error FROM mail.actions WHERE id = ${f}`))[0];
+      const alertas = await filas(`SELECT message FROM mail.notifications WHERE rule = 'adjuntos_sin_procesar' AND email_id = ${c.id}`);
+      ok(!ids.includes(f) && estado.status === 'error' && estado.attempts === 99 && estado.last_error === BLOQUEO && alertas.length === 1,
+        `activo: pasado el tiempo maximo, el reenvio del correo ${c.message_id.replace('fallo-', '')} queda bloqueado (error, attempts 99) con una alerta adjuntos_sin_procesar`,
+        `${JSON.stringify(estado)} ${alertas.map((a) => a.message).join(' ')}`);
+    }
 
     log('\n## Lo mismo con el modo apagado (comportamiento de la 004)');
     const off = await script(['-Desactivar']);
@@ -337,7 +379,8 @@ const pasos = {
     ok(off.status === 0 && /reenvio: off/.test(off.texto) && ids.includes(fPdf2)
       && (await filas(`SELECT 1 FROM mail.notifications WHERE rule = 'adjuntos_sin_procesar' AND email_id = ${pdf.id}`)).length === 1,
     'apagado: el mismo reenvio sin filas sale aunque tenga 2 h (el fail-open que cierra el modo estricto) y no hay alerta nueva', off.texto);
-    await valor(`DELETE FROM mail.actions WHERE id IN (${[fPdf, fTxt, fInline, fPdf2].join(',')}); UPDATE mail.accounts SET enabled = false WHERE address = '${cuenta}';`);
+    await valor(`DELETE FROM mail.actions WHERE id IN (${[fPdf, fTxt, fInline, fOutlook, fSinDescarga, fPdf2].join(',')});
+      UPDATE mail.accounts SET enabled = false WHERE address IN ('${cuenta}', '${cuentaOutlook}');`);
   },
 
   async regresion90() {
