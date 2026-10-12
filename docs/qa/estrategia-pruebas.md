@@ -202,11 +202,19 @@ La API de GitHub no permite subir imágenes a comentarios (D27); por eso las cap
 - Una captura con un token, una clave, una dirección real o contenido de un buzón real **se rechaza en la revisión del PR** y se elimina del historial antes de fusionar.
 - `scripts/qa/evidencia.ps1` enmascara automáticamente, con las reglas de `scripts/qa/enmascarar.ps1`:
   - tokens con formato conocido (`AIza…`, `sk-…`, `ghp_…`, `github_pat_…`, `xox…-`, `AKIA…`, `ya29.…`, `1//0…`, JWT y bloques `-----BEGIN…`);
-  - la contraseña de una URI (`postgresql://usuario:…@host`), la cabecera `Authorization` con cualquier esquema, `Bearer …`, `curl -u usuario:…` y las cookies;
-  - los valores de `clave=valor`, `clave: valor` y `"clave": "valor"` cuando la clave es de tipo contraseña, secreto o token (`PGPASSWORD`, `*_PASSWORD`, `*_KEY`, `*_TOKEN`, `*SECRET`, `client_secret`, `refresh_token`, `N8N_ENCRYPTION_KEY`, `X-N8N-API-KEY`…), y opciones como `--password …`. Un valor entre comillas se oculta completo, aunque tenga espacios;
-  - las direcciones de correo fuera de `example.test`, `example.com`, `example.org` y `example.net`, salvo `demo@gmail.com` y `demo@outlook.com` (cuentas del workflow 90).
+  - la contraseña de una URI (`postgresql://usuario:…@host`), también si lleva `/` o `@` sin codificar; la cabecera `Authorization` con cualquier esquema, `Bearer …`, `curl -u usuario:…` y las cookies;
+  - los valores de `clave=valor`, `clave: valor` y `"clave": "valor"` cuando la clave es de tipo contraseña, secreto o token (`PGPASSWORD`, `*_PASSWORD`, `*_KEY`, `*_TOKEN`, `*SECRET`, `client_secret`, `refresh_token`, `N8N_ENCRYPTION_KEY`, `X-N8N-API-KEY`…), `contraseña=…` y `"contraseña": …`, y opciones como `--password …`. Un valor entre comillas se oculta completo, aunque tenga espacios o `\"`; con una comilla de apertura sin cierre se oculta hasta el final de la línea; sin comillas, el valor sigue tras `,` o `;` (`Fake,Coma22`) salvo que detrás empiece otra clave (`Password=…;Database=mailhub`);
+  - las direcciones de correo fuera de `example.test`, `example.com`, `example.org` y `example.net` (y sus subdominios), salvo `demo@gmail.com` y `demo@outlook.com` exactos (cuentas del workflow 90). Un sufijo detrás, como en `demo@gmail.com.invalid` o `x@example.com.invalid`, hace que se oculte.
 
-  Un valor **sin comillas** con espacios solo se oculta hasta el primer espacio. Las pruebas están en `tests/qa/probar-enmascarado.ps1`; añade un caso si encuentras un patrón nuevo. Aun así, **revisa la imagen** antes de subirla.
+  Límites conocidos, cada uno fijado como caso `[L]` en la suite:
+
+  - Un valor **sin comillas** con espacios solo se oculta hasta el primer espacio (`POSTGRES_PASSWORD: Fake pg con espacios`, el `Env` de `docker inspect`, una cadena .NET con `Password=Fake Pass;`).
+  - `*_key` y `*_token` se ocultan siempre, aunque no sean secretos (`dedupe_key`, `idempotency_key`). Oculta de más, pero es inocuo.
+  - `contraseña: valor` con la clave sin comillas **no** se oculta, para no ocultar prosa como «ZIP con contraseña: nunca se intenta abrir». `clave` no se trata como nombre de secreto por el mismo motivo.
+  - Una contraseña de URI formada por 1 a 5 cifras seguidas de `/`, `?` o `#` (`postgres://u:123/abc@h`) se toma como puerto y no se oculta; así `http://localhost:5678/rest?email=fake@example.test` queda intacta.
+  - Un valor sin comillas que contiene `,` o `;` seguido de algo con forma `nombre=` o `nombre:` (`PGPASSWORD=Fake;Modo=x`) se corta ahí y deja ver ese resto.
+
+  Las pruebas están en `tests/qa/probar-enmascarado.ps1`; añade un caso si encuentras un patrón nuevo. Aun así, **revisa la imagen** antes de subirla.
 - Nunca se captura `.env`, la pestaña de credenciales de n8n ni la salida de `docker compose config` sin filtrar.
 
 ## 11. Matriz de trazabilidad
