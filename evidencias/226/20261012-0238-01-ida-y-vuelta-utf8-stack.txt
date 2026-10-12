@@ -1,0 +1,129 @@
+# Evidencia issue #226 paso 01
+# Comando: CP-165-01: backup.ps1 -> cambios -> restore.ps1 en el stack real, instantanea identica
+# Fecha: 2026-10-12 02:38:15 -05:00
+# Rama: qa/165  Commit: 9018142
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> instantanea ANTES de la copia (filas y md5 por tabla; hex UTF-8 de los asuntos fake de qa.utf8@example.test)
+ mail.accounts |     7 | 0e4c780eec61ea9eca90c9865a3c5f0e
+
+ mail.actions |    16 | 68df445ef40d9e1424ba8542dc659857
+
+ mail.attachments |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.batch_runs |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.digests |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.emails |    40 | 7664d44814f3945f68dfb1f244cd6985
+
+ mail.notifications |    12 | 517018083897c7d26cb6fdd3ae0dfc6d
+
+ mail.schema_migrations |     1 | b47f16f49cf2d8982d4d9f6c9322f5ae
+
+ public.credentials_entity |     4 | e0e16e63feec774f65d4612f43b9f7d5
+
+ public.settings |     5 | c2c3fd0a98ccdb2a19876288699dd878
+
+ public.shared_workflow |     9 | 989ffb0d93d5d092cd60aff2ef02e47a
+
+ public.user |     1 | 6fd318300445a5fcae09f7d5f7a0df74
+
+ public.workflow_entity |     9 | 3eb3b6a73d359881f7929ae69c091ea4
+
+ qa.utf8 asuntos | qa-utf8-0001=c391616e64c3ba2c20636166c3a920792061636369c3b36e20e29895f09f8e8920c2ab636f6d696c6c6173c2bb2022646f626c657322202773696d706c657327 qa-utf8-0002=46616374757261206465206f63747562726520e280942061c3b16f203230323620f09f9384
+
+PS> .\scripts\backup.ps1 -Path %TEMP%\qa165\mailhub-qa165.sql      # como el README, sin redireccion
+ mailhub-postgres-1 copy ...mailhub-backup-55ec3b630a06.sh -> /tmp ... Copied
+ mailhub-postgres-1 copy /tmp/mailhub-backup-55ec3b630a06.sql -> %TEMP%\qa165\mailhub-qa165.sql ... Copied
+Copia de seguridad: %TEMP%\qa165\mailhub-qa165.sql (1898114 bytes, sha256 49fc0345a45a6d75abb39d27c29be07f367756632ac1ff3e3f721d2b5c0e64df)
+(backup.ps1 compara el sha256 de dentro y fuera del contenedor; temporales en /tmp del contenedor: 0)
+
+PS> revision de bytes de la copia
+tamano=1898114 primeros4=2d2d0a2d bom_utf8=False utf16=False bytes_00=False
+utf8_valido=True
+Nandu (c391616e64c3ba)=True  fiesta (f09f8e89)=True  cafe (e29895)=True  CJK (e6bca2e5ad97)=True  documento (f09f9384)=True
+mojibake cp850 (e2949c...)=False
+linea de qa-utf8-0001 en la copia: 410 gmail qa.utf8@example.test qa-utf8-0001 ... José Ñúñez Peña ... Ñandú, café y acción ☕🎉 «comillas» "dobles" 'simples'
+
+PS> cambios DESPUES de la copia (solo datos fake): DELETE qa-utf8-0002; UPDATE asunto de qa-utf8-0001; INSERT qa-utf8-0003
+ mail.accounts |     7 | 0e4c780eec61ea9eca90c9865a3c5f0e
+
+ mail.actions |    16 | 68df445ef40d9e1424ba8542dc659857
+
+ mail.attachments |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.batch_runs |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.digests |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.emails |    40 | a20cc9021e27e0f344b91a4d0b2d5ed9
+
+ mail.notifications |    12 | 517018083897c7d26cb6fdd3ae0dfc6d
+
+ mail.schema_migrations |     1 | b47f16f49cf2d8982d4d9f6c9322f5ae
+
+ public.credentials_entity |     4 | e0e16e63feec774f65d4612f43b9f7d5
+
+ public.settings |     5 | c2c3fd0a98ccdb2a19876288699dd878
+
+ public.shared_workflow |     9 | 989ffb0d93d5d092cd60aff2ef02e47a
+
+ public.user |     1 | 6fd318300445a5fcae09f7d5f7a0df74
+
+ public.workflow_entity |     9 | 3eb3b6a73d359881f7929ae69c091ea4
+
+ qa.utf8 asuntos | qa-utf8-0001=4173756e746f2063616d626961646f206465737075c3a973206465206c6120636f706961 qa-utf8-0003=4c6c6567c3b3206465737075c3a973206465206c6120636f706961
+
+PS> .\scripts\restore.ps1 -Path %TEMP%\qa165\mailhub-qa165.sql -Force      # sin redireccion
+ Container mailhub-n8n-1  Stopping / Stopped
+ copy restore.sh y mailhub-qa165.sql -> postgres:/tmp ... Copied
+NOTICE:  database "n8n_restaurando" does not exist, skipping
+Restaurada %TEMP%\qa165\mailhub-qa165.sql
+ Container mailhub-postgres-1  Healthy
+ Container mailhub-n8n-1  Starting / Started
+exito=True duracion=6 s
+
+PS> instantanea DESPUES de restaurar
+ mail.accounts |     7 | 0e4c780eec61ea9eca90c9865a3c5f0e
+
+ mail.actions |    16 | 68df445ef40d9e1424ba8542dc659857
+
+ mail.attachments |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.batch_runs |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.digests |     0 | d41d8cd98f00b204e9800998ecf8427e
+
+ mail.emails |    40 | 7664d44814f3945f68dfb1f244cd6985
+
+ mail.notifications |    12 | 517018083897c7d26cb6fdd3ae0dfc6d
+
+ mail.schema_migrations |     1 | b47f16f49cf2d8982d4d9f6c9322f5ae
+
+ public.credentials_entity |     4 | e0e16e63feec774f65d4612f43b9f7d5
+
+ public.settings |     5 | c2c3fd0a98ccdb2a19876288699dd878
+
+ public.shared_workflow |     9 | 989ffb0d93d5d092cd60aff2ef02e47a
+
+ public.user |     1 | 6fd318300445a5fcae09f7d5f7a0df74
+
+ public.workflow_entity |     9 | 3eb3b6a73d359881f7929ae69c091ea4
+
+ qa.utf8 asuntos | qa-utf8-0001=c391616e64c3ba2c20636166c3a920792061636369c3b36e20e29895f09f8e8920c2ab636f6d696c6c6173c2bb2022646f626c657322202773696d706c657327 qa-utf8-0002=46616374757261206465206f63747562726520e280942061c3b16f203230323620f09f9384
+
+PS> comparacion antes de la copia / despues de restaurar
+instantanea IDENTICA a la previa a la copia (Get-FileHash igual)
+temporales mailhub-restore en /tmp: 0 ; bases: n8n, postgres, template0, template1 (sin n8n_restaurando)
+
+PS> mail_reader: mail.search_emails({"q":"Ñandú","account":"qa.utf8@example.test"})
+410|qa.utf8@example.test|c391616e64c3ba2c20636166c3a920792061636369c3b36e20e29895f09f8e8920c2ab636f6d696c6c6173c2bb2022646f626c657322202773696d706c657327
+PS> mail_reader: DELETE FROM mail.emails WHERE account='qa.utf8@example.test'
+ERROR:  permission denied for table emails
+
+PS> n8n tras restaurar: GET /healthz -> 200 ; n8n list:workflow --active=true
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhReglasCorreo03|03 Reglas
+mhResumenOllama6|06 Asistente local (Ollama)

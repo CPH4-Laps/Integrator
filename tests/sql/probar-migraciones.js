@@ -48,11 +48,12 @@ function esperaError(texto, sql, rol, patron) {
   ok(r.status !== 0 && patron.test(r.err), texto, r.status === 0 ? `sin error; salida: ${r.out}` : r.err);
 }
 
-function migrate(...args) {
+function ps(script, ...args) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(RAIZ, 'scripts', 'migrate.ps1'), '-Container', NOMBRE, ...args], { encoding: 'utf8' });
+    path.join(RAIZ, 'scripts', script), '-Container', NOMBRE, ...args], { encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
+const migrate = (...args) => ps('migrate.ps1', ...args);
 
 // Dos sesiones a la vez; cada una devuelve su resultado y lo que tardó (la que espera el bloqueo tarda más).
 function carrera(sql) {
@@ -97,8 +98,6 @@ SELECT mail.apply_rule_result(jsonb_build_object('email_id', (SELECT id FROM mai
 `;
 const CONTEOS = `SELECT (SELECT count(*) FROM mail.accounts) || ' cuentas, ' || (SELECT count(*) FROM mail.emails) || ' correos, ' ||
   (SELECT count(*) FROM mail.actions) || ' acciones, ' || (SELECT count(*) FROM mail.notifications) || ' notificaciones';`;
-const RESTAURAR = 'dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB'
-  + ' && pg_restore -U $POSTGRES_USER -d $POSTGRES_DB /tmp/restaurar.dump && rm /tmp/restaurar.dump';
 const id = (mid) => `(SELECT id FROM mail.emails WHERE message_id = '${mid}')`;
 const reg = (mid, adjuntos) => `SELECT mail.register_attachments(jsonb_build_object('email_id', ${id(mid)}, 'attachments', '${JSON.stringify(adjuntos)}'::jsonb));`;
 const adj = (mid, parte) => `(SELECT a.id FROM mail.attachments a WHERE a.email_id = ${id(mid)} AND a.part_index = ${parte})`;
@@ -135,8 +134,8 @@ async function main() {
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out), 'aplica 001-adjuntos sobre una base con datos fake', r.out);
   const dumps = fs.existsSync(copias) ? fs.readdirSync(copias) : [];
   const dump = dumps.length === 1 ? fs.readFileSync(path.join(copias, dumps[0])) : Buffer.alloc(0);
-  ok(dumps.length === 1 && /^mailhub-\d{8}-\d{6}-antes-de-001-adjuntos\.dump$/.test(dumps[0]) && dump.subarray(0, 5).toString() === 'PGDMP',
-    `copia de seguridad previa (pg_dump -Fc): ${dumps.join(', ')} (${dump.length} bytes)`);
+  ok(dumps.length === 1 && /^mailhub-\d{8}-\d{6}-antes-de-001-adjuntos\.sql$/.test(dumps[0]) && dump.subarray(0, 2).toString() === '--',
+    `copia de seguridad previa (scripts/backup.ps1, SQL UTF-8): ${dumps.join(', ')} (${dump.length} bytes)`);
   const despues = valor(CONTEOS);
   ok(despues === antes, `sin perder filas: ${despues}`);
   const objetos = valor(`SELECT string_agg(o, ', ' ORDER BY o) FROM (VALUES
@@ -242,10 +241,9 @@ async function main() {
   ok(valor("SELECT count(*) FROM mail.claim_actions(20);", 'mail_app') === '1', 'claim_actions sigue igual (solo el mark_read; los forward bloqueados no salen)');
   ok(valor(`SELECT subject FROM mail.search_emails('{"q":"Demo"}');`, 'mail_reader') === 'Demo', 'search_emails (mail_reader) sigue funcionando');
 
-  console.log('\n## Restaurar la copia previa (mismo comando que el README, con docker exec)');
-  docker(['cp', path.join(copias, dumps[0]), `${NOMBRE}:/tmp/restaurar.dump`]);
-  const restaurar = docker(['exec', NOMBRE, 'sh', '-c', RESTAURAR]);
-  ok(restaurar.status === 0, 'dropdb + createdb + pg_restore sin errores', restaurar.stderr);
+  console.log('\n## Restaurar la copia previa (scripts/restore.ps1)');
+  const restaurar = ps('restore.ps1', '-Path', path.join(copias, dumps[0]), '-Force');
+  ok(restaurar.status === 0 && /Restaurada/.test(restaurar.out), 'restore.ps1 sin errores', restaurar.out);
   // mail.schema_migrations ya existía (vacía) en la copia: la creó el intento con la migración rota.
   ok(valor(CONTEOS) === antes && valor("SELECT to_regclass('mail.attachments') IS NULL AND NOT EXISTS (SELECT 1 FROM mail.schema_migrations);") === 't',
     `la base vuelve a como estaba antes de migrar: ${valor(CONTEOS)}, sin mail.attachments ni migraciones registradas`);

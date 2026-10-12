@@ -193,9 +193,9 @@ Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de �
 | Arrancar / parar | `docker compose up -d` / `docker compose stop` |
 | Quitar los contenedores | `docker compose down` conserva los datos. **No uses `docker compose down -v`** (ni `docker volume rm mailhub_...`): borra sin aviso los volúmenes `pg_data` (correo unificado), `n8n_data` (workflows, credenciales cifradas y binarios), `mail_files` (adjuntos) y `ollama_data` (modelos descargados). Sin copia de seguridad no se recuperan |
 | Logs | `docker compose logs -f n8n` |
-| Copia de seguridad | `docker compose exec -T postgres pg_dump -U n8n n8n > backups\mailhub.sql`, más una copia de `.env` |
-| Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa en `backups\mailhub-<fecha>-antes-de-<migración>.dump`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
-| Restaurar la copia previa a una migración | Para n8n (`docker compose stop n8n`), copia el archivo con `docker compose cp backups\<archivo>.dump postgres:/tmp/restaurar.dump` y ejecuta `docker compose exec -T postgres sh -c 'dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB && pg_restore -U $POSTGRES_USER -d $POSTGRES_DB /tmp/restaurar.dump && rm /tmp/restaurar.dump'`. Después, `docker compose start n8n`. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n |
+| Copia de seguridad | `.\scripts\backup.ps1` guarda la base completa (correo y n8n) en `backups\mailhub-<fecha>.sql`, en UTF-8 sin BOM; con `-Path backups\<nombre>.dump` usa el formato comprimido de `pg_dump`. Guarda también una copia de `.env`: sin `N8N_ENCRYPTION_KEY` las credenciales de n8n no se pueden descifrar. **No uses `pg_dump ... > archivo` en Windows PowerShell 5.1**: escribe UTF-16 y estropea los acentos (bug #165) |
+| Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa con `backup.ps1` en `backups\mailhub-<fecha>-antes-de-<migración>.sql`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
+| Restaurar una copia | `.\scripts\restore.ps1 -Path backups\<archivo>.sql` (o `.dump`). Pide confirmación (`-Force` la omite), para n8n mientras restaura y lo vuelve a arrancar. Restaura primero en una base temporal y solo si termina sin errores sustituye la actual; si falla, la base actual queda intacta. Cierra antes otros clientes SQL conectados. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n. Rechaza las copias UTF-16 hechas con `>` |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
 | Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md) |
@@ -223,9 +223,9 @@ sql/init.sql               Esquema mail, roles mail_app / mail_reader y funcione
 sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 workflows/                 Workflows de n8n (se importan con el bootstrap)
-scripts/                   new-env, bootstrap, migrate, set-mcp-token, validate-workflows
+scripts/                   new-env, bootstrap, migrate, backup, restore, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
-tests/sql/                 Prueba de las migraciones en un Postgres efímero (node tests/sql/probar-migraciones.js)
+tests/sql/                 Pruebas en un Postgres efímero: migraciones y copia/restauración (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 .cursor/mcp.json           Conexión MCP de Cursor
 ```
