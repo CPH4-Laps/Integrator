@@ -61,7 +61,8 @@ const compose = (args, { tiempo, ...opciones } = {}) => docker(['compose', ...ar
 async function ps(script, args, opciones = {}) {
   const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', script), ...args],
     { env: entorno(opciones), tiempo: opciones.tiempo || 600000 });
-  return { status: r.status, texto: `${r.out}${r.err}`.replace(/\r/g, '').trim() };
+  // Sin la posición del error de PowerShell (llega en la página de códigos OEM).
+  return { status: r.status, texto: `${r.out}${r.err}`.replace(/\r/g, '').split(`En ${RAIZ}`)[0].trim() };
 }
 const resumen = (texto) => texto.split('\n').filter((l) => l.trim()).map((l) => l.trim()).join(' / ');
 
