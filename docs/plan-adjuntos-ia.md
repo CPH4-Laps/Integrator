@@ -651,6 +651,7 @@ Cómo lo aplica 09 (#48), además de la tabla:
 | Sin archivo, `storage_path` nula o con caracteres fuera de `[A-Za-z0-9_.-]` y `/` (el nodo de lectura usa patrones glob) | `error` / `sin_binario` |
 | Mismo `sha256` y tamaño con un escaneo limpio de hace < 24 h | `clean` / `dedupe_24h` (`mail.reuse_clean_scan`, que copia el `av_scanned_at` del escaneo original: encadenar reutilizaciones no alarga la ventana) |
 | Antivirus caído (sin respuesta a la versión antes de reservar) | no se reserva nada: los adjuntos siguen `pending` sin gastar intentos |
+| `clamav-rest` corta la conexión antes de responder (`EPIPE`, `ECONNRESET`, `socket hang up`; #231) | se reenvía una vez por una conexión nueva sin gastar el intento; si vuelve a cortarse, sigue las dos filas siguientes. Todas las llamadas van con `Connection: close`, sin reutilizar conexiones keep-alive |
 | Escaneo sin respuesta o 5xx y la versión tampoco responde después | `pending` sin gastar el intento (`mail.finish_scan` con `deferred`) y el antivirus queda marcado caído |
 | Escaneo sin respuesta o 5xx con la versión respondiendo | fallo del archivo: `pending`; al quinto intento, `error` / `escaneo_fallido` |
 | Ya no está el escaneo de referencia de `dedupe_24h` (carrera) | `pending` sin gastar el intento; se escanea en la siguiente ejecución |
