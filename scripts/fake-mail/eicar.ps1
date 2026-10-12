@@ -30,10 +30,19 @@ $tag = [guid]::NewGuid().ToString('N').Substring(0, 12)
 $local = Join-Path ([IO.Path]::GetTempPath()) "mailhub-eicar-$tag"
 $remote = "/tmp/mailhub-eicar-$tag"
 
+# docker compose escribe su progreso en stderr. Con la salida del script redirigida (*> log, Tee-Object, 2>&1),
+# PowerShell 5.1 convierte cada linea en un error y 'Stop' aborta (#229): se muestra y solo cuenta $LASTEXITCODE.
 function Invoke-Docker {
-    $out = & docker @args
+    $ErrorActionPreference = 'Continue'
+    & docker @args 2>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { Write-Host $_.Exception.Message } else { $_ }
+    }
     if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
-    $out
+}
+
+# Para los finally: un fallo al limpiar no tapa el resultado ni el error del script.
+function Invoke-DockerCleanup {
+    try { Invoke-Docker @args | Out-Null } catch { }
 }
 
 function Invoke-InN8n {
@@ -54,7 +63,7 @@ try {
     Write-Host "Archivos EICAR generados en $Destino (contenedor $target). En Windows no se ha escrito nada."
 } finally {
     Remove-Item $local -Recurse -Force -ErrorAction SilentlyContinue
-    if ($Container) { & docker exec -u root $Container rm -rf $remote | Out-Null }
-    else { & docker compose exec -T -u root n8n rm -rf $remote | Out-Null }
+    if ($Container) { Invoke-DockerCleanup exec -u root $Container rm -rf $remote }
+    else { Invoke-DockerCleanup compose exec -T -u root n8n rm -rf $remote }
     Pop-Location
 }

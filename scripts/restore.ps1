@@ -64,10 +64,19 @@ $remoteScript = "/tmp/mailhub-restore-$tag.sh"
 $localScript = Join-Path ([IO.Path]::GetTempPath()) "mailhub-restore-$tag.sh"
 $target = if ($Container) { $Container } else { 'postgres' }
 
+# docker compose escribe su progreso en stderr. Con la salida del script redirigida (*> log, Tee-Object, 2>&1),
+# PowerShell 5.1 convierte cada linea en un error y 'Stop' aborta (#229): se muestra y solo cuenta $LASTEXITCODE.
 function Invoke-Docker {
-    $out = & docker @args
+    $ErrorActionPreference = 'Continue'
+    & docker @args 2>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { Write-Host $_.Exception.Message } else { $_ }
+    }
     if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
-    $out
+}
+
+# Para los finally: un fallo al limpiar no tapa el resultado ni el error del script.
+function Invoke-DockerCleanup {
+    try { Invoke-Docker @args | Out-Null } catch { }
 }
 
 function Invoke-InPostgres {
@@ -117,8 +126,8 @@ try {
     Write-Host "Restaurada $Path"
 } finally {
     Remove-Item $localScript -ErrorAction SilentlyContinue
-    if ($Container) { & docker exec $Container rm -f $remoteFile $remoteScript | Out-Null }
-    else { & docker compose exec -T postgres rm -f $remoteFile $remoteScript | Out-Null }
-    if ($n8nWasRunning) { & docker compose start n8n | Out-Null }
+    if ($Container) { Invoke-DockerCleanup exec $Container rm -f $remoteFile $remoteScript }
+    else { Invoke-DockerCleanup compose exec -T postgres rm -f $remoteFile $remoteScript }
+    if ($n8nWasRunning) { Invoke-DockerCleanup compose start n8n }
     Pop-Location
 }
