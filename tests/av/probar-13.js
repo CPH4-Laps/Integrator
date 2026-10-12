@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prueba del workflow 13 (orquestador de lotes, #65) en un proyecto efímero (mailhub-prueba-13-<hex>) levantado desde
-// el docker-compose.yml real con perfil av y sin puertos publicados: Postgres con las migraciones aplicadas por
-// scripts/migrate.ps1, n8n con 09 y 13 del repo y ClamAV. Los adjuntos son textos fake generados dentro del contenedor
-// de n8n. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
+// el docker-compose.yml real con perfiles av y tika y sin puertos publicados: Postgres con las migraciones aplicadas por
+// scripts/migrate.ps1, n8n con 09, 10 y 13 del repo, ClamAV y Tika. Los adjuntos son textos y RTF fake generados dentro
+// del contenedor de n8n. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
 // Uso (Windows, Docker Desktop): node tests/av/probar-13.js [--semilla <volumen de firmas>] [--salida <archivo.txt>]
 'use strict';
 
@@ -19,8 +19,9 @@ const PROYECTO = `mailhub-prueba-13-${crypto.randomBytes(3).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-13-'));
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
-const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, rest: `${PROYECTO}-clamav-rest-1` };
-const ID = { w09: 'mhAntivirusAdj09', w13: 'mhOrquestaLote13', presupuesto: 'mhOrquestaPres13', orden: 'mhOrquestaOrdn13', fase10: 'mhPruebaFase10x1' };
+const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, rest: `${PROYECTO}-clamav-rest-1`, tika: `${PROYECTO}-tika-1` };
+const ID = { w09: 'mhAntivirusAdj09', w10: 'mhExtraerConte10', w13: 'mhOrquestaLote13', presupuesto: 'mhOrquestaPres13', orden: 'mhOrquestaOrdn13',
+  fase10: 'mhPruebaFase10x1' };
 const DIR = '/home/node/.n8n-files/prueba-13';
 const CUENTA = 'prueba.lotes@example.test';
 const LEASE = 'orquestador_lotes';
@@ -51,7 +52,7 @@ function ejecutar(cmd, args, { entrada, tiempo = 0 } = {}) {
 }
 const docker = (args, opciones) => ejecutar('docker', args, opciones);
 const compose = (args, opciones) => docker(['compose', '--project-directory', RAIZ, '-f', COMPOSE, '-f', OVERRIDE,
-  '--env-file', ENV, '-p', PROYECTO, '--profile', 'av', ...args], opciones);
+  '--env-file', ENV, '-p', PROYECTO, '--profile', 'av', '--profile', 'tika', ...args], opciones);
 
 async function sql(texto, usuario = 'prueba') {
   const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
@@ -65,21 +66,24 @@ async function valor(texto, usuario) {
 const filas = async (texto, usuario) => JSON.parse(await valor(`SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, usuario));
 const lit = (obj) => `$j$${JSON.stringify(obj)}$j$::jsonb`;
 
-// Adjuntos fake: textos distintos (sin deduplicación) en ~/.n8n-files/prueba-13, registrados en correos de 10.
+// Adjuntos fake: textos distintos (sin deduplicación) en ~/.n8n-files/prueba-13, registrados en correos de 10. Los RTF
+// (RTFS) son los únicos que 10 manda a Tika; los .txt los cierra como skipped/unsupported sin llamarlo.
 let ARCHIVOS = [];
+let RTFS = [];
 let usados = 0;
 let secuencia = 0;
-async function pendientes(n) {
+async function pendientes(n, origen = null) {
   const ids = [];
   for (let k = 0; k < n; k += 10) {
-    const lote = ARCHIVOS.slice(usados, usados + Math.min(10, n - k));
-    usados += lote.length;
+    const lote = origen ? origen.slice(k, k + Math.min(10, n - k)) : ARCHIVOS.slice(usados, usados + Math.min(10, n - k));
+    if (!origen) usados += lote.length;
     secuencia++;
     const email = Number(await valor(`INSERT INTO mail.emails (provider, account, message_id, from_addr, subject, body_text, has_attachments, received_at)
       VALUES ('gmail', '${CUENTA}', 'prueba-13-${secuencia}', 'proveedor@example.test', 'Prueba 13 lote ${secuencia}',
               'Correo fake de la prueba del orquestador (example.test).', true, now()) RETURNING id;`));
     await valor(`SELECT mail.register_attachments(${lit({ email_id: email, attachments: lote.map((a, i) => ({ part_index: i, filename: a.n,
-      declared_mime: 'text/plain', size_bytes: a.bytes, sha256: a.sha256, storage_path: `prueba-13/${a.n}` })) })});`, 'mail_app');
+      declared_mime: a.n.endsWith('.rtf') ? 'application/rtf' : 'text/plain', size_bytes: a.bytes, sha256: a.sha256,
+      storage_path: `prueba-13/${a.n}` })) })});`, 'mail_app');
     ids.push(email);
   }
   return ids;
@@ -88,6 +92,24 @@ const estados = async () => Object.fromEntries((await filas('SELECT status, coun
   .sort((a, b) => a.status.localeCompare(b.status)).map((x) => [x.status, x.n]));
 const lote = async () => (await filas(`SELECT last_started::text, last_finished::text, lease_until <= now() AS libre, last_stats FROM mail.batch_runs WHERE name = '${LEASE}'`))[0];
 const ejecuciones = async (id) => Number(await valor(`SELECT count(*) FROM public.execution_entity WHERE "workflowId" = '${id}';`));
+const alertasTika = async () => Number(await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'tika_no_disponible';"));
+const intentosClean = async () => await valor("SELECT count(*) || ' ' || coalesce(sum(attempts), 0) FROM mail.attachments WHERE status = 'clean';");
+const publicado = async (id) => await valor(`SELECT coalesce((SELECT (active AND "activeVersionId" IS NOT NULL)::text
+  FROM public.workflow_entity WHERE id = '${id}'), 'ausente');`);
+async function sano(contenedor, intentos = 90) {
+  let s = '';
+  for (let i = 0; i < intentos && s !== 'healthy'; i++) {
+    s = (await docker(['inspect', '-f', '{{.State.Health.Status}}', contenedor])).out.trim();
+    if (s !== 'healthy') await new Promise((res) => setTimeout(res, 2000));
+  }
+  return s;
+}
+async function script(nombre, espera) {
+  const t = Date.now();
+  const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', nombre),
+    '-Container', C.n8n, '-EsperaSeg', String(espera)], { tiempo: 180000 });
+  return { status: r.status, texto: `${r.out}${r.err}`.replace(/\s+/g, ' ').trim(), s: segundos(t) };
+}
 
 async function ejecutar13(id = ID.w13, puerto = 5690) {
   const t = Date.now();
@@ -130,8 +152,13 @@ const pasos = {
       `${ID.w13}: schedule cada 15 min y Ejecutar ahora`, JSON.stringify(cron));
     const cfg = nodo('Config').parameters.jsCode;
     ok(/lease: 'orquestador_lotes'/.test(cfg) && /lease_min: 20,/.test(cfg) && /presupuesto_min: 12,/.test(cfg)
-      && /\{ fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 \}/.test(cfg),
-    'Config: lease de 20 min, presupuesto de 12 min y fase 09 con rondas de 50 hasta 200 (plan, seccion 8.1)');
+      && /\{ fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 \},\s*\{ fase: '10', workflow: 'mhExtraerConte10', desde: 'clean', hacia: 'extracting', excluir_motivo: 'pending_ocr', lote: 50, max: 50 \},\s*\]/.test(cfg),
+    'Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200 y despues fase 10 con 50 documentos (plan, seccion 8.1)');
+    const contar = nodo('Contar trabajo').parameters.query;
+    ok(/a\.status_reason IS DISTINCT FROM f\.fase->>'excluir_motivo'/.test(contar) && /f\.fase->>'excluir_motivo' IS NULL/.test(contar),
+      'Contar trabajo cuenta como claim_extraction (006): clean sin pending_ocr, y como antes en 09');
+    ok(/'alertado' in j/.test(nodo('Tras la fase').parameters.jsCode) && /tika_no_disponible/.test(nodo('Decidir').parameters.jsCode),
+      'Tras la fase reconoce la salida de 10 sin Tika (Avisar sin Tika) y Decidir para la fase como tika_no_disponible');
     const fase = nodo('Ejecutar fase');
     ok(fase.onError === 'continueRegularOutput' && fase.parameters.options?.waitForSubWorkflow === true && fase.parameters.mode === 'once',
       'Ejecutar fase espera al sub-workflow y sigue si falla (onError continueRegularOutput)');
@@ -158,7 +185,7 @@ const pasos = {
   },
 
   async levantar() {
-    log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)');
+    log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest, tika)');
     const t = Date.now();
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
     ok(up.status === 0, `stack efimero healthy en ${segundos(t)} s`, up.status === 0 ? '' : up.err.slice(-1500));
@@ -174,7 +201,7 @@ const pasos = {
   },
 
   async prepararN8n() {
-    log('\n## n8n: credencial de mail_app, 09 publicado, 13 y adjuntos fake (dentro del contenedor)');
+    log('\n## n8n: credencial de mail_app, 09 publicado, 10 y 13 importados y adjuntos fake (dentro del contenedor)');
     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
@@ -184,21 +211,57 @@ const pasos = {
     ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
     await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-13.json']);
     const errores = [];
-    for (const archivo of ['09-antivirus-adjuntos.json', '13-orquestador-lotes.json']) {
+    for (const archivo of ['09-antivirus-adjuntos.json', '10-extraer-contenido.json', '13-orquestador-lotes.json']) {
       r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${archivo}`]);
       if (r.status !== 0) errores.push(`${archivo}: ${r.err}`);
     }
     r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w09}`]);
     if (r.status !== 0) errores.push(`publish ${ID.w09}: ${r.err}`);
-    ok(errores.length === 0, '09 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (13 se ejecuta sin publicar)', errores.join('\n'));
+    ok(errores.length === 0, '09, 10 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (10 lo publica publicar-extraccion.ps1; 13 se ejecuta sin publicar)',
+      errores.join('\n'));
 
     const generar = "const fs=require('fs'),c=require('crypto');const d=process.argv[1];fs.mkdirSync(d,{recursive:true});const o=[];"
-      + "for(let i=1;i<=Number(process.argv[2]);i++){const n='f'+String(i).padStart(3,'0')+'.txt';"
-      + "const b=Buffer.from('Adjunto fake '+i+' de la prueba del orquestador 13 (example.test)\\n');fs.writeFileSync(d+'/'+n,b);"
-      + "o.push({n,bytes:b.length,sha256:c.createHash('sha256').update(b).digest('hex')});}console.log(JSON.stringify(o));";
-    r = await docker(['exec', '-u', 'node', C.n8n, 'node', '-e', generar, DIR, '320']);
-    ARCHIVOS = r.status === 0 ? JSON.parse(r.out) : [];
-    ok(ARCHIVOS.length === 320 && new Set(ARCHIVOS.map((a) => a.sha256)).size === 320, `320 adjuntos fake distintos en ${DIR}`, r.err);
+      + "const add=(n,b)=>{fs.writeFileSync(d+'/'+n,b);o.push({n,bytes:b.length,sha256:c.createHash('sha256').update(b).digest('hex')});};"
+      + "for(let i=1;i<=Number(process.argv[2]);i++)add('f'+String(i).padStart(3,'0')+'.txt',"
+      + "Buffer.from('Adjunto fake '+i+' de la prueba del orquestador 13 (example.test)\\n'));"
+      + "for(let i=1;i<=3;i++)add('r'+String(i).padStart(3,'0')+'.rtf',"
+      + "Buffer.from('{\\\\rtf1\\\\ansi Factura fake RTF-13-'+i+' de Proveedor Ficticio (example.test). Total 1000'+i+' COP.\\\\par}\\n'));"
+      + 'console.log(JSON.stringify(o));';
+    r = await docker(['exec', '-u', 'node', C.n8n, 'node', '-e', generar, DIR, '360']);
+    const todos = r.status === 0 ? JSON.parse(r.out) : [];
+    ARCHIVOS = todos.filter((a) => a.n.endsWith('.txt'));
+    RTFS = todos.filter((a) => a.n.endsWith('.rtf'));
+    ok(ARCHIVOS.length === 360 && RTFS.length === 3 && new Set(todos.map((a) => a.sha256)).size === 363,
+      `360 textos y 3 RTF fake distintos en ${DIR}`, r.err);
+  },
+
+  async publicarExtraccion() {
+    log('\n## scripts/publicar-extraccion.ps1 (lo llama bootstrap.ps1): publica 10 solo si tika responde');
+    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
+    ok(boot.indexOf('publicar-extraccion.ps1') > 0 && boot.indexOf('publicar-extraccion.ps1') < boot.indexOf('publicar-orquestador.ps1')
+      && !/'mhExtraerConte10'/.test(boot.match(/\$autoPublishIds = .*/)[0]),
+    'bootstrap.ps1 llama a publicar-extraccion.ps1 antes de publicar-orquestador.ps1 (y de reiniciar n8n) y 10 no esta en $autoPublishIds');
+    ok(await publicado(ID.w10) === 'false', '10 importado y sin publicar');
+    const parar = await docker(['stop', '-t', '5', C.tika]);
+    let r = await script('publicar-extraccion.ps1', 15);
+    ok(parar.status === 0 && r.status === 0 && /queda SIN PUBLICAR: tika no responde \((ENOTFOUND|EAI_AGAIN)\)/.test(r.texto) && /--profile tika up -d/.test(r.texto)
+      && await publicado(ID.w10) === 'false', `tika parado: avisa, no publica y termina sin error (sin esperar: ${r.s} s)`, r.texto);
+    const arranca = await docker(['start', C.tika]);
+    const s1 = await sano(C.tika);
+    ok(arranca.status === 0 && s1 === 'healthy', 'tika arrancado de nuevo y healthy', arranca.err || s1);
+    const pausa = await docker(['pause', C.tika]);
+    r = await script('publicar-extraccion.ps1', 15);
+    await docker(['unpause', C.tika]);
+    ok(pausa.status === 0 && r.status === 0 && /queda SIN PUBLICAR: tika no responde \(TimeoutError\)/.test(r.texto) && Number(r.s) >= 15
+      && await publicado(ID.w10) === 'false', `tika existe pero no contesta (pausado): reintenta durante -EsperaSeg 15, avisa y no publica (${r.s} s)`, r.texto);
+    const s2 = await sano(C.tika);
+    r = await script('publicar-extraccion.ps1', 15);
+    ok(s2 === 'healthy' && r.status === 0 && /10 Extraer contenido de adjuntos \(mhExtraerConte10\) publicado: tika responde \(Apache Tika /.test(r.texto)
+      && await publicado(ID.w10) === 'true', 'tika responde: publica 10', r.texto);
+    r = await script('publicar-extraccion.ps1', 15);
+    ok(r.status === 0 && await publicado(ID.w10) === 'true', 'repetirlo es idempotente', r.texto);
+    const otraVez = await docker(['stop', '-t', '5', C.tika]);
+    ok(otraVez.status === 0, 'tika parado para los lotes siguientes (Tika caido no debe parar 13)', otraVez.err);
   },
 
   async leaseOcupado() {
@@ -210,14 +273,14 @@ const pasos = {
     const despues = await lote();
     ok(!r.error && r.salidas('Tomar lease')[0]?.tomado === false && !r.runData['Preparar lote'] && !r.runData['Ejecutar fase'],
       'try_lease devuelve false y 13 termina en ¿Lease tomado? sin contar ni llamar a 09', r.error || JSON.stringify(r.salidas('Tomar lease')));
-    ok(JSON.stringify(await estados()) === '{"pending":230}' && await ejecuciones(ID.w09) === 0
+    ok(JSON.stringify(await estados()) === '{"pending":230}' && await ejecuciones(ID.w09) === 0 && await ejecuciones(ID.w10) === 0
       && despues.last_started === antes.last_started && despues.last_finished === null,
-    'los 230 adjuntos siguen pending, 09 no se ejecuto y batch_runs no cambia', JSON.stringify({ antes, despues }));
+    'los 230 adjuntos siguen pending, ni 09 ni 10 se ejecutan y batch_runs no cambia', JSON.stringify({ antes, despues }));
     await valor(`UPDATE mail.batch_runs SET lease_until = now() - interval '1 second' WHERE name = '${LEASE}';`);
   },
 
   async dosALaVez() {
-    log('\n## Dos ejecuciones a la vez con 230 pendientes: una trabaja (rondas de 50 hasta 200) y la otra no hace nada');
+    log('\n## Dos ejecuciones a la vez con 230 pendientes y Tika parado: una trabaja (09 en rondas de 50 hasta 200, despues 10) y la otra no hace nada');
     const [a, b] = await Promise.all([ejecutar13(ID.w13, 5690), ejecutar13(ID.w13, 5691)]);
     const [gana, pierde] = a.runData['Preparar lote'] ? [a, b] : [b, a];
     const inicio = (r, n) => r.runData[n]?.[0]?.startTime;
@@ -226,27 +289,38 @@ const pasos = {
     const solapadas = inicio(pierde, 'Tomar lease') >= inicio(gana, 'Tomar lease') && inicio(pierde, 'Tomar lease') <= inicio(gana, 'Cerrar lote');
     ok(solapadas, 'la segunda intento tomar el lease mientras la primera trabajaba',
       `gana ${inicio(gana, 'Tomar lease')}-${inicio(gana, 'Cerrar lote')}, pierde ${inicio(pierde, 'Tomar lease')}`);
-    ok(gana.decisiones.join(',') === Array(4).fill(`${ID.w09}:50`).join(',') && await ejecuciones(ID.w09) === 4,
-      '09 se llama 4 veces con lote 50', gana.decisiones.join(','));
-    ok(JSON.stringify(await estados()) === '{"clean":200,"pending":30}', 'limite de la fase: 200 clean y 30 siguen pending para el siguiente lote', JSON.stringify(await estados()));
+    ok(gana.decisiones.join(',') === [...Array(4).fill(`${ID.w09}:50`), `${ID.w10}:50`].join(',') && await ejecuciones(ID.w09) === 4
+      && await ejecuciones(ID.w10) === 1, '09 se llama 4 veces con lote 50 y despues 10 una vez con lote 50', gana.decisiones.join(','));
+    ok(JSON.stringify(await estados()) === '{"clean":200,"pending":30}', 'limite de 09: 200 clean y 30 siguen pending para el siguiente lote; 10 sin Tika no reserva nada',
+      JSON.stringify(await estados()));
     const l = await lote();
-    const f = l.last_stats?.fases?.['09'];
-    ok(l.last_finished !== null && l.libre === true && f?.rondas === 4 && f.pedidos === 200 && f.motivo === 'limite_fase' && f.pendientes === 30
+    const [f, f10] = [l.last_stats?.fases?.['09'], l.last_stats?.fases?.['10']];
+    ok(!gana.error && l.last_finished !== null && l.libre === true && f?.rondas === 4 && f.pedidos === 200 && f.motivo === 'limite_fase' && f.pendientes === 30
       && f.pendientes_al_empezar === 230 && JSON.stringify(f.veredictos) === '{"clean":200}' && Number.isInteger(l.last_stats.duracion_s),
     `batch_runs: last_finished, lease suelto y last_stats por fase (en ${(gana.ms / 1000).toFixed(1)} s)`, JSON.stringify(l));
+    ok(f10?.rondas === 1 && f10.pedidos === 50 && f10.motivo === 'tika_no_disponible' && f10.pendientes === 200 && f10.pendientes_al_empezar === 200
+      && !f10.error && !('tika' in f10) && await alertasTika() === 1,
+    'Tika parado: la fase 10 para tras una ronda (tika_no_disponible), 13 cierra el lote y 10 crea una alerta tika_no_disponible',
+    `${JSON.stringify(f10)} alertas ${await alertasTika()}`);
     E.ultimo = l;
   },
 
   async siguienteLote() {
-    log('\n## Siguiente lote: toma lo que quedo');
+    log('\n## Siguiente lote (Tika sigue parado): toma lo que quedo');
+    const antes = await intentosClean();
     const r = await ejecutar13();
     const l = await lote();
-    const f = l.last_stats?.fases?.['09'];
-    ok(!r.error && r.decisiones.join(',') === `${ID.w09}:30` && JSON.stringify(await estados()) === '{"clean":230}',
-      'una ronda de 30 y los 230 quedan clean', r.error || r.decisiones.join(','));
+    const [f, f10] = [l.last_stats?.fases?.['09'], l.last_stats?.fases?.['10']];
+    ok(!r.error && r.decisiones.join(',') === `${ID.w09}:30,${ID.w10}:50` && JSON.stringify(await estados()) === '{"clean":230}',
+      'una ronda de 30 de 09, despues 10, y los 230 quedan clean', r.error || r.decisiones.join(','));
     ok(f?.rondas === 1 && f.pedidos === 30 && f.motivo === 'sin_trabajo' && f.pendientes === 0 && JSON.stringify(f.veredictos) === '{"clean":30}'
       && l.last_started > E.ultimo.last_started && l.last_finished > E.ultimo.last_finished,
     'last_stats del lote nuevo: 1 ronda, 30 pedidos, sin_trabajo (veredictos solo de este lote)', JSON.stringify(l.last_stats));
+    const despues = await valor(`SELECT count(*) || ' ' || coalesce(sum(attempts), 0) FROM mail.attachments
+      WHERE status = 'clean' AND id IN (SELECT id FROM mail.attachments ORDER BY id LIMIT 200);`);
+    ok(f10?.motivo === 'tika_no_disponible' && f10.pendientes === 230 && await alertasTika() === 1 && despues === antes,
+      'Tika parado otra vez: 10 no gasta intentos de los 200 clean anteriores y no repite la alerta (una cada 24 h)',
+      `${JSON.stringify(f10)} alertas ${await alertasTika()} intentos ${antes} -> ${despues}`);
   },
 
   async presupuesto() {
@@ -263,11 +337,10 @@ const pasos = {
     });
     const pub = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.fase10}`]);
     ok(pub.status === 0, `fase 10 de prueba (${ID.fase10}) publicada: no reserva nada`, pub.err);
-    const fase10 = "{ fase: '10', workflow: 'mhPruebaFase10x1', desde: 'clean', hacia: 'extracting', lote: 50, max: 200 },";
     // Tras la primera ronda, 3,5 s de espera para pasar del presupuesto de 3 s sin depender de lo que tarde 09.
     await importar('13-presupuesto', copia13(ID.presupuesto, (n) => {
       n('Config').parameters.jsCode = n('Config').parameters.jsCode.replace('presupuesto_min: 12,', 'presupuesto_min: 0.05,')
-        .replace("hacia: 'scanning', lote: 50, max: 200 },", `hacia: 'scanning', lote: 50, max: 200 },\n      ${fase10}`);
+        .replace(`workflow: '${ID.w10}'`, `workflow: '${ID.fase10}'`);
       n('Tras la fase').parameters.jsCode = `const fin = Date.now() + 3500;\nwhile (Date.now() < fin);\n${n('Tras la fase').parameters.jsCode}`;
     }));
     await pendientes(60);
@@ -283,10 +356,8 @@ const pasos = {
 
   async ordenYSinAvance() {
     log('\n## Fases en orden y parada sin avance (copia de 13 con la fase 10 de prueba)');
-    const fase10 = "{ fase: '10', workflow: 'mhPruebaFase10x1', desde: 'clean', hacia: 'extracting', lote: 50, max: 200 },";
     await importar('13-orden', copia13(ID.orden, (n) => {
-      n('Config').parameters.jsCode = n('Config').parameters.jsCode
-        .replace("hacia: 'scanning', lote: 50, max: 200 },", `hacia: 'scanning', lote: 50, max: 200 },\n      ${fase10}`);
+      n('Config').parameters.jsCode = n('Config').parameters.jsCode.replace(`workflow: '${ID.w10}'`, `workflow: '${ID.fase10}'`);
     }));
     const r = await ejecutar13(ID.orden);
     const l = await lote();
@@ -294,7 +365,46 @@ const pasos = {
     ok(!r.error && r.decisiones.join(',') === `${ID.w09}:10,${ID.fase10}:50`, 'primero 09 (10 pendientes) y despues la fase 10 (lote 50)', r.error || r.decisiones.join(','));
     ok(r.salidas('Ejecutar fase').some((x) => x?.fase10 === true && x.lote === 50), 'la fase 10 recibe {lote: 50}', JSON.stringify(r.salidas('Ejecutar fase')));
     ok(f9?.motivo === 'sin_trabajo' && f9.rondas === 1 && f10?.rondas === 1 && f10.motivo === 'sin_avance' && f10.pendientes === 290,
-      'la fase 10 no reduce lo pendiente: para tras una ronda (sin_avance) en vez de repetir hasta 200', JSON.stringify(l.last_stats));
+      'la fase 10 no reduce lo pendiente (y no es Tika caido): para tras una ronda (sin_avance) en vez de repetir', JSON.stringify(l.last_stats));
+  },
+
+  async tikaResponde() {
+    log('\n## Tika responde: 09 -> 10 en orden y 10 con su tope de 50 documentos por lote (13 del repo)');
+    const arranca = await docker(['start', C.tika]);
+    const s = await sano(C.tika);
+    ok(arranca.status === 0 && s === 'healthy', 'tika arrancado y healthy', arranca.err || s);
+    // Lo clean de los escenarios anteriores se da por procesado para que los RTF entren en el primer lote de 10.
+    await valor("UPDATE mail.attachments SET status = 'skipped', status_reason = 'unsupported' WHERE status = 'clean';");
+    const ej09 = await ejecuciones(ID.w09);
+    const ej10 = await ejecuciones(ID.w10);
+    await pendientes(3, RTFS);
+    await pendientes(57);
+    const r = await ejecutar13();
+    const l = await lote();
+    const [f9, f10] = [l.last_stats?.fases?.['09'], l.last_stats?.fases?.['10']];
+    ok(!r.error && r.decisiones.join(',') === `${ID.w09}:50,${ID.w09}:10,${ID.w10}:50`, '09 en dos rondas (50 y 10) y despues 10 con lote 50',
+      r.error || r.decisiones.join(','));
+    const orden = await filas(`SELECT "workflowId" AS w, "startedAt" AS inicio, "stoppedAt" AS fin, status FROM public.execution_entity
+      WHERE "workflowId" IN ('${ID.w09}', '${ID.w10}') AND "startedAt" >= '${l.last_started}'::timestamptz ORDER BY "startedAt"`);
+    ok(orden.map((x) => x.w).join(',') === `${ID.w09},${ID.w09},${ID.w10}` && orden.every((x) => x.status === 'success')
+      && new Date(orden[2].inicio) >= new Date(orden[1].fin),
+    '10 empieza cuando ha terminado la ultima ronda de 09 (execution_entity)', JSON.stringify(orden));
+    const rtf = await filas(`SELECT a.filename, a.status, a.extraction_method, left(a.extracted_text, 60) AS texto FROM mail.attachments a
+      WHERE a.filename LIKE 'r%.rtf' ORDER BY a.id`);
+    ok(rtf.length === 3 && rtf.every((x) => x.status === 'extracted' && x.extraction_method === 'tika' && /Factura fake RTF-13-/.test(x.texto)),
+      'los 3 RTF los extrae Tika (extracted, tika)', JSON.stringify(rtf));
+    ok(JSON.stringify(await estados()) === '{"clean":10,"extracted":3,"skipped":337}',
+      'tope de 10: 50 documentos (3 RTF extraidos y 47 textos skipped/unsupported); 10 siguen clean para el siguiente lote', JSON.stringify(await estados()));
+    ok(f9?.rondas === 2 && f9.pedidos === 60 && f9.motivo === 'sin_trabajo' && f10?.rondas === 1 && f10.pedidos === 50 && f10.motivo === 'limite_fase'
+      && f10.pendientes === 10 && f10.pendientes_al_empezar === 60 && !f10.error && await ejecuciones(ID.w09) === ej09 + 2 && await ejecuciones(ID.w10) === ej10 + 1,
+    'last_stats: 09 sin_trabajo y 10 para por limite_fase (50) con 10 pendientes', JSON.stringify(l.last_stats));
+
+    const r2 = await ejecutar13();
+    const l2 = await lote();
+    const g10 = l2.last_stats?.fases?.['10'];
+    ok(!r2.error && r2.decisiones.join(',') === `${ID.w10}:10` && g10?.rondas === 1 && g10.motivo === 'sin_trabajo' && g10.pendientes === 0
+      && l2.last_stats?.fases?.['09']?.motivo === 'sin_trabajo' && JSON.stringify(await estados()) === '{"extracted":3,"skipped":347}',
+    'siguiente lote: 09 sin trabajo y 10 toma los 10 que quedaron (sin_trabajo al terminar)', r2.error || JSON.stringify(l2.last_stats));
   },
 
   async antivirusCaido() {
