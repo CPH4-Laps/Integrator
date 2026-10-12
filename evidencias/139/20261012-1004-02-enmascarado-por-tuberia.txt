@@ -1,0 +1,69 @@
+# Evidencia issue #139 paso 02
+# Comando: entradas fake de tests/qa/probar-enmascarado.ps1 por la tuberia
+# Fecha: 2026-10-12 10:04:18 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 412796d (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+PGPASSWORD=[SECRETO-OCULTO] psql -U mail_reader
+docker exec -e PGPASSWORD='[SECRETO-OCULTO]' mailhub-postgres-1
+postgresql://mail_app:[SECRETO-OCULTO]@postgres:5432/mailhub
+postgres://u:[SECRETO-OCULTO]@h
+redis://:[SECRETO-OCULTO]@cache:6379/0
+git clone https://fake.user:[SECRETO-OCULTO]@git.example.test/repo.git
+Authorization: Basic [SECRETO-OCULTO]
+{"Authorization": "Basic [SECRETO-OCULTO]"}
+authorization=Digest [SECRETO-OCULTO]
+Proxy-Authorization: [SECRETO-OCULTO]
+curl -H Bearer [SECRETO-OCULTO] https://n8n.example.test
+client_secret = "[SECRETO-OCULTO]"
+{"refresh_token": "[SECRETO-OCULTO]", "expires_in": 3599}
+POST /token?refresh_token=[SECRETO-OCULTO]&grant_type=refresh_token
+GET /me?access_token=[SECRETO-OCULTO]
+N8N_ENCRYPTION_KEY="[SECRETO-OCULTO]"
+X-N8N-API-KEY: [SECRETO-OCULTO]
+n8n user-management:reset --password [SECRETO-OCULTO]
+gh auth login --token "[SECRETO-OCULTO]"
+curl -u fake.user:[SECRETO-OCULTO] https://n8n.example.test
+MYSQL_PWD=[SECRETO-OCULTO]
+GPG_PASSPHRASE: [SECRETO-OCULTO]
+Set-Cookie: [SECRETO-OCULTO]
+GH_VALOR [SECRETO-OCULTO]
+valor [SECRETO-OCULTO]
+valor [SECRETO-OCULTO] fin
+valor [SECRETO-OCULTO]
+valor [SECRETO-OCULTO]
+[correo-oculto]
+GEMINI [SECRETO-OCULTO]
+valor [SECRETO-OCULTO]
+valor [SECRETO-OCULTO]
+valor [SECRETO-OCULTO]
+clave [SECRETO-OCULTO] fin
+password: [SECRETO-OCULTO]
+POSTGRES_PASSWORD=[SECRETO-OCULTO]
+De: [correo-oculto]
+PWD=/home/node
+max_tokens=512 tokens_por_resumen: 897 eval rate: 25.1 tokens/s
+token_count=120
+password_policy: strict
+secret_scanning: enabled
+Bearer authentication is required
+La cabecera Authorization no se registra
+http://localhost:5678/rest/workflows?limit=10
+postgres:5432 ollama:11434
+fake.cliente@example.test
+demo@gmail.com demo@outlook.com
+sha256:3f7a9c2e1b0d4f6a8c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a
+filas: 40, cuentas: 4, adjuntos: 0
+docker run --pass-through x
+contrasena incorrecta para mail_reader (codigo 28P01)
+password=[SECRETO-OCULTO] Authorization: Basic [SECRETO-OCULTO]
+Proxy-Authorization: [SECRETO-OCULTO]
+siguiente linea
+password:
+filas: 40
+Authorization:
+Basic texto
+Bearer
+abc123def
+--password
+siguiente

@@ -59,9 +59,12 @@ Cada historia debe cubrir, como mínimo, los tipos que le apliquen:
 ### 4.1 Consultas de regresión (solo lectura)
 
 ```sql
-SELECT account, count(*), array_agg(DISTINCT t)
-  FROM mail.emails, unnest(tags) t
- WHERE account LIKE '%@example.test'
+-- LEFT JOIN LATERAL conserva los correos sin etiquetas; count(DISTINCT) cuenta correos, no pares correo-etiqueta.
+SELECT e.account, count(DISTINCT e.id) AS correos,
+       array_agg(DISTINCT t) FILTER (WHERE t IS NOT NULL) AS etiquetas
+  FROM mail.emails e
+  LEFT JOIN LATERAL unnest(e.tags) AS t ON true
+ WHERE e.account LIKE '%@example.test'
  GROUP BY 1;
 
 SELECT action, status, count(*)
@@ -197,7 +200,13 @@ La API de GitHub no permite subir imágenes a comentarios (D27); por eso las cap
 ## 10. Revisión de evidencias y privacidad
 
 - Una captura con un token, una clave, una dirección real o contenido de un buzón real **se rechaza en la revisión del PR** y se elimina del historial antes de fusionar.
-- `scripts/qa/evidencia.ps1` enmascara automáticamente patrones de secretos (`AIza…`, `sk-…`, `-----BEGIN…`, `client_secret`, `Bearer …`, `N8N_ENCRYPTION_KEY=…`) y direcciones de correo fuera de `example.test`/`example.com`; aun así, **revisa la imagen** antes de subirla.
+- `scripts/qa/evidencia.ps1` enmascara automáticamente, con las reglas de `scripts/qa/enmascarar.ps1`:
+  - tokens con formato conocido (`AIza…`, `sk-…`, `ghp_…`, `github_pat_…`, `xox…-`, `AKIA…`, `ya29.…`, `1//0…`, JWT y bloques `-----BEGIN…`);
+  - la contraseña de una URI (`postgresql://usuario:…@host`), la cabecera `Authorization` con cualquier esquema, `Bearer …`, `curl -u usuario:…` y las cookies;
+  - los valores de `clave=valor`, `clave: valor` y `"clave": "valor"` cuando la clave es de tipo contraseña, secreto o token (`PGPASSWORD`, `*_PASSWORD`, `*_KEY`, `*_TOKEN`, `*SECRET`, `client_secret`, `refresh_token`, `N8N_ENCRYPTION_KEY`, `X-N8N-API-KEY`…), y opciones como `--password …`. Un valor entre comillas se oculta completo, aunque tenga espacios;
+  - las direcciones de correo fuera de `example.test`, `example.com`, `example.org` y `example.net`, salvo `demo@gmail.com` y `demo@outlook.com` (cuentas del workflow 90).
+
+  Un valor **sin comillas** con espacios solo se oculta hasta el primer espacio. Las pruebas están en `tests/qa/probar-enmascarado.ps1`; añade un caso si encuentras un patrón nuevo. Aun así, **revisa la imagen** antes de subirla.
 - Nunca se captura `.env`, la pestaña de credenciales de n8n ni la salida de `docker compose config` sin filtrar.
 
 ## 11. Matriz de trazabilidad

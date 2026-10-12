@@ -44,7 +44,9 @@ docker compose exec -T ollama ollama ps | .\scripts\qa\evidencia.ps1 -Issue 23 -
   -Comando "node scripts/validate-workflows.js" -Tema claro -Ancho 1400
 ```
 
-El script devuelve la ruta del PNG y el enlace listo para pegar (con la rama actual; sustitúyela por el SHA del commit de la evidencia si quieres un enlace inmutable).
+El script devuelve la ruta del PNG y el enlace listo para pegar con la rama actual. Sustitúyela por un SHA para que el enlace sea inmutable: el del commit de la evidencia mientras el PR está abierto y, en lo que se escriba después del merge (cierre del issue, notas de promoción), el del **squash en `develop`**. Las ramas de PR se reescriben y sus commits desaparecen de la historia, como pasó con los citados en `evidencias/4/`.
+
+Si la salida no cabe en una captura (más de unas 750 líneas, 16000 px), el script lo avisa: el PNG queda cortado y la salida completa está en el `.txt` de `-GuardarTxt`. Cada ejecución usa su propio perfil temporal de Edge, así que se pueden lanzar varias a la vez. `-Comando` **ejecuta** el texto que recibe: nunca lo construyas con asuntos, cuerpos de correo ni salidas de modelos; pásalos por la tubería o con `-Archivo`.
 
 ## Qué capturar
 
@@ -56,9 +58,9 @@ El script devuelve la ruta del PNG y el enlace listo para pegar (con la rama act
 
 ## Privacidad (obligatorio)
 
-- **Solo datos fake**: cuentas `fake.*@example.test` o `demo@...`, nombres y empresas inventados.
+- **Solo datos fake**: cuentas `fake.*@example.test` o `demo.*@example.test`, nombres y empresas inventados.
 - **Nunca**: `.env`, tokens, API keys (`AIza…`, `sk-…`), `client_secret`, claves privadas (`-----BEGIN…`), la `N8N_ENCRYPTION_KEY`, cabeceras `Authorization`, la pestaña de credenciales de n8n, direcciones o contenido de buzones reales.
-- `evidencia.ps1` **enmascara automáticamente** esos patrones y cualquier dirección de correo que no sea de `example.test`, `example.com`, `example.org` o `example.net` (aparecen como `[SECRETO-OCULTO]` o `[correo-oculto]`). Es una red de seguridad, no una garantía: **revisa cada imagen antes de commitearla**.
+- `evidencia.ps1` **enmascara automáticamente** esos patrones (lista completa en `docs/qa/estrategia-pruebas.md`, sección 10), también `PGPASSWORD`, las contraseñas dentro de URIs y `Authorization` con cualquier esquema, y cualquier dirección de correo que no sea de `example.test`, `example.com`, `example.org` o `example.net`, salvo las cuentas heredadas `demo@gmail.com` y `demo@outlook.com`. Aparecen como `[SECRETO-OCULTO]` o `[correo-oculto]`. Es una red de seguridad, no una garantía: **revisa cada imagen antes de commitearla**.
 - Capturas manuales (pantalla de n8n, navegador): recorta con la Herramienta Recortes de Windows a la zona útil y tapa con un rectángulo opaco (no con desenfoque) cualquier dato sensible antes de guardar.
 - Una evidencia con un dato real o un secreto **se rechaza en la revisión del PR** y debe eliminarse del historial antes de fusionar; si era un secreto, se rota.
 
