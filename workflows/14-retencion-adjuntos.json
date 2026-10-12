@@ -1,0 +1,89 @@
+{
+  "name": "14 Retención de adjuntos",
+  "id": "mhRetencionAdj14",
+  "nodes": [
+    {
+      "parameters": {
+        "width": 760,
+        "height": 300,
+        "content": "## 14 Retención de adjuntos\n**Cada hora: aviso de reenvíos retenidos (#335).** `mail.alert_held_forwards(60, 24, 20)` busca los `forward` en `pending` de hace más de 60 min, de cuentas activas, cuyo correo no es apto según `mail.attachments_safe` (adjuntos sin veredicto limpio del antivirus). Crea **una sola** alerta `reenvios_retenidos` por ejecución con cuántos son y como mucho 20 correos (cuenta, id, fecha y asunto; nunca el cuerpo ni los adjuntos). No repite el aviso de un reenvío hasta 24 h después (`mail.held_forward_alerts`). No cambia ningún `forward` ni envía nada: solo avisa. La alerta sale en la herramienta MCP `alertas_recientes`.\nLos tres números son los parámetros de la llamada: minutos de retención, horas entre avisos y correos listados.\nMigración 010. Plan: docs/plan-adjuntos-ia.md, sección 4.1."
+      },
+      "id": "14100000-0000-4000-8000-000000000001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-60, -360]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "14100000-0000-4000-8000-000000000002",
+      "name": "Cada hora",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {},
+      "id": "14100000-0000-4000-8000-000000000003",
+      "name": "Ejecutar ahora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.alert_held_forwards(60, 24, 20) AS aviso;",
+        "options": {}
+      },
+      "id": "14100000-0000-4000-8000-000000000004",
+      "name": "Avisar reenvíos retenidos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [280, 100],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada hora": {
+      "main": [
+        [
+          {
+            "node": "Avisar reenvíos retenidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar ahora": {
+      "main": [
+        [
+          {
+            "node": "Avisar reenvíos retenidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
