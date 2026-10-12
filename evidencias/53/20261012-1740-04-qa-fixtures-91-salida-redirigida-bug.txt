@@ -1,0 +1,19 @@
+# Evidencia issue #53 paso 04
+# Comando: node qa343-extra.js: fixtures-91.ps1 con *> log, Tee-Object y $x = 2>&1
+# Fecha: 2026-10-12 17:40:13 -05:00
+# Rama: qa/53-evidencias  Commit: f803142
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #343: fixtures-91.ps1 con la salida redirigida, proyecto compose efimero mailhub-prueba-229-08285014 (scripts: C:\Code\Davi\Integrator-qa343\scripts)
+ok    sin redirigir (uso documentado): genera los adjuntos
+      > EXCEPCION:  mailhub-prueba-229-08285014-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-fixtures91-9add235efab2 to mailhub-prueba-229-08285014-n8n-1:/tmp/mailhub-fixtures91-9add235efab2 Copying
+FALLO archivo: genera los adjuntos con la salida redirigida
+      > EXCEPCION:  mailhub-prueba-229-08285014-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-fixtures91-91ab057c1335 to mailhub-prueba-229-08285014-n8n-1:/tmp/mailhub-fixtures91-91ab057c1335 Copying
+FALLO tee: genera los adjuntos con la salida redirigida
+      > EXCEPCION:  mailhub-prueba-229-08285014-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-fixtures91-4d6c7bad7a8a to mailhub-prueba-229-08285014-n8n-1:/tmp/mailhub-fixtures91-4d6c7bad7a8a Copying
+FALLO variable: genera los adjuntos con la salida redirigida
+      temporales /tmp/mailhub-fixtures91-* que quedan en el contenedor: 0
+ok    sin contenedores, volumenes ni redes del proyecto (2 contenedores con docker rm -f -v, 0 volumenes)
+
+Resultado: 3 fallos
+exit=1
