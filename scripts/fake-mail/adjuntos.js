@@ -425,7 +425,7 @@ function escenariosAdjuntos(azar, CUENTAS) {
     {
       id: 'ADJ-21-ADJUNTOS-01',
       tarea: 16,
-      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo.',
+      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo; solo el 21 queda fuera (#44).',
       cuenta: CUENTAS.gmail,
       de: { nombre: 'Laura Gómez', direccion: 'laura.gomez@personas.example.test' },
       asunto: '21 notas de la reunión',
@@ -433,7 +433,7 @@ function escenariosAdjuntos(azar, CUENTAS) {
       adjuntos: Array.from({ length: 21 }, (_, i) => ({
         nombre: `nota-${String(i + 1).padStart(2, '0')}.txt`, mime: 'text/plain',
         datos: Buffer.from(`Nota ficticia ${i + 1} de 21 de la reunión del 15/10/2026.\n`, 'utf8'),
-        ...inescaneable('too_large'),
+        ...(i < 20 ? omitido('unsupported') : inescaneable('limits_exceeded')),
       })),
       esperado: { has_attachments: true, ...SIN_REGLA },
     },
@@ -554,6 +554,21 @@ function escenariosAdjuntos(azar, CUENTAS) {
       texto: 'Este mensaje tiene dos partes de texto y ningún adjunto.\n',
       adjuntos: [],
       esperado: { has_attachments: false, ...SIN_REGLA },
+    },
+    {
+      id: 'ADJ-20-ADJUNTOS-01',
+      tarea: 166,
+      descripcion: 'Gmail con exactamente 20 adjuntos pequeños: el tope de 20 por correo no se supera (control de ADJ-21-ADJUNTOS-01).',
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Laura Gómez', direccion: 'laura.gomez@personas.example.test' },
+      asunto: '20 notas de la reunión',
+      texto: 'Te paso las 20 notas de la reunión, una por archivo.\n',
+      adjuntos: Array.from({ length: 20 }, (_, i) => ({
+        nombre: `nota-${String(i + 1).padStart(2, '0')}.txt`, mime: 'text/plain',
+        datos: Buffer.from(`Nota ficticia ${i + 1} de 20 de la reunión del 14/10/2026.\n`, 'utf8'),
+        ...omitido('unsupported'),
+      })),
+      esperado: { has_attachments: true, ...SIN_REGLA },
     },
   ];
 }

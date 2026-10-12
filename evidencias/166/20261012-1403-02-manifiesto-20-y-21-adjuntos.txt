@@ -1,0 +1,18 @@
+# Evidencia issue #166 paso 02
+# Comando: Estados esperados de ADJ-20 y ADJ-21 en el manifiesto y escenarios cambiados frente a origin/develop
+# Fecha: 2026-10-12 14:03:14 -05:00
+# Rama: fix/166-escenario-20-adjuntos  Commit: 35b8aba (con cambios sin commitear)
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+ADJ-20-ADJUNTOS-01: cargas 1, filas 1, has_attachments true, 20 adjuntos
+   skipped/unsupported: 20
+   último: nota-20.txt -> skipped/unsupported
+ADJ-21-ADJUNTOS-01: cargas 1, filas 1, has_attachments true, 21 adjuntos
+   skipped/unsupported: 20
+   unscannable/limits_exceeded: 1
+   último: nota-21.txt -> unscannable/limits_exceeded
+
+Frente a origin/develop: 37 -> 38 escenarios; cambian:
+   ADJ-21-ADJUNTOS-01: descripcion, esperado
+   ADJ-20-ADJUNTOS-01: nuevo

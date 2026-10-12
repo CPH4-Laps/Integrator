@@ -1,0 +1,11 @@
+# Evidencia issue #166 paso 01
+# Comando: generar.js y generar.js --comprobar (semilla por defecto)
+# Fecha: 2026-10-12 14:03:10 -05:00
+# Rama: fix/166-escenario-20-adjuntos  Commit: 35b8aba (con cambios sin commitear)
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+103 archivos escritos con la semilla mailhub-fake-v1.
+Sin --grande: 1 adjunto(s) de más de 1 MiB no se escriben (solo su sha256 en el manifiesto).
+Los 4 archivos cifrados solo se escriben dentro de un contenedor (volumen mh-fixtures-cifrados).
+ok  103 archivos coinciden con la semilla mailhub-fake-v1.
