@@ -9,6 +9,8 @@
 // La versión por defecto es ext-v2. --variante aplica una de las variantes de tests/fixtures/extraccion/variantes-ext-v2.json
 // (spike #171) sobre su versión base: cambios y orden del esquema, reemplazos en sistema.txt, claves cortas, opciones
 // de Ollama y modo de dos pasadas.
+// Modo suave por defecto (#257): pausa de 6 s entre peticiones, descanso de 45 s cada 4, keep_alive 1m y num_predict 2048
+// si la petición no lo fija (--pausa-ms, --tanda, --descanso-ms, --keep-alive, --tope-predict); --intensivo lo desactiva.
 // El modo modelo se reenvía a `docker compose exec -T n8n node -`, porque Ollama no publica puertos.
 const crypto = require('crypto');
 
@@ -17,6 +19,36 @@ const args = process.argv.slice(2);
 const opcion = (nombre, defecto) => {
   const i = args.indexOf(`--${nombre}`);
   return i >= 0 ? args[i + 1] : defecto;
+};
+// Modo suave por defecto (#257): una petición a Ollama a la vez, pausa entre peticiones, descanso tras cada tanda,
+// keep_alive corto y num_predict acotado si la petición no lo fija. --intensivo vuelve al ritmo anterior.
+const INTENSIVO = args.includes('--intensivo');
+const SUAVE = {
+  pausaMs: Number(opcion('pausa-ms', INTENSIVO ? '0' : '6000')),
+  tanda: Number(opcion('tanda', INTENSIVO ? '0' : '4')),
+  descansoMs: Number(opcion('descanso-ms', INTENSIVO ? '0' : '45000')),
+  keepAlive: opcion('keep-alive', INTENSIVO ? null : '1m'),
+  topePredict: INTENSIVO ? null : Number(opcion('tope-predict', '2048')),
+};
+let peticionesOllama = 0;
+const ritmoSuave = async (ruta, cuerpo) => {
+  if (peticionesOllama === 0 && !INTENSIVO) {
+    console.log(`Modo suave: pausa ${SUAVE.pausaMs / 1000} s, tandas de ${SUAVE.tanda} con descanso de ${SUAVE.descansoMs / 1000} s, keep_alive ${SUAVE.keepAlive}, num_predict ${SUAVE.topePredict} si la petición no lo fija (--intensivo lo desactiva).`);
+  }
+  if (peticionesOllama > 0) {
+    const descanso = SUAVE.tanda > 0 && peticionesOllama % SUAVE.tanda === 0;
+    const ms = descanso ? SUAVE.descansoMs : SUAVE.pausaMs;
+    if (descanso && ms > 0) console.log(`-- descanso de ${ms / 1000} s tras una tanda de ${SUAVE.tanda} peticiones`);
+    if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+  }
+  peticionesOllama += 1;
+  const suave = { ...cuerpo };
+  if (SUAVE.keepAlive) suave.keep_alive = SUAVE.keepAlive;
+  if (SUAVE.topePredict && ruta !== '/api/embed') {
+    suave.options = { ...(cuerpo.options || {}) };
+    if (suave.options.num_predict == null) suave.options.num_predict = SUAVE.topePredict;
+  }
+  return suave;
 };
 const SOLO = opcion('solo', 'todo');
 const MODELO = 'qwen3.5:4b';
@@ -259,7 +291,8 @@ function probarEntrada() {
 
 // ---------- Modo modelo: dentro del contenedor n8n ----------
 const URL_OLLAMA = opcion('url', 'http://ollama:11434');
-const post = async (ruta, cuerpo) => {
+const post = async (ruta, cuerpoPedido) => {
+  const cuerpo = await ritmoSuave(ruta, cuerpoPedido);
   const r = await fetch(`${URL_OLLAMA}${ruta}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
   if (!r.ok) throw new Error(`${ruta} -> HTTP ${r.status}: ${await r.text()}`);
   return r.json();

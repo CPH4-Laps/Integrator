@@ -5,12 +5,44 @@
 // No importa ni ejecuta el workflow en n8n, no toca Postgres y no levanta contenedores.
 // Uso (desde la raíz del repo, con el stack levantado y el perfil ai):
 //   node scripts/probar-asistente-06.js [--solo todo|resumen|chat|carga] [--comparar-think] [--compose-dir <ruta>]
+// Modo suave por defecto (#257): pausa de 6 s entre peticiones, descanso de 45 s cada 4, keep_alive 1m y num_predict 2048
+// si la petición no lo fija (--pausa-ms, --tanda, --descanso-ms, --keep-alive, --tope-predict); --intensivo lo desactiva.
 // En el anfitrión se reenvía a sí mismo a `docker compose exec -T n8n node -`, porque Ollama no publica puertos.
 const MODO_CONTENEDOR = typeof globalThis.WF06 !== 'undefined';
 const args = process.argv.slice(2);
 const opcion = (nombre, defecto) => {
   const i = args.indexOf(`--${nombre}`);
   return i >= 0 ? args[i + 1] : defecto;
+};
+// Modo suave por defecto (#257): una petición a Ollama a la vez, pausa entre peticiones, descanso tras cada tanda,
+// keep_alive corto y num_predict acotado si la petición no lo fija. --intensivo vuelve al ritmo anterior.
+const INTENSIVO = args.includes('--intensivo');
+const SUAVE = {
+  pausaMs: Number(opcion('pausa-ms', INTENSIVO ? '0' : '6000')),
+  tanda: Number(opcion('tanda', INTENSIVO ? '0' : '4')),
+  descansoMs: Number(opcion('descanso-ms', INTENSIVO ? '0' : '45000')),
+  keepAlive: opcion('keep-alive', INTENSIVO ? null : '1m'),
+  topePredict: INTENSIVO ? null : Number(opcion('tope-predict', '2048')),
+};
+let peticionesOllama = 0;
+const ritmoSuave = async (ruta, cuerpo) => {
+  if (peticionesOllama === 0 && !INTENSIVO) {
+    console.log(`Modo suave: pausa ${SUAVE.pausaMs / 1000} s, tandas de ${SUAVE.tanda} con descanso de ${SUAVE.descansoMs / 1000} s, keep_alive ${SUAVE.keepAlive}, num_predict ${SUAVE.topePredict} si la petición no lo fija (--intensivo lo desactiva).`);
+  }
+  if (peticionesOllama > 0) {
+    const descanso = SUAVE.tanda > 0 && peticionesOllama % SUAVE.tanda === 0;
+    const ms = descanso ? SUAVE.descansoMs : SUAVE.pausaMs;
+    if (descanso && ms > 0) console.log(`-- descanso de ${ms / 1000} s tras una tanda de ${SUAVE.tanda} peticiones`);
+    if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+  }
+  peticionesOllama += 1;
+  const suave = { ...cuerpo };
+  if (SUAVE.keepAlive) suave.keep_alive = SUAVE.keepAlive;
+  if (SUAVE.topePredict && ruta !== '/api/embed') {
+    suave.options = { ...(cuerpo.options || {}) };
+    if (suave.options.num_predict == null) suave.options.num_predict = SUAVE.topePredict;
+  }
+  return suave;
 };
 
 if (!MODO_CONTENEDOR) {
@@ -55,7 +87,8 @@ const peticion = (nombreNodo, messages, extra = {}) => {
   return { ...cuerpo, ...extra };
 };
 
-const post = async (ruta, cuerpo) => {
+const post = async (ruta, cuerpoPedido) => {
+  const cuerpo = await ritmoSuave(ruta, cuerpoPedido);
   const r = await fetch(`${URL_OLLAMA}${ruta}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
   if (!r.ok) throw new Error(`${ruta} -> HTTP ${r.status}: ${await r.text()}`);
   return r.json();
