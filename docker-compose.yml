@@ -1,8 +1,15 @@
 name: mailhub
 
 services:
+  # postgres:17-alpine con pgvector (#83, plan 3.4 opcion A). compose la construye si falta (Internet solo entonces).
+  # Cambiar de imagen recrea el contenedor sobre el mismo pg_data: antes, scripts/pasar-a-pgvector.ps1
+  # (copia previa y recuento de filas) y, si hiciera falta, vuelta atras con docker/postgres/vuelta-atras.yml.
   postgres:
-    image: postgres:17-alpine
+    image: mailhub-postgres:17-pgvector0.8.7
+    build:
+      context: ./docker/postgres
+      args:
+        PGVECTOR_VERSION: 0.8.7
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
