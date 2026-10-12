@@ -150,7 +150,7 @@ $casos = @(
     (P 'QA22 Comilla escapada en JSON' '{"client_secret":"Fake\"Esc25"}' "{`"client_secret`":`"$O`"}"),
     (P 'QA23 Valor sin comillas con coma' 'PGPASSWORD=Fake,Coma22 psql' "PGPASSWORD=$O psql"),
     (P 'QA24 Valor sin comillas con punto y coma' 'PGPASSWORD=Fake;Pyc23 psql' "PGPASSWORD=$O psql"),
-    (P 'QA25 Clave en castellano (contrasena=)' "contrase${enieMin}a=FakeEs15" "contrase${enieMin}a=$O"),
+    (P 'QA25 Clave en castellano contrasena con enie' "contrase${enieMin}a=FakeEs15" "contrase${enieMin}a=$O"),
     # Casos propios de #256
     (N 'demo@gmail.com con punto final' 'Escribe a demo@gmail.com.'),
     (N 'demo@outlook.com con coma' 'Escribe a demo@outlook.com, gracias'),
@@ -208,7 +208,8 @@ if ($Tuberia) {
     $txt = [IO.File]::ReadAllText($r.Txt, (New-Object System.Text.UTF8Encoding $false))
     $fallosTuberia = 0
     foreach ($c in $casos) {
-        if (-not $txt.Contains($c.Esperado)) {
+        # evidencia.ps1 sustituye cada tabulador por cuatro espacios.
+        if (-not $txt.Contains(($c.Esperado -replace "`t", '    '))) {
             $fallosTuberia++
             "FALLO tuberia: falta la salida esperada de '$($c.Nombre)'"
         }
