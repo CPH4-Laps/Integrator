@@ -1,0 +1,198 @@
+# QA #65 tras el merge de #283 (02003f7) en el stack real mailhub
+# 2026-10-12 17:37 (UTC-5). Codigo: develop a1dc345 (worktree de QA). Consultas de solo lectura como mail_reader. Solo datos fake.
+
+# Estado inicial
+PS> docker ps (stack real)
+mailhub-n8n-1 Up 14 minutes
+mailhub-postgres-1 Up 19 minutes (healthy)
+mailhub-tika-1 Up 19 minutes (healthy)
+mailhub-ollama-1 Up 6 hours
+mailhub-clamd-1 Exited (143) 5 hours ago
+mailhub-freshclam-1 Exited (143) 5 hours ago
+mailhub-clamav-rest-1 Exited (1) 5 hours ago
+exit 0 en 0,2 s
+PS> n8n list:workflow --active=true (publicados)
+mhReglasCorreo03|03 Reglas
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhAdjGuardar0008|08 Guardar adjuntos
+mhExtraerConte10|10 Extraer contenido de adjuntos
+mhResumenOllama6|06 Asistente local (Ollama)
+exit 0 en 6,9 s
+
+# 1. Copia de seguridad
+PS> scripts\backup.ps1 -Container mailhub-postgres-1 -Path <repo>\backups\mailhub-20261012-173747-qa65-antes-import.sql
+Copia de seguridad: C:\Code\Davi\Integrator\backups\mailhub-20261012-173747-qa65-antes-import.sql (1923819 bytes, sha256 a589a02c659f36db40cf50162d268b45a5631b5f61ee87914add3ebbe9c44afb)
+exit 0 en 2,4 s
+
+# 90 Prueba sin cuentas (antes del import)
+PS> estado del stack (mail_reader)
+       k        | v  
+----------------+----
+ cuentas        |  6
+ correos        | 39
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       |  0
+(5 rows)
+exit 0 en 0,2 s
+PS> docker exec -e N8N_RUNNERS_BROKER_PORT=5690 mailhub-n8n-1 n8n execute --id mhPruebaSinCta90
+Execution was successful:
+  "status": "success",
+exit 0 en 11,3 s
+PS> regresion de 90 (cuentas demo.*@example.test, mail_reader)
+          account          | correos |      etiquetas      
+---------------------------+---------+---------------------
+ demo.gmail@example.test   |       2 | {factura,reenviado}
+ demo.m365@example.test    |       1 | {reenviado}
+ demo.outlook@example.test |       1 | {boletin}
+(3 rows)
+          account          |   action   | status  | count 
+---------------------------+------------+---------+-------
+ demo.gmail@example.test   | add_labels | pending |     1
+ demo.gmail@example.test   | forward    | pending |     1
+ demo.outlook@example.test | archive    | pending |     1
+ demo.outlook@example.test | mark_read  | pending |     1
+(4 rows)
+ m365_forward 
+--------------
+            0
+(1 row)
+          address          |   kind   | enabled 
+---------------------------+----------+---------
+ demo.gmail@example.test   | personal | f
+ demo.m365@example.test    | m365     | f
+ demo.outlook@example.test | personal | f
+(3 rows)
+exit 0 en 0,2 s
+PS> estado del stack despues de 90 (mail_reader)
+       k        | v  
+----------------+----
+ cuentas        |  6
+ correos        | 39
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       |  0
+(5 rows)
+exit 0 en 0,2 s
+
+# 2. Import de 10 y 13 desde develop con la CLI de n8n
+PS> docker cp workflows\10-extraer-contenido.json mailhub-n8n-1:/tmp/qa65-10-extraer-contenido.json
+exit 0 en 0,2 s
+PS> n8n import:workflow --input=/tmp/qa65-10-extraer-contenido.json
+Importing 1 workflows...
+Deactivating workflow "10 Extraer contenido de adjuntos".
+Successfully imported 1 workflow.
+exit 0 en 7,8 s
+PS> rm /tmp/qa65-10-extraer-contenido.json
+rm: can't remove '/tmp/qa65-10-extraer-contenido.json': Operation not permitted
+exit 1 en 0,2 s
+PS> docker cp workflows\13-orquestador-lotes.json mailhub-n8n-1:/tmp/qa65-13-orquestador-lotes.json
+exit 0 en 0,1 s
+PS> n8n import:workflow --input=/tmp/qa65-13-orquestador-lotes.json
+Importing 1 workflows...
+Successfully imported 1 workflow.
+exit 0 en 7,6 s
+PS> rm /tmp/qa65-13-orquestador-lotes.json
+rm: can't remove '/tmp/qa65-13-orquestador-lotes.json': Operation not permitted
+exit 1 en 0,2 s
+PS> n8n list:workflow --active=true (publicados)
+mhReglasCorreo03|03 Reglas
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhAdjGuardar0008|08 Guardar adjuntos
+mhResumenOllama6|06 Asistente local (Ollama)
+exit 0 en 7,6 s
+
+# 3. Publicacion segun la regla del bootstrap
+PS> Tika y clamav-rest
+mailhub-tika-1 Up 19 minutes (healthy)
+mailhub-clamav-rest-1 Exited (1) 5 hours ago
+exit 0 en 0,1 s
+PS> scripts\publicar-extraccion.ps1 -Container mailhub-n8n-1
+10 Extraer contenido de adjuntos (mhExtraerConte10) publicado: tika responde (Apache Tika 3.3.1).
+exit 0 en 7,3 s
+PS> scripts\publicar-orquestador.ps1 -Container mailhub-n8n-1
+ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (EAI_AGAIN). 
+Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta 
+scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13
+ ya estaba publicado, sigue publicado.
+exit 0 en 5,9 s
+PS> docker restart mailhub-n8n-1 (equivale a docker compose restart n8n)
+mailhub-n8n-1
+exit 0 en 3,4 s
+n8n /healthz tras el reinicio: 200
+PS> n8n list:workflow --active=true (publicados)
+mhReglasCorreo03|03 Reglas
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhAdjGuardar0008|08 Guardar adjuntos
+mhResumenOllama6|06 Asistente local (Ollama)
+mhExtraerConte10|10 Extraer contenido de adjuntos
+exit 0 en 6,8 s
+
+# 90 Prueba sin cuentas (despues del import y la publicacion)
+PS> estado del stack (mail_reader)
+       k        | v  
+----------------+----
+ cuentas        |  6
+ correos        | 39
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       |  0
+(5 rows)
+exit 0 en 0,1 s
+PS> docker exec -e N8N_RUNNERS_BROKER_PORT=5690 mailhub-n8n-1 n8n execute --id mhPruebaSinCta90
+Execution was successful:
+  "status": "success",
+exit 0 en 10,2 s
+PS> regresion de 90 (cuentas demo.*@example.test, mail_reader)
+          account          | correos |      etiquetas      
+---------------------------+---------+---------------------
+ demo.gmail@example.test   |       2 | {factura,reenviado}
+ demo.m365@example.test    |       1 | {reenviado}
+ demo.outlook@example.test |       1 | {boletin}
+(3 rows)
+          account          |   action   | status  | count 
+---------------------------+------------+---------+-------
+ demo.gmail@example.test   | add_labels | pending |     1
+ demo.gmail@example.test   | forward    | pending |     1
+ demo.outlook@example.test | archive    | pending |     1
+ demo.outlook@example.test | mark_read  | pending |     1
+(4 rows)
+ m365_forward 
+--------------
+            0
+(1 row)
+          address          |   kind   | enabled 
+---------------------------+----------+---------
+ demo.gmail@example.test   | personal | f
+ demo.m365@example.test    | m365     | f
+ demo.outlook@example.test | personal | f
+(3 rows)
+exit 0 en 0,2 s
+PS> estado del stack despues de 90 (mail_reader)
+       k        | v  
+----------------+----
+ cuentas        |  6
+ correos        | 39
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       |  0
+(5 rows)
+exit 0 en 0,1 s
+
+# Salud final
+PS> docker ps (stack real)
+mailhub-n8n-1 Up 26 seconds
+mailhub-postgres-1 Up 20 minutes (healthy)
+mailhub-tika-1 Up 20 minutes (healthy)
+mailhub-ollama-1 Up 6 hours
+exit 0 en 0,1 s
+PS> docker exec -u root mailhub-n8n-1 rm -f /tmp/qa65-*.json   (las copias de docker cp son de root y el usuario node no podia borrarlas)
+0 archivos qa65 en /tmp
+
+# Notas
+- n8n import:workflow despublica un workflow publicado (Deactivating workflow "10 ..."); publicar-extraccion.ps1 lo vuelve a publicar porque Tika responde.
+- 13 queda importado y SIN PUBLICAR: el perfil av esta parado en el stack real. 09 (mhAntivirusAdj09) no esta importado en el stack real: hay que ejecutar bootstrap.ps1 (o importar y publicar 09) antes de levantar av y publicar 13.
+- Copia de seguridad en backups\ (ignorado por git), no versionada.
