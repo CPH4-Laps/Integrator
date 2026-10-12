@@ -325,6 +325,48 @@ const pasos = {
     const r = await sql(consulta.split('$1::jsonb').join(lit(ajeno)), 'mail_app');
     ok(r.ok && r.out === '' && JSON.stringify(await lote()) === JSON.stringify(antes), 'con un inicio que no es el last_started actual no actualiza nada', r.err || r.out);
   },
+
+  async publicarOrquestador() {
+    log('\n## scripts/publicar-orquestador.ps1 (lo llama bootstrap.ps1): publica 13 solo si clamav-rest responde');
+    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
+    ok(/publicar-orquestador\.ps1/.test(boot) && boot.indexOf('publicar-orquestador.ps1') < boot.lastIndexOf('compose restart n8n')
+      && !/'mhOrquestaLote13'/.test(boot.match(/\$autoPublishIds = .*/)[0]),
+    'bootstrap.ps1 llama a publicar-orquestador.ps1 antes de reiniciar n8n y 13 no esta en $autoPublishIds');
+    const publicado = async () => await valor(`SELECT coalesce((SELECT (active AND "activeVersionId" IS NOT NULL)::text
+      FROM public.workflow_entity WHERE id = '${ID.w13}'), 'ausente');`);
+    const script = async () => {
+      const t = Date.now();
+      const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'publicar-orquestador.ps1'),
+        '-Container', C.n8n, '-EsperaSeg', '20'], { tiempo: 180000 });
+      return { status: r.status, texto: `${r.out}${r.err}`.replace(/\s+/g, ' ').trim(), s: segundos(t) };
+    };
+    ok(await publicado() === 'false', '13 importado y sin publicar');
+    let r = await script();
+    ok(r.status === 0 && /queda SIN PUBLICAR: clamav-rest no responde \((ENOTFOUND|EAI_AGAIN)\)/.test(r.texto) && /--profile av up -d/.test(r.texto)
+      && await publicado() === 'false', `clamav-rest parado: avisa, no publica y termina sin error (sin esperar: ${r.s} s)`, r.texto);
+    const sano = async () => {
+      let s = '';
+      for (let i = 0; i < 60 && s !== 'healthy'; i++) {
+        s = (await docker(['inspect', '-f', '{{.State.Health.Status}}', C.rest])).out.trim();
+        if (s !== 'healthy') await new Promise((res) => setTimeout(res, 2000));
+      }
+      return s;
+    };
+    const arranca = await docker(['start', C.rest]);
+    const s1 = await sano();
+    ok(arranca.status === 0 && s1 === 'healthy', 'clamav-rest arrancado de nuevo y healthy', arranca.err || s1);
+    const pausa = await docker(['pause', C.rest]);
+    r = await script();
+    await docker(['unpause', C.rest]);
+    ok(pausa.status === 0 && r.status === 0 && /queda SIN PUBLICAR: clamav-rest no responde \(TimeoutError\)/.test(r.texto) && Number(r.s) >= 20
+      && await publicado() === 'false', `clamav-rest existe pero no contesta (pausado): reintenta durante -EsperaSeg 20, avisa y no publica (${r.s} s)`, r.texto);
+    const s2 = await sano();
+    r = await script();
+    ok(s2 === 'healthy' && r.status === 0 && /13 Orquestador de lotes \(mhOrquestaLote13\) publicado: clamav-rest responde \(ClamAV /.test(r.texto) && await publicado() === 'true',
+      'clamav-rest responde: publica 13', r.texto);
+    r = await script();
+    ok(r.status === 0 && await publicado() === 'true', 'repetirlo es idempotente', r.texto);
+  },
 };
 
 async function limpiar() {
