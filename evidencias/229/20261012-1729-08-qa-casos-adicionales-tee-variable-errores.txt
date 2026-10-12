@@ -1,0 +1,38 @@
+# Evidencia issue #229 paso 08
+# Comando: node qa336-extra.js (tee/variable en los 4 scripts, errores reales, -List, migracion fallida)
+# Fecha: 2026-10-12 17:29:02 -05:00
+# Rama: qa/229-evidencias  Commit: 7502c7c
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #336: casos adicionales en el proyecto compose efimero mailhub-prueba-229-85682224 (scripts: C:\Code\Davi\Integrator-qa336\scripts)
+
+## backup.ps1: error real con tee y con variable
+ok    tee: crea la copia
+ok    tee: copia existente sigue abortando con codigo distinto de 0
+ok    variable: copia existente sigue abortando
+
+## restore.ps1: formas variable y tee, y copia rota con tee
+ok    variable: restaura
+ok    variable: el correo vuelve y n8n en marcha
+ok    tee: copia rota falla y el error de psql llega al log (la limpieza no lo tapa)
+ok    tee: tras el fallo la base sigue intacta y n8n en marcha
+ok    sin temporales en /tmp de Postgres
+
+## migrate.ps1: formas tee y variable, con copia previa, y -List capturado en variable
+ok    tee: aplica la migracion
+ok    tee: hace la copia previa con backup.ps1
+ok    variable: aplica la migracion
+ok    variable: hace la copia previa
+ok    archivo: una migracion que falla aborta con el error de psql en el log
+ok    la migracion fallida no deja nada a medias (transaccion)
+ok    variable: -List devuelve las migraciones aplicadas en la salida capturada
+ok    sin temporales en /tmp de Postgres
+
+## eicar.ps1: formas tee y variable
+ok    tee: genera los archivos en el contenedor
+ok    variable: genera los archivos en el contenedor
+ok    no quedan temporales mailhub-eicar-* en %TEMP%
+ok    sin contenedores, volumenes ni redes del proyecto (2 contenedores con docker rm -f -v, 0 volumenes)
+
+Resultado: ok
+exit=0

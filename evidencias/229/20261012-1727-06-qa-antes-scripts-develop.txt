@@ -1,0 +1,59 @@
+# Evidencia issue #229 paso 06
+# Comando: node tests/sql/probar-salida-redirigida.js --scripts <develop>/scripts
+# Fecha: 2026-10-12 17:27:57 -05:00
+# Rama: qa/229-evidencias  Commit: 7502c7c
+# Secretos y correos fuera de example.* enmascarados.
+
+Proyecto compose efimero mailhub-prueba-229-c2fe5caf (postgres:17-alpine en tmpfs y n8n 2.42.6 dormido, sin red)
+Scripts: ..\Integrator\scripts
+
+## backup.ps1 con la salida redirigida
+      > EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-backup-223555cefd06.sh to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-backup-223555cefd06.sh Copying
+FALLO archivo: crea la copia
+      EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-backup-223555cefd06.sh to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-backup-223555cefd06.sh Copying
+FALLO archivo: el progreso de docker compose va al log y no es un error
+      > EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-backup-1b8cee7077fe.sh to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-backup-1b8cee7077fe.sh Copying
+FALLO tee: crea la copia
+      EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-backup-1b8cee7077fe.sh to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-backup-1b8cee7077fe.sh Copying
+FALLO tee: el progreso de docker compose va al log y no es un error
+      > EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-backup-37bbc51f9ff6.sh to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-backup-37bbc51f9ff6.sh Copying
+FALLO variable: crea la copia
+      EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-backup-37bbc51f9ff6.sh to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-backup-37bbc51f9ff6.sh Copying
+FALLO variable: el progreso de docker compose va al log y no es un error
+FALLO un error de verdad sigue abortando con la salida redirigida (copia existente)
+      EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-backup-38e69fb7d14d.sh to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-backup-38e69fb7d14d.sh Copying
+ok    no quedan temporales en /tmp del contenedor de Postgres
+
+## restore.ps1 con la salida redirigida (para y arranca el n8n efimero)
+      > EXCEPCION:  Container mailhub-prueba-229-c2fe5caf-n8n-1  Starting
+FALLO archivo: restaura
+      EXCEPCION:  Container mailhub-prueba-229-c2fe5caf-n8n-1  Starting
+FALLO archivo: el progreso de "compose stop/start n8n" va al log
+FALLO el correo fake borrado despues de la copia vuelve a estar
+ok    n8n vuelve a estar en marcha
+FALLO tee: restaura y n8n vuelve a estar en marcha
+      EXCEPCION:  Container mailhub-prueba-229-c2fe5caf-n8n-1  Starting
+FALLO una copia rota falla con el mensaje de psql en el log
+      EXCEPCION:  Container mailhub-prueba-229-c2fe5caf-n8n-1  Starting
+FALLO tras el fallo, la base sigue intacta y n8n en marcha
+ok    no quedan temporales en /tmp del contenedor de Postgres
+
+## migrate.ps1 con la salida redirigida (con correos: copia previa con backup.ps1)
+      > EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-86a569cdbd19-0.sql to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-mig-86a569cdbd19-0.sql Copying
+FALLO archivo: aplica la migracion
+      EXCEPCION:  mailhub-prueba-229-c2fe5caf-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-86a569cdbd19-0.sql to mailhub-prueba-229-c2fe5caf-postgres-1:/tmp/mailhub-mig-86a569cdbd19-0.sql Copying
+FALLO archivo: hace la copia previa
+FALLO no quedan temporales en /tmp del contenedor de Postgres
+
+## fake-mail/eicar.ps1 con la salida redirigida (los archivos se crean solo en el contenedor)
+      > EXCEPCION:  mailhub-prueba-229-c2fe5caf-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-eicar-459759f3268f to mailhub-prueba-229-c2fe5caf-n8n-1:/tmp/mailhub-eicar-459759f3268f Copying
+FALLO archivo: genera los archivos
+      EXCEPCION:  mailhub-prueba-229-c2fe5caf-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-eicar-459759f3268f to mailhub-prueba-229-c2fe5caf-n8n-1:/tmp/mailhub-eicar-459759f3268f Copying
+FALLO eicar.com y eicar.zip existen en el contenedor y no quedan temporales
+      /tmp:
+      ls: /home/node/.n8n-files/fixtures: No such file or directory
+ok    no quedan temporales mailhub-eicar-* en %TEMP%
+ok    sin contenedores, volumenes ni redes del proyecto (2 contenedores con docker rm -f -v, 0 volumenes)
+
+Resultado: 18 fallos
+exit=1
