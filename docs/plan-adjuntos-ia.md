@@ -776,7 +776,7 @@ Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo 
   - `presupuesto`: pasados los 12 min no empieza ninguna ronda más, tampoco de las fases siguientes. La ronda en curso termina, y el lease de 20 min la cubre.
 - **El antivirus caído es cosa de 09.** 13 no lo comprueba antes de llamarlo, así que 09 sigue gestionando la espera creciente y la alerta horaria.
 - **Cierre.** Escribe `last_finished` y `last_stats` y suelta el lease, pero solo si `last_started` sigue siendo el de esta ejecución: si el lease caducó y lo tomó otra, no la pisa. `last_stats` contiene `inicio`, `duracion_s` y, por fase, `rondas`, `pedidos`, `pendientes_al_empezar`, `motivo`, `pendientes` y, en 09, los `veredictos` de este lote.
-- **Publicación.** `bootstrap.ps1` no publica 13: con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora.
+- **Publicación.** `bootstrap.ps1` llama a `scripts/publicar-orquestador.ps1`, que publica 13 solo si `clamav-rest` responde a `GET /api/v1/version` desde el contenedor de n8n, con reintentos durante 60 s si está arrancando. Si no responde, lo deja sin publicar y avisa. Con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora.
 - **Prueba.** `tests/av/probar-13.js`.
 
 Qué correos pasan por el LLM (decisión D9). Propuesta: correos nuevos de los últimos 30 días que no tengan etiqueta `newsletter`/`promo` de `03`, más todos los que traigan adjuntos.
