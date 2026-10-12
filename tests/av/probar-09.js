@@ -533,7 +533,11 @@ const pasos = {
     ok(http.length === 4 && http.every((n) => n.parameters.headerParameters?.parameters?.some((h) => h.name === 'Connection' && h.value === 'close')),
       `las ${http.length} llamadas a clamav-rest van con Connection: close (no reutilizan conexiones)`, http.map((n) => n.name).join(', '));
     const LOG = '/tmp/proxy-corte.log';
-    const pararProxy = () => docker(['exec', C.n8n, 'sh', '-c', `pkill -f proxy-corte.js; rm -f ${LOG}; true`]);
+    // Sin sh -c: pkill -f también coincidiría con la línea de órdenes de ese sh y lo mataría antes del rm.
+    const pararProxy = async () => {
+      await docker(['exec', C.n8n, 'pkill', '-f', 'proxy-corte.js']);
+      await docker(['exec', C.n8n, 'rm', '-f', LOG]);
+    };
     // proxy-corte.js corta con un RST las <cortes> primeras peticiones POST nada más llegar sus cabeceras.
     const conProxy = async (cortes, nombre) => {
       await pararProxy();
