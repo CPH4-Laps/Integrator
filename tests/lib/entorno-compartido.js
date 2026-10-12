@@ -1,0 +1,478 @@
+#!/usr/bin/env node
+// Entorno de pruebas compartido (#396): Postgres, ClamAV y Tika del proyecto mailhub-pruebas (docker-compose.pruebas.yml),
+// uno solo para todas las pruebas, y lo mínimo propio por prueba: una base t_<id> y, si hace falta, un n8n unido a
+// mailhub-pruebas-net con los workflows de la rama actual (como mucho 3 a la vez en la máquina: tests/lib/turnos.js).
+// Nunca toca el proyecto mailhub real: todos los contenedores, redes y volúmenes que maneja empiezan por mailhub-pruebas.
+//
+//   const E = require('../lib/entorno-compartido');
+//   await E.asegurarEntorno({ servicios: ['postgres', 'clamav', 'tika'] });
+//   const db = await E.crearBase('prueba-09', { migraciones: 'todas' });
+//   const n8n = await E.arrancarN8n({ base: db, workflows: ['09-antivirus-adjuntos.json'], publicar: ['mhAntivirusAdj09'] });
+//   try { ... await n8n.ejecutarWorkflow('mhAntivirusAdj09') ... await db.valor('SELECT ...', 'mail_app') ... }
+//   finally { await n8n.parar(); await E.borrarBase(db); }
+//
+// CLI: node tests/lib/entorno-compartido.js estado | levantar [--con postgres,clamav,tika,dobles] | recrear | parar | limpiar
+'use strict';
+
+const { execFile, spawnSync } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const turnos = require('./turnos');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const PROYECTO = 'mailhub-pruebas';
+const RED = 'mailhub-pruebas-net';
+const contenedor = (servicio) => `${PROYECTO}-${servicio}-1`;
+const VOLUMEN_FIRMAS = 'mailhub-pruebas-firmas-clamav';
+const SEMILLA_POR_DEFECTO = 'mailhub-prueba-firmas';
+const IMAGEN_CLAMAV = 'clamav/clamav:1.5.4_base';
+const IMAGEN_N8N = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
+const SUPERUSUARIO = 'prueba';
+// Contraseñas fijas de prueba (las mismas que usan las pruebas efímeras): el servidor no publica puertos.
+const CLAVE = { prueba: 'prueba-no-secreta', mail_app: 'prueba-no-secreta-app', mail_reader: 'prueba-no-secreta-reader' };
+const CREDENCIALES = [
+  { id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', user: 'mail_app' },
+  { id: 'mailhubPgRead001', name: 'Postgres mailhub (solo lectura)', user: 'mail_reader' },
+];
+const dirTurnos = () => process.env.MAILHUB_TURNOS_DIR || turnos.DIR_POR_DEFECTO;
+// Copia estable de los archivos que el compose monta por ruta: si fuera la del worktree que lo levantó, borrar ese
+// worktree dejaría a clamd sin configuración al reiniciarse. Se copia la primera vez; "recrear" la actualiza.
+const DIR_ENTORNO = process.env.MAILHUB_ENTORNO_DIR || path.join(path.dirname(dirTurnos()), 'entorno-pruebas');
+const ARCHIVOS_ENTORNO = ['docker-compose.pruebas.yml', 'config/clamav/clamd.conf', 'config/clamav/freshclam.conf', 'tests/av/clamav-falso.js'];
+// Grupo -> contenedores que deben estar sanos y servicios que se levantan (depends_on arrastra freshclam y clamd).
+const GRUPOS = {
+  postgres: { salud: ['postgres'], objetivo: ['postgres'] },
+  clamav: { salud: ['freshclam', 'clamd', 'clamav-rest'], objetivo: ['clamav-rest'] },
+  tika: { salud: ['tika'], objetivo: ['tika'] },
+  dobles: { salud: ['clamav-falso'], objetivo: ['clamav-falso'] },
+};
+const POR_DEFECTO = ['postgres', 'clamav', 'tika'];
+
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function ejecutar(cmd, args, { entrada, tiempo = 0, env } = {}) {
+  return new Promise((resolver) => {
+    const hijo = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: tiempo, windowsHide: true, env: env || process.env },
+      (error, stdout, stderr) => resolver({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: stderr || '' }));
+    if (entrada !== undefined) hijo.stdin.end(entrada);
+  });
+}
+const docker = (args, opciones) => ejecutar('docker', args, opciones);
+
+// Toda orden destructiva pasa por aquí: solo objetos del proyecto de pruebas.
+function protegido(nombre) {
+  if (!/^mailhub-pruebas-[a-z0-9-]+$/.test(nombre)) throw new Error(`negado: ${nombre} no es del entorno de pruebas`);
+  return nombre;
+}
+
+function imagenPostgres() {
+  if (process.env.PRUEBAS_POSTGRES_IMAGEN) return process.env.PRUEBAS_POSTGRES_IMAGEN;
+  try {
+    const compose = fs.readFileSync(path.join(RAIZ, 'docker-compose.yml'), 'utf8');
+    const m = /^ {2}postgres:\r?\n(?: {4}.*\r?\n)*? {4}image:\s*(\S+)/m.exec(compose);
+    if (m && !m[1].includes('$')) return m[1];
+  } catch { /* sin docker-compose.yml */ }
+  return 'postgres:17-alpine';
+}
+
+function compose(args, opciones = {}) {
+  const archivo = path.join(DIR_ENTORNO, 'docker-compose.pruebas.yml');
+  const base = fs.existsSync(archivo) ? ['-f', archivo, '--project-directory', DIR_ENTORNO] : [];
+  return docker(['compose', ...base, '-p', PROYECTO, ...args],
+    { ...opciones, env: { ...process.env, PRUEBAS_POSTGRES_IMAGEN: imagenPostgres() } });
+}
+
+function normalizarGrupos(servicios) {
+  const lista = [...new Set(servicios || POR_DEFECTO)];
+  for (const g of lista) if (!GRUPOS[g]) throw new Error(`servicio desconocido: ${g} (usa ${Object.keys(GRUPOS).join(', ')})`);
+  return lista;
+}
+
+async function estadoContenedores(nombres) {
+  const r = await docker(['inspect', '-f',
+    '{{.Name}}|{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{end}}|{{.Config.Image}}', ...nombres]);
+  const vistos = new Map(r.out.split('\n').filter(Boolean).map((l) => {
+    const [nombre, estado, salud, imagen] = l.trim().split('|');
+    return [nombre.replace(/^\//, ''), { estado, salud, imagen }];
+  }));
+  return nombres.map((nombre) => {
+    const v = vistos.get(nombre);
+    return v ? { nombre, existe: true, ...v, sano: v.estado === 'running' && (v.salud === 'healthy' || v.salud === '') }
+      : { nombre, existe: false, estado: 'ausente', sano: false };
+  });
+}
+
+function prepararDirEntorno(sobrescribir, log) {
+  const distintos = [];
+  for (const rel of ARCHIVOS_ENTORNO) {
+    const origen = path.join(RAIZ, rel);
+    const destino = path.join(DIR_ENTORNO, rel);
+    if (!fs.existsSync(origen)) throw new Error(`falta ${rel} en ${RAIZ}`);
+    if (fs.existsSync(destino) && !sobrescribir) {
+      if (!fs.readFileSync(origen).equals(fs.readFileSync(destino))) distintos.push(rel);
+      continue;
+    }
+    fs.mkdirSync(path.dirname(destino), { recursive: true });
+    fs.copyFileSync(origen, destino);
+  }
+  if (distintos.length) {
+    log(`aviso: el entorno compartido usa su copia de ${distintos.join(', ')} (${DIR_ENTORNO}), distinta de esta rama; `
+      + 'para aplicar la de la rama: node tests/lib/entorno-compartido.js recrear');
+  }
+}
+
+async function comprobarImagenPostgres() {
+  const imagen = imagenPostgres();
+  if ((await docker(['image', 'inspect', '--format', '{{.Id}}', imagen])).status === 0) return;
+  if (!imagen.startsWith('mailhub-')) return;
+  throw new Error(`la imagen ${imagen} (docker-compose.yml de la rama) no existe en local. Construyela con `
+    + '"docker compose build postgres" en el repo (solo crea la imagen) o fija otra con PRUEBAS_POSTGRES_IMAGEN.');
+}
+
+// Firmas de ClamAV: si el volumen del entorno no existe, se copian de una semilla (sin descarga). Nunca del stack real.
+async function sembrarFirmas(semilla, log) {
+  if ((await docker(['volume', 'inspect', VOLUMEN_FIRMAS])).status === 0) return;
+  const origen = semilla || process.env.PRUEBAS_SEMILLA_FIRMAS || SEMILLA_POR_DEFECTO;
+  if (/^mailhub_/.test(origen)) throw new Error(`negado: ${origen} es un volumen del stack real`);
+  if ((await docker(['volume', 'inspect', origen])).status !== 0) { log(`sin semilla de firmas (${origen}): freshclam las descargara`); return; }
+  await docker(['volume', 'create', '--label', `com.docker.compose.project=${PROYECTO}`, '--label', 'com.docker.compose.volume=firmas',
+    '--label', 'mailhub.pruebas=compartido', VOLUMEN_FIRMAS]);
+  const r = await docker(['run', '--rm', '--network', 'none', '-v', `${origen}:/de:ro`, '-v', `${VOLUMEN_FIRMAS}:/a`, '--entrypoint', 'cp',
+    IMAGEN_CLAMAV, '-a', '/de/.', '/a/'], { tiempo: 300000 });
+  if (r.status !== 0) throw new Error(`no se pudieron copiar las firmas de ${origen}: ${r.err}`);
+  log(`firmas copiadas de ${origen} (sin descarga)`);
+}
+
+/**
+ * Levanta lo que falte del entorno compartido. Idempotente y seguro entre procesos: si todo está sano no llama a
+ * docker compose; si no, un solo proceso a la vez ejecuta "up --no-recreate" (nunca recrea contenedores en uso).
+ * opciones: servicios (postgres, clamav, tika, dobles; por defecto los tres primeros), semilla (volumen de firmas), log.
+ */
+async function asegurarEntorno(opciones = {}) {
+  const log = opciones.log || (() => {});
+  const grupos = normalizarGrupos(opciones.servicios);
+  const nombres = grupos.flatMap((g) => GRUPOS[g].salud.map(contenedor));
+  const t = Date.now();
+  let estado = await estadoContenedores(nombres);
+  if (estado.every((c) => c.sano)) return { levantado: false, ms: Date.now() - t, estado };
+  return turnos.conCandado(path.join(dirTurnos(), 'entorno.lock'), async () => {
+    estado = await estadoContenedores(nombres);
+    if (estado.every((c) => c.sano)) return { levantado: false, ms: Date.now() - t, estado };
+    log(`entorno compartido: ${estado.filter((c) => !c.sano).map((c) => `${c.nombre} ${c.estado}${c.salud ? `/${c.salud}` : ''}`).join(', ')}`);
+    prepararDirEntorno(false, log);
+    if (grupos.includes('postgres') && !estado.find((c) => c.nombre === contenedor('postgres')).existe) await comprobarImagenPostgres();
+    if (grupos.includes('clamav')) await sembrarFirmas(opciones.semilla, log);
+    for (const c of estado) if (c.estado === 'running' && c.salud === 'unhealthy') await docker(['restart', protegido(c.nombre)], { tiempo: 120000 });
+    const perfiles = grupos.includes('dobles') ? ['--profile', 'dobles'] : [];
+    const up = await compose([...perfiles, 'up', '-d', '--no-recreate', '--wait', '--wait-timeout', '1500',
+      ...grupos.flatMap((g) => GRUPOS[g].objetivo)], { tiempo: 1600000 });
+    if (up.status !== 0) throw new Error(`docker compose up del entorno de pruebas fallo:\n${(up.err || up.out).trim().slice(-2000)}`);
+    estado = await estadoContenedores(nombres);
+    log(`entorno compartido sano en ${((Date.now() - t) / 1000).toFixed(1)} s`);
+    return { levantado: true, ms: Date.now() - t, estado };
+  }, { caducaMs: 30 * 60000, esperaMaxMs: 30 * 60000, pausaMs: 1000 });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Bases por prueba
+// ---------------------------------------------------------------------------------------------------------------
+async function psql(base, texto, { usuario = SUPERUSUARIO, tiempo = 600000 } = {}) {
+  const r = await docker(['exec', '-i', '-e', 'PGCLIENTENCODING=UTF8', contenedor('postgres'), 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1',
+    '-U', usuario, '-d', base], { entrada: texto, tiempo });
+  return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
+}
+async function valor(base, texto, usuario) {
+  const r = await psql(base, texto, { usuario });
+  if (!r.ok) throw new Error(`SQL en ${base} (${usuario || SUPERUSUARIO}): ${r.err}`);
+  return r.out;
+}
+
+// mail_app y mail_reader son globales del servidor: se crean una vez, serializado con un candado consultivo.
+async function asegurarRoles() {
+  await valor('postgres', `SELECT pg_advisory_lock(396396);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mail_app') THEN CREATE ROLE mail_app LOGIN PASSWORD '${CLAVE.mail_app}'; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mail_reader') THEN CREATE ROLE mail_reader LOGIN PASSWORD '${CLAVE.mail_reader}'; END IF;
+END $$;
+SELECT pg_advisory_unlock(396396);`);
+}
+
+// sql/init.sql de la rama sin los CREATE ROLE (globales; fallarían en la segunda base) ni los \getenv de sus contraseñas.
+function initSinRoles() {
+  let texto = fs.readFileSync(path.join(RAIZ, 'sql', 'init.sql'), 'utf8').replace(/^\uFEFF/, '');
+  let roles = 0;
+  texto = texto.replace(/^CREATE ROLE (mail_app|mail_reader) LOGIN PASSWORD :'[a-z_]+';[ \t]*\r?$/gm, (m, rol) => {
+    roles++;
+    return `-- ${rol}: rol global del servidor de pruebas (tests/lib/entorno-compartido.js)`;
+  });
+  texto = texto.replace(/^\\getenv mail_(app|reader)_password .*$/gm, '-- \\getenv omitido');
+  if (roles !== 2) throw new Error(`sql/init.sql ha cambiado: se esperaban 2 CREATE ROLE de mail_app y mail_reader y hay ${roles}`);
+  return texto;
+}
+
+function resolverMigraciones(seleccion = 'todas') {
+  const dir = path.join(RAIZ, 'sql', 'migrations');
+  const todas = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^\d{3}-[a-z0-9][a-z0-9-]*\.sql$/.test(f)).sort() : [];
+  if (seleccion === 'todas') return todas;
+  return [].concat(seleccion || []).map((m) => {
+    const s = String(m);
+    const f = todas.find((x) => x === s || x === `${s}.sql` || (/^\d{1,3}$/.test(s) && x.startsWith(`${s.padStart(3, '0')}-`)));
+    if (!f) throw new Error(`migracion no encontrada en sql/migrations: ${s}`);
+    return f;
+  });
+}
+
+const nombreBase = (b) => {
+  const n = typeof b === 'string' ? b.split('/').pop() : b?.base;
+  if (!/^t_[a-z0-9_]{1,60}$/.test(n || '')) throw new Error(`negado: ${n} no es una base de prueba (t_<id>)`);
+  return n;
+};
+
+/**
+ * Crea una base t_<nombre>_<hex> con sql/init.sql y las migraciones indicadas ('todas' por defecto, [] ninguna, o una
+ * lista: ['001-adjuntos', '004'] ...), registradas en mail.schema_migrations como hace scripts/migrate.ps1.
+ * Devuelve { base, url (mail_app), urlLector, urlSuperusuario, sql(), valor(), borrar() }; String(db) es la url.
+ * Las url usan el host "postgres" de mailhub-pruebas-net (para n8n u otros contenedores de la red).
+ */
+async function crearBase(nombre = 'prueba', opciones = {}) {
+  const log = opciones.log || (() => {});
+  const t = Date.now();
+  await asegurarEntorno({ servicios: ['postgres'], log, semilla: opciones.semilla });
+  await asegurarRoles();
+  await limpiarHuerfanas({ log }).catch(() => {});
+  const migraciones = resolverMigraciones(opciones.migraciones ?? 'todas');
+  const init = initSinRoles();
+  const slug = String(nombre).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'prueba';
+  const base = `t_${slug}_${crypto.randomBytes(4).toString('hex')}`;
+  const meta = JSON.stringify({ pid: process.pid, agente: process.env.MAILHUB_AGENTE || os.userInfo().username, creada: new Date().toISOString(),
+    nombre: String(nombre).slice(0, 80), rama: RAIZ.split(path.sep).pop() }).replace(/'/g, "''");
+  await valor('postgres', `CREATE DATABASE ${base};`);
+  try {
+    // Permisos por base: nadie más que los dos roles de la aplicación (y el superusuario) se conecta a ella.
+    await valor('postgres', `COMMENT ON DATABASE ${base} IS '${meta}';
+REVOKE ALL ON DATABASE ${base} FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO mail_app, mail_reader;`);
+    let r = await psql(base, init);
+    if (!r.ok) throw new Error(`sql/init.sql: ${r.err}`);
+    if (migraciones.length) {
+      await valor(base, 'SET client_min_messages = warning;\nCREATE TABLE IF NOT EXISTS mail.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());');
+      for (const f of migraciones) {
+        const cuerpo = fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', f), 'utf8').replace(/^\uFEFF/, '');
+        r = await psql(base, `BEGIN;\nINSERT INTO mail.schema_migrations (version) VALUES ('${f.replace(/\.sql$/, '')}');\n${cuerpo}\n;COMMIT;\n`);
+        if (!r.ok) throw new Error(`migracion ${f}: ${r.err}`);
+      }
+    }
+  } catch (e) {
+    await borrarBase(base).catch(() => {});
+    throw e;
+  }
+  log(`base ${base} creada con init.sql${migraciones.length ? ` y ${migraciones.length} migraciones` : ''} en ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  const url = (u) => `postgresql://${u}:${CLAVE[u]}@postgres:5432/${base}`;
+  return {
+    base, migraciones, ms: Date.now() - t,
+    url: url('mail_app'), urlLector: url('mail_reader'), urlSuperusuario: url(SUPERUSUARIO),
+    sql: (texto, usuario) => psql(base, texto, { usuario }),
+    valor: (texto, usuario) => valor(base, texto, usuario),
+    filas: async (texto, usuario) => JSON.parse(await valor(base, `SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, usuario)),
+    borrar: () => borrarBase(base),
+    toString() { return this.url; },
+  };
+}
+
+/** Borra una base de prueba (acepta el objeto de crearBase, su nombre o su url). Cierra sus conexiones. */
+async function borrarBase(b) {
+  const base = nombreBase(b);
+  await valor('postgres', `DROP DATABASE IF EXISTS ${base} WITH (FORCE);`);
+  return base;
+}
+
+/**
+ * Restos de pruebas que murieron sin limpiar: bases t_* y n8n de prueba cuyo proceso ya no existe (y con más de
+ * edadMinMs, 10 min por defecto, por si el PID es de un proceso intermedio).
+ */
+async function limpiarHuerfanas({ edadMinMs = 10 * 60000, log = () => {} } = {}) {
+  const borradas = [];
+  const filas = await psql('postgres', "SELECT datname || '|' || coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname LIKE 't\\_%';");
+  for (const l of filas.ok ? filas.out.split('\n').filter(Boolean) : []) {
+    const i = l.indexOf('|');
+    const base = l.slice(0, i);
+    let meta = null;
+    try { meta = JSON.parse(l.slice(i + 1)); } catch { continue; }
+    if (!turnos.pidVivo(Number(meta.pid)) && Date.now() - Date.parse(meta.creada) > edadMinMs) {
+      await borrarBase(base).then(() => borradas.push(base), () => {});
+    }
+  }
+  const n8n = await docker(['ps', '-a', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}}|{{.Label "mailhub.pruebas.pid"}}|{{.Label "mailhub.pruebas.creado"}}']);
+  for (const l of n8n.out.split('\n').filter(Boolean)) {
+    const [nombre, pid, creado] = l.trim().split('|');
+    if (!turnos.pidVivo(Number(pid)) && Date.now() - Number(creado || 0) > edadMinMs) {
+      await docker(['rm', '-f', '-v', protegido(nombre)]);
+      borradas.push(nombre);
+    }
+  }
+  if (borradas.length) log(`restos de pruebas muertas eliminados: ${borradas.join(', ')}`);
+  return borradas;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// n8n por prueba
+// ---------------------------------------------------------------------------------------------------------------
+const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').then((r)=>r.status===404?fetch(u):r)"
+  + '.then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))';
+
+/**
+ * Arranca un n8n para una base de prueba, tras esperar turno (máximo 3 en la máquina). Unido a mailhub-pruebas-net
+ * (llega a postgres, clamav-rest y tika por esos nombres), sin puertos publicados, con workflows/ de la rama actual en
+ * /import/workflows y las credenciales fijas de mail_app y mail_reader apuntando a su base.
+ * opciones: base (obligatoria), workflows (archivos a importar), publicar (ids), servicios (por defecto ['postgres']),
+ * credenciales (true), env (variables extra), memoria ('1536m'), agente, log.
+ * Devuelve { contenedor, base, exec(), copiar(), importarWorkflow(), ejecutarWorkflow(), parar() }. Llama a parar() en
+ * un finally: borra el contenedor con docker rm -f -v (también sus volúmenes anónimos) y libera el turno.
+ */
+async function arrancarN8n(opciones = {}) {
+  const base = nombreBase(opciones.base);
+  const log = opciones.log || (() => {});
+  await asegurarEntorno({ servicios: opciones.servicios || ['postgres'], log, semilla: opciones.semilla });
+  await limpiarHuerfanas({ log }).catch(() => {});
+  const turno = await turnos.tomarTurno({ agente: opciones.agente, comando: `n8n de prueba ${base}`,
+    alEsperar: (e) => log(`esperando turno de n8n (${e.filter((s) => !s.libre).map((s) => s.agente).join(', ')})`) });
+  const nombre = protegido(`${PROYECTO}-n8n-${crypto.randomBytes(4).toString('hex')}`);
+  let vivo = true;
+  const limpiarAlSalir = () => { if (vivo) spawnSync('docker', ['rm', '-f', '-v', nombre], { stdio: 'ignore', windowsHide: true }); turno.liberar(); };
+  process.on('exit', limpiarAlSalir);
+  const parar = async () => {
+    if (!vivo) return true;
+    const r = await docker(['rm', '-f', '-v', nombre], { tiempo: 120000 });
+    vivo = false;
+    process.removeListener('exit', limpiarAlSalir);
+    turno.liberar();
+    return r.status === 0;
+  };
+  const exec = (args, o) => docker(['exec', nombre, ...args], o);
+  const copiar = (local, remoto) => docker(['cp', local, `${nombre}:${remoto}`]);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-n8n-prueba-'));
+  const importarWorkflow = async (wf) => {
+    let remoto = `/import/workflows/${wf}`;
+    if (typeof wf !== 'string') {
+      const local = path.join(tmp, `${wf.id || 'wf'}-${crypto.randomBytes(3).toString('hex')}.json`);
+      fs.writeFileSync(local, JSON.stringify(wf));
+      remoto = `/tmp/${path.basename(local)}`;
+      await copiar(local, remoto);
+      fs.rmSync(local, { force: true });
+    }
+    const r = await exec(['n8n', 'import:workflow', `--input=${remoto}`], { tiempo: 180000 });
+    if (r.status !== 0) throw new Error(`import:workflow ${typeof wf === 'string' ? wf : wf.id}: ${r.err || r.out}`);
+  };
+  const ejecutarWorkflow = async (id, { tiempo = 900000 } = {}) => {
+    const t = Date.now();
+    const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', nombre, 'n8n', 'execute', `--id=${id}`, '--rawOutput'], { tiempo });
+    const i = r.out.indexOf('{');
+    let datos = null;
+    try { datos = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { datos = null; }
+    const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-600));
+    return { ms: Date.now() - t, datos, error, runData: datos?.data?.resultData?.runData ?? {} };
+  };
+  try {
+    const t = Date.now();
+    const env = {
+      DB_TYPE: 'postgresdb', DB_POSTGRESDB_HOST: 'postgres', DB_POSTGRESDB_PORT: '5432', DB_POSTGRESDB_DATABASE: base,
+      DB_POSTGRESDB_USER: SUPERUSUARIO, DB_POSTGRESDB_PASSWORD: CLAVE.prueba, N8N_ENCRYPTION_KEY: '0'.repeat(32),
+      GENERIC_TIMEZONE: 'America/Bogota', TZ: 'America/Bogota', N8N_DIAGNOSTICS_ENABLED: 'false',
+      N8N_VERSION_NOTIFICATIONS_ENABLED: 'false', N8N_PERSONALIZATION_ENABLED: 'false', N8N_HIRING_BANNER_ENABLED: 'false',
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'none', EXECUTIONS_DATA_PRUNE: 'true', ...(opciones.env || {}),
+    };
+    const memoria = opciones.memoria || '1536m';
+    const run = await docker(['run', '-d', '--name', nombre, '--network', RED,
+      '--label', 'mailhub.pruebas=n8n', '--label', `mailhub.pruebas.pid=${process.pid}`, '--label', `mailhub.pruebas.creado=${Date.now()}`,
+      '--label', `mailhub.pruebas.base=${base}`, '--label', `mailhub.pruebas.turno=${path.basename(turno.archivo)}`,
+      '--memory', memoria, '--memory-swap', memoria, '--cpus', '2',
+      '--mount', `type=bind,src=${path.join(RAIZ, 'workflows')},dst=/import/workflows,readonly`,
+      '--mount', 'type=volume,dst=/home/node/.n8n-files',
+      ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), IMAGEN_N8N], { tiempo: 120000 });
+    if (run.status !== 0) throw new Error(`docker run del n8n de prueba: ${run.err}`);
+    for (;;) {
+      if ((await exec(['node', '-e', LISTO])).status === 0) break;
+      const [c] = await estadoContenedores([nombre]);
+      if (c.estado !== 'running') throw new Error(`el n8n de prueba termino (${c.estado}): ${(await docker(['logs', '--tail', '30', nombre])).err.slice(-1500)}`);
+      if (Date.now() - t > 300000) throw new Error('el n8n de prueba no respondio en 5 min');
+      await dormir(1000);
+    }
+    await docker(['exec', '-u', 'root', nombre, 'chown', 'node:node', '/home/node/.n8n-files']);
+    if (opciones.credenciales !== false) {
+      const local = path.join(tmp, 'credenciales.json');
+      fs.writeFileSync(local, JSON.stringify(CREDENCIALES.map((c) => ({ id: c.id, name: c.name, type: 'postgres',
+        data: { host: 'postgres', port: 5432, database: base, user: c.user, password: CLAVE[c.user], ssl: 'disable' } }))));
+      await copiar(local, '/tmp/credenciales-prueba.json');
+      fs.rmSync(local, { force: true });
+      const r = await exec(['n8n', 'import:credentials', '--input=/tmp/credenciales-prueba.json'], { tiempo: 120000 });
+      await exec(['rm', '-f', '/tmp/credenciales-prueba.json']);
+      if (r.status !== 0) throw new Error(`import:credentials: ${r.err || r.out}`);
+    }
+    for (const wf of opciones.workflows || []) await importarWorkflow(wf);
+    for (const id of opciones.publicar || []) {
+      const r = await exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
+      if (r.status !== 0) throw new Error(`publish:workflow ${id}: ${r.err || r.out}`);
+    }
+    log(`n8n de prueba ${nombre} listo en ${((Date.now() - t) / 1000).toFixed(1)} s (${path.basename(turno.archivo)}${turno.heredado ? ' heredado' : ''})`);
+  } catch (e) {
+    await parar();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw e;
+  }
+  return {
+    contenedor: nombre, base, turno: path.basename(turno.archivo), exec, copiar, importarWorkflow, ejecutarWorkflow,
+    parar: async () => { const ok = await parar(); fs.rmSync(tmp, { recursive: true, force: true }); return ok; },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------------------------------------------
+async function cli([orden, ...resto]) {
+  const log = (t) => console.log(t);
+  const i = resto.indexOf('--con');
+  const servicios = i >= 0 ? resto[i + 1].split(',') : undefined;
+  if (orden === 'levantar') {
+    const r = await asegurarEntorno({ servicios, log });
+    log(r.levantado ? 'entorno levantado' : 'entorno ya estaba sano');
+  } else if (orden === 'recrear') {
+    // Aplica la copia de esta rama (compose y .conf) y deja que compose recree lo que haya cambiado.
+    await turnos.conCandado(path.join(dirTurnos(), 'entorno.lock'), async () => {
+      prepararDirEntorno(true, log);
+      const grupos = normalizarGrupos(servicios);
+      const perfiles = grupos.includes('dobles') ? ['--profile', 'dobles'] : [];
+      const r = await compose([...perfiles, 'up', '-d', '--wait', '--wait-timeout', '1500', ...grupos.flatMap((g) => GRUPOS[g].objetivo)],
+        { tiempo: 1600000 });
+      log((r.err || r.out).trim());
+      if (r.status !== 0) throw new Error('docker compose up fallo');
+    }, { caducaMs: 30 * 60000, esperaMaxMs: 30 * 60000, pausaMs: 1000 });
+  } else if (orden === 'parar') {
+    const n8n = (await docker(['ps', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}}'])).out.trim();
+    if (n8n) log(`aviso: hay n8n de prueba en marcha (${n8n.split('\n').join(', ')}); sus pruebas fallaran`);
+    const r = await compose(['--profile', 'dobles', 'stop'], { tiempo: 300000 });
+    log((r.err || r.out).trim() || 'parado');
+  } else if (orden === 'limpiar') {
+    const b = await limpiarHuerfanas({ log });
+    log(`${b.length} restos eliminados`);
+  } else if (orden === 'estado') {
+    const nombres = Object.values(GRUPOS).flatMap((g) => g.salud.map(contenedor));
+    for (const c of await estadoContenedores(nombres)) log(`${c.nombre}: ${c.estado}${c.salud ? `/${c.salud}` : ''}${c.imagen ? ` ${c.imagen}` : ''}`);
+    const bases = await psql('postgres', "SELECT string_agg(datname, ', ' ORDER BY datname) FROM pg_database WHERE datname LIKE 't\\_%';");
+    log(`bases de prueba: ${bases.ok ? bases.out || 'ninguna' : 'postgres no responde'}`);
+    log(`n8n de prueba: ${(await docker(['ps', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}} ({{.Status}})'])).out.trim().split('\n').join(', ') || 'ninguno'}`);
+    for (const s of turnos.estado()) log(`${s.slot}: ${s.libre ? 'libre' : `${s.agente} pid ${s.pid} desde ${s.hora}${s.huerfano ? ` (huerfano: ${s.huerfano})` : ''}`}`);
+  } else {
+    console.error('Uso: node tests/lib/entorno-compartido.js estado | levantar [--con postgres,clamav,tika,dobles] | recrear | parar | limpiar');
+    return 2;
+  }
+  return 0;
+}
+
+module.exports = {
+  asegurarEntorno, crearBase, borrarBase, arrancarN8n, limpiarHuerfanas, imagenPostgres, estadoContenedores,
+  PROYECTO, RED, contenedor, DIR_ENTORNO, VOLUMEN_FIRMAS,
+};
+
+if (require.main === module) cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e.message || e); process.exit(1); });
