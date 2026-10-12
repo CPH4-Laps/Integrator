@@ -1,5 +1,6 @@
 // Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar] [--grande]
 //      node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)
+//      node scripts/fake-mail/generar.js --evaluacion [--comprobar]  (conjunto de evaluación de la extracción, #74)
 //
 // Genera correos fake deterministas con la forma que entregan los triggers de n8n 2.42.6
 // (Gmail con simple:false, salida de parseRawEmail, y Microsoft Graph con output raw), más los
@@ -16,6 +17,8 @@
 // --grande escribe también el adjunto de 30 MiB de ADJ-GRANDE-01 (por defecto solo se calcula su sha256).
 // --cifrados escribe solo ADJ-ZIP-CIFRADO-01 y ADJ-PDF-CIFRADO-01 en <directorio>; se niega a hacerlo
 // fuera de un contenedor para que esos archivos nunca toquen el disco de Windows.
+// --evaluacion escribe solo el conjunto de evaluación (scripts/fake-mail/evaluacion.js): 40 correos con su verdad
+// anotada en tests/fixtures/evaluacion/conjunto.json y sus adjuntos en tests/fixtures/generados/evaluacion/.
 //
 // Sin dependencias externas. Solo dominios example.test (RFC 2606), también el remitente de M365-FWD-01,
 // que coincide con la regla de ejemplo "reenvio-ejemplo" de 03 Reglas (@banco.example.test, #144).
@@ -31,10 +34,11 @@ const SEMILLA_POR_DEFECTO = 'mailhub-fake-v1';
 const MAX_BODY = 20000;
 const VOLUMEN_CIFRADOS = 'mh-fixtures-cifrados';
 const USO = 'Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar] [--grande]\n'
-  + '     node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)';
+  + '     node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)\n'
+  + '     node scripts/fake-mail/generar.js --evaluacion [--comprobar]';
 
 function leerArgumentos(argv) {
-  const opciones = { semilla: SEMILLA_POR_DEFECTO, comprobar: false, grande: false, cifrados: null };
+  const opciones = { semilla: SEMILLA_POR_DEFECTO, comprobar: false, grande: false, cifrados: null, evaluacion: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--seed') {
       opciones.semilla = argv[++i];
@@ -43,6 +47,8 @@ function leerArgumentos(argv) {
       opciones.comprobar = true;
     } else if (argv[i] === '--grande') {
       opciones.grande = true;
+    } else if (argv[i] === '--evaluacion') {
+      opciones.evaluacion = true;
     } else if (argv[i] === '--cifrados') {
       opciones.cifrados = argv[++i];
       if (!opciones.cifrados || opciones.cifrados.startsWith('--')) throw new Error('--cifrados necesita un directorio');
@@ -779,6 +785,13 @@ function escribirCifrados(directorio, contenedor) {
 
 function main() {
   const opciones = leerArgumentos(process.argv.slice(2));
+  if (opciones.evaluacion) {
+    if (opciones.semilla !== SEMILLA_POR_DEFECTO || opciones.grande || opciones.cifrados) {
+      throw new Error('--evaluacion solo admite --comprobar');
+    }
+    require('./evaluacion').main({ comprobar: opciones.comprobar });
+    return;
+  }
   const porDefecto = opciones.semilla === SEMILLA_POR_DEFECTO;
   const { archivos, contenedor, grandes, manifiesto, workflow } = generar(opciones.semilla);
   if (opciones.cifrados) {
