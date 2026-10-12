@@ -764,8 +764,8 @@ Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo 
 **Implementación (`13-orquestador-lotes.json`, #65) [V].** El orquestador no necesita migración nueva: usa `mail.try_lease` y `mail.batch_runs` de la 001, con `mail_app`. Funciona así:
 
 - **Lease.** Toma el lease `orquestador_lotes` durante 20 min. Si no lo consigue, termina sin hacer nada.
-- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, desde, hacia, lote, max}`). Hoy solo tiene `09`, con rondas de 50 y un máximo de 200 por lote; `10`, `11` y `12` se añaden ahí. En cada ronda:
-  1. cuenta lo que reservaría `claim_attachments(desde, hacia)`, incluido lo atascado más de 30 min;
+- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, desde, hacia, excluir_motivo, lote, max}`). Tiene `09`, con rondas de 50 y un máximo de 200 por lote, y después `10` (10a Tika), con 50 documentos por lote; `11` y `12` se añaden ahí. En cada ronda:
+  1. cuenta lo que reservaría el claim de la fase (`claim_attachments(desde, hacia)` o, en 10, `claim_extraction`, que no toma los `clean` con `excluir_motivo = pending_ocr`), incluido lo atascado más de 30 min;
   2. llama al workflow con `{lote}` y espera a que termine;
   3. vuelve a contar.
 - **Paradas de cada fase.**
@@ -773,11 +773,12 @@ Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo 
   - `limite_fase`: ya pidió `max`.
   - `sin_avance`: la ronda no redujo lo pendiente; por ejemplo, todos los archivos fallaron y volvieron a `pending`.
   - `antivirus_en_espera`: lo mismo, pero con `mail.av_service` en espera.
+  - `tika_no_disponible`: lo mismo en 10, cuando Tika no responde. 10 termina en «Avisar sin Tika» sin reservar nada (alerta `tika_no_disponible` como mucho una cada 24 h) y 13 lo reconoce por su salida (`{alertado}`). Tika caído no para el lote: 13 cierra como siempre, y si Tika cae a mitad de una ronda, 10 cierra el adjunto como `deferred` (vuelve a `clean` sin gastar el intento).
   - `presupuesto`: pasados los 12 min no empieza ninguna ronda más, tampoco de las fases siguientes. La ronda en curso termina, y el lease de 20 min la cubre.
 - **El antivirus caído es cosa de 09.** 13 no lo comprueba antes de llamarlo, así que 09 sigue gestionando la espera creciente y la alerta horaria.
 - **Cierre.** Escribe `last_finished` y `last_stats` y suelta el lease, pero solo si `last_started` sigue siendo el de esta ejecución: si el lease caducó y lo tomó otra, no la pisa. `last_stats` contiene `inicio`, `duracion_s` y, por fase, `rondas`, `pedidos`, `pendientes_al_empezar`, `motivo`, `pendientes` y, en 09, los `veredictos` de este lote.
-- **Publicación.** `bootstrap.ps1` llama a `scripts/publicar-orquestador.ps1`, que publica 13 solo si `clamav-rest` responde a `GET /api/v1/version` desde el contenedor de n8n, con reintentos durante 60 s si está arrancando. Si no responde, lo deja sin publicar y avisa. Con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora.
-- **Prueba.** `tests/av/probar-13.js`.
+- **Publicación.** `bootstrap.ps1` llama a `scripts/publicar-orquestador.ps1`, que publica 13 solo si `clamav-rest` responde a `GET /api/v1/version` desde el contenedor de n8n, con reintentos durante 60 s si está arrancando. Si no responde, lo deja sin publicar y avisa. Con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora. Antes llama a `scripts/publicar-extraccion.ps1`, que publica 10 solo si Tika responde a `GET /version` (mismos reintentos y avisos). Si 10 no está publicado, la llamada de 13 falla, se anota en `last_stats` y el lote sigue.
+- **Prueba.** `tests/av/probar-13.js`, con ClamAV y Tika en el stack efímero.
 
 Qué correos pasan por el LLM (decisión D9). Propuesta: correos nuevos de los últimos 30 días que no tengan etiqueta `newsletter`/`promo` de `03`, más todos los que traigan adjuntos.
 
