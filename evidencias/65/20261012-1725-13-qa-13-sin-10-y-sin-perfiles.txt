@@ -1,0 +1,34 @@
+# QA #283: casos propios de QA (script en ...-14-qa-13-sin-10-script.js.txt, ejecutado desde tests/av/ del worktree y no versionado como prueba)
+
+# QA #283 (#65): 13 sin 10 publicado, scripts de publicacion sin perfiles y 10 publicado sin Tika
+Proyecto efimero mailhub-prueba-qa283-df413b: solo postgres y n8n del docker-compose.yml real (sin perfiles av, tika ni ai), sin puertos.
+ok    solo postgres y n8n, sin puertos publicados: n8n,postgres
+ok    stack efimero healthy
+ok    migrate.ps1 aplica 001 a 006
+ok    credencial de mail_app, 09, 10 y 13 importados; solo 09 publicado (como bootstrap.ps1)
+ok    10 y 13 importados y sin publicar
+datos: 12 clean para 10 y 2 clean/pending_ocr
+
+## A. 13 con trabajo para la fase 10 y 10 importado sin publicar
+ok    13 termina sin error
+ok    09 sin trabajo no se llama; 10 recibe una ronda de 12 (excluye los 2 pending_ocr): mhExtraerConte10:12
+ok    la fase 10 anota el error de llamar a 10 sin publicar y para tras una ronda (sin_avance), sin repetir: {"error":"Workflow is not active and cannot be executed.","motivo":"sin_avance","rondas":1,"pedidos":12,"pendientes":12,"pendientes_al_empezar":12}
+ok    batch_runs: last_finished escrito y lease suelto: {"last_finished":"2026-10-12 22:07:19.090924+00","libre":true}
+ok    los adjuntos siguen clean sin gastar intentos y sin alerta tika_no_disponible: 14 clean, intentos 0 -> 14 clean, intentos 0
+
+## B. Scripts de publicacion sin los perfiles levantados (nombres que no existen en la red)
+ok    publicar-extraccion.ps1: avisa sin esperar los 15 s (6.0 s), sale 0 y 10 sigue sin publicar: ADVERTENCIA: 10 Extraer contenido de adjuntos (mhExtraerConte10) queda SIN PUBLICAR: tika no responde (EAI_AGAIN). Levanta el perfil tika (docker compose --profile tika up -d), espera a que este healthy y ejecuta scripts\publicar-extraccion.ps1; despues, docker compose restart n8n. Hasta entonces, 13 anota el fallo de la fase 10 y sigue. Si 10 ya estaba publicado, sigue publicado.
+ok    publicar-orquestador.ps1: avisa sin esperar los 15 s (6.3 s), sale 0 y 13 sigue sin publicar: ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (EAI_AGAIN). Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13 ya estaba publicado, sigue publicado.
+
+## C. 10 ya publicado y Tika inexistente: no se despublica y 13 para la fase 10 como tika_no_disponible
+ok    con 10 publicado a mano, publicar-extraccion.ps1 avisa pero no lo despublica: ADVERTENCIA: 10 Extraer contenido de adjuntos (mhExtraerConte10) queda SIN PUBLICAR: tika no responde (EAI_AGAIN). Levanta el perfil tika (docker compose --profile tika up -d), espera a que este healthy y ejecuta scripts\publicar-extraccion.ps1; despues, docker compose restart n8n. Hasta entonces, 13 anota el fallo de la fase 10 y sigue. Si 10 ya estaba publicado, sigue publicado.
+ok    lote 1: una ronda de 10, para como tika_no_disponible y suelta el lease: {"motivo":"tika_no_disponible","rondas":1,"pedidos":12,"pendientes":12,"pendientes_al_empezar":12}
+ok    lote 1: sin gastar intentos y una sola alerta tika_no_disponible: 14 clean, intentos 0, alertas 1
+ok    lote 2: una ronda de 10, para como tika_no_disponible y suelta el lease: {"motivo":"tika_no_disponible","rondas":1,"pedidos":12,"pendientes":12,"pendientes_al_empezar":12}
+ok    lote 2: sin gastar intentos y una sola alerta tika_no_disponible: 14 clean, intentos 0, alertas 1
+mensaje de la alerta: Tika no disponible (12 adjuntos esperando extracción de texto): getaddrinfo EAI_AGAIN tika
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-qa283-df413b
+
+Resultado: ok (155.2 s)

@@ -1,0 +1,79 @@
+# QA #283: 90 en el stack real ANTES de importar 10 y 13
+# 2026-10-12 17:11. Stack real (mailhub-*). Consultas con SET ROLE mail_reader (solo lectura); mail.schema_migrations solo la lee el superusuario (SELECT).
+
+PS> # Estado antes
+SET
+       k        | v  
+----------------+----
+ cuentas        | 6
+ correos        | 39
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       | 0
+(5 rows)
+
+RESET
+                                        migraciones_aplicadas                                        
+-----------------------------------------------------------------------------------------------------
+ 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika
+(1 row)
+
+
+PS> docker exec -e N8N_RUNNERS_BROKER_PORT=5690 mailhub-n8n-1 n8n execute --id mhPruebaSinCta90
+exit=0
+Execution was successful:
+  "status": "success",
+
+PS> # Regresion de 90 (cuentas demo.*@example.test)
+SET
+          account          | correos |      etiquetas      
+---------------------------+---------+---------------------
+ demo.gmail@example.test   |       2 | {factura,reenviado}
+ demo.m365@example.test    |       1 | {reenviado}
+ demo.outlook@example.test |       1 | {boletin}
+(3 rows)
+
+          account          |   action   | status  | count 
+---------------------------+------------+---------+-------
+ demo.gmail@example.test   | add_labels | pending |     1
+ demo.gmail@example.test   | forward    | pending |     1
+ demo.outlook@example.test | archive    | pending |     1
+ demo.outlook@example.test | mark_read  | pending |     1
+(4 rows)
+
+ m365_forward 
+--------------
+            0
+(1 row)
+
+          address          |   kind   | enabled 
+---------------------------+----------+---------
+ demo.gmail@example.test   | personal | f
+ demo.m365@example.test    | m365     | f
+ demo.outlook@example.test | personal | f
+(3 rows)
+
+
+PS> # Estado despues
+SET
+       k        | v  
+----------------+----
+ cuentas        | 6
+ correos        | 39
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       | 0
+(5 rows)
+
+RESET
+                                        migraciones_aplicadas                                        
+-----------------------------------------------------------------------------------------------------
+ 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika
+(1 row)
+
+
+PS> # Salud
+n8n /healthz=200 {"status":"ok"}
+mailhub-ollama-1 Up 5 hours
+mailhub-n8n-1 Up About a minute
+mailhub-postgres-1 Up 5 hours (healthy)
