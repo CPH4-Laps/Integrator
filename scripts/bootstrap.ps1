@@ -105,7 +105,7 @@ if (-not $SkipWorkflows) {
 }
 
 if ($WithAI) {
-    $model = if ($cfg['OLLAMA_MODEL']) { $cfg['OLLAMA_MODEL'] } else { 'llama3.1:8b' }
+    $model = if ($cfg['OLLAMA_MODEL']) { $cfg['OLLAMA_MODEL'] } else { 'qwen3.5:4b' }
     Invoke-Docker compose exec -T ollama ollama pull $model
 }
 

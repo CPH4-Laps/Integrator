@@ -1,0 +1,53 @@
+# Evidencia issue #176 paso 02
+# Comando: CP-155-02 paso 5 - medicion con Ollama casi libre
+# Fecha: 2026-10-11 18:31:46 -05:00
+# Rama: HEAD  Commit: 472d243
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker compose restart n8n ; esperar /healthz   # Ollama libre: 0 peticiones en 150 s y sin procesos del spike #171
+ Container mailhub-n8n-1  Restarting
+ Container mailhub-n8n-1  Started
+healthz=200
+
+PS> docker exec mailhub-ollama-1 ollama ps   # antes
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.3 GB    100% GPU     16384      llamacpp    4 minutes from now    
+
+PS> n8n execute --id=mhQaChat06tmp176 --rawOutput   # mismo workflow temporal (nodos reales del 06 + chatInput fake), Ollama sin otros clientes
+pared=32,2 s
+status=success  startedAt=2026-10-11T23:30:51.432Z  stoppedAt=2026-10-11T23:31:18.509Z  (27,1 s)
+nodo Inicio QA #0: 2 ms success
+nodo Pregunta fake #0: 5 ms success
+nodo Memoria #0: 1 ms success
+nodo Memoria #1: 0 ms success
+nodo Ollama (chat) #0: 18458 ms success
+nodo Ollama (chat) #1: 7281 ms success
+nodo buscar_correos #0: 54 ms success
+nodo Agente de correo #0: 27060 ms success
+-- Ollama (chat): tokens {"completionTokens":0,"promptTokens":175,"totalTokens":175} | tool_calls null | texto: 
+-- Ollama (chat): tokens {"completionTokens":157,"promptTokens":1854,"totalTokens":2011} | tool_calls null | texto: Tienes 14 correos no leídos en la cuenta **fake.gmail@example.test**, todos recibidos el 2026-10-15. Los más recientes s
+-- buscar_correos entrada: {"q":"","account":"fake.gmail@example.test","from":"","unread_only":false,"since":"","limit":15}
+-- buscar_correos filas: 1  | 
+-- intermediateSteps: [{"tool":"buscar_correos","toolInput":{"account":"fake.gmail@example.test"}}]
+-- respuesta del agente:
+Tienes 14 correos no leídos en la cuenta **fake.gmail@example.test**, todos recibidos el 2026-10-15. Los más recientes son:
+
+*   De **Laura Gómez** (laura.gomez@personas.example.test): "Mensaje de varias partes sin adjuntos" y "21 notas de la reunión".
+*   De **Cobros Urgentes** (cobros@pagos-urgentes.example.test): "Factura pendiente de pago: evite el corte hoy" (con adjunto).
+*   De **Suministros Ficticios** (facturacion@suministros-ficticios.example.test): Varios correos sobre facturas y soportes de pago.
+
+¿Quieres leer alguno de estos correos en particular?
+
+PS> docker exec mailhub-ollama-1 ollama ps ; nvidia-smi   # justo después
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.2 GB    100% GPU     8192       llamacpp    4 minutes from now    
+4466 MiB, 6141 MiB
+
+PS> docker logs --since 3m mailhub-ollama-1 | POST   # solo las llamadas de esta prueba
+resolve_fused_ops: fused DeepSeek V4 HC post enabled
+[GIN] 2026/10/11 - 23:31:04 | 200 | 24.173135721s |      172.18.0.3 | POST     "/api/chat"
+resolve_fused_ops: fused DeepSeek V4 HC post enabled
+[GIN] 2026/10/11 - 23:31:11 | 200 | 18.425726583s |      172.18.0.3 | POST     "/api/chat"
+[GIN] 2026/10/11 - 23:31:18 | 200 |  7.276294986s |      172.18.0.3 | POST     "/api/chat"
+
+NOTA: la llamada de 24,2 s que terminó a las 23:31:04 no es de esta prueba: empezó a las 23:30:40, antes de lanzar mhQaChat06tmp176 (23:30:51), y vino de otro cliente con contexto 16384 (ollama ps 'antes'). Nuestra 1.ª llamada (decisión de herramienta, 18,5 s) esperó en cola y recargó el modelo a 8192, así que no es representativa. La 2.ª llamada (respuesta final, 1854 tokens de entrada y 157 de salida) se ejecutó sin otros clientes: 7,3 s. A las 23:31:30 volvió a arrancar el spike #171 (node - --variantes actual,agrupado), así que la decisión de herramienta se medirá en limpio más adelante.

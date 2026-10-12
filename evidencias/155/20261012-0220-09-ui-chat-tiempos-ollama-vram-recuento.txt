@@ -1,0 +1,52 @@
+# Evidencia issue #176 paso 09
+# Comando: CP-155-02: chat del 06 en la UI, tiempos, ollama ps, nvidia-smi y recuento
+# Fecha: 2026-10-12 02:20:32 -05:00
+# Rama: qa/155  Commit: a527373
+# Secretos y correos fuera de example.* enmascarados.
+
+CP-155-02 en la UI de n8n (http://localhost:5678/workflow/mhResumenOllama6), PR #162 @ a527373, n8n 2.42.6
+Workflow importado = JSON de la rama (nodos identicos), publicado: activeVersionId == versionId (3b013354-...).
+Antes: Ollama libre (sin procesos del spike #171 en n8n y 0 peticiones POST en 2 min).
+
+Ejecucion 1 (Open chat, sesion 909cc...): pregunta '¿Qué correos tengo en la cuenta fake.gmail@example.test?'
+  n8n: Success in 42.332s. Ollama (chat) #1 incluye recargar qwen3.5:4b de num_ctx 16384 (lo dejo el spike) a 8192.
+  buscar_correos: entrada account=fake.gmail@example.test, limit=15, unread_only=false -> 15 filas.
+  Respuesta: 'En la cuenta fake.gmail@example.test tienes 15 correos no leídos, todos recibidos el 2026-10-15...' (cita remitente, asunto y fecha)
+Ejecucion 2 (Reset de sesion, sesion 9f87f..., modelo caliente):
+  n8n: Success in 6.173s. Misma llamada a buscar_correos (account=fake.gmail@example.test, limit=15).
+  Respuesta del chat:
+0: 
+-----
+1: ¿Qué correos tengo en la cuenta fake.gmail@example.test?
+-----
+2: 
+-----
+3: En la cuenta fake.gmail@example.test tienes 15 correos no leídos, todos recibidos el 2026-10-15. Los más recientes son:
+
+Laura Gómez: "Mensaje de varias partes sin adjuntos" (sin adjuntos).
+Cobros Urgentes: "Factura pendiente de pago: evite el corte hoy" (con adjunto).
+Laura Gómez: "21 notas de la reunión" (con adjunto).
+
+También hay correos de Suministros Ficticios con facturas y soportes, así como recordatorios de citas y anuncios de agenda ficticia.
+
+PS> docker logs mailhub-ollama-1 | POST /api/chat de las dos ejecuciones
+[GIN] 2026/10/12 - 07:15:51 | 200 | 32.899999041s |      172.18.0.3 | POST     "/api/chat"
+[GIN] 2026/10/12 - 07:15:59 | 200 |   7.74170049s |      172.18.0.3 | POST     "/api/chat"
+[GIN] 2026/10/12 - 07:17:01 | 200 |   1.55135632s |      172.18.0.3 | POST     "/api/chat"
+[GIN] 2026/10/12 - 07:17:06 | 200 |  4.205706519s |      172.18.0.3 | POST     "/api/chat"
+  (1.a: decision de herramienta 32,9 s con recarga del modelo; 1.b: respuesta 7,7 s; 2.a: 1,6 s; 2.b: 4,2 s)
+
+PS> docker exec mailhub-ollama-1 ollama ps   # justo despues del chat: qwen3.5:4b 3.2 GB 100% GPU CONTEXT 8192 (dos veces); esta captura es posterior a CP-155-03, cuyo ultimo paso usa num_ctx 16384
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.3 GB    100% GPU     16384      llamacpp    4 minutes from now    
+
+PS> nvidia-smi --query-gpu=memory.used,memory.total   # justo despues del chat: 4187 MiB, 6141 MiB; esta captura es posterior a CP-155-03
+4299 MiB, 6141 MiB
+
+PS> psql -U mail_reader: no leidos reales de fake.gmail@example.test
+ total | no_leidos 
+-------+-----------
+    22 |        22
+(1 row)
+
+NOTA: el agente presenta como total ('tienes 15 no leidos') las 15 filas que devuelve buscar_correos con limit 15; la cuenta tiene 22. En las ejecuciones previas de QA (pasos 01 y 02) dijo 16 y 14 con la misma salida de 15 filas.

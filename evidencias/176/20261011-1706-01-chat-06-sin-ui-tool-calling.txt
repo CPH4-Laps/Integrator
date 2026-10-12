@@ -1,0 +1,73 @@
+# Evidencia issue #176 paso 01
+# Comando: CP-155-02 - PR #162 @ 0e41ca8
+# Fecha: 2026-10-11 17:06:42 -05:00
+# Rama: HEAD  Commit: a527373
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker compose restart n8n ; esperar /healthz
+ Container mailhub-n8n-1  Restarting
+ Container mailhub-n8n-1  Started
+healthz=200
+
+PS> n8n export:workflow --all ; estado de publicación
+mhServidorMcp005  publicado  05 Servidor MCP
+mhPruebaVolum031  inactivo   zz Prueba volumen de binarios (#31)
+mhCargaFake00092  inactivo   92 Cargar correos fake
+mhReglasCorreo03  publicado  03 Reglas
+mhIngestaCorreo1  inactivo   01 Ingesta de correo
+mhResumenOllama6  publicado  06 Asistente local (Ollama) | Ollama (chat)=qwen3.5:4b think=false ctx=8192; Ollama (resumen)=qwen3.5:4b think=false ctx=16384
+mhEjecutorAcc004  inactivo   04 Ejecutor de acciones
+mhPruebaSinCta90  inactivo   90 Prueba sin cuentas
+mhNormalizarGua2  publicado  02 Normalizar y guardar
+mhAsistGemini007  inactivo   07 Asistente Gemini
+
+
+PS> # Paso 2 (UI): http://localhost:5678/workflow/mhResumenOllama6
+BLOQUEADO: n8n muestra "Set up owner account"; settings userManagement.isInstanceOwnerSetUp = false. El nodo Chat es privado (public:false), solo se abre desde la UI.
+
+PS> # Paso 3 sin UI: workflow temporal mhQaChat06tmp176 = nodos reales del 06 (Agente, Ollama (chat), Memoria, 3 herramientas) con Manual Trigger + chatInput fake
+PS> n8n import:workflow --input=/tmp/qa-chat06.json ; n8n execute --id=mhQaChat06tmp176 --rawOutput
+status=success  startedAt=2026-10-11T22:05:27.964Z  stoppedAt=2026-10-11T22:05:55.470Z  (27,5 s)
+nodo Inicio QA #0: 2 ms success
+nodo Pregunta fake #0: 5 ms success
+nodo Memoria #0: 0 ms success
+nodo Memoria #1: 0 ms success
+nodo Ollama (chat) #0: 2177 ms success
+nodo Ollama (chat) #1: 24221 ms success
+nodo buscar_correos #0: 59 ms success
+nodo Agente de correo #0: 27487 ms success
+-- Ollama (chat): tokens {"completionTokens":0,"promptTokens":175,"totalTokens":175} | tool_calls null | texto: 
+-- Ollama (chat): tokens {"completionTokens":203,"promptTokens":1860,"totalTokens":2063} | tool_calls null | texto: En la cuenta **fake.gmail@example.test** tienes 16 correos no leídos, todos recibidos el 2026-10-15. Los más recientes s
+-- buscar_correos entrada: {"q":"","account":"fake.gmail@example.test","from":"","unread_only":false,"since":"","limit":15}
+-- buscar_correos filas: 1  | 
+-- intermediateSteps: [{"tool":"buscar_correos","toolInput":{"account":"fake.gmail@example.test"}}]
+-- respuesta del agente:
+En la cuenta **fake.gmail@example.test** tienes 16 correos no leídos, todos recibidos el 2026-10-15. Los más recientes son:
+
+*   De **Laura Gómez**: "Mensaje de varias partes sin adjuntos" y "21 notas de la reunión".
+*   De **Cobros Urgentes**: "Factura pendiente de pago: evite el corte hoy".
+*   De **Suministros Ficticios**: Varios correos sobre facturas, soportes de pago y cambios de horario.
+*   De **Agenda Ficticia**: Recordatorios de citas y un plano de la sede.
+*   De **Marca Ficticia**: Comunicados sobre nuevas sedes y horarios.
+*   De **Almacén Ficticio**: Novedades de temporada.
+*   De **Tienda La 14 Ficticia**: Tu recibo de compra.
+
+¿Quieres leer el contenido completo de alguno de estos correos?
+
+PS> # Paso 4: salida real de buscar_correos y comparación con mail.emails (mail_reader)
+claves: response | longitud: 5779
+elementos: 15 | no leidos: 15
+claves elemento: id,provider,account,from_addr,from_name,subject,snippet,received_at,is_read,has_attachments,labels,tags
+ total | no_leidos 
+-------+-----------
+    22 |        22
+(1 row)
+
+
+PS> # Paso 5: justo después
+PS> docker exec mailhub-ollama-1 ollama ps
+qwen3.5:4b    d8b0f5e9760c    3.2 GB    100% GPU     8192       llamacpp    4 minutes from now
+PS> nvidia-smi --query-gpu=memory.used,memory.total
+4444 MiB, 6141 MiB
+
+NOTA: durante la prueba había otro cliente en Ollama (script node --solo modelo --repeticiones 2 dentro del contenedor n8n); con OLLAMA_NUM_PARALLEL=1 las peticiones se encolan y los 24 s de la 2ª llamada no son representativos. Se repite la medición con Ollama libre.
