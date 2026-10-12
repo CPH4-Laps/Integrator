@@ -1,0 +1,33 @@
+# QA #293: orden de las migraciones 005 (#230, origin/feat/56 95f7208) y 006 (#293, 443c0dc) con scripts/migrate.ps1
+# 2026-10-12 13:52
+
+## Escenario A: 006 (#293) antes que 005 (#230): orden en que llegarian a develop
+ok    Postgres efimero mailhub-prueba-qa293-a-87c410 (postgres:17-alpine, --network none) con sql/init.sql
+ok    migrate.ps1 paso 1 (carpeta con 001, 002, 004, 006): exit 0, aplica: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 006-extraccion-tika
+ok    migrate.ps1 paso 2 (carpeta con 001, 002, 004, 006, 005): exit 0, aplica: 005-modo-estricto-reenvios
+ok    migrate.ps1 -List: aplicada   001-adjuntos; aplicada   002-extracciones; aplicada   004-antivirus-reenvios; aplicada   005-modo-estricto-reenvios; aplicada   006-extraccion-tika
+ok    estado final: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika | funciones: attachments_incomplete,claim_actions,claim_extraction,extraction_outage_alert,finish_extraction,register_attachments,reuse_extraction | settings: mail.settings
+ok    humo como mail_app: register_attachments con parts (005) inserta 1 y anota 1 parte; claim_extraction (006) no reserva el pending: 1,1,0
+ok    segunda ejecucion: Migraciones: ninguna pendiente (5 aplicadas).
+ok    contenedor mailhub-prueba-qa293-a-87c410 retirado con su volumen
+
+## Escenario B: 005 antes que 006 (orden si se fusionara antes #230)
+ok    Postgres efimero mailhub-prueba-qa293-b-52cd0b (postgres:17-alpine, --network none) con sql/init.sql
+ok    migrate.ps1 paso 1 (carpeta con 001, 002, 004, 005): exit 0, aplica: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios
+ok    migrate.ps1 paso 2 (carpeta con 001, 002, 004, 005, 006): exit 0, aplica: 006-extraccion-tika
+ok    migrate.ps1 -List: aplicada   001-adjuntos; aplicada   002-extracciones; aplicada   004-antivirus-reenvios; aplicada   005-modo-estricto-reenvios; aplicada   006-extraccion-tika
+ok    estado final: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika | funciones: attachments_incomplete,claim_actions,claim_extraction,extraction_outage_alert,finish_extraction,register_attachments,reuse_extraction | settings: mail.settings
+ok    humo como mail_app: register_attachments con parts (005) inserta 1 y anota 1 parte; claim_extraction (006) no reserva el pending: 1,1,0
+ok    segunda ejecucion: Migraciones: ninguna pendiente (5 aplicadas).
+ok    contenedor mailhub-prueba-qa293-b-52cd0b retirado con su volumen
+
+## Escenario C: instalacion nueva con las dos pendientes a la vez
+ok    Postgres efimero mailhub-prueba-qa293-c-495a10 (postgres:17-alpine, --network none) con sql/init.sql
+ok    migrate.ps1 paso 1 (carpeta con 001, 002, 004, 005, 006): exit 0, aplica: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika
+ok    migrate.ps1 -List: aplicada   001-adjuntos; aplicada   002-extracciones; aplicada   004-antivirus-reenvios; aplicada   005-modo-estricto-reenvios; aplicada   006-extraccion-tika
+ok    estado final: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika | funciones: attachments_incomplete,claim_actions,claim_extraction,extraction_outage_alert,finish_extraction,register_attachments,reuse_extraction | settings: mail.settings
+ok    humo como mail_app: register_attachments con parts (005) inserta 1 y anota 1 parte; claim_extraction (006) no reserva el pending: 1,1,0
+ok    segunda ejecucion: Migraciones: ninguna pendiente (5 aplicadas).
+ok    contenedor mailhub-prueba-qa293-c-495a10 retirado con su volumen
+
+Resultado: ok

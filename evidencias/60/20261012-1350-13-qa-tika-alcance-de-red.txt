@@ -1,0 +1,13 @@
+# QA #293 (#61): alcance de red desde el contenedor tika (proyecto efimero mailhub-prueba-10-f4bbb5, durante probar-10.js)
+# Tika esta solo en ai_net (interna). n8n tambien esta en ai_net (para enviarle los adjuntos), asi que tika llega a n8n.
+
+PS> docker exec mailhub-prueba-10-f4bbb5-tika-1 wget -q -T 5 -t 1 -O - <url>
+http://n8n:5678/healthz -> exit 0 {"status":"ok"}
+http://postgres:5432/ -> exit 4
+http://clamav-rest:8080/ -> exit 4
+http://ollama:11434/ -> exit 4
+
+# Sin salida a Internet (exit 4 = fallo de red): ver 20261012-1350-08-qa-servicio-tika.txt (https://example.com/ y http://1.1.1.1/).
+# Conclusion de QA: tika no llega a Postgres, ClamAV ni Ollama, pero si a n8n:5678 (UI, API y webhooks), como preve el
+# plan (seccion 2.1: tika y n8n comparten ai_net). Distinto de clamd, que tiene red propia (clamd_net) para que un clamd
+# comprometido no llegue a n8n. Observacion de endurecimiento, no bloqueante: tika solo recibe adjuntos ya "clean".

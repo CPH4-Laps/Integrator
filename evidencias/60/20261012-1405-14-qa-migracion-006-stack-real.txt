@@ -1,0 +1,44 @@
+# QA #293 (#60): migracion 006 en el stack real con scripts/migrate.ps1 y copia previa
+# 2026-10-12 14:05. Codigo: feat/60-tika-workflow-10 443c0dc (con develop 35b8aba mergeable sin conflictos).
+
+PS> .\scripts\migrate.ps1 -Container mailhub-postgres-1 -List
+aplicada   001-adjuntos
+aplicada   002-extracciones
+aplicada   004-antivirus-reenvios
+pendiente  006-extraccion-tika
+exit=0
+
+PS> .\scripts\migrate.ps1 -Container mailhub-postgres-1 -BackupDir C:\Code\Davi\Integrator\backups
+Migraciones pendientes: 006-extraccion-tika
+Copia de seguridad: C:\Code\Davi\Integrator\backups\mailhub-20261012-140530-antes-de-006-extraccion-tika.sql (2050981 bytes, sha256 a03ef643da28145ea8112e201322c2770b382c8dc062e80785c276408d465639)
+Para volver atras: .\scripts\restore.ps1 -Path "C:\Code\Davi\Integrator\backups\mailhub-20261012-140530-antes-de-006-extraccion-tika.sql"
+Aplicada 006-extraccion-tika
+exit=0
+
+PS> .\scripts\migrate.ps1 -Container mailhub-postgres-1 -List
+aplicada   001-adjuntos
+aplicada   002-extracciones
+aplicada   004-antivirus-reenvios
+aplicada   006-extraccion-tika
+exit=0
+
+PS> # Funciones de la 006 y permisos (has_function_privilege: no ejecuta nada)
+         proname         | mail_app | mail_reader | public 
+-------------------------+----------+-------------+--------
+ claim_extraction        | t        | f           | f
+ extraction_outage_alert | t        | f           | f
+ finish_extraction       | t        | f           | f
+ reuse_extraction        | t        | f           | f
+(4 rows)
+
+        version         |          applied_at           
+------------------------+-------------------------------
+ 001-adjuntos           | 2026-10-11 22:09:45.012094+00
+ 002-extracciones       | 2026-10-12 18:24:38.300494+00
+ 004-antivirus-reenvios | 2026-10-12 17:21:40.62176+00
+ 006-extraccion-tika    | 2026-10-12 19:05:31.673258+00
+(4 rows)
+
+
+PS> Get-ChildItem C:\Code\Davi\Integrator\backups (copia previa, no versionada: backups/ esta en .gitignore)
+mailhub-20261012-140530-antes-de-006-extraccion-tika.sql  2050981 bytes
