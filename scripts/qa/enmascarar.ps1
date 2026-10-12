@@ -24,10 +24,12 @@ function Hide-Sensitive([string]$t) {
         }
         $m.Groups[1].Value + $q + '[SECRETO-OCULTO]' + $cierre
     }
-    # Por orden: comillas dobles (admite \"), comillas simples, sin comillas (sigue tras , o ;
-    # salvo que empiece otra clave, como en Host=h;Password=x) y comilla sin cierre hasta el
-    # final de la linea.
-    $valor = '("(?:[^"\\\r\n]|\\.)*"|''[^''\r\n]*''|[^\s"'',;&]+(?:[,;](?![A-Za-z_][\w.\-]*[ \t]*[:=])[^\s"'',;&]+)*|"[^\r\n]*|''[^\r\n]*)'
+    # Por orden: comillas dobles (admite \"), comillas simples, sin comillas y comilla sin
+    # cierre hasta el final de la linea. Sin comillas, el valor sigue tras , ; o & salvo que
+    # empiece otra clave (Host=h;Password=x, ?access_token=x&state=y) y tras una comilla
+    # interior entre letras o cifras (Fa"ke), no tras una que cierre algo ("PGPASSWORD=x",
+    # ["A=x","B=y"]) ni en codigo como $cfg['X'].
+    $valor = '("(?:[^"\\\r\n]|\\.)*"|''[^''\r\n]*''|[^\s"'',;&]+(?:(?:[,;&](?![A-Za-z_][\w.\-]*[ \t]*[:=])|(?<=[A-Za-z0-9])["''](?=[A-Za-z0-9]))[^\s"'',;&]+)*|"[^\r\n]*|''[^\r\n]*)'
 
     $t = [regex]::Replace($t, '-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|\z)', $o)
     $t = [regex]::Replace($t, 'AIza[0-9A-Za-z_\-]{20,}', $o)
@@ -41,11 +43,12 @@ function Hide-Sensitive([string]$t) {
     $t = [regex]::Replace($t, '\beyJ[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]+', $o)
 
     # Contrasena dentro de una URI (postgresql://usuario:clave@host): se conserva el usuario.
-    # La clave puede llevar / o @ sin codificar: llega hasta la primera @ seguida de un host que
+    # La clave puede llevar / @ o ' sin codificar: llega hasta la primera @ seguida de un host que
     # termina en / ? # espacio, comilla o fin. Si tras "usuario:" hay 1 a 5 cifras y / ? # o
-    # fin, es un puerto (http://localhost:5678/x?correo=a@b) y no se toca.
+    # fin, es un puerto (http://localhost:5678/x?correo=a@b) y no se toca. Los cuantificadores
+    # acotados evitan el retroceso cuadratico con entradas como 'p://' repetido.
     $t = [regex]::Replace($t,
-        '(?i)(\b[a-z][a-z0-9+.\-]*://[^\s:/?#@"''<>]*:)(?!\d{1,5}(?:[/?#\s"''<>]|$))[^\s"''<>]+?(?=@[^\s/?#@"''<>]+(?:[/?#\s"''<>]|$))',
+        '(?i)(\b[a-z][a-z0-9+.\-]{0,31}://[^\s:/?#@"''<>]{0,256}:)(?!\d{1,5}(?:[/?#\s"''<>]|$))[^\s"<>]{1,256}?(?=@[^\s/?#@"''<>]{1,255}(?:[/?#\s"''<>]|$))',
         ('$1' + $o))
     # Cabecera Authorization con cualquier esquema (Basic, Bearer, Digest, token...).
     $t = [regex]::Replace($t,
@@ -64,7 +67,7 @@ function Hide-Sensitive([string]$t) {
     # clave=valor, clave: valor y "clave": "valor" (PGPASSWORD, *_PASSWORD, *_KEY, *_TOKEN, *SECRET...).
     # Un valor entre comillas se oculta completo aunque tenga espacios. Los separadores son
     # [ \t] y no \s para que una clave vacia no oculte la primera palabra de la linea siguiente.
-    $claves = '[a-z0-9_]*(?:password|passwd|passphrase|secret)|[a-z0-9_]*_(?:key|token|pwd)|(?:[a-z0-9]+-)*api-key|api_?key|token|access_token|refresh_token|id_token|auth_token|client_secret|n8n_encryption_key|private_key'
+    $claves = '[a-z0-9_]*(?:password|passwd|passphrase|secret)|[a-z0-9_]*_(?:key|token|pwd)|(?:[a-z0-9]+-){0,8}api-key|api_?key|token|access_token|refresh_token|id_token|auth_token|client_secret|n8n_encryption_key|private_key'
     $t = [regex]::Replace($t, ('(?i)(\b(?:' + $claves + ')["'']?[ \t]*[:=][ \t]*)' + $valor), $conComillas)
     # contrasena (con o sin enie): solo con = o con la clave entre comillas, porque
     # "contrasena: nunca se abre" es prosa habitual en las guias.

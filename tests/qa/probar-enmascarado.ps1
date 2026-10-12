@@ -7,7 +7,8 @@
     sustituido por [SECRETO-OCULTO] y el resto intacto) y cada caso negativo sin cambios.
     Los tokens con formato de proveedor se construyen concatenando trozos para que el
     archivo no contenga literales que parezcan secretos. La salida solo muestra el texto
-    ya enmascarado. Devuelve 1 si algun caso falla.
+    ya enmascarado. Ademas mide entradas patologicas de 20 000 caracteres contra un tiempo
+    maximo, para detectar retroceso catastrofico. Devuelve 1 si algun caso falla.
 
     Con -Tuberia, ademas pasa todas las entradas por la tuberia de scripts/qa/evidencia.ps1
     (-Issue indicado, -GuardarTxt) y comprueba en el .txt generado que cada salida esperada
@@ -178,8 +179,41 @@ $casos = @(
     (N 'contrasena en prosa' "La contrase${enieMin}a no se registra"),
     (N 'contrasena: en prosa de la guia' "PDF o ZIP con contrase${enieMin}a: nunca se intenta abrir"),
     (N 'JSON de workflow sin secretos' '{"authentication": "oAuth2", "options": {}, "url": "http://ollama:11434/api/chat"}'),
-    (N 'Ruta de Windows' 'C:\Code\Davi\Integrator\evidencias\139\x.txt')
+    (N 'Ruta de Windows' 'C:\Code\Davi\Integrator\evidencias\139\x.txt'),
+    # Revalidacion independiente de #256
+    (P 'U14 URI con comilla simple en la clave' "postgres://u:Fa'ke39@h/db" "postgres://u:$O@h/db"),
+    (L 'U13 URI con @ y / en la clave' 'postgres://u:Fa@ke/x38@h/db' "postgres://u:$O@ke/x38@h/db"),
+    (P 'V13 Valor sin comillas con &' 'POSTGRES_PASSWORD=Fake&Amp47' "POSTGRES_PASSWORD=$O"),
+    (P 'V14 Valor sin comillas con comilla interior' 'password=Fa"ke48' "password=$O"),
+    # Casos propios de la revalidacion
+    (P 'URI entre comillas simples' "'postgres://u:FakeQ1@h/db'" "'postgres://u:$O@h/db'"),
+    (P 'URI con credenciales y correo en la ruta' 'https://u:FakeP1@n8n.example.test/rest/users/fake@example.test' "https://u:$O@n8n.example.test/rest/users/fake@example.test"),
+    (P 'access_token seguido de otro parametro' 'GET /me?access_token=Fake&Amp2&state=xyz' "GET /me?access_token=$O&state=xyz"),
+    (P 'Variable entre comillas dobles en un comando' 'echo "PGPASSWORD=FakeEcho1" psql' "echo `"PGPASSWORD=$O`" psql"),
+    (P 'Env compacto de docker inspect' '["POSTGRES_PASSWORD=FakeEnv1","POSTGRES_USER=mail_app"]' "[`"POSTGRES_PASSWORD=$O`",`"POSTGRES_USER=mail_app`"]"),
+    (P 'Valor dentro de un objeto JSON' '{"env":"PASSWORD=FakeObj1"}' "{`"env`":`"PASSWORD=$O`"}"),
+    (P 'Comilla simple interior' "token=Fa'ke49 fin" "token=$O fin"),
+    (P 'Comilla tras [ en codigo PowerShell' "password = `$cfg['MAIL_APP_PASSWORD']; ssl = 'disable'" "password = $O'MAIL_APP_PASSWORD']; ssl = 'disable'"),
+    (P 'Clave de URI de 256 caracteres' ('postgres://u:' + ('F' * 256) + '@h/db') "postgres://u:$O@h/db"),
+    (L 'Clave de URI de 257 caracteres no se oculta' ('postgres://u:' + ('F' * 257) + '@h/db') ('postgres://u:' + ('F' * 257) + '@h/db'))
 )
+
+# Entradas patologicas de 20 000 caracteres: cada una debe tardar menos de $maxMs.
+# Con cuantificadores sin acotar, 'p://', 'a.' o 'a-' repetidos tardaban de 3 a 10 s.
+$maxMs = 1000
+$n = 20000
+$patologicas = [ordered]@{
+    "'p://' repetido"     = ('p://' * ($n / 4))
+    "'p://u:' repetido"   = ('p://u:' * ($n / 6))
+    "'a.' repetido"       = ('a.' * ($n / 2))
+    "'a-' repetido"       = ('a-' * ($n / 2))
+    "'a@' repetido"       = ('a@' * ($n / 2))
+    "URI con 'p@' repetido" = ('postgres://u:' + ('p@' * ($n / 2)))
+    "'token=a,' repetido" = ('token=a,' * ($n / 8))
+    'Comilla escapada repetida' = ('password="' + ('\"' * ($n / 2)))
+    "'x@example.' repetido" = ('x@example.' * ($n / 10))
+    "'a' repetido"        = ('a' * $n)
+}
 
 $fallos = 0
 $i = 0
@@ -198,6 +232,20 @@ $neg = @($casos | Where-Object { $_.Tipo -eq '-' }).Count
 $lim = @($casos | Where-Object { $_.Tipo -eq 'L' }).Count
 ''
 'Resultado: {0} casos ({1} positivos, {2} negativos, {3} limites documentados), {4} fallos.' -f $casos.Count, $pos, $neg, $lim, $fallos
+
+''
+"Rendimiento: $($patologicas.Count) entradas de unos $n caracteres, maximo $maxMs ms cada una"
+$fallosTiempo = 0
+foreach ($k in $patologicas.Keys) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $null = Hide-Sensitive $patologicas[$k]
+    $sw.Stop()
+    $ms = $sw.ElapsedMilliseconds
+    if ($ms -lt $maxMs) { $estado = 'ok   ' } else { $estado = 'FALLO'; $fallosTiempo++ }
+    '{0} {1,-28} {2,6} car. {3,6} ms' -f $estado, $k, $patologicas[$k].Length, $ms
+}
+'Rendimiento: {0} entradas, {1} fallos.' -f $patologicas.Count, $fallosTiempo
+$fallos += $fallosTiempo
 
 if ($Tuberia) {
     ''
