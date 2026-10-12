@@ -79,10 +79,31 @@ Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones
 ```powershell
 node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/92 (misma semilla, mismos archivos)
 # Ejecuta "92 Cargar correos fake" en la UI y después:
-node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
+node scripts/fake-mail/verificar.js     # compara la bandeja y el estado de cada adjunto con tests/fixtures/manifiesto.json
+node scripts/fake-mail/verificar.js --hasta 08   # si solo ha corrido 08 (sin el perfil av)
 node scripts/fake-mail/probar-normalizar.js   # sin n8n: has_attachments y attachments_meta de 02 contra el manifiesto
 node scripts/fake-mail/generar.js --evaluacion; node scripts/fake-mail/verificar-evaluacion.js   # 40 correos con la extracción esperada (#74)
 ```
+
+`verificar.js` lee con `mail_reader` y compara, para cada adjunto descargado del manifiesto, el `status` y el `status_reason` con su fila en `mail.attachments`. Las filas se emparejan por nombre, bytes e inline. El manifiesto guarda el estado final, y `--hasta` indica la última fase que ha corrido:
+
+| `--hasta` | Qué espera |
+| --- | --- |
+| `08` | Lo que decide 08 (`blocked`, `unscannable` por `too_large` o `limits_exceeded`, `skipped` por `tracking_pixel`, `icon` o `repeated_logo`) y el resto `pending` |
+| `09` | Lo de 08, lo que decide 09 (`infected`, `unscannable`) y el resto `clean` |
+| `10` (por defecto) | Además, lo de 10: `extracted`, `skipped` por `archive` o `unsupported`, y `clean/pending_ocr` para lo que irá al OCR (PDF escaneados e imágenes) |
+
+- **Copias de un archivo ya visto:** `clean/dedupe_24h` (09) y `extracted/dedupe_sha256` (10) cuentan como el mismo estado.
+- **Alertas de adjuntos:** las alertas `antivirus` de 08 y 09 (una por adjunto `blocked`, `unscannable` o `infected`) se comprueban con ese mismo estado esperado, aparte de las notificaciones de las reglas. Un correo fake nunca debe tener alertas `adjuntos_sin_procesar`.
+- **Fallos:** un estado distinto, una fila de más o una de menos (por ejemplo 21 en `ADJ-20-ADJUNTOS-01`) salen como `FALLA <escenario> -> adjunto <nombre> (id N): ...`, y el script termina con código 1.
+- **Escenarios sin estado esperado:** si un escenario no trae el estado de sus adjuntos, se omite con un `AVISO`.
+- **Privacidad:** la salida solo muestra identificadores, nombres de archivo fake y estados.
+
+Otras opciones:
+- `--contenedor <nombre>`: otro Postgres, por ejemplo el de un proyecto efímero.
+- `--manifiesto <ruta>`: otro manifiesto con el mismo formato.
+
+La prueba del propio script levanta un stack efímero con ClamAV y Tika, ejecuta 92, 09 y 10 y deja el proyecto limpio: `node tests/av/probar-verificar.js --semilla mailhub-prueba-firmas`.
 
 Para borrar los datos de `92`:
 
