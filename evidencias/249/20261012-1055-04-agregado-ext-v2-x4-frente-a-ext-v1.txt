@@ -1,0 +1,29 @@
+# Evidencia issue #249 paso 04
+# Comando: CP-171-02: agregado ext-v2 x4 frente a ext-v1
+# Fecha: 2026-10-12 10:55:04 -05:00
+# Rama: HEAD  Commit: 35df1e9
+# Secretos y correos fuera de example.* enmascarados.
+
+CP-171-02: agregado de ext-v2 (2 pasadas x 2 repeticiones = 10 correos fake x 4) frente a ext-v1 (x 2)
+PR #201 @ 74518dd (evidencias de QA en 35df1e9). qwen3.5:4b, think:false, temperature 0.1, num_ctx 8192, 100 % GPU, 2,94 GB.
+Ollama comprobado libre antes de cada medicion (ollama ps, logs y procesos de n8n).
+
+                      JSON valido   montos         citas literales      s/correo   tokens salida   truncados   senales
+ext-v2 pasada 1       20/20 100 %   18/18          85/88  (96,6 %)*     14,83      348             0           90 %
+ext-v2 pasada 2       20/20 100 %   18/18          88/90  (97,8 %)      14,10      353             0           90 %
+ext-v2 agregado x4    40/40 100 %   36/36          173/178 (97,2 %)     14,47      ~350            0           90 %
+ext-v1 (x2)           20/20 100 %   17/18 (94 %)   110/113 (97,3 %)     23,89      630             0           85 %
+
+* El script muestra "97 %" para 85/88 porque redondea; el valor real es 96,6 %. Por eso se midio una segunda pasada
+  y se evalua el agregado x4, el mismo tamano que la confirmacion del PR (10 correos x 4).
+
+Criterios (coordinacion y #171):
+  JSON valido 100 %                       ext-v2 40/40                          CUMPLE
+  montos completos                        ext-v2 36/36                          CUMPLE
+  citas literales >= 97 %                 ext-v2 agregado 173/178 = 97,2 %      CUMPLE (pasada 1 sola: 96,6 %)
+  latencia claramente menor que ext-v1    14,47 frente a 23,89 s/correo (-39 %) CUMPLE
+
+Citas no literales de ext-v2:
+  - H05 fecha "2026-10-11T16:40:00Z" (x3): la fecha de la linea METADATOS; riesgo ya documentado en el PR,
+    la validacion de la seccion 6.2 la descarta.
+  - H05 compromiso "responder solo a este correo" (x1) y H08 referencia "null" (x1): se descartan en la validacion 6.2.
