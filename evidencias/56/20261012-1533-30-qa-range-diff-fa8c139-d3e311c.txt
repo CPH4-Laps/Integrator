@@ -1,0 +1,354 @@
+# QA #230 (#56): range-diff del head prevalidado (fa8c139, sobre d0fc38d) frente al rebasado (d3e311c, sobre develop 188b853)
+
+PS> git range-diff d0fc38d..fa8c139 188b853..d3e311c
+ 1:  75be21a =  1:  21d40a1 feat(sql): migracion 005 con el modo estricto de reenvio (#225)
+ 2:  2731c97 =  2:  6261073 feat(n8n): 08 anuncia las partes de cada correo al registrar adjuntos (#225)
+ 3:  6a31b42 =  3:  fbc83a8 chore(scripts): modo-estricto.ps1 y activacion desde bootstrap con el pipeline completo (#225)
+ 4:  953383f =  4:  95fb71b test(av): prueba del modo estricto de reenvio en un proyecto efimero (#225)
+ 5:  fc2973e !  5:  1a35716 docs: modo estricto de reenvio y modo-estricto.ps1 (#225)
+    @@ README.md: docker compose --profile av ps        # los tres en "healthy"
+      - **Probarlo sin tocar el stack.** `node tests/av/probar-antivirus.js` levanta los tres servicios del `docker-compose.yml` en un proyecto efímero `mailhub-prueba-av-<hex>` con su propio volumen de firmas, comprueba aislamiento, puertos, endurecimiento, detección (EICAR solo se genera dentro del contenedor cliente), límites, memoria y fail-closed, y al terminar borra contenedores, redes y volumen. Tarda unos 4 minutos y descarga las firmas; con `--semilla <volumen>` las copia de un volumen existente. `node tests/av/probar-09.js [--semilla <volumen>]` hace lo mismo con Postgres y n8n: aplica las migraciones, prueba C6 y las funciones de la 004, importa 09 y lo ejecuta con adjuntos fake generados dentro del contenedor (EICAR suelto y en ZIP, ZIP y PDF cifrados, un DOCX con una macro vacía, vacío, 26 MiB, duplicado, archivo compartido, sin binario, con el antivirus caído siete comprobaciones seguidas, con un fallo a mitad de lote y con la conexión cortada por un proxy, `tests/av/proxy-corte.js`, además de la secuencia real de #231). Tarda unos 6 minutos. `node tests/av/probar-08.js [--semilla <volumen>]` importa 08 y 09 y llama a 08 desde un workflow de prueba con 40 adjuntos fake (PDF, vacío, nombre `../../etc/passwd.pdf`, 30 MB, tres de 20 MiB, 21 adjuntos, píxel, icono, logos repetidos, `MZ` disfrazado, scripts, HTML y SVG, sin binario, sin permiso de escritura, EICAR); después pasa 09 y comprueba veredictos y reenvíos. Tarda unos 5 minutos.
+      
+      Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si borras `clam_db`, `freshclam` vuelve a descargar las firmas.
+    -@@ README.md: Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si
+    +@@ README.md: Para pararlo: `docker compose --profile tika stop tika`.
+      | Restaurar una copia | `.\scripts\restore.ps1 -Path backups\<archivo>.sql` (o `.dump`). Pide confirmación (`-Force` la omite), para n8n mientras restaura y lo vuelve a arrancar. Restaura primero en una base temporal y solo si termina sin errores sustituye la actual; si falla, la base actual queda intacta. Cierra antes otros clientes SQL conectados. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n. Rechaza las copias UTF-16 hechas con `>` |
+      | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
+      | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
+    @@ README.md: config/clamav/             clamd.conf y freshclam.conf (los de la ima
+      tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
+     -tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js)
+     +tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js)
+    + tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
+      workflows/                 Workflows de n8n (se importan con el bootstrap)
+     -scripts/                   new-env, bootstrap, migrate, backup, restore, set-mcp-token, validate-workflows
+     +scripts/                   new-env, bootstrap, migrate, backup, restore, modo-estricto, set-mcp-token, validate-workflows
+ 6:  1fd3b78 =  6:  53dd326 test(av): evidencias del modo estricto de reenvio (#225)
+ 7:  d75ce8b =  7:  1150641 feat(n8n): 01 descarga adjuntos y marca _attachments_downloaded (#57)
+ 8:  3819521 =  8:  2fb5c89 chore(scripts): modo-estricto exige _attachments_downloaded tras cada trigger de 01 (#225)
+ 9:  d380e12 =  9:  7822e74 feat(n8n): 02 llama a 08 con los binarios de cada correo nuevo antes de 03 (#58)
+10:  ce60b2c = 10:  9db01a9 test(av): orquestacion 02 -> 08 con los correos fake de 92 en un proyecto efimero (#56)
+11:  e92f043 ! 11:  d657bc1 docs: adjuntos en 01 y 02, forma real de los metadatos y prueba de orquestacion (#56)
+    @@ README.md: docker compose --profile av ps        # los tres en "healthy"
+      
+      Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si borras `clam_db`, `freshclam` vuelve a descargar las firmas.
+      
+    -@@ README.md: Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si
+    +@@ README.md: Para pararlo: `docker compose --profile tika stop tika`.
+      | Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md) |
+      | Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
+      
+    @@ README.md: config/clamav/             clamd.conf y freshclam.conf (los de la ima
+      tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
+     -tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js)
+     +tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js)
+    + tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
+      workflows/                 Workflows de n8n (se importan con el bootstrap)
+      scripts/                   new-env, bootstrap, migrate, backup, restore, modo-estricto, set-mcp-token, validate-workflows
+    - tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
+     
+      ## docs/plan-adjuntos-ia.md ##
+     @@ docs/plan-adjuntos-ia.md: Credenciales: no hacen falta nuevas. Se reutilizan `mailhubPgApp0001` (escritura
+12:  fa0392f = 12:  91135b1 test(av): evidencias de la orquestacion 02 -> 08 (#56)
+13:  3969fdf = 13:  f1dfed5 test(av): evidencia de 08 con el antivirus tras anunciar las partes (#56)
+14:  55ece1a ! 14:  e638fa2 test(fake-mail): manifiesto con la regla del logo repetido y el tope de 20 adjuntos del plan (#56)
+    @@ scripts/fake-mail/adjuntos.js: function escenariosAdjuntos(azar, CUENTAS) {
+          {
+            id: 'ADJ-21-ADJUNTOS-01',
+            tarea: 16,
+    --      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo.',
+    -+      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo. Los 20 primeros siguen (08 los deja pending; '
+    -+        + 'al ser texto plano, la extracción los da por unsupported) y el 21 queda unscannable/limits_exceeded sin guardar el binario.',
+    +-      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo; solo el 21 queda fuera (#44).',
+    ++      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo; solo el 21 queda fuera (#44). Los 20 primeros siguen '
+    ++        + '(08 los deja pending; al ser texto plano, la extracción los da por unsupported) y el 21 queda unscannable/limits_exceeded sin guardar el binario.',
+            cuenta: CUENTAS.gmail,
+            de: { nombre: 'Laura Gómez', direccion: 'laura.gomez@personas.example.test' },
+            asunto: '21 notas de la reunión',
+    -@@ scripts/fake-mail/adjuntos.js: function escenariosAdjuntos(azar, CUENTAS) {
+    -       adjuntos: Array.from({ length: 21 }, (_, i) => ({
+    -         nombre: `nota-${String(i + 1).padStart(2, '0')}.txt`, mime: 'text/plain',
+    -         datos: Buffer.from(`Nota ficticia ${i + 1} de 21 de la reunión del 15/10/2026.\n`, 'utf8'),
+    --        ...inescaneable('too_large'),
+    -+        ...(i < 20 ? omitido('unsupported') : inescaneable('limits_exceeded')),
+    -       })),
+    -       esperado: { has_attachments: true, ...SIN_REGLA },
+    -     },
+     
+      ## tests/av/probar-02-08.js ##
+     @@ tests/av/probar-02-08.js: async function script(args) {
+    @@ tests/fixtures/README.md: Ningún escenario de esta tabla tiene adjuntos (`has_a
+      | `ADJ-ZIP-CIFRADO-01` | gmail | ZIP cifrado (ZipCrypto). Solo en el contenedor; no se carga. | `true` | `unscannable` / `encrypted` |
+      | `ADJ-PDF-CIFRADO-01` | gmail | PDF con contraseña de usuario (RC4 de 40 bits). Solo en el contenedor; no se carga. | `true` | `unscannable` / `encrypted` |
+      | `ADJ-GRANDE-01` | gmail | PDF de 30 MiB, solo con `--grande`; no se carga. | `true` | `unscannable` / `too_large` |
+    --| `ADJ-21-ADJUNTOS-01` | gmail | 21 adjuntos `.txt` (supera el tope de 20). | `true` | `unscannable` / `too_large` todos |
+    -+| `ADJ-21-ADJUNTOS-01` | gmail | 21 adjuntos `.txt` (supera el tope de 20). | `true` | 1-20: `pending` tras 08 y `skipped` / `unsupported` al final (texto plano); 21: `unscannable` / `limits_exceeded`, sin binario |
+    +-| `ADJ-21-ADJUNTOS-01` | gmail | 21 adjuntos `.txt` (supera el tope de 20). | `true` | Los 20 primeros, `skipped` / `unsupported`; el 21, `unscannable` / `limits_exceeded` sin binario (08, #44) |
+    ++| `ADJ-21-ADJUNTOS-01` | gmail | 21 adjuntos `.txt` (supera el tope de 20). | `true` | 1-20: `pending` tras 08 y `skipped` / `unsupported` al final (texto plano); 21: `unscannable` / `limits_exceeded`, sin binario (08, #44) |
+      | `ADJ-MZ-01` | gmail | `factura.pdf` que es `MZ` + 510 bytes nulos (inerte). | `true` | `blocked` / `mime_mismatch` + alerta |
+      | `ADJ-DUP-01` | outlook | El PDF de `ADJ-PDF-01` en otro proveedor. | `true` | texto reutilizado por `sha256` |
+      | `ADJ-NOMBRE-LARGO-01` | outlook | `.txt` con acentos y más de 255 caracteres en el nombre. | `true` | `skipped` / `unsupported` |
+    +@@ tests/fixtures/README.md: Ningún escenario de esta tabla tiene adjuntos (`has_attachments = false`). Las
+    + | `ADJ-OUTLOOK-INCOH-01` | m365 | `hasAttachments = true` pero solo una imagen inline (observación de QA en #29). | `false` (D2) | `extracted` por OCR |
+    + | `ADJ-CID-NOMBRE-01` | outlook | PDF e imagen inline cuyo `cid` (`ii_k9fake01`) no coincide con el nombre (observación de QA en #29). | `true` | icono `skipped` / `icon`; PDF por Tika |
+    + | `ADJ-MIXED-SIN-ADJ-01` | gmail | `multipart/mixed` sin ninguna parte adjunta (G6 del spike #22). | `false` | — (la cabecera sola daría `true`) |
+    +-| `ADJ-20-ADJUNTOS-01` | gmail | Exactamente 20 adjuntos `.txt`: control de `ADJ-21-ADJUNTOS-01` en el límite del tope (#166). Un `>=` en lugar de `>` lo marcaría. | `true` | `skipped` / `unsupported` los 20; ninguno `too_large` ni `limits_exceeded` |
+    ++| `ADJ-20-ADJUNTOS-01` | gmail | Exactamente 20 adjuntos `.txt`: control de `ADJ-21-ADJUNTOS-01` en el límite del tope (#166). Un `>=` en lugar de `>` lo marcaría. | `true` | 1-20: `pending` tras 08 y `skipped` / `unsupported` al final (texto plano); ninguno `too_large` ni `limits_exceeded` |
+    + 
+    + Los escenarios con `cargas: 0` (`ADJ-ZIP-CIFRADO-01`, `ADJ-PDF-CIFRADO-01` y `ADJ-GRANDE-01`) no van en `92` y esperan `filas: 0`.
+    + 
+     
+      ## tests/fixtures/manifiesto.json ##
+     @@
+    @@ tests/fixtures/manifiesto.json
+          },
+          {
+            "id": "ADJ-21-ADJUNTOS-01",
+    --      "descripcion": "Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo.",
+    -+      "descripcion": "Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo. Los 20 primeros siguen (08 los deja pending; al ser texto plano, la extracción los da por unsupported) y el 21 queda unscannable/limits_exceeded sin guardar el binario.",
+    +-      "descripcion": "Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo; solo el 21 queda fuera (#44).",
+    ++      "descripcion": "Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo; solo el 21 queda fuera (#44). Los 20 primeros siguen (08 los deja pending; al ser texto plano, la extracción los da por unsupported) y el 21 queda unscannable/limits_exceeded sin guardar el binario.",
+            "tarea": 16,
+            "proveedor": "gmail",
+            "cuenta": "fake.gmail@example.test",
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-01.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-02.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-03.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-04.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-05.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-06.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-07.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-08.txt"
+    -           },
+    -@@
+    -             "bytes": 53,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-09.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-10.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-11.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-12.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-13.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-14.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-15.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-16.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-17.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-18.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-19.txt"
+    -           },
+    -@@
+    -             "bytes": 54,
+    -             "inline": false,
+    -             "cid": null,
+    --            "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "estado": "skipped",
+    -+            "motivo": "unsupported",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-20.txt"
+    -           },
+    -@@
+    -             "inline": false,
+    -             "cid": null,
+    -             "estado": "unscannable",
+    --            "motivo": "too_large",
+    -+            "motivo": "limits_exceeded",
+    -             "ruta": null,
+    -             "archivo": "generados/adjuntos/ADJ-21-ADJUNTOS-01/nota-21.txt"
+    -           }
+15:  70c7901 = 15:  f6c5931 feat(n8n): 02 anuncia las partes del correo antes de llamar a 08, inline incluidos (#56)
+16:  a87655b = 16:  7231f0f test(av): correos con solo imagenes inline retenidos si 08 falla y riesgo aceptado de Outlook hasta #127 (#56)
+17:  d8b4818 = 17:  a972232 test(av): 08 falla al registrar con un trigger de prueba; reimportar un 08 roto no cambia la version publicada (#56)
+18:  efbb607 = 18:  3061bec docs(evidencias): probar-02-08 con inline, probar-estricto, validate-workflows y manifiesto tras el rebase (#56)
+19:  b2adc01 = 19:  9615b1c docs(evidencias): hora real de ejecucion en los nombres de las evidencias del 12-oct (#56)
+20:  fa8c139 = 20:  61534fb docs(evidencias): probar-02-08, probar-estricto y validate-workflows tras rebasar sobre develop con 08 fusionado (#56)
+ -:  ------- > 21:  d3e311c docs(evidencias): probar-02-08, probar-estricto, probar-09 con 005 y 006, migraciones y generar tras rebasar sobre develop 188b853 (#56)
+
+PS> git diff --stat fa8c139 d3e311c -- (005, workflows 01/02/08, modo-estricto.ps1, bootstrap.ps1, probar-02-08/estricto/09)
+ tests/av/probar-09.js | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+(probar-09.js llega de develop con #293: comprobacion por inclusion de schema_migrations)
