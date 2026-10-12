@@ -1,0 +1,14 @@
+# docker volume ls -qf dangling=true antes y despues de la segunda ejecucion de cada script (#284)
+
+## Antes (2026-10-12 12:52:57)
+mailhub-prueba-firmas
+mh-fixtures-cifrados
+
+## probar-migraciones.js: exit 0
+## probar-backup.js: exit 0
+
+## Despues (2026-10-12 12:53:52)
+mailhub-prueba-firmas
+mh-fixtures-cifrados
+
+ok    iguales: ningun volumen anonimo nuevo (solo los volumenes con nombre de las pruebas, que se conservan)
