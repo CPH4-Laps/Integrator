@@ -1,0 +1,11 @@
+# Evidencia issue #256 paso 04
+# Comando: Hide-Sensitive de 3bcd90b frente al de 5529adc, linea a linea, sobre workflows, sql, docs, scripts, prompts y tests
+# Fecha: 2026-10-12 12:04:39 -05:00
+# Rama: fix/256-enmascarado  Commit: 5529adc
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+  salida distinta: docs/qa/estrategia-pruebas.md:206 (ocultados: anterior 1, nuevo 3)
+  salida distinta: docs/qa/estrategia-pruebas.md:207 (ocultados: anterior 0, nuevo 2)
+
+Archivos: 71; lineas: 14528; lineas que cambia la version nueva: 72; lineas con salida distinta entre versiones: 2
