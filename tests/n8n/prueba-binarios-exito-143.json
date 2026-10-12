@@ -1,0 +1,61 @@
+{
+  "id": "mhPrueba143Exito",
+  "name": "zz Prueba binarios de ejecuciones con exito (#143)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "seconds", "secondsInterval": 20 }] }
+      },
+      "id": "b1430000-0143-4000-8000-000000000001",
+      "name": "Cada 20 s",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "b1430000-0143-4000-8000-0000000000a1", "name": "contenido", "value": "Binario fake #143 (exito) para fake.gmail@example.test", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1430000-0143-4000-8000-000000000002",
+      "name": "Contenido fake",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "contenido",
+        "binaryPropertyName": "data",
+        "options": { "fileName": "binario-fake-143-exito.txt" }
+      },
+      "id": "b1430000-0143-4000-8000-000000000003",
+      "name": "A archivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [440, 0]
+    },
+    {
+      "parameters": { "amount": 8 },
+      "id": "b1430000-0143-4000-8000-000000000004",
+      "name": "Esperar 8 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [660, 0],
+      "webhookId": "b1430000-0143-4000-8000-0000000000w1"
+    }
+  ],
+  "connections": {
+    "Cada 20 s": { "main": [[{ "node": "Contenido fake", "type": "main", "index": 0 }]] },
+    "Contenido fake": { "main": [[{ "node": "A archivo", "type": "main", "index": 0 }]] },
+    "A archivo": { "main": [[{ "node": "Esperar 8 s", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}
