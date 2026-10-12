@@ -1,0 +1,86 @@
+# Evidencia issue #143 paso 07
+# Comando: Repeticion de CP-143-05 (#351): README del PR #344 en 36ba4f6 frente a n8n 2.42.6
+# Fecha: 2026-10-12 18:01:19 -05:00
+# Rama: qa/143-evidencias  Commit: cc0c218
+# Secretos y correos fuera de example.* enmascarados.
+
+# Repeticion de CP-143-05 (#351) sobre el commit 36ba4f6 del PR #344 (correccion de #374)
+
+README.md:267| Binarios de las ejecuciones (#143, comprobado con n8n 2.42.6 en `tests/n8n/probar-binarios-ejecuciones.js`): cada ejecución escribe los suyos en `/home/node/.n8n/storage/workflows/<workflow>/executions/<ejecución>/binary_data/`, y n8n los borra junto con la ejecución, nunca antes. Las correctas que no se guardan se borran en el siguiente ciclo de purga (`EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL`, cada 15 min): hasta entonces su binario sigue en disco. Las fallidas, y las `crashed` que corta un reinicio de n8n, se guardan con sus binarios hasta `EXECUTIONS_DATA_MAX_AGE` más `EXECUTIONS_DATA_HARD_DELETE_BUFFER` (1 h por defecto): con los valores del stack, unas 169 h más el intervalo de la purga (`EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL`, 60 min). Todo depende de `EXECUTIONS_DATA_PRUNE=true`; con `false`, las correctas se borran al terminar, pero las fallidas no se borran nunca. n8n resta `MAX_AGE` y el buffer con `Date.setHours`, que trunca a horas enteras: con 24 h o más descarta la parte decimal (`168.9` corta a 168 h y `167.5` a 167 h) y, por debajo de 24 h, depende de la hora local (un buffer de `0.5` cuenta como 1 h casi todo el día y como 0 h entre las 00:00 y las 00:59), así que usa siempre horas enteras (#374). Además, `EXECUTIONS_DATA_PRUNE_MAX_COUNT` (10.000 por defecto) puede purgar antes de llegar a `MAX_AGE`, las ejecuciones anotadas no se purgan nunca y el caso peor suma también los 15 min del ciclo de borrado definitivo. Las ejecuciones con `n8n execute` siguen las mismas reglas.
+
+- [EXACTA] n8n resta MAX_AGE y el buffer con Date.setHours, que trunca a horas enteras
+    execution.repository.js:389 y :421
+- [EXACTA] con 24 h o mas descarta la parte decimal (168.9 corta a 168 h y 167.5 a 167 h)
+    setHours con TZ=America/Bogota: 168.9 -> 168,00 h; 167.5 -> 167,00 h; 24.5 -> 24,00 h a las 23:30 y a las 00:30 (el valor siempre supera la hora local 0-23). Observado en el stack efimero: MAX_AGE=168.9 purga una ejecucion de 168,3 h y no una de 167,8 h (evidencia -04-, CP5)
+- [EXACTA] por debajo de 24 h depende de la hora local (buffer 0.5 = 1 h casi todo el dia, 0 h de 00:00 a 00:59)
+    setHours: 0.5 a las 17:30 -> 1,00 h; a las 00:30 -> 0,00 h. Observado: BUFFER=0.5 a las 17:47 se comporta como 1 h (evidencia -04-, CP5)
+- [EXACTA] EXECUTIONS_DATA_PRUNE_MAX_COUNT (10.000 por defecto) puede purgar antes de llegar a MAX_AGE
+    executions.config.js:114 (10_000); execution.repository.js:393-403 y :414-416 (OR con el criterio de edad)
+- [EXACTA] las ejecuciones anotadas no se purgan nunca
+    execution.repository.js:396 y :413 (id NOT IN anotadas en la purga; el borrado definitivo solo actua sobre las marcadas por esa purga o por deleteInFlightExecution)
+- [EXACTA] el caso peor suma tambien los 15 min del ciclo de borrado definitivo
+    executions.config.js:22 (hardDelete = 15)
+- [EXACTA] resto del parrafo (sin cambios respecto a 823fd28)
+    ya verificado en la primera ronda (evidencias -02- a -04-)
+
+Ninguna frase describe comportamiento inexistente. docker-compose.yml identico en develop (c17ca81) y en la rama: SAVE_ON_SUCCESS=none, PRUNE "true", MAX_AGE 168.
+
+===== codigo de n8n 2.42.6 y Date.setHours (docker run --rm, solo lectura) =====
+# n8n 2.42.6 (docker.n8n.io/n8nio/n8n:2.42.6, solo lectura)
+
+== executions.config.js:22-23
+   22|         this.hardDelete = 15;
+   23|         this.softDelete = 60;
+
+== executions.config.js:113-115
+  113|         this.pruneDataMaxAge = 336;
+  114|         this.pruneDataMaxCount = 10_000;
+  115|         this.pruneDataHardDeleteBuffer = 1;
+
+== execution.repository.js:388-403
+  388|         const date = new Date();
+  389|         date.setHours(date.getHours() - pruneDataMaxAge);
+  390|         const toPrune = [
+  391|             { stoppedAt: (0, typeorm_1.LessThanOrEqual)(DateUtils_1.DateUtils.mixedDateToUtcDatetimeString(date)) },
+  392|         ];
+  393|         if (pruneDataMaxCount > 0) {
+  394|             const executions = await this.createQueryBuilder('execution')
+  395|                 .select('execution.id')
+  396|                 .where('execution.id NOT IN ' + annotatedExecutionsSubQuery.getQuery())
+  397|                 .skip(pruneDataMaxCount)
+  398|                 .take(1)
+  399|                 .orderBy('execution.id', 'DESC')
+  400|                 .getMany();
+  401|             if (executions[0]) {
+  402|                 toPrune.push({ id: (0, typeorm_1.LessThanOrEqual)(executions[0].id) });
+  403|             }
+
+== execution.repository.js:409-416
+  409|             .where({
+  410|             deletedAt: (0, typeorm_1.IsNull)(),
+  411|             status: (0, typeorm_1.Not)((0, typeorm_1.In)(['new', 'running', 'waiting'])),
+  412|         })
+  413|             .andWhere('id NOT IN ' + annotatedExecutionsSubQuery.getQuery())
+  414|             .andWhere(new typeorm_1.Brackets((qb) => countBasedWhere
+  415|             ? qb.where(timeBasedWhere).orWhere(countBasedWhere)
+  416|             : qb.where(timeBasedWhere)))
+
+== execution.repository.js:419-421
+  419|     async findSoftDeletedExecutions() {
+  420|         const date = new Date();
+  421|         date.setHours(date.getHours() - this.globalConfig.executions.pruneDataHardDeleteBuffer);
+
+== Date.setHours(getHours() - valor) con TZ=America/Bogota (como el compose)
+hora local 17:30 valor=168.9 -> corte a 168.00 h
+hora local 17:30 valor=167.5 -> corte a 167.00 h
+hora local 17:30 valor=0.5 -> corte a 1.00 h
+hora local 00:30 valor=0.5 -> corte a 0.00 h
+hora local 23:30 valor=24.5 -> corte a 24.00 h
+hora local 00:30 valor=24.5 -> corte a 24.00 h
+
+===== node scripts/validate-workflows.js en 36ba4f6 (ultimas lineas) =====
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 677 archivos del repo
+
+exit=0

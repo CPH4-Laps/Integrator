@@ -1,0 +1,97 @@
+# Evidencia issue #143 paso 04
+# Comando: node qa-143.js (arnes de QA, stack efimero qa-143-2d615f): Resultado ok, exit 0
+# Fecha: 2026-10-12 17:50:33 -05:00
+# Rama: qa/143-evidencias  Commit: 823fd28
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #143 / PR #344: stack efimero qa-143-2d615f (postgres:17-alpine tmpfs, n8n 2.42.6, red interna) - 2026-10-12T22:38:55.202Z
+Config del docker-compose.yml real: SAVE_ON_SUCCESS=none, PRUNE="true", MAX_AGE=168, TZ America/Bogota; buffer por defecto (1 h).
+Unica desviacion: EXECUTIONS_DATA_PRUNE_{SOFT,HARD}_DELETE_INTERVAL=0.25 min (defectos 60 y 15). El tiempo se simula en stoppedAt/deletedAt.
+      [22:38:59] contenedores: /qa-143-2d615f-n8n-1  | /qa-143-2d615f-postgres-1
+ok    solo contenedores del proyecto efimero y sin puertos publicados en el host
+      [22:39:08] entorno de ejecuciones del n8n efimero:
+        EXECUTIONS_DATA_MAX_AGE=168
+        EXECUTIONS_DATA_PRUNE=true
+        EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=0.25
+        EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL=0.25
+        EXECUTIONS_DATA_SAVE_ON_SUCCESS=none
+        GENERIC_TIMEZONE=America/Bogota
+        TZ=America/Bogota
+      [22:40:07] workflows qaBin143Exito001, qaBin143Fallo001 y qaBin143Lento001 publicados; n8n reiniciado, ejecuciones previas hasta la 2
+
+## CP1: ejecucion con exito y SAVE_ON_SUCCESS=none (PRUNE=true, buffer 1 h por defecto)
+ok    n8n escribe el binario de cada ejecucion correcta en storage/workflows/qaBin143Exito001/executions/<id>/binary_data (3, 6, 10, 13, 14, 18)
+      [22:41:38] ejecucion 3 terminada y aun en disco: fila running, stoppedAt NULL, deletedAt 2026-10-12 21:40:15 UTC (3601 s antes del muestreo)
+      [22:41:38] ejecucion 6 terminada y aun en disco: fila running, stoppedAt NULL, deletedAt 2026-10-12 21:40:30 UTC (3601 s antes del muestreo)
+      [22:41:38] ejecucion 10 terminada y aun en disco: fila running, stoppedAt NULL, deletedAt 2026-10-12 21:40:45 UTC (3600 s antes del muestreo)
+      [22:41:38] ejecucion 13 terminada y aun en disco: fila running, stoppedAt NULL, deletedAt 2026-10-12 21:41:00 UTC (3601 s antes del muestreo)
+      [22:41:38] ejecucion 14 terminada y aun en disco: fila running, stoppedAt NULL, deletedAt 2026-10-12 21:41:15 UTC (3601 s antes del muestreo)
+      [22:41:38] ejecucion 18 terminada y aun en disco: fila running, stoppedAt NULL, deletedAt 2026-10-12 21:41:30 UTC (3601 s antes del muestreo)
+ok    al terminar, n8n solo pone deletedAt = ahora - buffer (1 h); la fila no pasa a success (sigue running, sin stoppedAt) y el binario sigue en disco hasta el borrado definitivo
+ok    el siguiente ciclo de borrado definitivo elimina fila y carpeta de todas (vida en disco observada: 10, 10, 10, 10, 11, 8 s, intervalo 15 s)
+
+## CP2: ejecucion fallida y EXECUTIONS_DATA_MAX_AGE=168 (valor real del stack)
+ok    las fallidas se guardan con status error y su binario (4, 7, 9, 12, 15, 17, 21)
+      [22:41:51] simulado: 4 y 7 terminaron hace 167 h (< MAX_AGE); 9 de control
+      [22:42:27] tras dos ciclos de purga: 4: fila error stoppedAt=2026-10-05 23:40:15 deletedAt=NULL; binario en disco
+ok    a 167 h (por debajo de MAX_AGE) siguen con fila y binario tras dos ciclos
+      [22:42:29] simulado: 4 termino hace 169 h (> MAX_AGE); 7 sigue a 167 h
+ok    la purga por edad marca 4 como borrada (deletedAt): fila error stoppedAt=2026-10-05 21:40:15 deletedAt=2026-10-12 22:42:41; binario en disco
+ok    durante el buffer (1 h) la fila y el binario de 4 siguen ahi
+ok    tras otro ciclo de borrado definitivo, sin pasar el buffer, el binario de 4 sigue: fila error stoppedAt=2026-10-05 21:40:15 deletedAt=2026-10-12 22:42:41; binario en disco
+      [22:43:04] simulado: ha pasado el buffer de 1 h para 4
+ok    el borrado definitivo elimina la fila y storage/workflows/qaBin143Fallo001/executions/4
+ok    las de control no se tocan: 7 (fila error stoppedAt=2026-10-05 23:40:30 deletedAt=NULL; binario en disco) y 9 (fila error stoppedAt=2026-10-12 22:40:45 deletedAt=NULL; binario en disco)
+
+## CP3: ejecucion crashed (n8n muere a mitad de una ejecucion con binario)
+ok    ejecuciones de qaBin143Lento001 en curso (Wait 50 s) con binario en disco: 30, 34; se usa la mas reciente, 34
+      [22:43:16] docker compose kill n8n: 0
+      [22:43:17] docker compose start n8n: 0
+ok    al arrancar, n8n la marca crashed con stoppedAt: fila crashed stoppedAt=2026-10-12 22:43:00 deletedAt=NULL; binario en disco
+      [22:43:40] otra en curso al matar n8n, 30: fila crashed stoppedAt=2026-10-12 22:42:40 deletedAt=NULL; binario en disco
+ok    se guarda con su binario como una fallida (tras dos ciclos): fila crashed stoppedAt=2026-10-12 22:43:00 deletedAt=NULL; binario en disco
+      [22:44:16] simulado: la crashed 34 paro hace 169 h
+ok    pasado MAX_AGE se marca borrada y el binario sigue durante el buffer: fila crashed stoppedAt=2026-10-05 21:43:00 deletedAt=2026-10-12 22:44:23; binario en disco
+ok    pasado el buffer, el borrado definitivo elimina fila y binario de la crashed 34
+
+## CP4: EXECUTIONS_DATA_PRUNE=false (mismo stack, n8n recreado)
+      [22:45:10] entorno de ejecuciones:
+        EXECUTIONS_DATA_MAX_AGE=168
+        EXECUTIONS_DATA_PRUNE=false
+        EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=0.25
+        EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL=0.25
+        EXECUTIONS_DATA_SAVE_ON_SUCCESS=none
+        GENERIC_TIMEZONE=America/Bogota
+        TZ=America/Bogota
+      [22:46:21] ids sin fila al terminar el muestreo (borrados en el acto: correctas de qaBin143Exito001 y de qaBin143Lento001): 50, 52, 53, 56, 59, 61
+      [22:46:21] ejecuciones nuevas: 14; binarios de qaBin143Exito001 vistos en algun muestreo: ninguno; filas success vistas tras terminar: ninguna
+ok    las correctas se borran al terminar: ninguna fila success ni binario de exito queda (borrado inmediato, sin deletedAt)
+ok    las fallidas se guardan con binario (51, 54, 57, 60, 62)
+      [22:46:24] simulado: 51 paro hace 400 h; 54 paro hace 400 h y ademas tiene deletedAt de hace 5 h
+ok    sin purga por edad: 51 sigue sin deletedAt y con binario tras 50 s (fila error stoppedAt=2026-09-26 06:45:15 deletedAt=NULL; binario en disco)
+ok    sin borrado definitivo: 54, aun marcada, sigue con fila y binario (fila error stoppedAt=2026-09-26 06:45:30 deletedAt=2026-10-12 17:46:24; binario en disco)
+      [22:47:17] control de la fase A 9: fila error stoppedAt=2026-10-12 22:40:45 deletedAt=NULL; binario en disco
+
+## CP5 (README, decimales): PRUNE=true, EXECUTIONS_DATA_MAX_AGE=168.9 y EXECUTIONS_DATA_HARD_DELETE_BUFFER=0.5
+      [22:47:49] entorno de ejecuciones:
+        EXECUTIONS_DATA_HARD_DELETE_BUFFER=0.5
+        EXECUTIONS_DATA_MAX_AGE=168.9
+        EXECUTIONS_DATA_PRUNE=true
+        EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=0.25
+        EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL=0.25
+        EXECUTIONS_DATA_SAVE_ON_SUCCESS=none
+        GENERIC_TIMEZONE=America/Bogota
+        TZ=America/Bogota
+      [22:47:49] hora local del contenedor: 17:47 -05
+ok    fallidas nuevas con binario: 75, 77, 81
+      [22:48:31] simulado: 75 paro hace 168,3 h; 77 paro hace 167,8 h; 81 marcada como borrada hace 45 min
+ok    MAX_AGE=168.9 se trunca a 168 h: 75 (168,3 h < 168,9 h) se purga igualmente (fila error stoppedAt=2026-10-05 22:30:31 deletedAt=2026-10-12 22:48:37; binario en disco)
+ok    y el corte no baja de 168 h: 77 (167,8 h) no se purga (fila error stoppedAt=2026-10-05 23:00:31 deletedAt=NULL; binario en disco)
+ok    BUFFER=0.5 cuenta como 1 h a esta hora: 81, borrada hace 45 min, sigue con fila y binario tras 3 ciclos (fila error stoppedAt=2026-10-12 22:48:30 deletedAt=2026-10-12 22:03:31; binario en disco)
+      [22:49:23] correcta 76: fila running, deletedAt 2026-10-12 22:18:00 UTC; binario en disco
+      [22:49:24] correcta 78: fila running, deletedAt 2026-10-12 22:18:15 UTC; binario en disco
+      [22:49:24] correcta 80: fila running, deletedAt 2026-10-12 22:18:30 UTC; binario en disco
+ok    con BUFFER=0.5 las correctas reciben deletedAt = ahora - 30 min (exacto) pero el corte es de 1 h: 6 siguen en disco tras 50 s
+ok    stack efimero retirado: 2 contenedores con docker rm -f -v, 1 volumenes anonimos vistos (1 huerfanos de la recreacion borrados), redes borradas
+
+Resultado: ok (2026-10-12T22:49:27.060Z)
