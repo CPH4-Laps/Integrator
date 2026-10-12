@@ -1,0 +1,105 @@
+# QA #230 (#56): migracion 005, import de 01, 02 y 08 y modo estricto en el stack real
+# 2026-10-12 15:29. Codigo: feat/56-orquestacion-adjuntos d3e311c48b77dc0dcfb9a1e2aed0bb3eff893e85 (rebasado sobre develop 188b853, MERGEABLE/CLEAN).
+
+## Migracion 005 con copia previa
+PS> .\scripts\migrate.ps1 -Container mailhub-postgres-1 -List
+aplicada   001-adjuntos
+aplicada   002-extracciones
+aplicada   004-antivirus-reenvios
+pendiente  005-modo-estricto-reenvios
+aplicada   006-extraccion-tika
+exit=0
+PS> .\scripts\migrate.ps1 -Container mailhub-postgres-1 -BackupDir C:\Code\Davi\Integrator\backups
+Migraciones pendientes: 005-modo-estricto-reenvios
+Copia de seguridad: C:\Code\Davi\Integrator\backups\mailhub-20261012-152959-antes-de-005-modo-estricto-reenvios.sql (2320294 bytes, sha256 9cae4855d194a6c727258a08695800714ef5ea37575d477806637c0e622a6f1c)
+Para volver atras: .\scripts\restore.ps1 -Path "C:\Code\Davi\Integrator\backups\mailhub-20261012-152959-antes-de-005-modo-estricto-reenvios.sql"
+Aplicada 005-modo-estricto-reenvios
+exit=0
+PS> .\scripts\migrate.ps1 -Container mailhub-postgres-1 -List
+aplicada   001-adjuntos
+aplicada   002-extracciones
+aplicada   004-antivirus-reenvios
+aplicada   005-modo-estricto-reenvios
+aplicada   006-extraccion-tika
+exit=0
+PS> # Objetos de la 005 y permisos (has_*_privilege: no ejecuta nada)
+               key                | value 
+----------------------------------+-------
+ attachments_pipeline             | off
+ attachments_pipeline_timeout_min | 60
+(2 rows)
+
+         objeto          | mail_app | mail_reader 
+-------------------------+----------+-------------
+ attachments_incomplete  | t        | f
+ settings SELECT         | t        | f
+ settings UPDATE         | f        | f
+ attachment_parts SELECT | t        | f
+ claim_actions EXECUTE   | t        | f
+(5 rows)
+
+PS> Get-ChildItem C:\Code\Davi\Integrator\backups (copia previa, no versionada: backups/ esta en .gitignore)
+mailhub-20261012-152959-antes-de-005-modo-estricto-reenvios.sql  2320294 bytes  sha256 9CAE4855D194A6C7
+
+## Import de 01, 02 y 08 del repo; 01 queda sin publicar (sus triggers no tienen credencial en el stack real)
+PS> # Antes
+        id        |          name           | active | publicado 
+------------------+-------------------------+--------+-----------
+ mhAdjGuardar0008 | 08 Guardar adjuntos     | t      | t
+ mhIngestaCorreo1 | 01 Ingesta de correo    | f      | f
+ mhNormalizarGua2 | 02 Normalizar y guardar | t      | t
+(3 rows)
+
+PS> docker exec mailhub-n8n-1 n8n import:workflow --input=/tmp/01-ingesta-correo.json
+Acquiring database migration lock...
+Importing 1 workflows...
+Successfully imported 1 workflow.
+exit=0
+PS> docker exec mailhub-n8n-1 n8n import:workflow --input=/tmp/02-normalizar-y-guardar.json
+Acquiring database migration lock...
+Importing 1 workflows...
+Deactivating workflow "02 Normalizar y guardar".
+Successfully imported 1 workflow.
+exit=0
+PS> docker exec mailhub-n8n-1 n8n import:workflow --input=/tmp/08-guardar-adjuntos.json
+Acquiring database migration lock...
+Importing 1 workflows...
+Deactivating workflow "08 Guardar adjuntos".
+Successfully imported 1 workflow.
+exit=0
+PS> docker exec mailhub-n8n-1 n8n publish:workflow --id=mhNormalizarGua2
+Acquiring database migration lock...
+Publishing workflow with ID: mhNormalizarGua2 (current version)
+Note: Changes will not take effect if n8n is running.
+Please restart n8n for changes to take effect if n8n is currently running.
+exit=0
+PS> docker exec mailhub-n8n-1 n8n publish:workflow --id=mhAdjGuardar0008
+Acquiring database migration lock...
+Publishing workflow with ID: mhAdjGuardar0008 (current version)
+Note: Changes will not take effect if n8n is running.
+Please restart n8n for changes to take effect if n8n is currently running.
+exit=0
+PS> docker restart mailhub-n8n-1 (pedido por el coordinador tras publicar; sin modelos cargados en Ollama ni ejecuciones en los 30 min previos)
+mailhub-n8n-1
+exit=0
+n8n /healthz tras el reinicio: 200 ok
+PS> # Despues
+        id        |          name           | active | publicado 
+------------------+-------------------------+--------+-----------
+ mhAdjGuardar0008 | 08 Guardar adjuntos     | t      | t
+ mhIngestaCorreo1 | 01 Ingesta de correo    | f      | f
+ mhNormalizarGua2 | 02 Normalizar y guardar | t      | t
+(3 rows)
+
+
+## Modo estricto en el stack real (CP-56-08 paso 6): 09 no esta importado, asi que debe quedar off con el aviso
+PS> .\scripts\modo-estricto.ps1 -Container mailhub-postgres-1
+Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+exit=0
+PS> .\scripts\modo-estricto.ps1 -Container mailhub-postgres-1 -Activar -SiProcede
+Modo estricto sin activar. Falta: mhAntivirusAdj09 no esta publicado en n8n.
+Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+exit=0
+PS> .\scripts\modo-estricto.ps1 -Container mailhub-postgres-1
+Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+exit=0

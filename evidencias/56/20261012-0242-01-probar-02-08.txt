@@ -1,0 +1,67 @@
+# Prueba de la orquestacion 02 -> 08 (#56): proyecto mailhub-prueba-orq-fcd340
+ok    proyecto sin puertos publicados
+
+## 01 y 02 en el repo (#57 y #58)
+ok    01: los 3 triggers descargan adjuntos con prefijo attachment_: Gmail: tu.cuenta@gmail.com: {"downloadAttachments":true,"dataPropertyAttachmentsPrefixName":"attachment_"}; Outlook: tu@outlook.com: {"downloadAttachments":true,"attachmentsPrefix":"attachment_"}; M365: tu@empresa.com: {"downloadAttachments":true,"attachmentsPrefix":"attachment_"}
+ok    01: el nodo Cuenta de cada trigger marca _attachments_downloaded = true: Cuenta: tu.cuenta@gmail.com, Cuenta: tu@outlook.com, Cuenta: tu@empresa.com
+ok    02: Guardar adjuntos llama a 08 por correo, espera y sigue si falla (onError continueRegularOutput): {"workflowId":{"__rl":true,"value":"mhAdjGuardar0008","mode":"id"},"mode":"each","workflowInputs":{"mappingMode":"defineBelow","value":{},"matchingColumns":[],"schema":[],"attemptToConvertTypes":false,"convertFieldsToString":true},"options":{"waitForSubWorkflow":true},"onError":"continueRegularOutput"}
+ok    02: Solo nuevos -> Con adjuntos -> (si) Preparar -> Guardar adjuntos (08) -> Seguir con reglas -> 03; (no) -> 03 directamente
+
+## Arranque (postgres y n8n)
+ok    stack efimero healthy en 7.3 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001, 004 y 005
+
+## n8n: credencial de mail_app y workflows del repo
+ok    credencial Postgres mailhub (escritura) importada
+ok    02, 03, 08, 09, 90 y 92 importados del repo; 02, 03 y 08 publicados
+
+## scripts/modo-estricto.ps1 con los workflows reales del repo
+ok    01 y 02 del repo ya cumplen (descarga, marca y llamada a 08): solo falta publicar 09: Modo estricto sin activar. Falta: mhAntivirusAdj09 no esta publicado en n8n.
+ok    con 09 publicado, -Activar lo activa: Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+
+## 92: correos fake (con adjuntos y sin ellos) por 02 -> 08 -> 03
+ok    92 termina sin error en 21.4 s (acciones_done 0, forward_m365 0, cuentas_fake_activas 0): {"correos_fake":"34","acciones_fake":"12","acciones_done":"0","forward_m365":"0","cuentas_fake_activas":"0"}
+ok    34 escenarios del manifiesto guardados (34 correos)
+ok    08 se llama una vez por correo nuevo con binarios (21) y ninguna por los demas: {"success":21}
+ok    filas de mail.attachments como el manifiesto (nombre, MIME declarado, bytes, sha256, inline, cid y estado de 08), partes anunciadas y acciones de 03
+      Inline segun el proveedor (forma real):
+        ADJ-PIXEL-01 (gmail) pixel.png: inline, cid null, skipped/tracking_pixel
+        ADJ-LOGO-01 (gmail) logo-marca.png: inline, cid null, pending
+        ADJ-LOGO-02 (gmail) logo-marca.png: inline, cid null, skipped/repeated_logo
+        ADJ-LOGO-03 (gmail) logo-marca.png: inline, cid null, skipped/repeated_logo
+        ADJ-ICONO-01 (gmail) icono-48.png: inline, cid null, skipped/icon
+        ADJ-ICONO-01 (gmail) icono-200.png: inline, cid null, skipped/icon
+        ADJ-ICONO-02 (gmail) plano-201.png: inline, cid null, pending
+        ADJ-SOLO-INLINE-01 (gmail) logo-suministros.png: inline, cid null, pending
+        ADJ-INLINE-PDF-01 (gmail) logo-suministros.png: inline, cid null, skipped/repeated_logo
+        ADJ-OUTLOOK-INCOH-01 (m365) image001.png: inline, cid image001.png@01DC3F11.7B3C2D51, pending
+        ADJ-CID-NOMBRE-01 (outlook) firma.png: inline, cid ii_k9fake01, skipped/icon
+ok    Outlook con hasAttachments=false y una imagen inline: el trigger no la descarga (#127), sin filas ni llamada a 08: ADJ-OUTLOOK-INLINE-01: 0 filas
+ok    binarios guardados en ~/.n8n-files con su sha256 como nombre (33): 33
+
+## 92 otra vez: todos duplicados
+ok    un duplicado no llama a 08 ni a 03: ejecuciones de 08 {"success":21}, correos/adjuntos/acciones 34/44/12: 34/44/12
+
+## 08 falla (sin permiso para register_attachments): 02 y 03 siguen
+ok    02 termina sin error y guarda los 34 correos nuevos: 34
+ok    08 se llama por cada correo con binarios (21) y falla en todos: {"error":21,"success":21}
+ok    sin filas de adjuntos y 03 aplica las mismas acciones que con 08 funcionando
+
+## Reenvios de esos correos (como los encola 03), con el modo estricto activo
+ok    activo: el reenvio del correo con PDF (08 fallo) queda retenido; el del correo sin adjuntos sale: [1,2,3,4,6,8,11,12,13,14,15,16,18,20,23,24,26,27]
+ok    riesgo conocido: un correo solo con imagenes inline (has_attachments false) cuyo 08 fallo antes de anunciar partes no se retiene
+ok    activo: pasado el tiempo maximo queda bloqueado (error, attempts 99) con una alerta adjuntos_sin_procesar; nunca sale sin escanear: {"status":"error","attempts":99,"last_error":"bloqueado: adjuntos sin procesar (modo estricto)"} Reenvío BLOQUEADO: los adjuntos de "Factura electrónica FE-2026-0101" no se registraron en 60 min. No se reenvía sin escanear: revisa 02 y 08.
+
+## Lo mismo con el modo apagado (comportamiento de la 004)
+ok    apagado: el mismo reenvio sin filas sale aunque tenga 2 h (el fail-open que cierra el modo estricto) y no hay alerta nueva: Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+
+## 90: prueba sin cuentas (correos sin adjuntos)
+ok    90 sin errores: 4 correos de ejemplo guardados, sin llamadas a 08 ni filas de adjuntos: {"error":21,"success":21}
+ok    ninguna ejecucion de 02 fallida en toda la prueba ({"success":4})
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-orq-fcd340 (3 volumenes borrados)
+
+Resultado: ok (214.1 s)

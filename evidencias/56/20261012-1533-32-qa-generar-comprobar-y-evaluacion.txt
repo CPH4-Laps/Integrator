@@ -1,0 +1,19 @@
+# QA #230: datos fake y conjunto de evaluacion (#294) tras el rebase, en d3e311c y en develop 188b853 (worktrees nuevos: primero generar.js y generar.js --evaluacion, porque generados/ no se versiona)
+
+## d3e311c
+PS> node scripts/fake-mail/generar.js --comprobar
+ok  103 archivos coinciden con la semilla mailhub-fake-v1.
+PS> node scripts/fake-mail/probar-verificar-evaluacion.js (ultimas lineas)
+        - los identificadores no se repiten
+
+Resultado: ok (8 mutaciones)
+
+
+## develop 188b853 (control)
+PS> node scripts/fake-mail/generar.js --comprobar
+ok  103 archivos coinciden con la semilla mailhub-fake-v1.
+PS> node scripts/fake-mail/probar-verificar-evaluacion.js (ultimas lineas)
+        - los identificadores no se repiten
+
+Resultado: ok (8 mutaciones)
+

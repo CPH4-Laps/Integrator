@@ -132,11 +132,11 @@ Ningún escenario de esta tabla tiene adjuntos (`has_attachments = false`). Las 
 | `ADJ-PDF-01` | gmail | Factura PDF con capa de texto: tabla, subtotal, IVA 19 % y total en COP. | `true` | `extracted` por Tika (texto); montos y fechas en el manifiesto |
 | `ADJ-PDF-ESCANEADO-01` | gmail | PDF de una página que solo es una imagen (0 caracteres de texto). | `true` | `extracted` por OCR |
 | `ADJ-PIXEL-01` | gmail | PNG 1×1 inline (70 B). | `false` | `skipped` / `tracking_pixel` |
-| `ADJ-LOGO-01..03` | gmail | El mismo logo PNG 300×100 inline en 3 correos del mismo remitente. | `false` | 01: OCR; 02: texto reutilizado; 03: `skipped` / `repeated_logo` |
+| `ADJ-LOGO-01..03` | gmail | El mismo logo PNG 300×100 inline en 3 correos del mismo remitente. | `false` | 01: OCR; 02 y 03: `skipped` / `repeated_logo` (ya visto en otro correo del mismo remitente, sección 5.1 del plan) |
 | `ADJ-ICONO-01` | gmail | Iconos inline de 48×48 y de 200×200 px (< 20 KB). | `false` | `skipped` / `icon` los dos |
 | `ADJ-ICONO-02` | gmail | Imagen inline de 201×201 px (< 20 KB). | `false` | `extracted` por OCR (ya no es icono) |
 | `ADJ-SOLO-INLINE-01` | gmail | Solo el logo inline de la firma. | `false` (D2) | `extracted` por OCR |
-| `ADJ-INLINE-PDF-01` | gmail | Logo inline y el PDF de `ADJ-PDF-01`. | `true` | texto reutilizado por `sha256` |
+| `ADJ-INLINE-PDF-01` | gmail | Logo inline y el PDF de `ADJ-PDF-01`. | `true` | logo: `skipped` / `repeated_logo` (ya visto en `ADJ-SOLO-INLINE-01`, mismo remitente); PDF: texto reutilizado por `sha256` |
 | `ADJ-RECIBO-01` | gmail | Foto JPEG de un recibo con total y fecha legibles. | `true` | `extracted` por OCR |
 | `ADJ-ICS-01` | gmail | Solo un `.ics` con un `VEVENT` (fecha, hora y lugar). | `true` | `extracted` por el parser `ics`, sin LLM |
 | `ADJ-DOCX-01` | outlook | DOCX con tabla de montos. | `true` | `extracted` por Tika en XHTML |
@@ -145,7 +145,7 @@ Ningún escenario de esta tabla tiene adjuntos (`has_attachments = false`). Las 
 | `ADJ-ZIP-CIFRADO-01` | gmail | ZIP cifrado (ZipCrypto). Solo en el contenedor; no se carga. | `true` | `unscannable` / `encrypted` |
 | `ADJ-PDF-CIFRADO-01` | gmail | PDF con contraseña de usuario (RC4 de 40 bits). Solo en el contenedor; no se carga. | `true` | `unscannable` / `encrypted` |
 | `ADJ-GRANDE-01` | gmail | PDF de 30 MiB, solo con `--grande`; no se carga. | `true` | `unscannable` / `too_large` |
-| `ADJ-21-ADJUNTOS-01` | gmail | 21 adjuntos `.txt` (supera el tope de 20). | `true` | Los 20 primeros, `skipped` / `unsupported`; el 21, `unscannable` / `limits_exceeded` sin binario (08, #44) |
+| `ADJ-21-ADJUNTOS-01` | gmail | 21 adjuntos `.txt` (supera el tope de 20). | `true` | 1-20: `pending` tras 08 y `skipped` / `unsupported` al final (texto plano); 21: `unscannable` / `limits_exceeded`, sin binario (08, #44) |
 | `ADJ-MZ-01` | gmail | `factura.pdf` que es `MZ` + 510 bytes nulos (inerte). | `true` | `blocked` / `mime_mismatch` + alerta |
 | `ADJ-DUP-01` | outlook | El PDF de `ADJ-PDF-01` en otro proveedor. | `true` | texto reutilizado por `sha256` |
 | `ADJ-NOMBRE-LARGO-01` | outlook | `.txt` con acentos y más de 255 caracteres en el nombre. | `true` | `skipped` / `unsupported` |
@@ -153,7 +153,7 @@ Ningún escenario de esta tabla tiene adjuntos (`has_attachments = false`). Las 
 | `ADJ-OUTLOOK-INCOH-01` | m365 | `hasAttachments = true` pero solo una imagen inline (observación de QA en #29). | `false` (D2) | `extracted` por OCR |
 | `ADJ-CID-NOMBRE-01` | outlook | PDF e imagen inline cuyo `cid` (`ii_k9fake01`) no coincide con el nombre (observación de QA en #29). | `true` | icono `skipped` / `icon`; PDF por Tika |
 | `ADJ-MIXED-SIN-ADJ-01` | gmail | `multipart/mixed` sin ninguna parte adjunta (G6 del spike #22). | `false` | — (la cabecera sola daría `true`) |
-| `ADJ-20-ADJUNTOS-01` | gmail | Exactamente 20 adjuntos `.txt`: control de `ADJ-21-ADJUNTOS-01` en el límite del tope (#166). Un `>=` en lugar de `>` lo marcaría. | `true` | `skipped` / `unsupported` los 20; ninguno `too_large` ni `limits_exceeded` |
+| `ADJ-20-ADJUNTOS-01` | gmail | Exactamente 20 adjuntos `.txt`: control de `ADJ-21-ADJUNTOS-01` en el límite del tope (#166). Un `>=` en lugar de `>` lo marcaría. | `true` | 1-20: `pending` tras 08 y `skipped` / `unsupported` al final (texto plano); ninguno `too_large` ni `limits_exceeded` |
 
 Los escenarios con `cargas: 0` (`ADJ-ZIP-CIFRADO-01`, `ADJ-PDF-CIFRADO-01` y `ADJ-GRANDE-01`) no van en `92` y esperan `filas: 0`.
 

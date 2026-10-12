@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Levanta el stack, aplica las migraciones SQL pendientes, crea en n8n las credenciales de Postgres y del
-  servidor MCP, e importa los workflows.
+  servidor MCP, importa los workflows y, si el pipeline de adjuntos esta completo, activa el modo estricto de
+  reenvio (scripts/modo-estricto.ps1).
 
 .DESCRIPTION
   Es idempotente: reimportar sobrescribe las credenciales y workflows con el mismo id.
@@ -101,6 +102,9 @@ if (-not $SkipWorkflows) {
     foreach ($id in $autoPublishIds) {
         Invoke-Docker compose exec -T n8n n8n publish:workflow --id=$id
     }
+    # Modo estricto de reenvio (#225): solo se activa si 01 descarga adjuntos, 02 llama a 08 y 08 y 09 estan
+    # publicados; si falta algo, lo dice y sigue. Nunca lo desactiva.
+    & (Join-Path $PSScriptRoot 'modo-estricto.ps1') -Activar -SiProcede
     Invoke-Docker compose restart n8n
 }
 

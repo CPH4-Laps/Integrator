@@ -203,7 +203,7 @@ function escenariosAdjuntos(azar, CUENTAS) {
       id: `ADJ-LOGO-0${n}`,
       tarea: 15,
       descripcion: `Gmail HTML ${n}/3 del mismo remitente con el mismo logo PNG 300×100 inline`
-        + (n < 3 ? '.' : ': el sha256 ya apareció en 2 correos del mismo remitente → repeated_logo.'),
+        + (n === 1 ? '.' : ': el sha256 ya apareció en otro correo del mismo remitente → repeated_logo (sección 5.1).'),
       cuenta: CUENTAS.gmail,
       de: marca,
       asunto: ['Comunicado 1/3: horario de atención', 'Comunicado 2/3: nuevas sedes', 'Comunicado 3/3: encuesta de satisfacción'][n - 1],
@@ -211,7 +211,7 @@ function escenariosAdjuntos(azar, CUENTAS) {
         ['Atendemos de lunes a viernes de 8 a 17.', 'Abrimos dos sedes ficticias en el centro.', 'Cuéntanos cómo te atendimos.'][n - 1]),
       texto: ['Atendemos de lunes a viernes de 8 a 17.\n', 'Abrimos dos sedes ficticias en el centro.\n', 'Cuéntanos cómo te atendimos.\n'][n - 1],
       adjuntos: [imagenInline('logo-marca.png', logoMarca, cidMarca,
-        n === 1 ? extraido('ocr') : n === 2 ? extraido('ocr', { reutiliza_texto_de: 'ADJ-LOGO-01' }) : omitido('repeated_logo'), '300x100')],
+        n === 1 ? extraido('ocr') : omitido('repeated_logo'), '300x100')],
       esperado: { has_attachments: false, ...SIN_REGLA },
     })),
     {
@@ -258,7 +258,8 @@ function escenariosAdjuntos(azar, CUENTAS) {
     {
       id: 'ADJ-INLINE-PDF-01',
       tarea: 15,
-      descripcion: 'Gmail con logo inline y el mismo PDF de ADJ-PDF-01: has_attachments = true; el texto del PDF se reutiliza por sha256.',
+      descripcion: 'Gmail con logo inline y el mismo PDF de ADJ-PDF-01: has_attachments = true; el logo ya apareció en ADJ-SOLO-INLINE-01, '
+        + 'del mismo remitente → repeated_logo, y el texto del PDF se reutiliza por sha256.',
       cuenta: CUENTAS.gmail,
       de: proveedor,
       asunto: 'Reenvío de la factura FE-2026-0101',
@@ -266,7 +267,7 @@ function escenariosAdjuntos(azar, CUENTAS) {
         + `<img src="cid:${cidProveedor}" width="240" height="80"></p></body></html>`,
       texto: 'Reenviamos la factura FE-2026-0101.\n\nSuministros Ficticios S.A.S.\n',
       adjuntos: [
-        imagenInline('logo-suministros.png', logoProveedor, cidProveedor, extraido('ocr', { reutiliza_texto_de: 'ADJ-SOLO-INLINE-01' }), '240x80'),
+        imagenInline('logo-suministros.png', logoProveedor, cidProveedor, omitido('repeated_logo'), '240x80'),
         { nombre: 'factura-FE-2026-0101.pdf', mime: 'application/pdf', datos: pdf0101,
           ...extraido('tika_texto', { reutiliza_texto_de: 'ADJ-PDF-01', montos: MONTOS_0101, fechas: FECHAS_0101 }) },
       ],
@@ -425,7 +426,8 @@ function escenariosAdjuntos(azar, CUENTAS) {
     {
       id: 'ADJ-21-ADJUNTOS-01',
       tarea: 16,
-      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo; solo el 21 queda fuera (#44).',
+      descripcion: 'Gmail con 21 adjuntos pequeños: supera el tope de 20 por correo; solo el 21 queda fuera (#44). Los 20 primeros siguen '
+        + '(08 los deja pending; al ser texto plano, la extracción los da por unsupported) y el 21 queda unscannable/limits_exceeded sin guardar el binario.',
       cuenta: CUENTAS.gmail,
       de: { nombre: 'Laura Gómez', direccion: 'laura.gomez@personas.example.test' },
       asunto: '21 notas de la reunión',
