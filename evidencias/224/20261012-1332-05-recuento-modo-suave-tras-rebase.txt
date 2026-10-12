@@ -1,0 +1,49 @@
+# Evidencia issue #224 paso 05
+# Comando: probar-asistente-06.js --solo recuento tras rebasar sobre develop (1d043cf + cbb8c9c)
+# Fecha: 2026-10-12 13:32:33 -05:00
+# Rama: fix/224-recuento-buscar-correos  Commit: 76fa58c
+# Secretos y correos fuera de example.* enmascarados.
+
+[antes-R285] GPU 13:30:44 vram=160 MiB (0.16 GiB) de 6141 MiB temp=62 C potencia=4.85 W uso=36 % limites=0x0000000000000001
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"2m"}
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+== Recuento (#224): fake.gmail con 22 no leídos; 3 preguntas x 1, pausa 6000 ms entre peticiones
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+-- [1] "¿Qué correos tengo en la cuenta fake.gmail@example.test?"
+   herramientas: buscar_correos({"account":"fake.gmail@example.test","limit":50})
+   respuesta:
+   | En la cuenta **fake.gmail@example.test** tienes **22 correos**, todos no leídos y recientes (del 12 de octubre de 2026). Son avisos del "Servicio Fake" (números 1 al 22), todos sin leer.
+OK    [1] llama a buscar_correos
+OK    [1] no afirma un total distinto de 22 (22)
+OK    [1] da el total real (22) o dice que son los más recientes
+-- [1] "¿Cuántos correos no leídos tengo en fake.gmail@example.test?"
+   herramientas: buscar_correos({"account":"fake.gmail@example.test","unread_only":true,"limit":1})
+   respuesta:
+   | Tienes **22** correos no leídos en la cuenta `fake.gmail@example.test`.
+OK    [1] llama a buscar_correos
+OK    [1] no afirma un total distinto de 22 (22)
+OK    [1] responde el total real (22)
+-- descanso de 45 s tras una tanda de 4 peticiones
+-- [1] "Enséñame los 5 correos más recientes de fake.gmail@example.test."
+   herramientas: buscar_correos({"account":"fake.gmail@example.test","limit":5})
+   respuesta:
+   | Aquí tienes los 5 correos más recientes de **fake.gmail@example.test**:
+   | 
+   | 1.  **Aviso fake 22** del Servicio Fake 0 (recibido hoy a las 18:20).
+   | 2.  **Aviso fake 21** del Servicio Fake 1 (recibido hoy a las 17:50).
+   | 3.  **Aviso fake 20** del Servicio Fake 2 (recibido hoy a las 17:20).
+   | 4.  **Aviso fake 19** del Servicio Fake 3 (recibido hoy a las 16:50).
+   | 5.  **Aviso fake 18** del Servicio Fake 0 (recibido hoy a las 16:20).
+   | 
+   | En total hay 22 coincidencias en esta cuenta.
+OK    [1] llama a buscar_correos
+OK    [1] no afirma un total distinto de 22 (22)
+OK    [1] da el total real (22) o dice que son los más recientes
+┌─────────┬────────┬────────────────────────────────────────────┬───────┬──────┬───────────────────┬─────────┐
+│ (index) │ vuelta │ pregunta                                   │ pasos │ s    │ totales_afirmados │ cita_22 │
+├─────────┼────────┼────────────────────────────────────────────┼───────┼──────┼───────────────────┼─────────┤
+│ 0       │ 1      │ '¿Qué correos tengo en la cuenta fake.gma' │ 2     │ 11.8 │ '22'              │ true    │
+│ 1       │ 1      │ '¿Cuántos correos no leídos tengo en fake' │ 2     │ 4.4  │ '22'              │ true    │
+│ 2       │ 1      │ 'Enséñame los 5 correos más recientes de ' │ 2     │ 10.4 │ '22'              │ true    │
+└─────────┴────────┴────────────────────────────────────────────┴───────┴──────┴───────────────────┴─────────┘
+[despues-R285] GPU 13:32:20 vram=3994 MiB (3.9 GiB) de 6141 MiB temp=64 C potencia=22.15 W uso=89 % limites=0x0000000000000024
