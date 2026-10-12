@@ -407,7 +407,7 @@ Credenciales: no hacen falta nuevas. Se reutilizan `mailhubPgApp0001` (escritura
 | C8 | `docker-compose.yml` → `postgres` | Imagen con pgvector (sección 3.4). | 4 | Búsqueda semántica. |
 | C9 (opcional) | `05` / `06` | Añadir herramientas de extracciones y búsqueda semántica (alternativa a crear `15`). | 4 | Menos workflows, pero toca piezas existentes. |
 
-Borrador de compose (las versiones se fijan al implementar). **El antivirus ya está aplicado en `docker-compose.yml` (#39)** con estas diferencias: perfil `av`; `clamav-rest-api:1.6.16`; `read_only`, `cap_drop: [ALL]` y `tmpfs` en los tres servicios; `freshclam` también sin root (`user: clamav`); `clam_db` en solo lectura para `clamd`; `clamd` con `mem_limit: 2560m` y `pids_limit: 100`; healthchecks de los tres; y **`clamd` en una red interna propia (`clamd_net`) que solo comparte con `clamav-rest`**, para que un `clamd` comprometido por un archivo hostil no llegue a n8n (y n8n tampoco a `clamd`). `freshclam` no comparte red con `clamd`: este recarga las firmas del volumen (`SelfCheck`, cada 10 min) sin `NotifyClamd`. Tika, `ai_net` y `mail_files` siguen siendo borrador.
+Borrador de compose (las versiones se fijan al implementar). **El antivirus ya está aplicado en `docker-compose.yml` (#39)** con estas diferencias: perfil `av`; `clamav-rest-api:1.6.16`; `read_only`, `cap_drop: [ALL]` y `tmpfs` en los tres servicios; `freshclam` también sin root (`user: clamav`); `clam_db` en solo lectura para `clamd`; `clamd` con `mem_limit: 2560m` y `pids_limit: 100`; healthchecks de los tres; y **`clamd` en una red interna propia (`clamd_net`) que solo comparte con `clamav-rest`**, para que un `clamd` comprometido por un archivo hostil no llegue a n8n (y n8n tampoco a `clamd`). `freshclam` no comparte red con `clamd`: este recarga las firmas del volumen (`SelfCheck`, cada 10 min) sin `NotifyClamd`. **Tika también está aplicado (#61)**: perfil `tika`, `apache/tika:3.3.1.0-full`, solo en `ai_net` (interna, compartida con n8n), sin puertos, `read_only` con `tmpfs` de 256 MB, `cap_drop: [ALL]`, `no-new-privileges`, `mem_limit: 2560m` sin swap, `cpus: 2`, `pids_limit: 200` y healthcheck con `wget` a `/version`. `mail_files` sigue siendo borrador.
 
 ```yaml
 services:
@@ -543,6 +543,15 @@ Probado en `tests/av/probar-08.js`.
 | `text/calendar` (`.ics`) | Parser determinista en Code (sin LLM) → `extraction_method = 'ics'` | — |
 | ZIP / RAR / 7z / GZ | **No se descomprime.** ClamAV ya escaneó el contenido hasta sus límites → `skipped` / `archive`. Opcional: listar nombres con metadatos de Tika. | — |
 | Otros | `skipped` / `unsupported`. | — |
+
+**Aplicado en la Fase 2 (#60, workflow 10 y migración 006).** Diferencias con la tabla:
+
+- 10 detecta el tipo por los primeros bytes y, en los ZIP, por su directorio central (`[Content_Types].xml` con `word/`, `xl/` o `ppt/`, o el `mimetype` de OpenDocument), porque 08 registra DOCX y XLSX como `application/zip`.
+- Los PDF también van a `/rmeta/html` (no a `/rmeta/text`) con `X-Tika-OCRskipOcr: true`; el texto y las tablas salen del mismo XHTML, y las páginas, de `xmpTPg:NPages`.
+- Un PDF por debajo de 50 caracteres por página y las imágenes quedan `clean` / `pending_ocr` hasta la Fase 3. `mail.claim_extraction` no los vuelve a reservar.
+- Si el mismo `sha256` (con el mismo tamaño) ya tiene texto, 10 lo copia sin llamar a Tika (`dedupe_sha256`). Dos copias del mismo archivo que llegan en el mismo lote van las dos a Tika.
+- Si Tika no responde, 10 no reserva nada y crea la alerta `tika_no_disponible` como mucho una vez cada 24 h. Si deja de responder a mitad del lote, el adjunto vuelve a `clean` sin gastar el intento. Un 4xx de Tika deja el adjunto `skipped` / `tika_<código>`; otros fallos se reintentan y al quinto intento (contando el del antivirus) queda `error` / `extraccion_fallida`.
+- Lo que pasa del límite de caracteres se guarda recortado con `status_reason = 'truncado'`.
 
 ---
 

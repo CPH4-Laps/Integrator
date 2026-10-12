@@ -215,6 +215,33 @@ docker compose --profile av ps        # los tres en "healthy"
 
 Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si borras `clam_db`, `freshclam` vuelve a descargar las firmas.
 
+## Extracción de texto (Tika, perfil `tika`)
+
+Fase 2 (adjuntos): el workflow `10 Extraer contenido de adjuntos` saca el texto de los adjuntos que 09 dejó `clean` y lo guarda en `mail.attachments.extracted_text`. Solo usa Tika; el OCR y la visión con Ollama son de la Fase 3.
+
+```powershell
+.\scripts\migrate.ps1                    # aplica la 006 (también lo hace el bootstrap)
+docker compose --profile tika up -d      # tika en ai_net, sin puertos
+docker compose --profile tika ps         # tika en "healthy"
+```
+
+- **Servicio.** `apache/tika:3.3.1.0-full` solo en la red interna `ai_net`, que comparte con n8n: sin salida a Internet ni puertos publicados. Corre sin root, con el sistema de archivos en solo lectura, sin capacidades y con 2,5 GiB de memoria como máximo (sin swap), 2 CPU y 200 procesos. En reposo ocupa unos 200 MiB. Al unir n8n a `ai_net`, el siguiente `docker compose up -d` **recrea el contenedor de n8n** (los datos se conservan).
+- **Workflow 10.** Antes de reservar nada pregunta la versión a Tika. Si no responde, no reserva y crea la alerta `tika_no_disponible` como mucho una vez al día; sin el perfil `tika`, los adjuntos se quedan en `clean`, sin extraer. Si responde, reserva hasta 50 adjuntos (`mail.claim_extraction`, migración 006), detecta el tipo por el contenido y los trata así:
+
+  | Tipo | Resultado |
+  | --- | --- |
+  | PDF con texto, DOCX, XLSX, PPTX, ODT, RTF, DOC, XLS y EML | `extracted` por Tika (`/rmeta/html`, sin OCR), con las tablas en Markdown y, en las hojas de cálculo, el nombre de cada hoja como encabezado |
+  | ICS | `extracted` por un lector propio (`extraction_method = 'ics'`), con las fechas en `America/Bogota` y la original entre paréntesis |
+  | PDF escaneado (menos de 50 caracteres por página) e imágenes | `clean` / `pending_ocr`, para el OCR de la Fase 3; no se vuelven a reservar |
+  | ZIP y otros comprimidos | `skipped` / `archive` (no se descomprimen) |
+  | Vacío | `skipped` / `empty` |
+  | Texto plano y otros | `skipped` / `unsupported` |
+
+  Un archivo con el mismo `sha256` que otro ya extraído reutiliza su texto sin llamar a Tika (`dedupe_sha256`). Límites: 200 páginas y 200 000 caracteres (lo que pasa queda recortado, `truncado`). Si Tika deja de responder a mitad del lote, el adjunto vuelve a `clean` sin gastar el intento. Un archivo que Tika rechaza (4xx) queda `skipped` / `tika_<código>`, y otros fallos se reintentan hasta el quinto intento, contando el del antivirus, y después quedan en `error` / `extraccion_fallida`. Se ejecuta a mano; los ajustes están en su nodo `Config`. 13 todavía no lo llama.
+- **Probarlo sin tocar el stack.** `node tests/tika/probar-10.js [--semilla <volumen de firmas>]` levanta Postgres, n8n, ClamAV y Tika en un proyecto efímero `mailhub-prueba-10-<hex>`, aplica las migraciones, ejecuta 09 y después 10 con los adjuntos del manifiesto de fixtures (más EICAR y un archivo vacío generados dentro del contenedor), y prueba la reutilización por `sha256`, el corte de Tika a mitad del lote, el límite de caracteres y Tika parado. Al terminar borra contenedores, redes y volúmenes. Tarda unos 3 minutos. `.\tests\tika\probar-servicio.ps1` comprueba solo el servicio: aislamiento, endurecimiento y memoria.
+
+Para pararlo: `docker compose --profile tika stop tika`.
+
 ## Operación
 
 | Tarea | Cómo |
@@ -246,13 +273,14 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 ## Estructura
 
 ```
-docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av), solo en 127.0.0.1
+docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av, + Tika con --profile tika), solo en 127.0.0.1
 config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los límites del plan)
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
 sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js)
+tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, migrate, backup, restore, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
