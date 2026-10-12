@@ -1,0 +1,31 @@
+# QA #293 (#60): conversion XHTML -> Markdown de 10 ("Leer respuesta de Tika") con entradas hostiles de 400 000 caracteres
+# Funciones extraidas tal cual de workflows/10-extraer-contenido.json (443c0dc) y medidas con node fuera del stack.
+
+PS> node redos.js
+ok    tablas sin cerrar (<table> repetido)      399994 caracteres ->     19 ms (0 caracteres, truncado=false)
+ok    tablas anidadas sin cerrar + filas        400000 caracteres ->     26 ms (25000 caracteres, truncado=false)
+ok    <tr> sin cerrar dentro de una tabla       400011 caracteres ->   3700 ms (0 caracteres, truncado=false)
+LENTO celdas sin cerrar                         400024 caracteres ->  13202 ms (0 caracteres, truncado=false)
+ok    muchas paginas PDF                        400000 caracteres ->      2 ms (598 caracteres, truncado=true)
+ok    entidades                                 416650 caracteres ->     43 ms (49998 caracteres, truncado=false)
+LENTO encabezados sin cerrar                    400000 caracteres ->  12099 ms (0 caracteres, truncado=false)
+LENTO etiquetas sin cerrar <                    400000 caracteres ->  88715 ms (400000 caracteres, truncado=false)
+ok    <head> sin cerrar                         400000 caracteres ->      3 ms (399994 caracteres, truncado=false)
+ok    script sin cerrar                         400000 caracteres ->   3823 ms (0 caracteres, truncado=false)
+ok    tabla normal grande                       400015 caracteres ->     42 ms (210013 caracteres, truncado=false)
+
+Peor caso: 88715 ms (umbral QA: 5000 ms; el timeout de Tika es de 120 s)
+
+# Los tres casos LENTOS son XHTML mal formado (etiquetas sin cerrar o '<' sueltos). Tika genera XHTML bien formado y
+# escapa el texto del documento. Comprobado con apache/tika:3.3.1.0-full en un contenedor efimero --network none:
+# un archivo con 50 000 '<' seguidos de '<td><h1><table>' como texto, enviado a PUT /rmeta/html.
+
+PS> docker exec <tika efimero> sh /tmp/escape.sh
+== text/plain exit=0 bytes=201308 parser=
+   &lt; escapados: 50003; <td>/<h1>/<table> crudos: 0
+== application/rtf exit=0 bytes=919 parser=
+   &lt; escapados: 0; <td>/<h1>/<table> crudos: 0
+
+# Conclusion de QA: el contenido de un adjunto no puede producir esas entradas a traves de Tika (llega como &lt;).
+# Observacion menor de robustez: las expresiones /<[^>]*>/g son cuadraticas con '<' sin cerrar; solo seria explotable
+# si Tika devolviera XHTML mal formado.

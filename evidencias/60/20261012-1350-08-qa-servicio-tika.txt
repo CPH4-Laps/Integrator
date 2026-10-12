@@ -1,0 +1,13 @@
+# Servicio tika (#61) en un proyecto efimero mailhub-prueba-tika-fc0681 (solo tika, sin el .env real)
+
+ok      healthcheck: healthy en 6 s
+ok      read_only=true, cap_drop=[ALL], security_opt=[no-new-privileges:true], mem_limit=2684354560, pids_limit=200, user=35002:35002, puertos={}, montajes=0
+ok      docker port: sin puertos publicados (vacio)
+ok      redes de tika: mailhub-prueba-tika-fc0681_ai_net; mailhub-prueba-tika-fc0681_ai_net internal=true
+ok      otro contenedor en ai_net (como n8n) llega a http://tika:9998/version: Apache Tika 3.3.1
+ok      sin salida a Internet desde tika: wget https://example.com/ falla (exit 4: )
+ok      sin salida a Internet desde tika: wget http://1.1.1.1/ falla (exit 4: )
+info    memoria en reposo: 183.7MiB / 2.5GiB
+ok      limpieza: sin contenedores, redes ni volumenes de mailhub-prueba-tika-fc0681
+
+Resultado: ok
