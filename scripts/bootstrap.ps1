@@ -105,6 +105,8 @@ if (-not $SkipWorkflows) {
     # Modo estricto de reenvio (#225): solo se activa si 01 descarga adjuntos, 02 llama a 08 y 08 y 09 estan
     # publicados; si falta algo, lo dice y sigue. Nunca lo desactiva.
     & (Join-Path $PSScriptRoot 'modo-estricto.ps1') -Activar -SiProcede
+    # 13 (#65) llama a 09 cada 15 min: solo se publica si clamav-rest responde; si no, avisa y sigue.
+    & (Join-Path $PSScriptRoot 'publicar-orquestador.ps1')
     Invoke-Docker compose restart n8n
 }
 
