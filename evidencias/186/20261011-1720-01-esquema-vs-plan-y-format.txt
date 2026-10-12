@@ -1,0 +1,23 @@
+# Evidencia issue #186 paso 01
+# Comando: CP-164-01 - PR #169 @ b682a85
+# Fecha: 2026-10-11 17:20:32 -05:00
+# Rama: HEAD  Commit: b682a85
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> node cp1641.js   # JSON Schema de la sección 6.1 del plan vs prompts/ext-v1/esquema.json (comparación en profundidad)
+plan 6.1: líneas 508-564 | ext-v1: 10 propiedades: categoria, prioridad, requiere_accion, resumen, compromisos, montos, fechas, entidades, senales_riesgo, confianza
+required: categoria, prioridad, requiere_accion, resumen, compromisos, montos, fechas, entidades, senales_riesgo, confianza
+enum y límites: .categoria=13; .prioridad=3; .resumen.maxLength=400; .compromisos.maxItems=5; .compromisos.descripcion.maxLength=200; .compromisos.responsable=4; .compromisos.evidence_quote.maxLength=300; .compromisos.origen_tipo=3; .montos.maxItems=10; .montos.moneda=6; .montos.tipo=7; .montos.concepto.maxLength=120; .montos.evidence_quote.maxLength=300; .montos.origen_tipo=3; .fechas.maxItems=10; .fechas.tipo=5; .fechas.evidence_quote.maxLength=300; .fechas.origen_tipo=3; .entidades.organizaciones.maxItems=10; .entidades.organizaciones.maxLength=100; .entidades.personas.maxItems=10; .entidades.personas.maxLength=100; .entidades.referencias.maxItems=10; .entidades.referencias.tipo=6; .entidades.referencias.valor.maxLength=60; .entidades.referencias.evidence_quote.maxLength=300; .senales_riesgo.maxItems=6; .senales_riesgo=6; .confianza.minimum=0; .confianza.maximum=1
+diferencias con el plan: 0
+$ref/pattern/format/$defs: 0
+
+PS> docker exec n8n node q.js   # /api/chat qwen3.5:4b, think:false, temperature 0.1, num_ctx 8192, format = esquema ext-v1, caso H01
+caso H01 | HTTP 200 | 30.1 s de pared (incluye cola con otros clientes)
+JSON válido; errores frente al esquema: 0 | razonamiento: 0 caracteres
+categoria=factura prioridad=media requiere_accion=true confianza=0.95
+montos: 1234567.89 COP, 1037452.01 COP, 197115.88 COP | fechas: 2026-10-15, 2026-10-01 | señales: []
+tokens entrada/salida: 1804/853 | generación 30.2 tokens/s
+
+PS> docker exec mailhub-ollama-1 ollama ps
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL
+qwen3.5:4b    d8b0f5e9760c    3.2 GB    100% GPU     8192       llamacpp    4 minutes from now

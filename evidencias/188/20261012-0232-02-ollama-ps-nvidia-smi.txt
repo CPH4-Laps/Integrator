@@ -1,0 +1,11 @@
+# Evidencia issue #188 paso 02
+# Comando: docker exec mailhub-ollama-1 ollama ps; nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv
+# Fecha: 2026-10-12 02:32:27 -05:00
+# Rama: qa/164  Commit: 44e1b80
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.2 GB    100% GPU     8192       llamacpp    4 minutes from now    
+name, memory.used [MiB], memory.total [MiB]
+NVIDIA GeForce RTX 4050 Laptop GPU, 4190 MiB, 6141 MiB
