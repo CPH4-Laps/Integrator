@@ -1,7 +1,7 @@
 'use strict';
 // Mide qwen3.5:4b y el cambio de modelo en Ollama con prompts fake. Sin dependencias (Node 18+, fetch).
-// Se ejecuta en un contenedor efímero en la red del stack (Ollama no publica puertos):
-//   docker run --rm --network mailhub_default -v "${PWD}/scripts:/s:ro" --entrypoint node docker.n8n.io/n8nio/n8n:2.42.6 /s/medir-ollama.js
+// Se ejecuta en un contenedor efímero en la red interna de Ollama (no publica puertos ni está en default, #81):
+//   docker run --rm --network mailhub_ollama_net -v "${PWD}/scripts:/s:ro" --entrypoint node docker.n8n.io/n8nio/n8n:2.42.6 /s/medir-ollama.js
 // Opciones: --url http://ollama:11434  --repeticiones 1  --solo todo|llm|cambio  --ctx 8192,4096
 //           modo suave (por defecto): --pausa-ms 6000 --tanda 4 --descanso-ms 45000 --keep-alive 1m --tope-predict 2048;
 //           --intensivo vuelve al ritmo anterior (3 repeticiones, sin pausas ni topes añadidos).

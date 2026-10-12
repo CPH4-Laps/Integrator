@@ -133,13 +133,12 @@ Necesitan permisos de administrador o no son del repo. Se recomiendan en este or
 ```powershell
 docker compose --profile ai up -d
 docker compose exec ollama nvidia-smi
-docker compose exec ollama ollama pull qwen3.5:4b
-docker compose exec ollama ollama pull glm-ocr
-docker compose exec ollama ollama pull qwen3-embedding:0.6b
+# Ollama no tiene salida a Internet (#81): el script se la da solo durante la descarga.
+.\scripts\descargar-modelo.ps1 -Modelo qwen3.5:4b, glm-ocr, qwen3-embedding:0.6b
 docker compose exec ollama ollama run qwen3.5:4b --verbose --think=false "Resume esta factura fake: ..."
 docker compose exec ollama ollama ps
 # Medición completa (LLM con 8192 y 4096, y cambio de modelo):
-docker run --rm --network mailhub_default -v "${PWD}/scripts:/s:ro" --entrypoint node docker.n8n.io/n8nio/n8n:2.42.6 /s/medir-ollama.js
+docker run --rm --network mailhub_ollama_net -v "${PWD}/scripts:/s:ro" --entrypoint node docker.n8n.io/n8nio/n8n:2.42.6 /s/medir-ollama.js
 # Modelo del workflow 06 (resumen, chat con herramientas y peor caso de 80 correos); se ejecuta dentro del contenedor n8n:
 node scripts/probar-asistente-06.js --comparar-think
 ```
