@@ -80,11 +80,89 @@
       }
     },
     {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0206",
+      "name": "Con adjuntos",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [960, 0],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3d8f1c4-7e2a-4a0b-9c11-5d2e6f7a0206",
+              "leftValue": "={{ ($('Normalizar').item.json.attachments_meta || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0207",
+      "name": "Preparar adjuntos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, -160],
+      "parameters": {
+        "jsCode": "// Un ítem por correo nuevo con adjuntos para 08: {email_id, attachments_meta} y sus binarios. El nodo Postgres no\n// propaga binary, así que se recuperan de Normalizar por pairedItem.\nreturn $input.all().map((item, i) => {\n  const origen = $('Normalizar').itemMatching(i);\n  const salida = { json: { email_id: item.json.email_id, attachments_meta: origen.json.attachments_meta }, pairedItem: { item: i } };\n  if (origen.binary) salida.binary = origen.binary;\n  return salida;\n});"
+      }
+    },
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0208",
+      "name": "Guardar adjuntos",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [1440, -160],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "mhAdjGuardar0008",
+          "mode": "id"
+        },
+        "mode": "each",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0209",
+      "name": "Seguir con reglas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, -160],
+      "parameters": {
+        "jsCode": "// 03 recibe lo mismo que un correo sin adjuntos ({email_id, inserted}), haya ido bien o no 08: un fallo de 08 no\n// frena las reglas, y con el modo estricto de reenvío (#225) sus forward esperan a que 08 registre los adjuntos.\nreturn $('Con adjuntos').all(0).map((item) => ({ json: item.json }));"
+      }
+    },
+    {
       "id": "4c1f7a2e-0b1d-4e55-9a51-2f0e8e0c0205",
       "name": "Aplicar reglas",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [960, 0],
+      "position": [1920, 0],
       "parameters": {
         "workflowId": {
           "__rl": true,
@@ -116,6 +194,21 @@
       "main": [[{ "node": "Solo nuevos", "type": "main", "index": 0 }]]
     },
     "Solo nuevos": {
+      "main": [[{ "node": "Con adjuntos", "type": "main", "index": 0 }]]
+    },
+    "Con adjuntos": {
+      "main": [
+        [{ "node": "Preparar adjuntos", "type": "main", "index": 0 }],
+        [{ "node": "Aplicar reglas", "type": "main", "index": 0 }]
+      ]
+    },
+    "Preparar adjuntos": {
+      "main": [[{ "node": "Guardar adjuntos", "type": "main", "index": 0 }]]
+    },
+    "Guardar adjuntos": {
+      "main": [[{ "node": "Seguir con reglas", "type": "main", "index": 0 }]]
+    },
+    "Seguir con reglas": {
       "main": [[{ "node": "Aplicar reglas", "type": "main", "index": 0 }]]
     }
   }
