@@ -12,6 +12,8 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 | `scripts/guardia-eicar.js` | Sí | Falla si algún archivo contiene la firma EICAR completa, en claro o en base64. La ejecuta también `validate-workflows.js`. |
 | `tests/fixtures/manifiesto.json` | Sí | Verdad conocida de cada escenario. |
 | `workflows/92-cargar-correos-fake.json` | Sí | Workflow `92 Cargar correos fake` (`mhCargaFake00092`) con los correos que se cargan, embebidos. |
+| `workflows/91-prueba-adjuntos.json` | Sí | Workflow `91 Prueba de adjuntos` (`mhPruebaAdjunt91`): inyecta los casos de adjuntos y da Pasa/Falla por caso (#53). Sin binarios. |
+| `scripts/fake-mail/fixtures-91.ps1` y `fixtures-91.js` | Sí | Escriben en el volumen `mail_files`, dentro del contenedor, los adjuntos que lee `91` (también EICAR y los cifrados). |
 | `tests/fixtures/generados/<ID>.json` | No | Un item de n8n `{ json, binary }` por escenario, tal como sale de `01 Ingesta de correo`. |
 | `tests/fixtures/generados/adjuntos/<ID>/<archivo>` | No | Cada adjunto suelto, para Tika, ClamAV y OCR. |
 | `scripts/fake-mail/verificar.js` | Sí | Compara la bandeja con el manifiesto (solo lectura, rol `mail_reader`). |
@@ -92,6 +94,48 @@ node scripts/fake-mail/verificar.js
 
 `N8N_RUNNERS_BROKER_PORT=5690` evita el choque de puertos con el n8n que ya está en marcha. `92` necesita `02` y `03` publicados (los publica el bootstrap).
 
+### Workflow 91 Prueba de adjuntos
+
+`91 Prueba de adjuntos` (`mhPruebaAdjunt91`, #53) es la prueba de regresión de la Fase 2 sin cuentas reales. Crea la cuenta `fake.adjuntos@example.test` (gmail, personal, **desactivada**) y le inyecta por `02` → `08` → `03` un correo por caso. Después ejecuta `09` y muestra en el nodo **Resumen** una fila Pasa/Falla por caso y un `TOTAL`.
+
+| Caso | Adjunto (escenario del manifiesto) | Estado esperado tras `09` |
+| --- | --- | --- |
+| `PDF-LIMPIO` | `factura-FE-2026-0101.pdf` (`ADJ-PDF-01`) | `clean` (`extracted` cuando corra `10`) |
+| `EICAR` | `eicar.com` (`EICAR-01`) | `infected`, alerta, binario a 0 bytes y el reenvío que encola `03` (remitente `@banco.example.test`) en `error` |
+| `EICAR-ZIP` | `eicar.zip` (`EICAR-ZIP-01`) | `infected`, alerta y binario a 0 bytes |
+| `ZIP-CIFRADO` | `soportes-protegidos.zip` (`ADJ-ZIP-CIFRADO-01`) | `unscannable` / `encrypted` y alerta |
+| `PDF-CIFRADO` | `factura-FE-2026-0103-protegida.pdf` (`ADJ-PDF-CIFRADO-01`) | `unscannable` / `encrypted` y alerta |
+| `PIXEL` | `pixel.png` inline (`ADJ-PIXEL-01`) | `skipped` / `tracking_pixel`, sin alerta |
+| `GRANDE` | `informe-anual-grande.pdf`, 30 MiB (`ADJ-GRANDE-01`) | `unscannable` / `too_large` y alerta |
+| `MZ` | `factura.pdf` que empieza por `MZ` (`ADJ-MZ-01`) | `blocked` / `mime_mismatch` y alerta |
+
+Resumen también comprueba el `sha256` y el tamaño de cada adjunto, que hay una sola fila por correo y `has_attachments`.
+
+Uso, con el stack levantado y el perfil `av` (sin antivirus, los cinco casos que escanea `09` se quedan `pending` y Resumen lo indica):
+
+```powershell
+.\scripts\fake-mail\fixtures-91.ps1      # una vez: escribe los adjuntos en /home/node/.n8n-files/fixtures
+docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhPruebaAdjunt91
+```
+
+O pulsa *Execute workflow* en `91` y mira la salida de **Resumen**. Detalles:
+
+- **Fixtures:** `fixtures-91.ps1` copia el generador al contenedor de n8n con `docker compose cp` y lo ejecuta allí. Los archivos salen idénticos a los del manifiesto, también EICAR y los cifrados, que nunca tocan el disco de Windows. Sin ellos, `91` se para con el error «Faltan adjuntos de prueba en el volumen».
+- **El JSON de 91** no lleva binarios ni la firma EICAR: los lee del volumen.
+- **Se puede repetir:** los correos ya guardados no se duplican (`02` solo sigue con los nuevos), y cada ejecución vuelve a llamar a `09` y a comprobar los estados. Si el antivirus estaba caído, basta con volver a ejecutar `91` cuando responda (`09` espera hasta 5 minutos antes de volver a comprobarlo).
+- **Requisitos:** `02`, `03`, `08` y `09` publicados (los publica el bootstrap).
+- **Prueba automática:** `node tests/av/probar-91.js` lo prueba en un proyecto efímero, con un doble de `clamav-rest` (`tests/av/clamav-falso.js`) en lugar de ClamAV.
+
+Limpieza: `mail_app` no tiene `DELETE`. Ejecuta esto con el usuario administrador (`docker compose exec postgres psql -U n8n -d n8n`). Solo toca la cuenta de `91`; adjuntos, partes, alertas y acciones se borran en cascada con los correos:
+
+```sql
+DELETE FROM mail.actions  WHERE account = 'fake.adjuntos@example.test';
+DELETE FROM mail.emails   WHERE account = 'fake.adjuntos@example.test';
+DELETE FROM mail.accounts WHERE address = 'fake.adjuntos@example.test';
+```
+
+Los binarios que `08` guardó en `~/.n8n-files/<sha256>` no se borran: los infectados ya quedan a 0 bytes (D15) y los demás son fake (el PDF limpio es el mismo de `ADJ-PDF-01`). Para borrar los fixtures: `docker compose exec -T n8n sh -c 'cd /home/node/.n8n-files/fixtures && rm -rf ADJ-PDF-01 ADJ-PIXEL-01 ADJ-MZ-01 ADJ-ZIP-CIFRADO-01 ADJ-PDF-CIFRADO-01 ADJ-GRANDE-01 eicar.com eicar.zip'`.
+
 ## Formatos
 
 - **Gmail:** salida del trigger de n8n 2.42.6 con `simple: false`, es decir, `parseRawEmail` de mailparser (sección 1 de `docs/spikes/22-trigger-gmail.md`). Trae `id`, `threadId`, `labelIds`, `sizeEstimate` y `headers` (clave en minúsculas y la línea completa como valor, con *encoded-words* si no es ASCII). Además: `html` (`false` si no hay parte HTML), `text`, `textAsHtml` (aproximado: sin detección de enlaces), `subject`, `date` (ISO), `from`/`to` (`{ value, html, text }`) y `messageId`. No hay `attachments`, igual que en el trigger real.
@@ -161,7 +205,7 @@ Los escenarios con `cargas: 0` (`ADJ-ZIP-CIFRADO-01`, `ADJ-PDF-CIFRADO-01` y `AD
 
 | ID | Historia | Qué prueba | Estado esperado (plan, sección 5) |
 | --- | --- | --- | --- |
-| `EICAR-01` / `EICAR-ZIP-01` | #53 (archivos: #18) | EICAR suelto y dentro de un ZIP. Los archivos ya los genera `eicar.ps1` dentro del contenedor (sección «Archivo de prueba EICAR»), nunca en el disco de Windows. Los correos que los adjuntan los inyecta `91`. | `infected`, alerta, binario a 0 bytes, reenvío en `error` |
+| `EICAR-01` / `EICAR-ZIP-01` | #53 (archivos: #18) | EICAR suelto y dentro de un ZIP. Los archivos los generan `eicar.ps1` o `fixtures-91.ps1` dentro del contenedor, nunca en el disco de Windows. Los correos que los adjuntan los inyecta `91` (casos `EICAR` y `EICAR-ZIP`, sección «Workflow 91»); no van en `92` ni en el manifiesto. | `infected`, alerta, binario a 0 bytes, reenvío en `error` |
 
 ### Cobertura del plan (`docs/plan-adjuntos-ia.md`)
 

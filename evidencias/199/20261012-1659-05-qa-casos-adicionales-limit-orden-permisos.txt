@@ -1,0 +1,21 @@
+# Evidencia issue #199 paso 05
+# Comando: node qa342-extra.js (LIMIT 50, orden, alertas de sistema, mail_reader sin escritura)
+# Fecha: 2026-10-12 16:59:00 -05:00
+# Rama: qa/199-evidencias  Commit: 16b414a
+# Secretos y correos fuera de example.* enmascarados.
+
+Postgres efimero mailhub-prueba-qa342-121592af; workflow 05 de C:\Code\Davi\Integrator-qa342
+ok    el nodo alertas_recientes usa la credencial fija de solo lectura: {"postgres":{"id":"mailhubPgRead001","name":"Postgres mailhub (solo lectura)"}}
+      otros nodos del 05 con el mismo JOIN sobre notifications: ninguno
+ok    migraciones aplicadas con migrate.ps1
+ok    LIMIT 50 se mantiene con 58 alertas: 50 filas
+ok    orden por created_at descendente, mezclando alertas de sistema y de correo
+ok    las 2 alertas de sistema recientes salen con email_id y account null: ["antivirus_firmas_desactualizadas","antivirus_no_disponible"]
+ok    la alerta de sistema antigua queda fuera del top 50, como cualquier otra
+ok    las alertas con correo conservan su cuenta
+ok    mail_reader no puede crear alertas: psql:<stdin>:2: ERROR:  permission denied for table notifications
+ok    la consulta del 05 corre como mail_reader sin permisos extra
+ok    contenedor efimero retirado con docker rm -f -v
+
+Resultado: ok
+exit=0

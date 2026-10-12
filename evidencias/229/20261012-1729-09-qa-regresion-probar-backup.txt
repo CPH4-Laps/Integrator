@@ -1,0 +1,56 @@
+# Evidencia issue #229 paso 09
+# Comando: node tests/sql/probar-backup.js
+# Fecha: 2026-10-12 17:29:17 -05:00
+# Rama: qa/229-evidencias  Commit: 7502c7c
+# Secretos y correos fuera de example.* enmascarados.
+
+Postgres ef├¡mero postgres:17-alpine (mailhub-prueba-backup-c1547016, --network none) con sql/init.sql
+ok    datos fake cargados; el asunto de bk-1 en la base es exactamente el texto de prueba (131 bytes UTF-8)
+      instant├ínea: 4067 bytes, sha256 bd350687a544fc3224e09391c9ba7d64776e5fb4f37372ffac8e12c1e63b20b9
+
+## Antes (#165): "pg_dump ... > archivo" en Windows PowerShell 5.1
+      primeros bytes: ff fe 2d 00 2d 00 0d 00; 60554 bytes
+ok    reproducido: el archivo sale en UTF-16 LE con BOM
+ok    reproducido: los acentos quedan corruptos (p. ej. "1    gmail    fake.gmail@example.test    bk-1    \N    \N    facturaciÔö£Ôöén@prov")
+ok    restore.ps1 rechaza esa copia UTF-16 y no toca la base
+ok    restore.ps1 rechaza un .sql con BOM
+
+## Ida y vuelta en .sql
+      > Copia de seguridad: %TEMP%\...\copia.sql (29504 bytes, sha256 1e03c2a8b87a794f0231c6bf55814333954c58ff724cded80cdb1c854d95b335)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (1e03c2a8b87a794f...): bytes id├®nticos a los del contenedor
+      primeros bytes: 2d 2d 0a 2d 2d 20 50 6f; 29504 bytes
+ok    UTF-8 sin BOM (ni BOM UTF-8 ni UTF-16, ning├║n byte 00)
+ok    UTF-8 v├ílido en todo el archivo
+ok    el archivo contiene los textos con sus bytes UTF-8 exactos (acentos, ├▒, emojis, ┬½comillas┬╗)
+ok    sin mojibake
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok    comparaci├│n byte a byte de todas las tablas de mail: id├®nticas (4067 bytes, sha256 bd350687a544fc32...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal n8n_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca ┬½├æand├║┬╗ con search_emails
+ok    y sigue sin poder escribir
+
+## Ida y vuelta en .dump
+      > Copia de seguridad: %TEMP%\...\copia.dump (35540 bytes, sha256 24f7edbe81676ff0da165e1f8ea2a0344128fd70f26b161825ab0949855650c7)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (24f7edbe81676ff0...): bytes id├®nticos a los del contenedor
+ok    formato custom de pg_dump (cabecera PGDMP)
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok    comparaci├│n byte a byte de todas las tablas de mail: id├®nticas (4067 bytes, sha256 bd350687a544fc32...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal n8n_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca ┬½├æand├║┬╗ con search_emails
+ok    y sigue sin poder escribir
+
+## Copia da├▒ada
+ok    una copia truncada falla
+ok    la base actual queda intacta y se limpia la temporal
+ok    sin contenedor ni vol├║menes de la prueba (1 volumen an├│nimo borrado)
+
+Resultado: ok
+exit=0

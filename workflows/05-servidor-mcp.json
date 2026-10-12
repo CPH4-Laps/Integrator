@@ -109,9 +109,9 @@
       "position": [480, 260],
       "parameters": {
         "descriptionType": "manual",
-        "toolDescription": "Devuelve las últimas 50 alertas generadas por las reglas automáticas (por ejemplo, facturas recibidas), con el id del correo relacionado.",
+        "toolDescription": "Devuelve las últimas 50 alertas: las de las reglas automáticas (por ejemplo, facturas recibidas), con el id del correo relacionado y su cuenta, y las del sistema que no son de un correo concreto (por ejemplo, antivirus_firmas_desactualizadas o antivirus_no_disponible), con email_id y account vacíos.",
         "operation": "executeQuery",
-        "query": "SELECT n.id, n.rule, n.message, n.created_at, n.email_id, e.account\n  FROM mail.notifications n\n  JOIN mail.emails e ON e.id = n.email_id\n ORDER BY n.created_at DESC\n LIMIT 50;",
+        "query": "SELECT n.id, n.rule, n.message, n.created_at, n.email_id, e.account\n  FROM mail.notifications n\n  LEFT JOIN mail.emails e ON e.id = n.email_id\n ORDER BY n.created_at DESC\n LIMIT 50;",
         "options": {}
       },
       "credentials": {

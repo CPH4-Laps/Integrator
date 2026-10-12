@@ -1,0 +1,55 @@
+# Evidencia issue #229 paso 11
+# Comando: node scripts/fake-mail/probar-eicar.js
+# Fecha: 2026-10-12 17:30:22 -05:00
+# Rama: qa/229-evidencias  Commit: 7502c7c
+# Secretos y correos fuera de example.* enmascarados.
+
+Contenedor ef├¡mero docker.n8n.io/n8nio/n8n:2.42.6 (mailhub-prueba-eicar-6e9fd26c, --network none) con el volumen de prueba mailhub-prueba-eicar-6e9fd26c en /home/node/.n8n-files
+      Defender antes: antivirus activo, tiempo real activo, 0 detecciones en el historial
+
+## Guardia sobre el repo (criterio 1)
+ok    validate-workflows.js pasa y revisa la firma EICAR: "ok    sin la firma EICAR en 677 archivos del repo"
+ok    guardia-eicar.js sobre el repo: ok    sin la firma EICAR en 677 archivos
+
+## Fuera de un contenedor
+ok    eicar.js se niega a ejecutarse en Windows y no crea nada
+
+## Generaci├│n en el volumen (criterio 2)
+ok    eicar.ps1 rechaza el destino /tmp/fuera
+ok    eicar.ps1 rechaza el destino /home/node/.n8n-files/../fuera
+ok    eicar.ps1 rechaza el destino /home/node/.n8n/fixtures
+      > 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f  68 bytes  /home/node/.n8n-files/fixtures/eicar.com
+      > 7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1  184 bytes  /home/node/.n8n-files/fixtures/eicar.zip
+      > Archivos EICAR generados en /home/node/.n8n-files/fixtures (contenedor mailhub-prueba-eicar-6e9fd26c). En Windows no se ha escrito nada.
+ok    eicar.ps1 genera los archivos
+ok    en /home/node/.n8n-files/fixtures hay eicar.com y eicar.zip
+ok    eicar.com: 68 bytes con el sha256 de EICAR (275a021bbfb6489e...)
+ok    eicar.zip (184 bytes): un ZIP con eicar.com sin comprimir y el mismo sha256
+ok    los archivos son del usuario node (n8n puede leerlos y neutralizarlos)
+ok    no quedan scripts temporales en /tmp del contenedor
+ok    repetir es idempotente: mismos archivos (eicar.zip 7be9beaccaece389...)
+
+## Nada en Windows (criterio 3)
+ok    ni en %TEMP% ni en el repo hay eicar.com, eicar.zip ni carpetas mailhub-eicar-*
+
+## Guardia con archivos de prueba dentro del contenedor (criterio 4)
+ok    directorio de prueba con un archivo limpio y una copia de eicar.js (solo fragmentos)
+ok    sin la firma completa la guardia pasa: ok    sin la firma EICAR en 2 archivos
+ok    se a├▒aden la firma en claro y en base64 en las tres alineaciones
+      > ERROR claro.txt: contiene la firma EICAR completa (en claro). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragmentos en t...
+      > ERROR sub/base64-0.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragme...
+      > ERROR sub/base64-1.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragme...
+      > ERROR sub/base64-2.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragme...
+ok    la guardia falla y se├▒ala los cuatro archivos
+ok    con un mensaje claro de c├│mo corregirlo
+ok    se borran los archivos de prueba de la guardia del contenedor
+
+## Limpieza
+ok    contenedor mailhub-prueba-eicar-6e9fd26c eliminado
+ok    volumen mailhub-prueba-eicar-6e9fd26c eliminado
+ok    sin restos en Windows
+      Defender despu├®s: 0 detecciones en el historial (0 con "eicar" o "mailhub" en la ruta)
+ok    Defender activo y sin detecciones nuevas durante la prueba
+
+Resultado: ok
+exit=0

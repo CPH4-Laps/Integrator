@@ -1,0 +1,70 @@
+# Prueba del workflow 13 (#65): proyecto mailhub-prueba-13-04a22f
+
+## 13 en el repo
+ok    mhOrquestaLote13: schedule cada 15 min y Ejecutar ahora: {"field":"minutes","minutesInterval":15}
+ok    Config: lease de 20 min, presupuesto de 12 min y fase 09 con rondas de 50 hasta 200 (plan, seccion 8.1)
+ok    Ejecutar fase espera al sub-workflow y sigue si falla (onError continueRegularOutput)
+ok    los 3 nodos Postgres usan mail_app (mailhubPgApp0001)
+ok    13 no llama a av_wait_state (la alerta horaria de la caida es de 09)
+ok    proyecto sin puertos publicados
+ok    firmas copiadas de mailhub-prueba-firmas (sin descarga)
+
+## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)
+ok    stack efimero healthy en 33.3 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001 y 004 (y las siguientes)
+
+## n8n: credencial de mail_app, 09 publicado, 13 y adjuntos fake (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    09 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (13 se ejecuta sin publicar)
+ok    320 adjuntos fake distintos en /home/node/.n8n-files/prueba-13
+
+## Lease ocupado: 13 termina sin hacer nada
+ok    otra ejecucion toma el lease orquestador_lotes (20 min)
+ok    try_lease devuelve false y 13 termina en ¿Lease tomado? sin contar ni llamar a 09: [{"tomado":false,"inicio":"2026-10-12 18:54:33.928377+00"}]
+ok    los 230 adjuntos siguen pending, 09 no se ejecuto y batch_runs no cambia: {"antes":{"last_started":"2026-10-12 18:54:28.61993+00","last_finished":null,"libre":false,"last_stats":null},"despues":{"last_started":"2026-10-12 18:54:28.61993+00","last_finished":null,"libre":false,"last_stats":null}}
+
+## Dos ejecuciones a la vez con 230 pendientes: una trabaja (rondas de 50 hasta 200) y la otra no hace nada
+ok    exactamente una toma el lease; la otra termina sin hacer nada
+ok    la segunda intento tomar el lease mientras la primera trabajaba: gana 1791831279724-1791831285887, pierde 1791831279894
+ok    09 se llama 4 veces con lote 50: mhAntivirusAdj09:50,mhAntivirusAdj09:50,mhAntivirusAdj09:50,mhAntivirusAdj09:50
+ok    limite de la fase: 200 clean y 30 siguen pending para el siguiente lote: {"clean":200,"pending":30}
+ok    batch_runs: last_finished, lease suelto y last_stats por fase (en 11.6 s): {"last_started":"2026-10-12 18:54:39.809013+00","last_finished":"2026-10-12 18:54:45.894074+00","libre":true,"last_stats":{"fases":{"09":{"motivo":"limite_fase","rondas":4,"pedidos":200,"pendientes":30,"veredictos":{"clean":200},"pendientes_al_empezar":230}},"inicio":"2026-10-12T18:54:39.809013+00:00","duracion_s":6}}
+
+## Siguiente lote: toma lo que quedo
+ok    una ronda de 30 y los 230 quedan clean: mhAntivirusAdj09:30
+ok    last_stats del lote nuevo: 1 ronda, 30 pedidos, sin_trabajo (veredictos solo de este lote): {"fases":{"09":{"motivo":"sin_trabajo","rondas":1,"pedidos":30,"pendientes":0,"veredictos":{"clean":30},"pendientes_al_empezar":30}},"inicio":"2026-10-12T18:54:51.70066+00:00","duracion_s":2}
+
+## Presupuesto agotado (copia de 13 con 3 s de presupuesto y una fase 10 de prueba detras)
+ok    fase 10 de prueba (mhPruebaFase10x1) publicada: no reserva nada
+ok    la ronda empezada termina (50 clean) y no empieza otra: 10 siguen pending: mhAntivirusAdj09:50 {"clean":280,"pending":10}
+ok    last_stats: 09 y la fase 10 paran por presupuesto; la fase 10 no se llama: {"fases":{"10":{"motivo":"presupuesto","rondas":0,"pedidos":0},"09":{"motivo":"presupuesto","rondas":1,"pedidos":50,"pendientes":10,"veredictos":{"clean":50},"pendientes_al_empezar":60}},"inicio":"2026-10-12T18:55:14.90201+00:00","duracion_s":5}
+
+## Fases en orden y parada sin avance (copia de 13 con la fase 10 de prueba)
+ok    primero 09 (10 pendientes) y despues la fase 10 (lote 50): mhAntivirusAdj09:10,mhPruebaFase10x1:50
+ok    la fase 10 recibe {lote: 50}: [{},{"fase10":true,"lote":50}]
+ok    la fase 10 no reduce lo pendiente: para tras una ronda (sin_avance) en vez de repetir hasta 200: {"fases":{"10":{"motivo":"sin_avance","rondas":1,"pedidos":50,"pendientes":290,"pendientes_al_empezar":290},"09":{"motivo":"sin_trabajo","rondas":1,"pedidos":10,"pendientes":0,"veredictos":{"clean":10},"pendientes_al_empezar":10}},"inicio":"2026-10-12T18:55:31.070883+00:00","duracion_s":1}
+
+## Antivirus caido (clamav-rest parado): 09 lo anota y 13 no insiste
+ok    clamav-rest parado
+ok    una ronda: 09 marca el antivirus caido y 13 para (antivirus_en_espera): {"fases":{"09":{"motivo":"antivirus_en_espera","rondas":1,"pedidos":5,"pendientes":5,"veredictos":{},"pendientes_al_empezar":5}},"inicio":"2026-10-12T18:55:39.40095+00:00","duracion_s":6}
+ok    los 5 siguen pending sin gastar intentos y hay una alerta antivirus_no_disponible
+ok    dentro de la espera: una ronda (09 sale sin consultar) y sin alerta nueva: {"fases":{"09":{"motivo":"antivirus_en_espera","rondas":1,"pedidos":5,"pendientes":5,"veredictos":{},"pendientes_al_empezar":5}},"inicio":"2026-10-12T18:55:51.044971+00:00","duracion_s":1}
+
+## Cerrar lote no pisa el lease de otra ejecucion
+ok    con un inicio que no es el last_started actual no actualiza nada
+
+## scripts/publicar-orquestador.ps1 (lo llama bootstrap.ps1): publica 13 solo si clamav-rest responde
+ok    bootstrap.ps1 llama a publicar-orquestador.ps1 antes de reiniciar n8n y 13 no esta en $autoPublishIds
+ok    13 importado y sin publicar
+ok    clamav-rest parado: avisa, no publica y termina sin error (sin esperar: 4.6 s): ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (ENOTFOUND). Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13 ya estaba publicado, sigue publicado.
+ok    clamav-rest arrancado de nuevo y healthy: healthy
+ok    clamav-rest existe pero no contesta (pausado): reintenta durante -EsperaSeg 20, avisa y no publica (20.7 s): ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (TimeoutError). Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13 ya estaba publicado, sigue publicado.
+ok    clamav-rest responde: publica 13: 13 Orquestador de lotes (mhOrquestaLote13) publicado: clamav-rest responde (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026).
+ok    repetirlo es idempotente: 13 Orquestador de lotes (mhOrquestaLote13) publicado: clamav-rest responde (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026).
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-13-04a22f (4 volumenes borrados)
+
+Resultado: ok (224.8 s)

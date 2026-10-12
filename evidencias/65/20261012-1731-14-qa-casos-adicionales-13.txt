@@ -1,0 +1,70 @@
+# QA #65 (PR #283): casos adicionales de QA (variante de probar-13 en un proyecto efimero propio)
+# Commit evaluado: be4aeba1ff6c26358627186ff79c2b126a73dddc (feat/65-orquestador-lotes), develop 0e6570f
+# Ejecutado por QA el 2026-10-12 a las 17:29-17:31 (UTC-5); script en 20261012-1731-15-qa-variante-probar-13-generador.js.txt
+# Comando: node generar-variante.js && node probar-13-qa.js --semilla mailhub-prueba-firmas --salida <tmp>
+# Primera ejecucion (17:15): mismo resultado salvo una asercion mal planteada por QA (esperaba 0 intentos en los 20 clean;
+# tienen 1 cada uno, el de 09, y la fase 10 no gasta ninguno: 20 20). Corregida la asercion, todo ok.
+
+# QA de #65 (casos adicionales al probar-13 de desarrollo): proyecto mailhub-prueba-13qa-b1c3f1
+
+## 13 en el repo
+ok    mhOrquestaLote13: schedule cada 15 min y Ejecutar ahora: {"field":"minutes","minutesInterval":15}
+ok    Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200 y despues fase 10 con 50 documentos (plan, seccion 8.1)
+ok    Contar trabajo cuenta como claim_extraction (006): clean sin pending_ocr, y como antes en 09
+ok    Tras la fase reconoce la salida de 10 sin Tika (Avisar sin Tika) y Decidir para la fase como tika_no_disponible
+ok    Ejecutar fase espera al sub-workflow y sigue si falla (onError continueRegularOutput)
+ok    los 3 nodos Postgres usan mail_app (mailhubPgApp0001)
+ok    13 no llama a av_wait_state (la alerta horaria de la caida es de 09)
+ok    proyecto sin puertos publicados
+ok    firmas copiadas de mailhub-prueba-firmas (sin descarga)
+
+## Arranque (postgres, n8n, freshclam, clamd, clamav-rest, tika)
+ok    stack efimero healthy en 40.7 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001 y 004 (y las siguientes)
+
+## n8n: credencial de mail_app, 09 publicado, 10 y 13 importados y adjuntos fake (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    09, 10 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (10 lo publica publicar-extraccion.ps1; 13 se ejecuta sin publicar)
+ok    360 textos y 3 RTF fake distintos en /home/node/.n8n-files/prueba-13
+
+## QA-1: 13 con 10 importado y SIN publicar (Tika arriba): 13 anota el fallo de la fase 10 y cierra el lote
+ok    10 importado y sin publicar
+      decisiones: mhAntivirusAdj09:20,mhExtraerConte10:20
+      last_stats: {"fases":{"10":{"error":"Workflow is not active and cannot be executed.","motivo":"sin_avance","rondas":1,"pedidos":20,"pendientes":20,"pendientes_al_empezar":20},"09":{"motivo":"sin_trabajo","rondas":1,"pedidos":20,"pendientes":0,"veredictos":{"clean":20},"pendientes_al_empezar":20}},"inicio":"2026-10-12T22:30:36.093569+00:00","duracion_s":2}
+ok    13 termina sin error aunque 10 no este publicado
+ok    09 con 20 y despues intenta 10 con 20: mhAntivirusAdj09:20,mhExtraerConte10:20
+ok    fase 09: 20 clean, sin_trabajo: {"motivo":"sin_trabajo","rondas":1,"pedidos":20,"pendientes":0,"veredictos":{"clean":20},"pendientes_al_empezar":20}
+ok    fase 10: 1 ronda, error anotado en last_stats y para por sin_avance; los 20 siguen pendientes: {"error":"Workflow is not active and cannot be executed.","motivo":"sin_avance","rondas":1,"pedidos":20,"pendientes":20,"pendientes_al_empezar":20}
+ok    los 20 siguen clean con 1 intento cada uno (el de 09): la fase 10 no gasto ninguno: 20 20
+ok    last_finished escrito y lease liberado: {"f":"2026-10-12 22:30:38.276033+00","libre":true}
+
+## QA-2: adjuntos clean con status_reason pending_ocr no cuentan para la fase 10 (como claim_extraction)
+      decisiones: (ninguna) | fase 10: {"motivo":"sin_trabajo","rondas":0,"pedidos":0,"pendientes":0,"pendientes_al_empezar":0}
+ok    20 clean/pending_ocr: la fase 10 no pide nada (0 disponibles, sin_trabajo): {"motivo":"sin_trabajo","rondas":0,"pedidos":0,"pendientes":0,"pendientes_al_empezar":0}
+ok    10 no se ejecuta en este lote: 0 -> 0
+
+## QA-3: con Tika arriba y 10 publicado, los extracting atascados > 30 min cuentan y se recuperan; los de < 30 min no
+ok    10 publicado (Tika healthy en este stack)
+      decisiones: mhExtraerConte10:5 | fase 10: {"motivo":"sin_trabajo","rondas":1,"pedidos":5,"pendientes":0,"pendientes_al_empezar":5} | estados: {"clean":12,"extracting":3,"skipped":5}
+ok    solo los 5 atascados > 30 min: 10 con lote 5: mhExtraerConte10:5
+ok    los 5 atascados se cierran (skipped/unsupported, son .txt) y los 3 de 29 min siguen extracting: [{"status":"skipped","status_reason":"unsupported"},{"status":"skipped","status_reason":"unsupported"},{"status":"skipped","status_reason":"unsupported"},{"status":"skipped","status_reason":"unsupported"},{"status":"skipped","status_reason":"unsupported"},{"status":"extracting","status_reason":null},{"status":"extracting","status_reason":null},{"status":"extracting","status_reason":null}]
+ok    fase 10 termina sin_trabajo y suelta el lease: {"motivo":"sin_trabajo","rondas":1,"pedidos":5,"pendientes":0,"pendientes_al_empezar":5}
+
+## QA-4: 13 no encola acciones (ningun forward) ni toca correos; workflow sin forward ni mail.actions
+ok    mail.actions vacia tras los lotes: 0
+ok    13-orquestador-lotes.json no menciona forward ni mail.actions
+
+## QA-5: try_lease rechaza minutos fuera de 1..240 y el lease vigente no se pisa con otra llamada
+ok    try_lease con 0 minutos: error: ERROR:  try_lease: nombre obligatorio y minutos entre 1 y 240
+      CONTEXT:  PL/pgSQL function mail.try_lease(text,integer) line 6 at RAISE
+ok    primera toma: true
+ok    segunda toma con el lease vigente: false
+ok    last_started no cambia con la segunda toma: {"a":"2026-10-12 22:31:12.545917+00","d":"2026-10-12 22:31:12.545917+00"}
+ok    mail_reader no puede escribir en mail.batch_runs: ERROR:  permission denied for table batch_runs
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-13qa-b1c3f1 (4 volumenes borrados)
+
+Resultado: ok (146.0 s)
