@@ -7,7 +7,8 @@
 // Uso (desde la raíz del repo, con el stack levantado y el perfil ai):
 //   node scripts/probar-asistente-06.js [--solo todo|union|resumen|chat|carga|recuento] [--comparar-think]
 //        [--pregunta "texto"] [--compose-dir <ruta>]
-// --solo union prueba "Preparar prompt" y "Unir resúmenes" sin llamar al modelo.
+// --solo union prueba "Preparar prompt" y "Unir resúmenes" sin llamar al modelo: detector, garantía de cobertura y unión.
+// --solo resumen añade, en cada repetición, el escenario de QA de #252 (una inyección que el detector no retiene).
 // Modo suave por defecto (#257): pausa de 6 s entre peticiones, descanso de 45 s cada 4, keep_alive 1m y num_predict 2048
 // si la petición no lo fija (--pausa-ms, --tanda, --descanso-ms, --keep-alive, --tope-predict); --intensivo lo desactiva.
 //   --solo recuento (#224): 3 preguntas sobre 22 no leídos x --repeticiones (1).
