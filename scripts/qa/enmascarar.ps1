@@ -27,9 +27,9 @@ function Hide-Sensitive([string]$t) {
     # Por orden: comillas dobles (admite \"), comillas simples, sin comillas y comilla sin
     # cierre hasta el final de la linea. Sin comillas, el valor sigue tras , ; o & salvo que
     # empiece otra clave (Host=h;Password=x, ?access_token=x&state=y) y tras una comilla
-    # interior entre letras o cifras (Fa"ke), no tras una que cierre algo ("PGPASSWORD=x",
-    # ["A=x","B=y"]) ni en codigo como $cfg['X'].
-    $valor = '("(?:[^"\\\r\n]|\\.)*"|''[^''\r\n]*''|[^\s"'',;&]+(?:(?:[,;&](?![A-Za-z_][\w.\-]*[ \t]*[:=])|(?<=[A-Za-z0-9])["''](?=[A-Za-z0-9]))[^\s"'',;&]+)*|"[^\r\n]*|''[^\r\n]*)'
+    # interior entre letras o cifras (Fa"ke) o escapada (Fa\"ke), no tras una que cierre algo
+    # ("PGPASSWORD=x", ["A=x","B=y"]) ni en codigo como $cfg['X'].
+    $valor = '("(?:[^"\\\r\n]|\\.)*"|''[^''\r\n]*''|[^\s"'',;&]+(?:(?:[,;&](?![A-Za-z_][\w.\-]*[ \t]*[:=])|(?<=[A-Za-z0-9\\])["''](?=[A-Za-z0-9]))[^\s"'',;&]+)*|"[^\r\n]*|''[^\r\n]*)'
 
     $t = [regex]::Replace($t, '-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|\z)', $o)
     $t = [regex]::Replace($t, 'AIza[0-9A-Za-z_\-]{20,}', $o)
@@ -43,12 +43,15 @@ function Hide-Sensitive([string]$t) {
     $t = [regex]::Replace($t, '\beyJ[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]+', $o)
 
     # Contrasena dentro de una URI (postgresql://usuario:clave@host): se conserva el usuario.
-    # La clave puede llevar / @ o ' sin codificar: llega hasta la primera @ seguida de un host que
-    # termina en / ? # espacio, comilla o fin. Si tras "usuario:" hay 1 a 5 cifras y / ? # o
-    # fin, es un puerto (http://localhost:5678/x?correo=a@b) y no se toca. Los cuantificadores
-    # acotados evitan el retroceso cuadratico con entradas como 'p://' repetido.
+    # La clave admite cualquier caracter salvo espacios (/ @ comillas \" < >...): llega hasta la
+    # primera @ seguida de un host que termina en / ? # espacio, comilla, < > o fin. Si no hay
+    # ninguna, se usa la regla anterior (todo lo que no sea / ? # @ hasta una @), asi que nunca
+    # oculta menos que ella. Si tras "usuario:" hay 1 a 5 cifras y / ? # espacio, fin o una
+    # comilla, < o > no seguida de letra o cifra, es un puerto (http://localhost:5678/x?correo=a@b,
+    # "http://localhost:5678","mail":"a@b") y no se toca; u:12"ab@h si se oculta. Los
+    # cuantificadores acotados evitan el retroceso cuadratico con entradas como 'p://' repetido.
     $t = [regex]::Replace($t,
-        '(?i)(\b[a-z][a-z0-9+.\-]{0,31}://[^\s:/?#@"''<>]{0,256}:)(?!\d{1,5}(?:[/?#\s"''<>]|$))[^\s"<>]{1,256}?(?=@[^\s/?#@"''<>]{1,255}(?:[/?#\s"''<>]|$))',
+        '(?i)(\b[a-z][a-z0-9+.\-]{0,31}://[^\s:/?#@]{0,256}:)(?!\d{1,5}(?:[/?#\s]|$|["''<>](?![A-Za-z0-9])))(?:\S{1,256}?(?=@[^\s/?#@"''<>]{1,255}(?:[/?#\s"''<>]|$))|[^\s/?#@]{1,256}(?=@))',
         ('$1' + $o))
     # Cabecera Authorization con cualquier esquema (Basic, Bearer, Digest, token...).
     $t = [regex]::Replace($t,

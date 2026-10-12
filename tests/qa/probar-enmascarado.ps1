@@ -35,6 +35,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 $raiz = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Enmascarador) { $Enmascarador = Join-Path $raiz 'scripts\qa\enmascarar.ps1' }
+. (Join-Path $PSScriptRoot 'referencia\enmascarar-3bcd90b.ps1')
+Set-Item function:Hide-Referencia (Get-Item function:Hide-Sensitive).ScriptBlock
 . $Enmascarador
 
 $O = '[SECRETO-OCULTO]'
@@ -195,8 +197,33 @@ $casos = @(
     (P 'Comilla simple interior' "token=Fa'ke49 fin" "token=$O fin"),
     (P 'Comilla tras [ en codigo PowerShell' "password = `$cfg['MAIL_APP_PASSWORD']; ssl = 'disable'" "password = $O'MAIL_APP_PASSWORD']; ssl = 'disable'"),
     (P 'Clave de URI de 256 caracteres' ('postgres://u:' + ('F' * 256) + '@h/db') "postgres://u:$O@h/db"),
-    (L 'Clave de URI de 257 caracteres no se oculta' ('postgres://u:' + ('F' * 257) + '@h/db') ('postgres://u:' + ('F' * 257) + '@h/db'))
+    (L 'Clave de URI de 257 caracteres no se oculta' ('postgres://u:' + ('F' * 257) + '@h/db') ('postgres://u:' + ('F' * 257) + '@h/db')),
+    # Segunda revalidacion de #256
+    (P 'W03 URI con comilla doble en la clave' 'postgres://u:Fa"ke63@h/db' "postgres://u:$O@h/db"),
+    (P 'W04 URI con \" en la clave dentro de JSON' '{"url":"postgres://u:Fa\"ke65@h/db"}' "{`"url`":`"postgres://u:$O@h/db`"}"),
+    (P 'W05 URI con < en la clave' 'postgres://u:Fa<ke64@h/db' "postgres://u:$O@h/db"),
+    (P 'URI entre comillas dobles' '"postgres://u:FakeD1@h/db"' "`"postgres://u:$O@h/db`""),
+    (P 'URI con @ final sin host valido' 'postgres://u:FakeH1@h@' "postgres://u:$O@h@"),
+    (N 'URL con puerto entre comillas y correo detras' '{"url":"http://localhost:5678","mail":"a@example.test"}'),
+    (P 'Q13 Comilla escapada en valor sin comillas' '"PGPASSWORD=Fa\"ke60 psql"' "`"PGPASSWORD=$O psql`""),
+    (L 'Q10 Comilla interior con simbolo detras' 'password=Fa"-ke51' "password=$O`"-ke51"),
+    (L 'Q11 Comilla interior con simbolo delante' 'password=!"Fake52' "password=$O`"Fake52"),
+    (L 'Q12 Dos comillas simples interiores' "password=Fa''ke53" "password=$O''ke53"),
+    (P 'URI con cifras y comilla en la clave' 'postgres://u:12"ab@h/db' "postgres://u:$O@h/db"),
+    (L 'URI sin @ seguida de un correo en JSON' '{"url":"http://u:x","b":"c@example.test"}' "{`"url`":`"http://u:$O@example.test`"}"),
+    (L 'K11 x-access-token en una URI' 'https://x-access-token:FakeTok1@git.example.test/r.git' "https://x-access-token:$O")
 )
+
+# Prueba diferencial con 3bcd90b (tests/qa/referencia): cada caracter ASCII imprimible dentro
+# de la clave de una URI, suelta, en JSON escapado y detras de una cifra (por la regla del
+# puerto). Si la referencia ocultaba algo, la version actual debe ocultar la clave entera.
+$diferencial = foreach ($codigo in 0x20..0x7E) {
+    $ch = [string][char]$codigo
+    if ($ch -eq '"') { $json = '\"' } elseif ($ch -eq '\') { $json = '\\' } else { $json = $ch }
+    [pscustomobject]@{ Car = $ch; Forma = 'suelta'; Entrada = "postgres://u:Fa${ch}ke@h/db"; Oculta = "postgres://u:$O@h/db" }
+    [pscustomobject]@{ Car = $ch; Forma = 'JSON'; Entrada = "{`"url`":`"postgres://u:Fa${json}ke@h/db`"}"; Oculta = "{`"url`":`"postgres://u:$O@h/db`"}" }
+    [pscustomobject]@{ Car = $ch; Forma = 'tras cifra'; Entrada = "postgres://u:12${ch}ke@h/db"; Oculta = "postgres://u:$O@h/db" }
+}
 
 # Entradas patologicas de 20 000 caracteres: cada una debe tardar menos de $maxMs.
 # Con cuantificadores sin acotar, 'p://', 'a.' o 'a-' repetidos tardaban de 3 a 10 s.
@@ -246,6 +273,27 @@ foreach ($k in $patologicas.Keys) {
 }
 'Rendimiento: {0} entradas, {1} fallos.' -f $patologicas.Count, $fallosTiempo
 $fallos += $fallosTiempo
+
+''
+"Diferencial con 3bcd90b: $(@($diferencial).Count) entradas (caracteres 0x20 a 0x7E, suelta, en JSON y tras cifra)"
+$regresiones = 0
+$refOculta = 0
+$actOculta = 0
+$sinOcultar = @()
+foreach ($d in $diferencial) {
+    $r = Hide-Referencia $d.Entrada
+    $a = Hide-Sensitive $d.Entrada
+    if ($r -ceq $d.Oculta) { $refOculta++ }
+    if ($a -ceq $d.Oculta) { $actOculta++ } else { $sinOcultar += "'{0}' {1}" -f $d.Car, $d.Forma }
+    # Si la referencia oculto algo, la version actual debe ocultar la clave entera.
+    if ($r -cne $d.Entrada -and $a -cne $d.Oculta) {
+        $regresiones++
+        "FALLO diferencial '{0}' {1} | actual: {2} | referencia: {3}" -f $d.Car, $d.Forma, $a, $r
+    }
+}
+'Diferencial: clave entera oculta con 3bcd90b en {0}, con la version actual en {1}; regresiones: {2}.' -f $refOculta, $actOculta, $regresiones
+'Diferencial: sin ocultar entera con la version actual: {0}' -f ($sinOcultar -join ', ')
+$fallos += $regresiones
 
 if ($Tuberia) {
     ''
