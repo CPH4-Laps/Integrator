@@ -41,11 +41,13 @@ function Invoke-N8n([string[]]$Cmd) {
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = ("$($out -join ' ')").Trim() }
 }
 
-# Sale con 0 si responde; con 2 si el nombre no resuelve (no tiene sentido esperar); con 1 en otro caso.
-$js = "fetch('http://clamav-rest:8080/api/v1/version',{signal:AbortSignal.timeout(5000)})" +
+# Sale con 0 si responde; con 2 si el nombre no resuelve (no tiene sentido esperar); con 1 en otro caso. El nombre se
+# resuelve antes del fetch: si el DNS de Docker tarda en decir que no existe, el timeout del fetch no lo tapa.
+$js = "require('dns').promises.lookup('clamav-rest')" +
+    ".then(()=>fetch('http://clamav-rest:8080/api/v1/version',{signal:AbortSignal.timeout(5000)}))" +
     ".then(r=>r.json().then(j=>{const ok=r.status===200&&j&&j.success===true;" +
     "console.log(ok?String((j.data&&j.data.version)||'version desconocida').trim():'HTTP '+r.status);process.exit(ok?0:1)}))" +
-    ".catch(e=>{const c=(e.cause&&e.cause.code)||e.name||'error';console.log(c);" +
+    ".catch(e=>{const c=(typeof e.code==='string'&&e.code)||(e.cause&&e.cause.code)||e.name||'error';console.log(c);" +
     "process.exit(c==='ENOTFOUND'||c==='EAI_AGAIN'?2:1)})"
 
 $deadline = (Get-Date).AddSeconds($EsperaSeg)
