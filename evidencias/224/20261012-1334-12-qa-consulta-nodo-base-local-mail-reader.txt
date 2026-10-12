@@ -1,0 +1,31 @@
+# Evidencia issue #224 paso 12
+# Comando: consulta del nodo buscar_correos contra la base local como mail_reader
+# Fecha: 2026-10-12 13:34:54 -05:00
+# Rama: qa/224-evidencias  Commit: b39c599
+# Secretos y correos fuera de example.* enmascarados.
+
+> psql -U mail_reader -d n8n < consulta exacta del nodo buscar_correos (workflows/06 @ b39c599) con PREPARE/EXECUTE en la base local
+  EXECUTE buscar('{"account":"fake.gmail@example.test","unread_only":true,"limit":15}')  -- la pregunta del bug
+
+PREPARE
+SELECT 1
+ total_coincidencias | devueltos | correos_en_lista |                primero                |                     ultimo                     
+---------------------+-----------+------------------+---------------------------------------+------------------------------------------------
+ 22                  | 15        |               15 | Mensaje de varias partes sin adjuntos | Documento escaneado de la factura FE-2026-0102
+(1 row)
+
+SELECT 1
+ total_todas | devueltos 
+-------------+-----------
+ 38          | 5
+(1 row)
+
+ no_leidos_reales_fake_gmail 
+-----------------------------
+                          22
+(1 row)
+
+ total_real 
+------------
+         38
+(1 row)
