@@ -41,7 +41,7 @@ ok    B: clean/dedupe_24h con el av_scanned_at y av_engine de A: {"id":3,"status
 ok    C: el escaneo de referencia tiene 25 h -> no reutiliza (encadenar no alarga la ventana)
 ok    reuse_clean_scan sobre un adjunto que no esta en scanning: false
 ok    scanning -> clean directo lo permite el trigger (es lo que hace 09 tras el veredicto)
-ok    trigger de la 001: pending -> clean sin veredicto, rechazado: ERROR:  transici├│n pending -> clean no permitida sin veredicto del antivirus (adjunto 5)
+ok    trigger de la 001: pending -> clean sin veredicto, rechazado: ERROR:  transición pending -> clean no permitida sin veredicto del antivirus (adjunto 5)
       CONTEXT:  PL/pgSQL function mail.attachments_guard() line 12 at RAISE
 ok    attachment_neutralized: infected -> storage_path NULL
 ok    attachment_neutralized: no repite y no toca adjuntos limpios
@@ -56,7 +56,7 @@ ok    av_report: base_min fuera de rango, error: ERROR:  av_report: base_min ent
       CONTEXT:  PL/pgSQL function mail.av_report(jsonb) line 9 at RAISE
 ok    finish_scan deferred: vuelve a pending sin gastar el intento: {"id":6,"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"av_scanned_at":null,"attempts":0,"last_error":"antivirus no disponible: prueba","storage_path":"sql/p0.bin"}
 ok    dos adjuntos aplazados en el mismo lote cuentan un solo fallo del antivirus
-ok    finish_scan deferred de un adjunto que no esta en scanning: error: ERROR:  adjunto 6 no existe o no est├í en scanning
+ok    finish_scan deferred de un adjunto que no esta en scanning: error: ERROR:  adjunto 6 no existe o no está en scanning
       CONTEXT:  PL/pgSQL function mail.finish_scan(jsonb) line 11 at RAISE
 ok    deferred sin outage no marca caida; cualquier otro status va a finish_attachment y gasta el intento: 0 pending 1
 ok    mail_reader no ejecuta av_wait_state: ERROR:  permission denied for function av_wait_state
@@ -82,9 +82,9 @@ ok    DOCX con macros fake -> infected/macros (D6): {"status":"infected","reason
 ok    archivo de 0 bytes -> clean/empty sin consultar al antivirus: {"status":"clean","reason":"empty","firma":null,"error":null,"intentos":1}
 ok    archivo de 26 MiB -> unscannable/too_large (413): {"status":"unscannable","reason":"too_large","firma":null,"error":"clamav-rest: 413","intentos":1}
 ok    sha256 distinto del registrado -> error/integridad: {"status":"error","reason":"integridad","firma":null,"error":"en disco 81 bytes y sha256 024bfa6b56c306112501d776e6a5695c11725d0097ecc651938e3060f066ee77; registrado 81 bytes y dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","intentos":1}
-ok    archivo inexistente -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no est├í en disco o storage_path no es v├ílida","intentos":1}
-ok    storage_path con espacio (no pasa el filtro) -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no est├í en disco o storage_path no es v├ílida","intentos":1}
-ok    storage_path NULL -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no est├í en disco o storage_path no es v├ílida","intentos":1}
+ok    archivo inexistente -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    storage_path con espacio (no pasa el filtro) -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    storage_path NULL -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
 ok    ningun adjunto queda en scanning
 ok    7 alertas antivirus: 2 EICAR (archivo compartido), EICAR en ZIP, 2 cifrados, macros y el de 26 MiB: Adjunto EN CUARENTENA: eicar.com (Eicar-Test-Signature) | Adjunto EN CUARENTENA: eicar.zip (Eicar-Test-Signature) | Adjunto no escaneable: cifrado.zip (Heuristics.Encrypted.Zip) | Adjunto no escaneable: cifrado.pdf (Heuristics.Encrypted.PDF) | Adjunto EN CUARENTENA: macros.docm (Heuristics.OLE2.ContainsMacros.VBA) | Adjunto no escaneable: grande.bin (too_large) | Adjunto EN CUARENTENA: eicar.com (Eicar-Test-Signature)
 ok    sin alerta para los limpios
@@ -133,7 +133,7 @@ ok    cae entre la version y el escaneo: vuelve a pending sin gastar el intento 
 ok    con el antivirus de vuelta: clean al primer intento que cuenta: {"id":27,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-12T17:17:46.393365+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/mitad.txt"}
 
 ## Conexion cortada por clamav-rest (#231): un reintento por una conexion nueva, sin gastar el intento
-ok    las 4 llamadas a clamav-rest van con Connection: close (no reutilizan conexiones): Versi├│n del antivirus, Escanear, Comprobar de nuevo, Reintentar escaneo
+ok    las 4 llamadas a clamav-rest van con Connection: close (no reutilizan conexiones): Versión del antivirus, Escanear, Comprobar de nuevo, Reintentar escaneo
 ok    reproducido: el primer envio falla como en #231: {"message":"read ECONNRESET","name":"Error","stack":"Error: read ECONNRESET\n    at AxiosError.from (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/axios@1.18.0_patch_hash=149e256a2a7b632497650b32
 ok    cortada una vez: clean por la conexion nueva, con 1 intento (el de la reserva) y sin error: {"id":28,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-12T17:17:58.997927+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/cortado.txt"}
 ok    dos conexiones: la primera cortada y la segunda nueva, las dos con Connection: close: [{"n":1,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":true},{"n":2,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":false}]
@@ -149,7 +149,7 @@ ok    con Connection: close no hizo falta reintentar: ""
 ## Firmas desactualizadas (simulado con firmas_max_dias = 0)
 ok    con firmas de 0.45 dias y limite 3, alertas previas: 0
 ok    Config de 09: firmas_max_dias 3
-ok    alerta antivirus_firmas_desactualizadas (sin correo asociado): Firmas del antivirus con m├ís de 0 d├¡as (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026): revisa freshclam
+ok    alerta antivirus_firmas_desactualizadas (sin correo asociado): Firmas del antivirus con más de 0 días (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026): revisa freshclam
 ok    segunda ejecucion: no repite la alerta en 24 h
 
 ## Limpieza
