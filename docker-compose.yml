@@ -55,9 +55,9 @@ services:
       - n8n_data:/home/node/.n8n
       - mail_files:/home/node/.n8n-files
       - ./workflows:/import/workflows:ro
-    # av_net: solo para llegar a clamav-rest (clamd esta en otra red). n8n no depende del antivirus: sin el, los
-    # adjuntos se quedan sin escanear.
-    networks: [default, av_net]
+    # av_net: solo para llegar a clamav-rest (clamd esta en otra red). ai_net: solo para llegar a tika. n8n no
+    # depende de ninguno: sin antivirus los adjuntos se quedan sin escanear y sin tika, sin extraer.
+    networks: [default, av_net, ai_net]
 
   # Antivirus (#39, plan 2.1, 4.2 y 7). Perfil "av": docker compose --profile av up -d.
   # Redes: freshclam solo en clam_egress (unico con salida a Internet; deja las firmas en clam_db y clamd las recarga
@@ -161,6 +161,32 @@ services:
       start_period: 1m
       start_interval: 5s
 
+  # Extraccion de texto (#60, #61, plan 2.1, 5.2 y 9.2). Perfil "tika": docker compose --profile tika up -d.
+  # Solo en ai_net (interna, sin salida a Internet) y sin puertos publicados: solo n8n le envia bytes por HTTP
+  # (workflow 10, y solo adjuntos clean). No monta ningun volumen. La imagen ya corre sin root (UID 35002).
+  tika:
+    image: apache/tika:3.3.1.0-full
+    restart: unless-stopped
+    profiles: ["tika"]
+    networks: [ai_net]
+    read_only: true
+    # Temporales de los parsers (cuenta para mem_limit); el adjunto mayor que llega a 10 es de 25 MiB.
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Proceso vigilante y proceso hijo que parsea: ~230 MiB en reposo (medido).
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    cpus: 2
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9998/version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
+
   ollama:
     image: ollama/ollama:latest
     restart: unless-stopped
@@ -194,6 +220,8 @@ networks:
   av_net:
     internal: true
   clamd_net:
+    internal: true
+  ai_net:
     internal: true
   clam_egress:
 
