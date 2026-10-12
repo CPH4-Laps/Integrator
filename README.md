@@ -147,7 +147,7 @@ URL: `http://localhost:5678/mcp/mailhub`, con la cabecera `Authorization: Bearer
 | `listar_cuentas` | Cuentas conectadas, con número de correos y fecha del último. |
 | `buscar_correos` | Búsqueda por texto, cuenta, remitente, etiqueta, no leídos y fechas. |
 | `leer_correo` | Correo completo en texto plano. |
-| `alertas_recientes` | Alertas generadas por las reglas. |
+| `alertas_recientes` | Últimas 50 alertas: las de las reglas y las del sistema que no son de un correo (por ejemplo, `antivirus_firmas_desactualizadas`), con `email_id` y `account` vacíos. |
 | `ultimo_resumen` | Último resumen diario de Ollama. |
 | `crear_borrador_respuesta` / `crear_borrador_nuevo` | Encolan un **borrador** en la cuenta correspondiente. |
 | `estado_accion` | Indica si el borrador ya está en el buzón. |
