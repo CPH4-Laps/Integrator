@@ -1,0 +1,368 @@
+#!/usr/bin/env node
+// Prueba del workflow 13 (orquestador de lotes, #65) en un proyecto efímero (mailhub-prueba-13-<hex>) levantado desde
+// el docker-compose.yml real con perfil av y sin puertos publicados: Postgres con las migraciones aplicadas por
+// scripts/migrate.ps1, n8n con 09 y 13 del repo y ClamAV. Los adjuntos son textos fake generados dentro del contenedor
+// de n8n. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
+// Uso (Windows, Docker Desktop): node tests/av/probar-13.js [--semilla <volumen de firmas>] [--salida <archivo.txt>]
+'use strict';
+
+const { execFile, spawnSync } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
+const WORKFLOW = path.join(RAIZ, 'workflows', '13-orquestador-lotes.json');
+const PROYECTO = `mailhub-prueba-13-${crypto.randomBytes(3).toString('hex')}`;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-13-'));
+const ENV = path.join(TMP, 'prueba.env');
+const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
+const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, rest: `${PROYECTO}-clamav-rest-1` };
+const ID = { w09: 'mhAntivirusAdj09', w13: 'mhOrquestaLote13', presupuesto: 'mhOrquestaPres13', orden: 'mhOrquestaOrdn13', fase10: 'mhPruebaFase10x1' };
+const DIR = '/home/node/.n8n-files/prueba-13';
+const CUENTA = 'prueba.lotes@example.test';
+const LEASE = 'orquestador_lotes';
+
+const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
+const SEMILLA = argumento('--semilla');
+const SALIDA = argumento('--salida');
+
+let fallos = 0;
+const lineas = [];
+function log(texto = '') {
+  const limpio = String(texto).split(TMP).join('<tmp>').split(RAIZ).join('<repo>');
+  lineas.push(limpio);
+  console.log(limpio);
+}
+function ok(condicion, texto, detalle) {
+  if (!condicion) fallos++;
+  log(`${condicion ? 'ok   ' : 'FALLO'} ${texto}${detalle !== undefined && detalle !== '' ? `: ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
+}
+const segundos = (t) => ((Date.now() - t) / 1000).toFixed(1);
+
+function ejecutar(cmd, args, { entrada, tiempo = 0 } = {}) {
+  return new Promise((resolver) => {
+    const hijo = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: tiempo, windowsHide: true },
+      (error, stdout, stderr) => resolver({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: stderr || '' }));
+    if (entrada !== undefined) hijo.stdin.end(entrada);
+  });
+}
+const docker = (args, opciones) => ejecutar('docker', args, opciones);
+const compose = (args, opciones) => docker(['compose', '--project-directory', RAIZ, '-f', COMPOSE, '-f', OVERRIDE,
+  '--env-file', ENV, '-p', PROYECTO, '--profile', 'av', ...args], opciones);
+
+async function sql(texto, usuario = 'prueba') {
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
+  return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
+}
+async function valor(texto, usuario) {
+  const r = await sql(texto, usuario);
+  if (!r.ok) throw new Error(`SQL (${usuario || 'prueba'}): ${r.err}\n${texto}`);
+  return r.out;
+}
+const filas = async (texto, usuario) => JSON.parse(await valor(`SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, usuario));
+const lit = (obj) => `$j$${JSON.stringify(obj)}$j$::jsonb`;
+
+// Adjuntos fake: textos distintos (sin deduplicación) en ~/.n8n-files/prueba-13, registrados en correos de 10.
+let ARCHIVOS = [];
+let usados = 0;
+let secuencia = 0;
+async function pendientes(n) {
+  const ids = [];
+  for (let k = 0; k < n; k += 10) {
+    const lote = ARCHIVOS.slice(usados, usados + Math.min(10, n - k));
+    usados += lote.length;
+    secuencia++;
+    const email = Number(await valor(`INSERT INTO mail.emails (provider, account, message_id, from_addr, subject, body_text, has_attachments, received_at)
+      VALUES ('gmail', '${CUENTA}', 'prueba-13-${secuencia}', 'proveedor@example.test', 'Prueba 13 lote ${secuencia}',
+              'Correo fake de la prueba del orquestador (example.test).', true, now()) RETURNING id;`));
+    await valor(`SELECT mail.register_attachments(${lit({ email_id: email, attachments: lote.map((a, i) => ({ part_index: i, filename: a.n,
+      declared_mime: 'text/plain', size_bytes: a.bytes, sha256: a.sha256, storage_path: `prueba-13/${a.n}` })) })});`, 'mail_app');
+    ids.push(email);
+  }
+  return ids;
+}
+const estados = async () => Object.fromEntries((await filas('SELECT status, count(*)::int AS n FROM mail.attachments GROUP BY status'))
+  .sort((a, b) => a.status.localeCompare(b.status)).map((x) => [x.status, x.n]));
+const lote = async () => (await filas(`SELECT last_started::text, last_finished::text, lease_until <= now() AS libre, last_stats FROM mail.batch_runs WHERE name = '${LEASE}'`))[0];
+const ejecuciones = async (id) => Number(await valor(`SELECT count(*) FROM public.execution_entity WHERE "workflowId" = '${id}';`));
+
+async function ejecutar13(id = ID.w13, puerto = 5690) {
+  const t = Date.now();
+  const r = await docker(['exec', '-e', `N8N_RUNNERS_BROKER_PORT=${puerto}`, C.n8n, 'n8n', 'execute', `--id=${id}`, '--rawOutput'], { tiempo: 1200000 });
+  const i = r.out.indexOf('{');
+  let datos = null;
+  try { datos = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { datos = null; }
+  const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-800));
+  const runData = datos?.data?.resultData?.runData ?? {};
+  const salidas = (nodo) => (runData[nodo] ?? []).map((run) => run?.data?.main?.[0]?.[0]?.json);
+  const decisiones = salidas('Decidir').filter((d) => d?.accion === 'ejecutar').map((d) => `${d.workflow}:${d.lote}`);
+  return { ms: Date.now() - t, error, runData, salidas, decisiones, cierre: salidas('Cerrar lote')[0] };
+}
+async function importar(nombre, wf) {
+  const archivo = path.join(TMP, `${nombre}.json`);
+  fs.writeFileSync(archivo, JSON.stringify(wf));
+  await docker(['cp', archivo, `${C.n8n}:/tmp/${nombre}.json`]);
+  const r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/tmp/${nombre}.json`]);
+  if (r.status !== 0) throw new Error(`import de ${nombre}: ${r.err}`);
+}
+// Copia de 13 con otro id (se ejecuta sin publicar) y la Config o los nodos cambiados.
+function copia13(id, cambiar) {
+  const wf = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8'));
+  wf.id = id;
+  wf.name = `zz Prueba 13 ${id}`;
+  cambiar((n) => wf.nodes.find((x) => x.name === n));
+  return wf;
+}
+
+const W = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8'));
+const nodo = (n) => W.nodes.find((x) => x.name === n);
+const E = {};
+
+const pasos = {
+  async estructura() {
+    log(`# Prueba del workflow 13 (#65): proyecto ${PROYECTO}`);
+    log('\n## 13 en el repo');
+    const cron = nodo('Cada 15 minutos')?.parameters?.rule?.interval?.[0];
+    ok(W.id === ID.w13 && cron?.field === 'minutes' && cron?.minutesInterval === 15 && nodo('Ejecutar ahora')?.type === 'n8n-nodes-base.manualTrigger',
+      `${ID.w13}: schedule cada 15 min y Ejecutar ahora`, JSON.stringify(cron));
+    const cfg = nodo('Config').parameters.jsCode;
+    ok(/lease: 'orquestador_lotes'/.test(cfg) && /lease_min: 20,/.test(cfg) && /presupuesto_min: 12,/.test(cfg)
+      && /\{ fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 \}/.test(cfg),
+    'Config: lease de 20 min, presupuesto de 12 min y fase 09 con rondas de 50 hasta 200 (plan, seccion 8.1)');
+    const fase = nodo('Ejecutar fase');
+    ok(fase.onError === 'continueRegularOutput' && fase.parameters.options?.waitForSubWorkflow === true && fase.parameters.mode === 'once',
+      'Ejecutar fase espera al sub-workflow y sigue si falla (onError continueRegularOutput)');
+    const pg = W.nodes.filter((n) => n.type === 'n8n-nodes-base.postgres');
+    ok(pg.length === 3 && pg.every((n) => n.credentials?.postgres?.id === 'mailhubPgApp0001'), 'los 3 nodos Postgres usan mail_app (mailhubPgApp0001)');
+    ok(!/av_wait_state/.test(JSON.stringify(W)), '13 no llama a av_wait_state (la alerta horaria de la caida es de 09)');
+  },
+
+  async preparar() {
+    fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
+      'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
+      `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, 'EXECUTIONS_DATA_SAVE_ON_SUCCESS=all', ''].join('\n'));
+    fs.writeFileSync(OVERRIDE, 'services:\n  postgres:\n    ports: !reset []\n  n8n:\n    ports: !reset []\n');
+    const config = await compose(['config', '--format', 'json']);
+    const servicios = JSON.parse(config.out).services;
+    const publicados = Object.entries(servicios).filter(([, s]) => (s.ports || []).length).map(([n]) => n);
+    ok(config.status === 0 && publicados.length === 0, 'proyecto sin puertos publicados', publicados.join(', '));
+    if (SEMILLA) {
+      const vol = `${PROYECTO}_clam_db`;
+      await docker(['volume', 'create', '--label', `com.docker.compose.project=${PROYECTO}`, '--label', 'com.docker.compose.volume=clam_db', vol]);
+      const r = await docker(['run', '--rm', '-v', `${SEMILLA}:/de:ro`, '-v', `${vol}:/a`, '--entrypoint', 'cp', servicios.clamd.image, '-a', '/de/.', '/a/']);
+      ok(r.status === 0, `firmas copiadas de ${SEMILLA} (sin descarga)`, r.err);
+    }
+  },
+
+  async levantar() {
+    log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)');
+    const t = Date.now();
+    const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
+    ok(up.status === 0, `stack efimero healthy en ${segundos(t)} s`, up.status === 0 ? '' : up.err.slice(-1500));
+    if (up.status !== 0) throw new Error('no arranco');
+  },
+
+  async migrar() {
+    log('\n## Migraciones con scripts/migrate.ps1 -Container');
+    const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
+      '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
+    ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && /Aplicada 004-antivirus-reenvios/.test(r.out), 'aplica 001 y 004 (y las siguientes)', r.status ? r.out + r.err : '');
+    await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal');`);
+  },
+
+  async prepararN8n() {
+    log('\n## n8n: credencial de mail_app, 09 publicado, 13 y adjuntos fake (dentro del contenedor)');
+    await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
+    const creds = path.join(TMP, 'creds.json');
+    fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
+      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+    await docker(['cp', creds, `${C.n8n}:/tmp/creds-13.json`]);
+    let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-13.json']);
+    ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
+    await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-13.json']);
+    const errores = [];
+    for (const archivo of ['09-antivirus-adjuntos.json', '13-orquestador-lotes.json']) {
+      r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${archivo}`]);
+      if (r.status !== 0) errores.push(`${archivo}: ${r.err}`);
+    }
+    r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w09}`]);
+    if (r.status !== 0) errores.push(`publish ${ID.w09}: ${r.err}`);
+    ok(errores.length === 0, '09 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (13 se ejecuta sin publicar)', errores.join('\n'));
+
+    const generar = "const fs=require('fs'),c=require('crypto');const d=process.argv[1];fs.mkdirSync(d,{recursive:true});const o=[];"
+      + "for(let i=1;i<=Number(process.argv[2]);i++){const n='f'+String(i).padStart(3,'0')+'.txt';"
+      + "const b=Buffer.from('Adjunto fake '+i+' de la prueba del orquestador 13 (example.test)\\n');fs.writeFileSync(d+'/'+n,b);"
+      + "o.push({n,bytes:b.length,sha256:c.createHash('sha256').update(b).digest('hex')});}console.log(JSON.stringify(o));";
+    r = await docker(['exec', '-u', 'node', C.n8n, 'node', '-e', generar, DIR, '320']);
+    ARCHIVOS = r.status === 0 ? JSON.parse(r.out) : [];
+    ok(ARCHIVOS.length === 320 && new Set(ARCHIVOS.map((a) => a.sha256)).size === 320, `320 adjuntos fake distintos en ${DIR}`, r.err);
+  },
+
+  async leaseOcupado() {
+    log('\n## Lease ocupado: 13 termina sin hacer nada');
+    await pendientes(230);
+    ok(await valor(`SELECT mail.try_lease('${LEASE}', 20);`, 'mail_app') === 't', 'otra ejecucion toma el lease orquestador_lotes (20 min)');
+    const antes = await lote();
+    const r = await ejecutar13();
+    const despues = await lote();
+    ok(!r.error && r.salidas('Tomar lease')[0]?.tomado === false && !r.runData['Preparar lote'] && !r.runData['Ejecutar fase'],
+      'try_lease devuelve false y 13 termina en ¿Lease tomado? sin contar ni llamar a 09', r.error || JSON.stringify(r.salidas('Tomar lease')));
+    ok(JSON.stringify(await estados()) === '{"pending":230}' && await ejecuciones(ID.w09) === 0
+      && despues.last_started === antes.last_started && despues.last_finished === null,
+    'los 230 adjuntos siguen pending, 09 no se ejecuto y batch_runs no cambia', JSON.stringify({ antes, despues }));
+    await valor(`UPDATE mail.batch_runs SET lease_until = now() - interval '1 second' WHERE name = '${LEASE}';`);
+  },
+
+  async dosALaVez() {
+    log('\n## Dos ejecuciones a la vez con 230 pendientes: una trabaja (rondas de 50 hasta 200) y la otra no hace nada');
+    const [a, b] = await Promise.all([ejecutar13(ID.w13, 5690), ejecutar13(ID.w13, 5691)]);
+    const [gana, pierde] = a.runData['Preparar lote'] ? [a, b] : [b, a];
+    const inicio = (r, n) => r.runData[n]?.[0]?.startTime;
+    ok(!a.error && !b.error && gana.runData['Preparar lote'] && !pierde.runData['Preparar lote'] && pierde.salidas('Tomar lease')[0]?.tomado === false,
+      'exactamente una toma el lease; la otra termina sin hacer nada', a.error || b.error || '');
+    const solapadas = inicio(pierde, 'Tomar lease') >= inicio(gana, 'Tomar lease') && inicio(pierde, 'Tomar lease') <= inicio(gana, 'Cerrar lote');
+    ok(solapadas, 'la segunda intento tomar el lease mientras la primera trabajaba',
+      `gana ${inicio(gana, 'Tomar lease')}-${inicio(gana, 'Cerrar lote')}, pierde ${inicio(pierde, 'Tomar lease')}`);
+    ok(gana.decisiones.join(',') === Array(4).fill(`${ID.w09}:50`).join(',') && await ejecuciones(ID.w09) === 4,
+      '09 se llama 4 veces con lote 50', gana.decisiones.join(','));
+    ok(JSON.stringify(await estados()) === '{"clean":200,"pending":30}', 'limite de la fase: 200 clean y 30 siguen pending para el siguiente lote', JSON.stringify(await estados()));
+    const l = await lote();
+    const f = l.last_stats?.fases?.['09'];
+    ok(l.last_finished !== null && l.libre === true && f?.rondas === 4 && f.pedidos === 200 && f.motivo === 'limite_fase' && f.pendientes === 30
+      && f.pendientes_al_empezar === 230 && JSON.stringify(f.veredictos) === '{"clean":200}' && Number.isInteger(l.last_stats.duracion_s),
+    `batch_runs: last_finished, lease suelto y last_stats por fase (en ${(gana.ms / 1000).toFixed(1)} s)`, JSON.stringify(l));
+    E.ultimo = l;
+  },
+
+  async siguienteLote() {
+    log('\n## Siguiente lote: toma lo que quedo');
+    const r = await ejecutar13();
+    const l = await lote();
+    const f = l.last_stats?.fases?.['09'];
+    ok(!r.error && r.decisiones.join(',') === `${ID.w09}:30` && JSON.stringify(await estados()) === '{"clean":230}',
+      'una ronda de 30 y los 230 quedan clean', r.error || r.decisiones.join(','));
+    ok(f?.rondas === 1 && f.pedidos === 30 && f.motivo === 'sin_trabajo' && f.pendientes === 0 && JSON.stringify(f.veredictos) === '{"clean":30}'
+      && l.last_started > E.ultimo.last_started && l.last_finished > E.ultimo.last_finished,
+    'last_stats del lote nuevo: 1 ronda, 30 pedidos, sin_trabajo (veredictos solo de este lote)', JSON.stringify(l.last_stats));
+  },
+
+  async presupuesto() {
+    log('\n## Presupuesto agotado (copia de 13 con 3 s de presupuesto y una fase 10 de prueba detras)');
+    await importar('fase10', {
+      id: ID.fase10, name: 'zz Prueba 13 fase 10', active: false, settings: { executionOrder: 'v1' },
+      nodes: [
+        { id: '13f00000-0000-4000-8000-000000000001', name: 'Llamado desde 13', type: 'n8n-nodes-base.executeWorkflowTrigger', typeVersion: 1.1,
+          position: [0, 0], parameters: { inputSource: 'passthrough' } },
+        { id: '13f00000-0000-4000-8000-000000000002', name: 'Nada', type: 'n8n-nodes-base.code', typeVersion: 2, position: [240, 0],
+          parameters: { jsCode: 'return [{ json: { fase10: true, lote: $input.first().json.lote } }];' } },
+      ],
+      connections: { 'Llamado desde 13': { main: [[{ node: 'Nada', type: 'main', index: 0 }]] } },
+    });
+    const pub = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.fase10}`]);
+    ok(pub.status === 0, `fase 10 de prueba (${ID.fase10}) publicada: no reserva nada`, pub.err);
+    const fase10 = "{ fase: '10', workflow: 'mhPruebaFase10x1', desde: 'clean', hacia: 'extracting', lote: 50, max: 200 },";
+    // Tras la primera ronda, 3,5 s de espera para pasar del presupuesto de 3 s sin depender de lo que tarde 09.
+    await importar('13-presupuesto', copia13(ID.presupuesto, (n) => {
+      n('Config').parameters.jsCode = n('Config').parameters.jsCode.replace('presupuesto_min: 12,', 'presupuesto_min: 0.05,')
+        .replace("hacia: 'scanning', lote: 50, max: 200 },", `hacia: 'scanning', lote: 50, max: 200 },\n      ${fase10}`);
+      n('Tras la fase').parameters.jsCode = `const fin = Date.now() + 3500;\nwhile (Date.now() < fin);\n${n('Tras la fase').parameters.jsCode}`;
+    }));
+    await pendientes(60);
+    const r = await ejecutar13(ID.presupuesto);
+    const l = await lote();
+    const [f9, f10] = [l.last_stats?.fases?.['09'], l.last_stats?.fases?.['10']];
+    ok(!r.error && r.decisiones.join(',') === `${ID.w09}:50` && JSON.stringify(await estados()) === '{"clean":280,"pending":10}',
+      'la ronda empezada termina (50 clean) y no empieza otra: 10 siguen pending', r.error || `${r.decisiones.join(',')} ${JSON.stringify(await estados())}`);
+    ok(f9?.rondas === 1 && f9.motivo === 'presupuesto' && f9.pendientes === 10 && f10?.rondas === 0 && f10.motivo === 'presupuesto'
+      && await ejecuciones(ID.fase10) === 0 && l.libre === true,
+    'last_stats: 09 y la fase 10 paran por presupuesto; la fase 10 no se llama', JSON.stringify(l.last_stats));
+  },
+
+  async ordenYSinAvance() {
+    log('\n## Fases en orden y parada sin avance (copia de 13 con la fase 10 de prueba)');
+    const fase10 = "{ fase: '10', workflow: 'mhPruebaFase10x1', desde: 'clean', hacia: 'extracting', lote: 50, max: 200 },";
+    await importar('13-orden', copia13(ID.orden, (n) => {
+      n('Config').parameters.jsCode = n('Config').parameters.jsCode
+        .replace("hacia: 'scanning', lote: 50, max: 200 },", `hacia: 'scanning', lote: 50, max: 200 },\n      ${fase10}`);
+    }));
+    const r = await ejecutar13(ID.orden);
+    const l = await lote();
+    const [f9, f10] = [l.last_stats?.fases?.['09'], l.last_stats?.fases?.['10']];
+    ok(!r.error && r.decisiones.join(',') === `${ID.w09}:10,${ID.fase10}:50`, 'primero 09 (10 pendientes) y despues la fase 10 (lote 50)', r.error || r.decisiones.join(','));
+    ok(r.salidas('Ejecutar fase').some((x) => x?.fase10 === true && x.lote === 50), 'la fase 10 recibe {lote: 50}', JSON.stringify(r.salidas('Ejecutar fase')));
+    ok(f9?.motivo === 'sin_trabajo' && f9.rondas === 1 && f10?.rondas === 1 && f10.motivo === 'sin_avance' && f10.pendientes === 290,
+      'la fase 10 no reduce lo pendiente: para tras una ronda (sin_avance) en vez de repetir hasta 200', JSON.stringify(l.last_stats));
+  },
+
+  async antivirusCaido() {
+    log('\n## Antivirus caido (clamav-rest parado): 09 lo anota y 13 no insiste');
+    await pendientes(5);
+    const parar = await docker(['stop', '-t', '5', C.rest]);
+    ok(parar.status === 0, 'clamav-rest parado', parar.err);
+    let r = await ejecutar13();
+    let l = await lote();
+    let f = l.last_stats?.fases?.['09'];
+    const alertas = async () => Number(await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus_no_disponible';"));
+    ok(!r.error && r.decisiones.join(',') === `${ID.w09}:5` && f?.rondas === 1 && f.motivo === 'antivirus_en_espera' && f.pendientes === 5,
+      'una ronda: 09 marca el antivirus caido y 13 para (antivirus_en_espera)', r.error || JSON.stringify(l.last_stats));
+    ok(await valor("SELECT count(*) || ' ' || max(attempts) FROM mail.attachments WHERE status = 'pending';") === '5 0' && await alertas() === 1,
+      'los 5 siguen pending sin gastar intentos y hay una alerta antivirus_no_disponible');
+    r = await ejecutar13();
+    l = await lote();
+    f = l.last_stats?.fases?.['09'];
+    ok(!r.error && f?.rondas === 1 && f.motivo === 'antivirus_en_espera' && await alertas() === 1,
+      'dentro de la espera: una ronda (09 sale sin consultar) y sin alerta nueva', r.error || JSON.stringify(l.last_stats));
+  },
+
+  async cierreAjeno() {
+    log('\n## Cerrar lote no pisa el lease de otra ejecucion');
+    const consulta = nodo('Cerrar lote').parameters.query;
+    const antes = await lote();
+    const ajeno = { lease: LEASE, inicio: '2000-01-01 00:00:00+00', stats: {} };
+    const r = await sql(consulta.split('$1::jsonb').join(lit(ajeno)), 'mail_app');
+    ok(r.ok && r.out === '' && JSON.stringify(await lote()) === JSON.stringify(antes), 'con un inicio que no es el last_started actual no actualiza nada', r.err || r.out);
+  },
+};
+
+async function limpiar() {
+  log('\n## Limpieza');
+  const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
+  const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+  for (const v of vols) await docker(['volume', 'rm', v]);
+  const quedan = [
+    ...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['volume', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['network', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+  ].filter(Boolean);
+  ok(down.status === 0 && quedan.length === 0, `sin contenedores, redes ni volumenes de ${PROYECTO} (${vols.length} volumenes borrados)`, quedan.join(', '));
+  fs.rmSync(TMP, { recursive: true, force: true });
+}
+
+async function main() {
+  const t = Date.now();
+  let interrumpido = false;
+  process.on('SIGINT', () => { interrumpido = true; log('Interrumpido: limpiando...'); });
+  try {
+    for (const [nombre, paso] of Object.entries(pasos)) {
+      if (interrumpido) break;
+      try { await paso(); } catch (error) {
+        ok(false, `paso ${nombre}`, error.stack || error);
+        if (['preparar', 'levantar', 'migrar', 'prepararN8n'].includes(nombre)) break;
+      }
+    }
+  } finally {
+    await limpiar();
+  }
+  log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${segundos(t)} s)`);
+  if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
+  process.exit(fallos === 0 ? 0 : 1);
+}
+
+if (spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8' }).status !== 0) {
+  console.error('Docker no responde');
+  process.exit(1);
+}
+main();
