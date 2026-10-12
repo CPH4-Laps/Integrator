@@ -1,0 +1,21 @@
+# Evidencia issue #48 paso 14
+# Comando: QA CP-48-12 paso 2: mail_reader en el stack real
+# Fecha: 2026-10-12 12:28:37 -05:00
+# Rama: HEAD  Commit: d6a4675
+# Secretos y correos fuera de example.* enmascarados.
+
+PR #200. CP-48-12 paso 2 en el stack real, tras aplicar la 004 (paso 11). Superusuario solo para SET ROLE; todo se ejecuta como mail_reader.
+(psql escribe los ERROR por stderr: el orden de las lineas puede mezclarse con los \echo)
+
+SET
+-- SELECT * FROM mail.av_service
+-- SELECT mail.reuse_clean_scan(1)
+ERROR:  permission denied for table av_service
+-- SELECT mail.check_av_signatures(...)
+ERROR:  permission denied for function reuse_clean_scan
+ERROR:  permission denied for function check_av_signatures
+-- UPDATE mail.attachments SET status = clean WHERE false
+-- SELECT mail.finish_scan / av_report / av_wait_state / attachment_neutralized
+ERROR:  permission denied for table attachments
+ERROR:  permission denied for function av_wait_state
+ERROR:  permission denied for function attachment_neutralized

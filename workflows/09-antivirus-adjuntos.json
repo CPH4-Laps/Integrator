@@ -1,0 +1,1072 @@
+{
+  "id": "mhAntivirusAdj09",
+  "name": "09 Antivirus de adjuntos",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "9a090000-0000-4000-8000-000000000001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -460
+      ],
+      "parameters": {
+        "width": 1000,
+        "height": 440,
+        "content": "## 09 Antivirus de adjuntos (fail-closed)\nLo llama 13 (o «Ejecutar ahora»). Reserva hasta `lote` adjuntos `pending` (pasan a `scanning`), lee el binario de `~/.n8n-files/<storage_path>`, comprueba tamaño y `sha256` contra lo registrado y lo envía a `clamav-rest` de uno en uno.\n- **Solo es `clean`** con HTTP 200 + `success === true` + `is_infected === false`. El trigger de la 001 impide `clean` sin pasar por `scanning`.\n- **Antivirus caído** (sin respuesta a `GET /api/v1/version`): no reserva nada, ningún adjunto gasta intentos y la siguiente comprobación espera 5, 10, 20, 40 y luego 60 min (`mail.av_service`). Alerta `antivirus_no_disponible` como mucho una por hora.\n- Las llamadas a clamav-rest van con `Connection: close` (sin reutilizar conexiones). Si corta la conexión antes de responder (`EPIPE`, `ECONNRESET`, `socket hang up`; #231), el archivo se reenvía una vez por una conexión nueva sin gastar el intento.\n- Sin respuesta o 5xx al escanear: si clamav-rest sigue sin responder es una caída (vuelve a `pending` sin gastar el intento); si responde, cuenta como fallo del archivo y al intento `max_intentos` pasa a `error`.\n- 0 bytes: `clean`/`empty` sin consultar al antivirus. Sin binario o con tamaño/hash distinto → `error`.\n- Mismo `sha256` limpio hace < 24 h → `clean`/`dedupe_24h` sin reescanear (`mail.reuse_clean_scan`).\n- Firmas: si la base tiene más de `firmas_max_dias`, alerta `antivirus_firmas_desactualizadas` (una cada 24 h).\n- La rama de abajo corre después (orden v1, de arriba abajo): sobrescribe con 0 bytes los binarios `infected`/`blocked` (D15) y lo anota. Si varios adjuntos comparten archivo (08 lo nombra por `sha256`), el contenido y el veredicto son los mismos: vaciarlo es correcto para todos.\nLos ajustes están en el nodo **Config**. Plan: docs/plan-adjuntos-ia.md, sección 7.3."
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000002",
+      "name": "Ejecutar ahora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000003",
+      "name": "Llamado desde el orquestador",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000004",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Ajustes de 09. El orquestador (13) puede pasar {lote}.\nconst entrada = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    // Adjuntos por ejecución (1-200). Cada binario leído se copia al almacén de binarios de n8n mientras dura la ejecución.\n    lote: Math.min(Math.max(Math.trunc(Number(entrada.lote)) || 50, 1), 200),\n    firmas_max_dias: 3,\n    // Fallos atribuibles al archivo antes de pasar a error. Una caída del antivirus no gasta intentos.\n    max_intentos: 5,\n    // Con el antivirus caído, minutos hasta la siguiente comprobación: base * 2^(fallos-1), hasta el máximo.\n    espera_base_min: 5,\n    espera_max_min: 60,\n    base: '/home/node/.n8n-files/',\n  },\n}];"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000005",
+      "name": "Versión del antivirus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://clamav-rest:8080/api/v1/version",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Connection",
+              "value": "close"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000006",
+      "name": "Leer versión",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst r = $input.first().json;\nconst version = r.statusCode === 200 && r.body?.success === true && typeof r.body?.data?.version === 'string'\n  ? r.body.data.version.trim().slice(0, 200)\n  : null;\n// \"ClamAV 1.5.4/28150/Sun Oct 11 06:26:01 2026\": motor / versión de la base / fecha de la base (UTC).\nconst MESES = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };\nconst m = version && /\\/\\d+\\/\\w{3} (\\w{3}) +(\\d{1,2}) (\\d{2}):(\\d{2}):(\\d{2}) (\\d{4})$/.exec(version);\nconst fecha = m && MESES[m[1]] !== undefined\n  ? new Date(Date.UTC(Number(m[6]), MESES[m[1]], Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])))\n  : null;\nreturn [{\n  json: {\n    av_engine: version,\n    db_date: fecha ? fecha.toISOString() : null,\n    max_age_days: cfg.firmas_max_dias,\n    base_min: cfg.espera_base_min,\n    max_min: cfg.espera_max_min,\n    error: version ? null : String(r.error?.message ?? r.error ?? `HTTP ${r.statusCode}`).slice(0, 300),\n  },\n}];"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000007",
+      "name": "Registrar estado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Anota si clamav-rest responde (mail.av_report: caída, espera creciente y alerta como mucho una por hora) y,\n-- si responde, la edad de las firmas.\nSELECT mail.av_report(jsonb_build_object('ok', ($1::jsonb)->>'av_engine' IS NOT NULL, 'error', ($1::jsonb)->>'error',\n                                         'base_min', ($1::jsonb)->'base_min', 'max_min', ($1::jsonb)->'max_min')) AS servicio,\n       CASE WHEN ($1::jsonb)->>'av_engine' IS NULL THEN NULL ELSE mail.check_av_signatures($1::jsonb) END AS firmas;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000008",
+      "name": "Reservar adjuntos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1760,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.id, c.email_id, c.size_bytes::text AS size_bytes, c.sha256, c.storage_path, c.attempts,\n       EXISTS (SELECT 1 FROM mail.attachments o\n                WHERE o.sha256 = c.sha256 AND o.size_bytes = c.size_bytes AND o.id <> c.id\n                  AND o.status IN ('clean', 'extracting', 'extracted', 'skipped')\n                  AND o.av_scanned_at > now() - interval '24 hours') AS reutilizable\n  FROM mail.claim_attachments('pending', 'scanning', $1::int) c\n ORDER BY c.id;",
+        "options": {
+          "queryReplacement": "={{ $('Config').first().json.lote }}"
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000009",
+      "name": "Preparar lectura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "jsCode": "// storage_path es relativa a ~/.n8n-files. La tabla ya impide rutas absolutas, \"\\\\\" y \"..\", y aquí además se\n// descartan los comodines (el nodo de lectura usa patrones glob). Las que no pasan quedan en \"error\" en Clasificar.\nconst cfg = $('Config').first().json;\nconst RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;\nreturn $input.all()\n  .filter((item) => item.json.id && RUTA.test(item.json.storage_path ?? ''))\n  .map((item) => ({ json: { id: item.json.id, ruta: cfg.base + item.json.storage_path } }));"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000010",
+      "name": "Leer adjunto",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.ruta || '/home/node/.n8n-files/.09-sin-adjuntos' }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000011",
+      "name": "Medir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        0
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "jsCode": "// Tamaño exacto en bytes (fileSize es un texto aproximado). El nodo Crypto calcula el sha256 pero no conserva el binario.\nconst items = $input.all();\nconst salida = [];\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  const bytes = item.binary?.data ? (await this.helpers.getBinaryDataBuffer(i, 'data')).length : null;\n  salida.push({ json: { ...item.json, bytes }, binary: item.binary });\n}\nreturn salida;"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000012",
+      "name": "Calcular sha256",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "dataPropertyName": "sha256_disco",
+        "encoding": "hex"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000013",
+      "name": "Clasificar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Decide qué hacer con cada adjunto reservado. Todo adjunto reservado sale de aquí con una acción, aunque no se\n// haya podido leer: nunca se queda en \"scanning\".\nconst cfg = $('Config').first().json;\nconst motor = $('Leer versión').first().json.av_engine;\nconst VACIO = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';\n\nconst leidos = new Map();\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  let origen;\n  try { origen = $('Preparar lectura').itemMatching(i)?.json; } catch { origen = null; }\n  if (!origen?.id) continue;\n  const medido = $('Medir').itemMatching(i);\n  if (medido?.binary?.data && typeof medido.json.bytes === 'number') {\n    leidos.set(String(origen.id), { bytes: medido.json.bytes, sha256: items[i].json.sha256_disco, binary: medido.binary });\n  } else if (!leidos.has(String(origen.id))) {\n    const error = items[i].json.error ?? medido?.json?.error;\n    leidos.set(String(origen.id), { error: String(error?.message ?? error ?? 'no se pudo leer').slice(0, 300) });\n  }\n}\n\nconst cerrar = (fila, status, extra = {}) => ({ json: { accion: 'cerrar', cierre: { id: fila.id, status, av_engine: motor, ...extra } } });\nconst salida = [];\nfor (const { json: fila } of $('Reservar adjuntos').all()) {\n  if (!fila.id) continue;\n  const leido = leidos.get(String(fila.id));\n  if (!leido?.binary) {\n    salida.push(cerrar(fila, 'error', { reason: 'sin_binario', error: leido?.error ?? 'el binario no está en disco o storage_path no es válida' }));\n  } else if (leido.bytes !== Number(fila.size_bytes) || leido.sha256 !== fila.sha256) {\n    salida.push(cerrar(fila, 'error', { reason: 'integridad',\n      error: `en disco ${leido.bytes} bytes y sha256 ${leido.sha256}; registrado ${fila.size_bytes} bytes y ${fila.sha256}` }));\n  } else if (leido.bytes === 0 && leido.sha256 === VACIO) {\n    // Un archivo vacío no puede contener nada: se decide aquí, sin depender de lo que conteste clamav-rest.\n    salida.push(cerrar(fila, 'clean', { reason: 'empty' }));\n  } else if (fila.reutilizable === true) {\n    salida.push({ json: { accion: 'reutilizar', id: fila.id, attempts: fila.attempts } });\n  } else {\n    salida.push({ json: { accion: 'escanear', id: fila.id, attempts: fila.attempts }, binary: leido.binary });\n  }\n}\nreturn salida;"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000014",
+      "name": "Según la acción",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3080,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000009-0000-4000-8000-000000000001",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "escanear",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "escanear"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000009-0000-4000-8000-000000000002",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "reutilizar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reutilizar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000009-0000-4000-8000-000000000003",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cerrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cerrar"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000015",
+      "name": "Escanear",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3320,
+        -160
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://clamav-rest:8080/api/v1/scan",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "FILES",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Connection",
+              "value": "close"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 150000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000016",
+      "name": "Veredicto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4200,
+        -160
+      ],
+      "parameters": {
+        "jsCode": "// Mapeo de la sección 7.3 del plan. Fail-closed: solo es \"clean\" con HTTP 200 + success === true +\n// is_infected === false (y sin firmas); cualquier otra respuesta no lo es. Sin respuesta o 5xx queda \"ambiguo\":\n// Resolver decide si es una caída del antivirus o un fallo del archivo. Los archivos con la conexión cortada toman la\n// respuesta de «Reintentar escaneo» (#231).\nconst cfg = $('Config').first().json;\nconst motor = $('Leer versión').first().json.av_engine;\nconst describir = (v) => (v == null ? '' : typeof v === 'string' ? v : (v.message ?? JSON.stringify(v)));\n\nconst enviados = $('Según la acción').all(0);\nconst recuperados = $('Recuperar binario').all();\nconst reintentos = new Map();\nif (!recuperados[0]?.json.sin_cortes) $input.all().forEach((item, k) => reintentos.set(recuperados[k].json.indice, item.json));\n\nreturn $('Escanear').all().map((item, i) => {\n  const { id, attempts } = enviados[item.pairedItem?.item ?? i].json;\n  const r = reintentos.get(i) ?? item.json;\n  const http = Number(r.statusCode ?? 0);\n  const cuerpo = r.body && typeof r.body === 'object' ? r.body : null;\n  const lista = cuerpo?.success === true && Array.isArray(cuerpo.data?.result) ? cuerpo.data.result : null;\n  const res = lista?.length === 1 ? lista[0] : null;\n  const cerrar = (status, extra = {}) => ({ json: { cierre: { id, status, av_engine: motor, ...extra } } });\n\n  if (http === 200 && res?.is_infected === false && (res.viruses ?? []).length === 0) return cerrar('clean');\n  if (http === 200 && res?.is_infected === true) {\n    const firmas = (Array.isArray(res.viruses) ? res.viruses : []).map(String).filter(Boolean);\n    const firma = (firmas.join(', ') || 'firma desconocida').slice(0, 200);\n    const reales = firmas.filter((f) => !/^Heuristics\\.(Encrypted|Limits\\.Exceeded)/.test(f));\n    if (reales.length || !firmas.length) {\n      const macros = reales.length > 0 && reales.every((f) => f.startsWith('Heuristics.OLE2.ContainsMacros'));\n      return cerrar('infected', { av_signature: firma, reason: macros ? 'macros' : 'firma' });\n    }\n    return cerrar('unscannable', { av_signature: firma,\n      reason: firmas.some((f) => f.startsWith('Heuristics.Encrypted')) ? 'encrypted' : 'limits_exceeded' });\n  }\n  if (http === 413) return cerrar('unscannable', { reason: 'too_large', error: 'clamav-rest: 413' });\n\n  const detalle = (http ? `HTTP ${http} ${describir(cuerpo?.data?.error ?? r.body)}` : describir(r.error) || 'sin respuesta').slice(0, 450);\n  if (!http || http >= 500) return { json: { ambiguo: { id, attempts, detalle } } };\n  const error = `respuesta inesperada del antivirus: ${detalle}`.slice(0, 500);\n  return Number(attempts) >= cfg.max_intentos\n    ? cerrar('error', { reason: 'escaneo_fallido', error: `${error} (intento ${attempts})` })\n    : cerrar('pending', { error });\n});"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000017",
+      "name": "Reutilizar veredicto",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3320,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.reuse_clean_scan($1::bigint) AS reutilizado;",
+        "options": {
+          "queryReplacement": "={{ $json.id }}",
+          "queryBatching": "independently"
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000018",
+      "name": "Sin reutilizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Si entre la reserva y ahora desapareció el escaneo limpio de referencia, vuelve a pending sin gastar el intento\n// (no es culpa del archivo ni del antivirus) y se escanea en la próxima ejecución.\nreturn $input.all().flatMap((item, i) => {\n  if (item.json.reutilizado === true) return [];\n  const { id } = $('Clasificar').itemMatching(i).json;\n  return [{ json: { cierre: { id, status: 'deferred', outage: false, error: 'no se pudo reutilizar el veredicto previo' } } }];\n});"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000019",
+      "name": "Cerrar adjunto",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        4860,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- finish_scan: \"deferred\" vuelve a pending sin gastar intento; el resto, mail.finish_attachment.\nSELECT mail.finish_scan($1::jsonb);",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.cierre) }}",
+          "queryBatching": "independently"
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000020",
+      "name": "Por neutralizar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        520
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- infected (de este lote o de antes) y blocked (de 08) que aún tienen binario en disco.\nSELECT id, storage_path FROM mail.attachments\n WHERE status IN ('infected', 'blocked') AND storage_path IS NOT NULL\n ORDER BY id\n LIMIT 200;",
+        "options": {}
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000021",
+      "name": "Preparar vaciado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        520
+      ],
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;\nconst salida = [];\nfor (const { json: fila } of $input.all()) {\n  if (!fila.id || !RUTA.test(fila.storage_path ?? '')) continue;\n  salida.push({\n    json: { id: fila.id, ruta: cfg.base + fila.storage_path },\n    binary: { data: await this.helpers.prepareBinaryData(Buffer.alloc(0), 'neutralizado') },\n  });\n}\nreturn salida;"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000022",
+      "name": "Sobrescribir con 0 bytes",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        520
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.ruta }}",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000023",
+      "name": "Solo los escritos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        520
+      ],
+      "parameters": {
+        "jsCode": "// Si no se pudo escribir, storage_path se queda y se reintenta en la próxima ejecución.\nreturn $input.all().flatMap((item, i) => (item.json.error ? [] : [{ json: { id: $('Preparar vaciado').itemMatching(i).json.id } }]));"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000024",
+      "name": "Anotar neutralizado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        520
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.attachment_neutralized($1::bigint) AS neutralizado;",
+        "options": {
+          "queryReplacement": "={{ $json.id }}",
+          "queryBatching": "independently"
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000025",
+      "name": "Estado del antivirus",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- wait = true: el antivirus está caído y aún no toca volver a comprobarlo.\nSELECT mail.av_wait_state() AS estado;",
+        "options": {}
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000026",
+      "name": "Toca comprobar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Antivirus caído y dentro de la espera: no se consulta clamav-rest ni se reserva nada (ningún intento gastado).\nreturn $input.first()?.json?.estado?.wait === true ? [] : [{ json: {} }];"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000027",
+      "name": "Disponible",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Solo se reservan adjuntos si clamav-rest respondió a la versión.\nreturn $input.first()?.json?.servicio?.available === true ? [{ json: {} }] : [];"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000028",
+      "name": "Comprobar de nuevo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4420,
+        -160
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "http://clamav-rest:8080/api/v1/version",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Connection",
+              "value": "close"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000029",
+      "name": "Resolver",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4640,
+        -160
+      ],
+      "parameters": {
+        "jsCode": "// Sin respuesta o 5xx al escanear: si clamav-rest tampoco responde ahora a la versión, es una caída (el adjunto\n// vuelve a pending sin gastar el intento y el antivirus queda marcado caído); si responde, el fallo es del\n// archivo y cuenta para max_intentos.\nconst cfg = $('Config').first().json;\nconst r = $input.first().json;\nconst vivo = r.statusCode === 200 && r.body?.success === true;\nreturn $('Veredicto').all().map(({ json: v }) => {\n  if (v.cierre) return { json: { cierre: v.cierre } };\n  const { id, attempts, detalle } = v.ambiguo;\n  if (!vivo) {\n    return { json: { cierre: { id, status: 'deferred', outage: true, error: `antivirus no disponible: ${detalle}`.slice(0, 500),\n      base_min: cfg.espera_base_min, max_min: cfg.espera_max_min } } };\n  }\n  const error = `escaneo fallido con el antivirus disponible: ${detalle}`.slice(0, 500);\n  return { json: { cierre: Number(attempts) >= cfg.max_intentos\n    ? { id, status: 'error', reason: 'escaneo_fallido', error: `${error} (intento ${attempts})` }\n    : { id, status: 'pending', error } } };\n});"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000030",
+      "name": "Recuperar binario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3540,
+        -160
+      ],
+      "parameters": {
+        "jsCode": "// clamav-rest cortó la conexión antes de responder (EPIPE, ECONNRESET o socket hang up; #231): el archivo no llegó\n// a escanearse, así que se reenvía una vez por una conexión nueva sin gastar el intento. Si vuelve a fallar, Veredicto\n// y Resolver lo tratan como cualquier escaneo sin respuesta. Sin cortes sale un único aviso sin_cortes: así Veredicto\n// se ejecuta una sola vez, por una de las dos ramas, y antes que la rama de neutralización.\nconst cortada = (r) => !r.statusCode\n  && /EPIPE|ECONNRESET|socket hang up/i.test(typeof r.error === 'string' ? r.error : JSON.stringify(r.error ?? ''));\nconst salida = [];\n$input.all().forEach((item, i) => {\n  if (!cortada(item.json)) return;\n  const origen = $('Clasificar').itemMatching(i);\n  salida.push({ json: { indice: i, id: origen.json.id }, binary: origen.binary, pairedItem: { item: i } });\n});\nreturn salida.length ? salida : [{ json: { sin_cortes: true } }];"
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000031",
+      "name": "Hay que reintentar",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3760,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e0000009-0000-4000-8000-000000000004",
+              "leftValue": "={{ $json.sin_cortes !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9a090000-0000-4000-8000-000000000032",
+      "name": "Reintentar escaneo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3980,
+        -320
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://clamav-rest:8080/api/v1/scan",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "FILES",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Connection",
+              "value": "close"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 150000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Ejecutar ahora": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamado desde el orquestador": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Estado del antivirus",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Por neutralizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Versión del antivirus": {
+      "main": [
+        [
+          {
+            "node": "Leer versión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer versión": {
+      "main": [
+        [
+          {
+            "node": "Registrar estado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar adjuntos": {
+      "main": [
+        [
+          {
+            "node": "Preparar lectura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar lectura": {
+      "main": [
+        [
+          {
+            "node": "Leer adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer adjunto": {
+      "main": [
+        [
+          {
+            "node": "Medir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Medir": {
+      "main": [
+        [
+          {
+            "node": "Calcular sha256",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular sha256": {
+      "main": [
+        [
+          {
+            "node": "Clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar": {
+      "main": [
+        [
+          {
+            "node": "Según la acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Según la acción": {
+      "main": [
+        [
+          {
+            "node": "Escanear",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reutilizar veredicto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escanear": {
+      "main": [
+        [
+          {
+            "node": "Recuperar binario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recuperar binario": {
+      "main": [
+        [
+          {
+            "node": "Hay que reintentar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay que reintentar": {
+      "main": [
+        [
+          {
+            "node": "Reintentar escaneo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Veredicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reintentar escaneo": {
+      "main": [
+        [
+          {
+            "node": "Veredicto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Veredicto": {
+      "main": [
+        [
+          {
+            "node": "Comprobar de nuevo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reutilizar veredicto": {
+      "main": [
+        [
+          {
+            "node": "Sin reutilizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sin reutilizar": {
+      "main": [
+        [
+          {
+            "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Por neutralizar": {
+      "main": [
+        [
+          {
+            "node": "Preparar vaciado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar vaciado": {
+      "main": [
+        [
+          {
+            "node": "Sobrescribir con 0 bytes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sobrescribir con 0 bytes": {
+      "main": [
+        [
+          {
+            "node": "Solo los escritos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo los escritos": {
+      "main": [
+        [
+          {
+            "node": "Anotar neutralizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estado del antivirus": {
+      "main": [
+        [
+          {
+            "node": "Toca comprobar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Toca comprobar": {
+      "main": [
+        [
+          {
+            "node": "Versión del antivirus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar estado": {
+      "main": [
+        [
+          {
+            "node": "Disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disponible": {
+      "main": [
+        [
+          {
+            "node": "Reservar adjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comprobar de nuevo": {
+      "main": [
+        [
+          {
+            "node": "Resolver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver": {
+      "main": [
+        [
+          {
+            "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

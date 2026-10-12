@@ -1,0 +1,38 @@
+# Evidencia issue #48 paso 13
+# Comando: QA CP-48-03, 04 y 06: clamav-rest del stack real con Connection: close
+# Fecha: 2026-10-12 12:28:34 -05:00
+# Rama: HEAD  Commit: d6a4675
+# Secretos y correos fuera de example.* enmascarados.
+
+PR #200. CP-48-03 (ZIP anidado de 12 niveles), CP-48-04 (DOCX de control) y CP-48-06 paso 1 (secuencias de #231 x3) contra clamav-rest del stack real.
+Perfil av levantado solo para #200 (docker compose --profile av up -d freshclam clamd clamav-rest: healthy en 37 s) y parado al terminar.
+Cliente de QA (Node http, Connection: close como las 4 llamadas HTTP de 09) copiado a /tmp/qa48 de mailhub-n8n-1 con scripts/fake-mail/binarios.js; archivos fake en memoria, sin EICAR; /tmp/qa48 borrado al terminar.
+
+PS> docker exec mailhub-n8n-1 node /tmp/qa48/qa48-cliente.js http://clamav-rest:8080
+archivos fake generados en memoria: limpio-24mib 25165824 B, zip-5x24mib 183887 B, zip-30mib-dentro 76468 B, zip-anidado-12 1176 B, limpio-docx 1673 B
+
+## Connection: close (como las 4 llamadas HTTP de 09)
+limpio-24mib -> zip-5x24mib  #1: 200 limpio (1827 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (1459 ms)
+limpio-24mib -> zip-5x24mib  #2: 200 limpio (185 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (429 ms)
+limpio-24mib -> zip-5x24mib  #3: 200 limpio (180 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (390 ms)
+zip-30mib-dentro -> zip-5x24mib  #1: 200 limpio (887 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (379 ms)
+zip-30mib-dentro -> zip-5x24mib  #2: 200 limpio (8 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (393 ms)
+zip-30mib-dentro -> zip-5x24mib  #3: 200 limpio (5 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (399 ms)
+zip-30mib-dentro -> zip-anidado-12  #1: 200 limpio (6 ms) / 200 Heuristics.Limits.Exceeded.MaxRecursion (73 ms)
+zip-30mib-dentro -> zip-anidado-12  #2: 200 limpio (6 ms) / 200 Heuristics.Limits.Exceeded.MaxRecursion (75 ms)
+zip-30mib-dentro -> zip-anidado-12  #3: 200 limpio (6 ms) / 200 Heuristics.Limits.Exceeded.MaxRecursion (63 ms)
+limpio-docx  #1: 200 limpio (57 ms)
+limpio-docx  #2: 200 limpio (5 ms)
+limpio-docx  #3: 200 limpio (5 ms)
+errores de conexion con Connection: close: 0
+
+## Contraste: una conexion keep-alive reutilizada (como el cliente de #218, sin el arreglo)
+limpio-24mib -> zip-5x24mib  keep-alive: 200 limpio (192 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (348 ms)
+zip-30mib-dentro -> zip-5x24mib  keep-alive: 200 limpio (7 ms) / 200 Heuristics.Limits.Exceeded.MaxScanSize (438 ms)
+
+Nota: con el cliente http de Node el contraste keep-alive no reprodujo el EPIPE (en #218 se reprodujo con fetch/undici). El corte de conexion se reproduce de forma determinista en probar-09.js con tests/av/proxy-corte.js (paso 09).
+
+PS> docker compose --profile av stop freshclam clamd clamav-rest
+ Container mailhub-clamav-rest-1  Stopped
+ Container mailhub-clamd-1  Stopped
+ Container mailhub-freshclam-1  Stopped

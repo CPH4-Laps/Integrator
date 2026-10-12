@@ -1,0 +1,147 @@
+# Evidencia issue #48 paso 11
+# Comando: QA CP-48-12 (N4): migrate.ps1 004 en el stack real, permisos, 90 y politica M365
+# Fecha: 2026-10-12 12:24:07 -05:00
+# Rama: HEAD  Commit: acdf49b
+# Secretos y correos fuera de example.* enmascarados.
+
+PR #200 @ acdf49b. CP-48-12 nivel N4 en el stack real (mailhub). Sin bootstrap.ps1 (hace ollama pull y reinicia n8n; regla vigente: no usar Ollama ni la GPU). 09 no se importa en el stack real: no tiene disparadores y nadie lo invoca hasta #56; su import y publicacion como en bootstrap se comprobaron en el stack efimero (paso 01).
+PS> # Paso 1: estado antes (recuentos con mail_reader; objetos con el catalogo)
+SET
+       k        | v  
+----------------+----
+ cuentas        | 6
+ correos        | 38
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       | 0
+(5 rows)
+
+RESET
+                                          tablas_mail                                          
+-----------------------------------------------------------------------------------------------
+ accounts, actions, attachments, batch_runs, digests, emails, notifications, schema_migrations
+(1 row)
+
+                                                                                                          funciones_mail                                                                                                           
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ apply_rule_result, attachments_guard, attachments_safe, claim_actions, claim_attachments, finish_action, finish_attachment, get_email, list_accounts, register_attachments, request_draft, search_emails, try_lease, upsert_email
+(1 row)
+
+ funciones_ejecutables_por_public 
+----------------------------------
+ 
+(1 row)
+
+
+PS> .\scripts\migrate.ps1 -List -Container mailhub-postgres-1
+aplicada   001-adjuntos
+pendiente  004-antivirus-reenvios
+exit=0
+
+PS> .\scripts\migrate.ps1 -Container mailhub-postgres-1 -BackupDir $env:TEMP\qab
+Migraciones pendientes: 004-antivirus-reenvios
+Copia de seguridad: %TEMP%\qab\mailhub-20261012-122139-antes-de-004-antivirus-reenvios.sql 
+(1898157 bytes, sha256 af7e28c48f2b6788c54204993dcc6c7ea5c1ba0a1b5d3a48833dfbdb66f38665)
+Para volver atras: .\scripts\restore.ps1 -Path 
+"%TEMP%\qab\mailhub-20261012-122139-antes-de-004-antivirus-reenvios.sql"
+Aplicada 004-antivirus-reenvios
+exit=0 t=1.9s
+copia: %TEMP%\qab\mailhub-20261012-122139-antes-de-004-antivirus-reenvios.sql (1854 KB)
+
+PS> .\scripts\migrate.ps1 -List -Container mailhub-postgres-1   # idempotencia
+aplicada   001-adjuntos
+aplicada   004-antivirus-reenvios
+exit=0
+
+PS> # Paso 2: estado despues
+SET
+       k        | v  
+----------------+----
+ cuentas        | 6
+ correos        | 38
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       | 0
+(5 rows)
+
+RESET
+                                                tablas_mail                                                
+-----------------------------------------------------------------------------------------------------------
+ accounts, actions, attachments, av_service, batch_runs, digests, emails, notifications, schema_migrations
+(1 row)
+
+                                                                                                                                                                      funciones_mail                                                                                                                                                                      
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ apply_rule_result, attachment_neutralized, attachments_guard, attachments_safe, av_outage_alert, av_report, av_wait_state, check_av_signatures, claim_actions, claim_attachments, finish_action, finish_attachment, finish_scan, get_email, list_accounts, register_attachments, request_draft, reuse_clean_scan, search_emails, try_lease, upsert_email
+(1 row)
+
+ funciones_ejecutables_por_public 
+----------------------------------
+ 
+(1 row)
+
+        version         |          applied_at           
+------------------------+-------------------------------
+ 001-adjuntos           | 2026-10-11 22:09:45.012094+00
+ 004-antivirus-reenvios | 2026-10-12 17:21:40.62176+00
+(2 rows)
+
+
+PS> # Paso 3: permisos sobre lo nuevo de 004
+        proname         |                  args                   | mail_reader | mail_app 
+------------------------+-----------------------------------------+-------------+----------
+ attachment_neutralized | p_id bigint                             | f           | t
+ av_outage_alert        |                                         | f           | t
+ av_report              | p jsonb                                 | f           | t
+ av_wait_state          |                                         | f           | t
+ check_av_signatures    | p jsonb                                 | f           | t
+ claim_actions          | p_limit integer                         | f           | t
+ claim_attachments      | p_from text, p_to text, p_limit integer | f           | t
+ finish_scan            | p jsonb                                 | f           | t
+ reuse_clean_scan       | p_id bigint                             | f           | t
+(9 rows)
+
+ reader_lee_av_service | app_lee_av_service | app_actualiza_av_service 
+-----------------------+--------------------+--------------------------
+ f                     | t                  | t
+(1 row)
+
+PS> SET ROLE mail_reader; SELECT * FROM mail.av_service;   # debe fallar
+SET
+ERROR:  permission denied for table av_service
+
+PS> # Paso 4: salud del stack
+n8n /healthz=200
+mailhub-ollama-1 Up 26 minutes
+mailhub-n8n-1 Up 37 minutes
+mailhub-postgres-1 Up 37 minutes (healthy)
+PS> docker exec mailhub-n8n-1 n8n list:workflow --active=true
+Acquiring database migration lock...
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhReglasCorreo03|03 Reglas
+mhResumenOllama6|06 Asistente local (Ollama)
+
+PS> docker exec -e N8N_RUNNERS_BROKER_PORT=5690 mailhub-n8n-1 n8n execute --id mhPruebaSinCta90
+exit=0
+Execution was successful:
+
+PS> # Paso 5: politica M365 y acciones tras 90 (mail_reader)
+SET
+   action   | status  | count 
+------------+---------+-------
+ add_labels | pending |     9
+ archive    | pending |     3
+ forward    | pending |     1
+ mark_read  | pending |     3
+(4 rows)
+
+ m365_forward 
+--------------
+            0
+(1 row)
+
+ acciones_no_pending 
+---------------------
+                   0
+(1 row)
