@@ -53,7 +53,7 @@ const ANTERIOR = CONSULTA.replace(/\bLEFT JOIN\b/, 'JOIN');
 const filas = (consulta) => JSON.parse(valor(`SELECT coalesce(json_agg(t), '[]') FROM (${consulta}) t;`, 'mail_reader'));
 
 const correo = (mid, cuenta, proveedor, asunto) => `SELECT mail.upsert_email($j$${JSON.stringify({
-  provider: proveedor, account: cuenta, message_id: mid, received_at: '2026-10-01T10:00:00Z', subject: asunto,
+  provider: proveedor, account: cuenta, account_kind: 'personal', message_id: mid, received_at: '2026-10-01T10:00:00Z', subject: asunto,
   from_addr: 'facturacion@proveedor.example.test' })}$j$::jsonb);`;
 const alerta = (mid, regla, mensaje) => `SELECT mail.apply_rule_result(jsonb_build_object('email_id',
   (SELECT id FROM mail.emails WHERE message_id = '${mid}'), 'tags', '[]'::jsonb,
