@@ -10,6 +10,12 @@
 
     Nombre: evidencias/<Issue>/<AAAAMMDD-HHMM>-<NN>-<descripcion>.png
     Convencion completa: evidencias/README.md
+    Patrones enmascarados: scripts/qa/enmascarar.ps1 (pruebas en tests/qa/probar-enmascarado.ps1).
+
+.PARAMETER Comando
+    Codigo de PowerShell que se EJECUTA tal cual. Nunca lo construyas con texto no confiable
+    (asuntos, cuerpos o adjuntos de correo, salidas de modelos): pasa esas salidas por la
+    tuberia o con -Archivo.
 
 .EXAMPLE
     .\scripts\qa\evidencia.ps1 -Issue 4 -Paso 1 -Descripcion "validate-workflows" -Comando "node scripts/validate-workflows.js" -GuardarTxt
@@ -58,23 +64,7 @@ end {
         return $s
     }
 
-    function Hide-Sensitive([string]$t) {
-        if (-not $t) { return $t }
-        $o = '[SECRETO-OCULTO]'
-        $t = [regex]::Replace($t, '-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|\z)', $o)
-        $t = [regex]::Replace($t, 'AIza[0-9A-Za-z_\-]{20,}', $o)
-        $t = [regex]::Replace($t, '\bsk-[0-9A-Za-z_\-]{16,}', $o)
-        $t = [regex]::Replace($t, '\bgh[pousr]_[0-9A-Za-z]{20,}', $o)
-        $t = [regex]::Replace($t, '\beyJ[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]{10,}\.[0-9A-Za-z_\-]+', $o)
-        $t = [regex]::Replace($t, '(?i)(\bbearer\s+)[A-Za-z0-9._~+/=\-]{8,}', ('$1' + $o))
-        $t = [regex]::Replace($t,
-            '(?i)(\b(?:client_secret|api[_-]?key|password|passwd|secret|token|access_token|refresh_token|N8N_ENCRYPTION_KEY|[A-Z0-9_]*_(?:KEY|TOKEN|SECRET|PASSWORD))["'']?\s*[:=]\s*["'']?)[^\s"'',;]+',
-            ('$1' + $o))
-        $t = [regex]::Replace($t,
-            '(?i)(?<![A-Z0-9._%+\-])(?!demo@)[A-Z0-9._%+\-]+@(?!(?:[A-Z0-9\-]+\.)*example\.(?:test|com|org|net)\b)[A-Z0-9\-]+(?:\.[A-Z0-9\-]+)*\.[A-Z]{2,}\b',
-            '[correo-oculto]')
-        return $t
-    }
+    . (Join-Path $PSScriptRoot 'enmascarar.ps1')
 
     function Get-Git([string[]]$gitArgs) {
         try {
@@ -108,12 +98,18 @@ end {
             try { $encAnterior = [Console]::OutputEncoding; [Console]::OutputEncoding = $utf8 } catch { }
             $ErrorActionPreference = 'Continue'
             $global:LASTEXITCODE = 0
+            $erroresPs = 0
             try {
                 $bloque = [scriptblock]::Create($Comando)
                 $salida = & $bloque 2>&1 | ForEach-Object {
-                    if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { $_ }
+                    if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                        # El stderr de un comando nativo tambien llega como ErrorRecord; solo cuentan los de cmdlets.
+                        if ($_.FullyQualifiedErrorId -notlike 'NativeCommandError*') { $erroresPs++ }
+                        $_.Exception.Message
+                    } else { $_ }
                 } | Out-String -Width 500
                 $codigo = $global:LASTEXITCODE
+                if ($codigo -eq 0 -and $erroresPs -gt 0) { $codigo = 1 }
             } catch {
                 $salida = "ERROR al ejecutar el comando: $($_.Exception.Message)"
                 $codigo = 1
@@ -177,7 +173,12 @@ end {
     $filas = 0
     foreach ($l in $lineas) { $filas += [math]::Max(1, [math]::Ceiling($l.Length / $columnas)) }
     $altoTitulo = [math]::Max(1, [math]::Ceiling($Titulo.Length / [math]::Floor(($Ancho - 64) / 9.5))) * 26
-    $alto = [int][math]::Min(16000, 130 + $altoTitulo + [math]::Ceiling($filas * $altoLinea * 1.03) + 40)
+    $altoNecesario = 130 + $altoTitulo + [math]::Ceiling($filas * $altoLinea * 1.03) + 40
+    $alto = [int][math]::Min(16000, $altoNecesario)
+    if ($altoNecesario -gt 16000) {
+        $donde = if ($GuardarTxt) { 'en el .txt' } else { 'solo si repites con -GuardarTxt' }
+        Write-Warning "La salida ($filas lineas) no cabe en 16000 px: el PNG queda cortado. La salida completa esta $donde."
+    }
 
     $css = @"
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -212,9 +213,10 @@ footer { color: $($colores.mu); font-size: 12px; margin-top: 10px; padding: 0 16
     [IO.File]::WriteAllText($tmpHtml, $html, $utf8)
 
     # --- 4. PNG con Edge headless -----------------------------------------------------
+    $perfil = $null
     try {
         $edgeExe = Find-Edge
-        $perfil = Join-Path $env:TEMP 'mailhub-evidencia-edge'
+        $perfil = Join-Path $env:TEMP ('mailhub-evidencia-edge-{0}' -f [guid]::NewGuid().ToString('N'))
         if (Test-Path -LiteralPath $png) { Remove-Item -LiteralPath $png -Force }
         $uri = ([Uri]$tmpHtml).AbsoluteUri
         $argumentos = @(
@@ -238,9 +240,15 @@ footer { color: $($colores.mu); font-size: 12px; margin-top: 10px; padding: 0 16
         }
     } finally {
         Remove-Item -LiteralPath $tmpHtml -Force -ErrorAction SilentlyContinue
-        Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -like '*mailhub-evidencia-edge*' } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        if ($perfil) {
+            Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue |
+                Where-Object { $_.CommandLine -like "*$perfil*" } |
+                ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            for ($i = 0; $i -lt 10 -and (Test-Path -LiteralPath $perfil); $i++) {
+                Remove-Item -LiteralPath $perfil -Recurse -Force -ErrorAction SilentlyContinue
+                if (Test-Path -LiteralPath $perfil) { Start-Sleep -Milliseconds 300 }
+            }
+        }
     }
 
     if ($GuardarTxt) {

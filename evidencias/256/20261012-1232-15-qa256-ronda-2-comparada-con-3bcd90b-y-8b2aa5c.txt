@@ -1,0 +1,31 @@
+# Evidencia issue #256 paso 15
+# Comando: foreach($v in "enmascarar-anterior","enmascarar-8b2aa5c"){ "== $v (3bcd90b = enmascarar-anterior)"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\$v.ps1".Replace(".ps1",".ps1") 2>$null | Out-Null; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-ronda2.ps1 -Enmascarador "$env:TEMP\$v.ps1" | Select-String -Pattern "^(ok   |FALLO) (W0[1-6]|Q1[0-3])|Resultado" | % { $_.Line } }
+# Fecha: 2026-10-12 12:32:21 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 7077ae2
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+== enmascarar-anterior (3bcd90b = enmascarar-anterior)
+FALLO Q10 [F] password=[SECRETO-OCULTO]"-ke51
+FALLO Q11 [F] password=[SECRETO-OCULTO]"Fake52
+FALLO Q12 [F] password=[SECRETO-OCULTO]''ke53
+FALLO Q13 [F] {"cmd":"PGPASSWORD=[SECRETO-OCULTO]"ke60 psql"}
+ok    W01 [P] 'postgres://u:[SECRETO-OCULTO]@h/db'
+ok    W02 [P] postgres://u:[SECRETO-OCULTO]@h/db
+ok    W03 [F] postgres://u:[SECRETO-OCULTO]@h/db
+ok    W04 [F] {"url":"postgres://u:[SECRETO-OCULTO]@h/db"}
+ok    W05 [F] postgres://u:[SECRETO-OCULTO]@h/db
+ok    W06 [P] https://u:[SECRETO-OCULTO]@n8n.example.test/rest/users/fake@example.test
+Resultado: 39 casos + 18 de rendimiento, 18 fallos.
+== enmascarar-8b2aa5c (3bcd90b = enmascarar-anterior)
+FALLO Q10 [F] password=[SECRETO-OCULTO]"-ke51
+FALLO Q11 [F] password=[SECRETO-OCULTO]"Fake52
+FALLO Q12 [F] password=[SECRETO-OCULTO]''ke53
+FALLO Q13 [F] {"cmd":"PGPASSWORD=[SECRETO-OCULTO]"ke60 psql"}
+ok    W01 [P] 'postgres://u:[SECRETO-OCULTO]@h/db'
+FALLO W02 [P] postgres://u:[SECRETO-OCULTO]@h/db
+FALLO W03 [F] postgres://u:Fa"ke63@h/db
+FALLO W04 [F] {"url":"postgres://u:Fa\"ke65@h/db"}
+FALLO W05 [F] postgres://u:Fa<ke64@h/db
+ok    W06 [P] https://u:[SECRETO-OCULTO]@n8n.example.test/rest/users/fake@example.test
+Resultado: 39 casos + 18 de rendimiento, 24 fallos.

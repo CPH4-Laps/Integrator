@@ -1,0 +1,41 @@
+# Evidencia issue #256 paso 12
+# Comando: Hide-Sensitive de 7736385 frente a 3bcd90b y a 8b2aa5c, linea a linea, en todos los archivos de texto versionados fuera de evidencias/
+# Fecha: 2026-10-12 12:24:41 -05:00
+# Rama: fix/256-enmascarado-2  Commit: 7736385
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+## frente a 3bcd90b
+  salida distinta: docs/qa/estrategia-pruebas.md:206 (ocultados: 3bcd90b 4, nuevo 6)
+  salida distinta: docs/qa/estrategia-pruebas.md:207 (ocultados: 3bcd90b 0, nuevo 2)
+  salida distinta: scripts/qa/enmascarar.ps1:80 (ocultados: 3bcd90b 0, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:145 (ocultados: 3bcd90b 0, nuevo 1)
+  salida distinta: tests/qa/probar-enmascarado.ps1:146 (ocultados: 3bcd90b 0, nuevo 1)
+  salida distinta: tests/qa/probar-enmascarado.ps1:147 (ocultados: 3bcd90b 0, nuevo 1)
+  salida distinta: tests/qa/probar-enmascarado.ps1:148 (ocultados: 3bcd90b 1, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:149 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:151 (ocultados: 3bcd90b 1, nuevo 1)
+  salida distinta: tests/qa/probar-enmascarado.ps1:152 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:153 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:160 (ocultados: 3bcd90b 0, nuevo 1)
+  salida distinta: tests/qa/probar-enmascarado.ps1:161 (ocultados: 3bcd90b 0, nuevo 1)
+  salida distinta: tests/qa/probar-enmascarado.ps1:165 (ocultados: 3bcd90b 1, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:173 (ocultados: 3bcd90b 0, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:186 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:187 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:191 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:195 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:196 (ocultados: 3bcd90b 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:213 (ocultados: 3bcd90b 1, nuevo 1)
+
+Archivos de texto versionados fuera de evidencias/: 72; lineas: 16030; lineas que cambia la version nueva: 159; lineas con salida distinta frente a 3bcd90b: 21; 34 s
+
+## frente a 8b2aa5c
+  salida distinta: tests/qa/probar-enmascarado.ps1:184 (ocultados: 8b2aa5c 1, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:186 (ocultados: 8b2aa5c 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:187 (ocultados: 8b2aa5c 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:191 (ocultados: 8b2aa5c 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:195 (ocultados: 8b2aa5c 2, nuevo 2)
+  salida distinta: tests/qa/probar-enmascarado.ps1:196 (ocultados: 8b2aa5c 2, nuevo 2)
+
+Archivos de texto versionados fuera de evidencias/: 72; lineas: 16030; lineas que cambia la version nueva: 159; lineas con salida distinta frente a 8b2aa5c: 6; 35 s

@@ -1,0 +1,23 @@
+# Evidencia issue #139 paso 05
+# Comando: evidencia.ps1: codigo de salida, aviso de PNG cortado y ejecuciones simultaneas
+# Fecha: 2026-10-12 10:05:22 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: 412796d (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+1) Codigo de salida (-Comando)
+   ok    error no terminante de un cmdlet: codigo 1 (esperado 1)
+   ok    stderr de un comando nativo con exit 0: codigo 0 (esperado 0)
+   ok    comando nativo con exit 3: codigo 3 (esperado 3)
+   ok    comando correcto: codigo 0 (esperado 0)
+
+2) Aviso de PNG cortado (salida de 900 lineas)
+   ok    Write-Warning: La salida (900 lineas) no cabe en 16000 px: el PNG queda cortado. La salida completa esta en el .txt.
+   .txt con 907 lineas (900 de salida + cabecera)
+   ok    salida de 20 lineas: sin aviso
+
+3) Dos ejecuciones simultaneas (perfil de Edge por ejecucion)
+   ok    ejecucion 1 genero su PNG (84 KB)
+   ok    ejecucion 2 genero su PNG (84 KB)
+   perfiles temporales mailhub-evidencia-edge-<guid>: antes 0, despues 0
+   procesos de Edge con perfil de evidencia vivos: 0
+   (evidencias\999139 de prueba borrada)

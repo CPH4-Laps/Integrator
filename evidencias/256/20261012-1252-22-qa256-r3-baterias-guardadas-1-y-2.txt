@@ -1,0 +1,80 @@
+# Evidencia issue #256 paso 22
+# Comando: "== Bateria 1"; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-adversario.ps1 | Select-String -Pattern "FALLO|R0|Resultado" | % Line; "== Bateria 2"; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-ronda2.ps1
+# Fecha: 2026-10-12 12:52:04 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: cc5efc5
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+== Bateria 1
+FALLO U13 [F] postgres://u:[SECRETO-OCULTO]@ke/x38@h/db
+ok    R01 31 ms
+ok    R02 22 ms
+ok    R03 9 ms
+ok    R04 22 ms
+ok    R05 4 ms
+ok    R06 19 ms
+ok    R07 18 ms
+ok    R08 92 ms
+Resultado: 65 casos + 8 de rendimiento, 1 fallos.
+== Bateria 2
+ok    K01 [P] postgres://u:[SECRETO-OCULTO]@h/db
+ok    K02 [L] postgres://u:Fab12ab12ab12ab12ab12ab12ab12ab12ab12 ...(275 car.)... b12ab12ab12ab12ab12ab12ab12ab12Z9XQ@h/db  <- limite 7: clave de 257
+ok    K03 [P] {"url":"postgres://u:[SECRETO-OCULTO]@h:5432/db"}
+ok    K04 [P] postgres://uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu ...(289 car.)... uuuuuuuuuuuuuuuuuu:[SECRETO-OCULTO]@h/db
+ok    K05 [L] postgres://uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu ...(280 car.)... uuuuuuuuuuuuuuuuuuuuuuuuuuuu:Fake71@h/db  <- usuario de 257
+ok    K06 [P] postgres://u:[SECRETO-OCULTO]@hhhhhhhhhhhhhhhhhhhh ...(288 car.)... hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.inv/db
+FALLO K07 [L] postgres://u:[SECRETO-OCULTO]@hhhhhhhhhhhhhhhhhhhh ...(289 car.)... hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.inv/db  <- host de 256
+ok    K08 [P] xsssssssssssssssssssssssssssssss://u:[SECRETO-OCULTO]@h/db
+ok    K09 [L] xssssssssssssssssssssssssssssssss://u:Fake75@h/db  <- esquema de 33
+ok    K10 [P] PGPASSWORD=[SECRETO-OCULTO] psql
+FALLO K11 [P] https://x-access-token:[SECRETO-OCULTO]
+ok    K12 [F] https://u:[SECRETO-OCULTO]@h.example.test/x
+ok    K13 [F] https://u:[SECRETO-OCULTO]@h.example.test/x
+ok    K14 [P] jdbc:postgresql://u:[SECRETO-OCULTO]@h:5432/db
+ok    K15 [P] DATABASE_URL=postgres://u:[SECRETO-OCULTO]@h/db
+ok    Q01 [P] password=[SECRETO-OCULTO]
+ok    Q02 [P] PGPASSWORD=[SECRETO-OCULTO] psql
+ok    Q03 [P] password=[SECRETO-OCULTO] x
+ok    Q04 [P] password=[SECRETO-OCULTO]"
+ok    Q05 [P] echo "PGPASSWORD=[SECRETO-OCULTO]" psql
+ok    Q06 [P] ["POSTGRES_PASSWORD=[SECRETO-OCULTO]","POSTGRES_USER=mail_app"]
+ok    Q07 [N] $cfg['MAIL_APP_PASSWORD'] = Read-Host
+ok    Q08 [P] {'password': '[SECRETO-OCULTO]', 'user': 'u'}
+ok    Q09 [P] api_key=[SECRETO-OCULTO] resto
+FALLO Q10 [F] password=[SECRETO-OCULTO]"-ke51
+FALLO Q11 [F] password=[SECRETO-OCULTO]"Fake52
+FALLO Q12 [F] password=[SECRETO-OCULTO]''ke53
+ok    Q13 [F] {"cmd":"PGPASSWORD=[SECRETO-OCULTO] psql"}
+ok    Q14 [P] PGPASSWORD=[SECRETO-OCULTO]" psql
+ok    W01 [P] 'postgres://u:[SECRETO-OCULTO]@h/db'
+ok    W02 [P] postgres://u:[SECRETO-OCULTO]@h/db
+ok    W03 [F] postgres://u:[SECRETO-OCULTO]@h/db
+ok    W04 [F] {"url":"postgres://u:[SECRETO-OCULTO]@h/db"}
+ok    W05 [F] postgres://u:[SECRETO-OCULTO]@h/db
+ok    W06 [P] https://u:[SECRETO-OCULTO]@n8n.example.test/rest/users/fake@example.test
+ok    S01 [N] http://localhost:5678/rest?email=fake@example.test&x=1
+ok    S02 [N] psql -h localhost -U mail_reader -d n8n -c "SELECT 1"
+ok    S03 [N] "Ports": {"5678/tcp": [{"HostIp": "127.0.0.1", "HostPort": "5678"}]}
+ok    S04 [N] WHERE e.account = 'demo@gmail.com' AND a.status = 'ok'
+
+Rendimiento (entradas de unos 20000 caracteres, maximo 1000 ms):
+ok    p://u:           20004 car.     71 ms
+ok    a.               20000 car.     31 ms
+ok    a-               20000 car.     40 ms
+ok    p://             20000 car.     91 ms
+ok    p://u:[SECRETO-OCULTO]@     20008 car.     20 ms
+ok    x://:::          20004 car.      4 ms
+ok    password=[SECRETO-OCULTO]"      20009 car.      9 ms
+ok    password=[SECRETO-OCULTO]'      20009 car.     16 ms
+ok    password=[SECRETO-OCULTO]&      20009 car.      9 ms
+ok    token=[SECRETO-OCULTO],b=       20004 car.      8 ms
+ok    a@ + a-          20002 car.     45 ms
+ok    a@a.             20000 car.     23 ms
+ok    api-key a-       19989 car.     46 ms
+ok    BEGIN            20400 car.      3 ms
+ok    bearer           20300 car.     29 ms
+ok    contrasena_      20012 car.     14 ms
+ok    p://u:[SECRETO-OCULTO]@         20000 car.     42 ms
+ok    p://u:'          20006 car.      7 ms
+
+Resultado: 39 casos + 18 de rendimiento, 5 fallos.

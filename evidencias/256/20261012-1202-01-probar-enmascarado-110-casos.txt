@@ -1,0 +1,119 @@
+# Evidencia issue #256 paso 01
+# Comando: .\tests\qa\probar-enmascarado.ps1
+# Fecha: 2026-10-12 12:02:11 -05:00
+# Rama: fix/256-enmascarado  Commit: 5529adc
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+ok    [+]  1. PGPASSWORD en variable de entorno | PGPASSWORD=[SECRETO-OCULTO] psql -U mail_reader
+ok    [+]  2. PGPASSWORD con comillas y espacios | docker exec -e PGPASSWORD='[SECRETO-OCULTO]' mailhub-postgres-1
+ok    [+]  3. URI postgresql con usuario y clave | postgresql://mail_app:[SECRETO-OCULTO]@postgres:5432/mailhub
+ok    [+]  4. URI postgres corta | postgres://u:[SECRETO-OCULTO]@h
+ok    [+]  5. URI sin usuario | redis://:[SECRETO-OCULTO]@cache:6379/0
+ok    [+]  6. URI https con clave | git clone https://fake.user:[SECRETO-OCULTO]@git.example.test/repo.git
+ok    [+]  7. Authorization Basic | Authorization: Basic [SECRETO-OCULTO]
+ok    [+]  8. Authorization Basic en JSON | {"Authorization": "Basic [SECRETO-OCULTO]"}
+ok    [+]  9. Authorization con otro esquema | authorization=Digest [SECRETO-OCULTO]
+ok    [+] 10. Authorization sin esquema | Proxy-Authorization: [SECRETO-OCULTO]
+ok    [+] 11. Bearer suelto | curl -H Bearer [SECRETO-OCULTO] https://n8n.example.test
+ok    [+] 12. client_secret entre comillas con espacios | client_secret = "[SECRETO-OCULTO]"
+ok    [+] 13. refresh_token en JSON | {"refresh_token": "[SECRETO-OCULTO]", "expires_in": 3599}
+ok    [+] 14. refresh_token en parametro de URL | POST /token?refresh_token=[SECRETO-OCULTO]&grant_type=refresh_token
+ok    [+] 15. access_token en parametro de URL | GET /me?access_token=[SECRETO-OCULTO]
+ok    [+] 16. N8N_ENCRYPTION_KEY con comillas | N8N_ENCRYPTION_KEY="[SECRETO-OCULTO]"
+ok    [+] 17. Cabecera X-N8N-API-KEY | X-N8N-API-KEY: [SECRETO-OCULTO]
+ok    [+] 18. Opcion --password [SECRETO-OCULTO] espacio | n8n user-management:reset --password [SECRETO-OCULTO]
+ok    [+] 19. Opcion --token [SECRETO-OCULTO] comillas | gh auth login --token "[SECRETO-OCULTO]"
+ok    [+] 20. curl -u usuario:[SECRETO-OCULTO] | curl -u fake.user:[SECRETO-OCULTO] https://n8n.example.test
+ok    [+] 21. Variable *_PWD | MYSQL_PWD=[SECRETO-OCULTO]
+ok    [+] 22. Variable *PASSPHRASE | GPG_PASSPHRASE: [SECRETO-OCULTO]
+ok    [+] 23. Cookie de sesion | Set-Cookie: [SECRETO-OCULTO]
+ok    [+] 24. Token fine-grained de GitHub | GH_VALOR [SECRETO-OCULTO]
+ok    [+] 25. Token de Slack | valor [SECRETO-OCULTO]
+ok    [+] 26. Clave de acceso de AWS | valor [SECRETO-OCULTO] fin
+ok    [+] 27. Access token de Google | valor [SECRETO-OCULTO]
+ok    [+] 28. Refresh token de Google | valor [SECRETO-OCULTO]
+ok    [+] 29. demo@ con dominio real | [correo-oculto]
+ok    [+] 30. Clave de Google AI | GEMINI [SECRETO-OCULTO]
+ok    [+] 31. Clave sk- | valor [SECRETO-OCULTO]
+ok    [+] 32. Token de GitHub | valor [SECRETO-OCULTO]
+ok    [+] 33. JWT | valor [SECRETO-OCULTO]
+ok    [+] 34. Clave privada PEM | clave [SECRETO-OCULTO] fin
+ok    [+] 35. password: [SECRETO-OCULTO] YAML | password: [SECRETO-OCULTO]
+ok    [+] 36. POSTGRES_PASSWORD | POSTGRES_PASSWORD=[SECRETO-OCULTO]
+ok    [+] 37. Correo de dominio real | De: [correo-oculto]
+ok    [-] 38. PWD es el directorio actual | PWD=/home/node
+ok    [-] 39. max_tokens y tokens por resumen | max_tokens=512 tokens_por_resumen: 897 eval rate: 25.1 tokens/s
+ok    [-] 40. token_count | token_count=120
+ok    [-] 41. password_policy | password_policy: strict
+ok    [-] 42. secret_scanning | secret_scanning: enabled
+ok    [-] 43. Bearer en prosa | Bearer authentication is required
+ok    [-] 44. Authorization en prosa | La cabecera Authorization no se registra
+ok    [-] 45. URL sin credenciales | http://localhost:5678/rest/workflows?limit=10
+ok    [-] 46. host y puerto | postgres:5432 ollama:11434
+ok    [-] 47. Correo de example.test | fake.cliente@example.test
+ok    [-] 48. Cuenta demo del workflow 90 | demo@gmail.com demo@outlook.com
+ok    [-] 49. Hash sha256 | sha256:3f7a9c2e1b0d4f6a8c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a
+ok    [-] 50. Conteos | filas: 40, cuentas: 4, adjuntos: 0
+ok    [-] 51. Opcion --pass-through | docker run --pass-through x
+ok    [-] 52. Texto en castellano | contrasena incorrecta para mail_reader (codigo 28P01)
+ok    [-] 53. Ya enmascarado | password=[SECRETO-OCULTO] Authorization: Basic [SECRETO-OCULTO]
+ok    [+] 54. Authorization sin esquema y otra linea | Proxy-Authorization: [SECRETO-OCULTO] \n siguiente linea
+ok    [-] 55. Clave vacia y otra linea | password: [SECRETO-OCULTO] filas: 40
+ok    [-] 56. Authorization vacia y otra linea | Authorization: [SECRETO-OCULTO] Basic texto
+ok    [-] 57. Bearer al final de linea | Bearer \n abc123def
+ok    [-] 58. --password [SECRETO-OCULTO] final de linea | --password [SECRETO-OCULTO] siguiente
+ok    [+] 59. QA01 Comillas simples y resto | password='[SECRETO-OCULTO]' resto
+ok    [+] 60. QA02 JSON con espacio antes de : | {"client_secret" : "[SECRETO-OCULTO]"}
+ok    [+] 61. QA03 Varias claves en una linea | PGPASSWORD=[SECRETO-OCULTO] POSTGRES_PASSWORD=[SECRETO-OCULTO] refresh_token=[SECRETO-OCULTO] ok
+ok    [+] 62. QA04 Dos URI en una linea | postgres://u1:[SECRETO-OCULTO]@h1 postgres://u2:[SECRETO-OCULTO]@h2
+ok    [+] 63. QA05 Dos Bearer en una linea | Bearer [SECRETO-OCULTO] y Bearer [SECRETO-OCULTO]
+ok    [+] 64. QA06 Clave con tabulador | password:    [SECRETO-OCULTO] fin
+ok    [+] 65. QA07 Authorization Bearer y otra linea | Authorization: Bearer [SECRETO-OCULTO] \n Siguiente intacta
+ok    [-] 66. QA08 Clave vacia no se come la linea | password:  [SECRETO-OCULTO] filas: 40
+ok    [-] 67. QA09 Rutas y SQL de la guia | SELECT e.account, count(DISTINCT e.id) FROM mail.emails e LEFT JOIN LATERAL unnest(e.tags) t ON true GROUP BY 1;
+ok    [-] 68. QA10 Subdominio de example.test | soporte@sub.example.test
+ok    [-] 69. QA11 Cuentas demo del 90 | demo@gmail.com demo@outlook.com
+ok    [L] 70. QA12 Sin comillas con espacios (YAML) | POSTGRES_PASSWORD: [SECRETO-OCULTO] pg con espacios
+ok    [L] 71. QA13 docker inspect Env con espacios | "Env": ["POSTGRES_PASSWORD=[SECRETO-OCULTO] pg uno"]
+ok    [L] 72. QA14 Cadena .NET con espacio | Host=postgres;Username=mail_app;Password=[SECRETO-OCULTO] Pass 21;
+ok    [L] 73. QA15 dedupe_key se oculta de mas | dedupe_key: [SECRETO-OCULTO]
+ok    [+] 74. QA16 demo@gmail con sufijo de dominio | [correo-oculto]
+ok    [+] 75. QA17 demo@outlook con sufijo de dominio | [correo-oculto]
+ok    [+] 76. QA18 Dominio que empieza por example.com. | [correo-oculto]
+ok    [+] 77. QA19 URI con / en la clave sin codificar | postgres://u:[SECRETO-OCULTO]@h:5432/db
+ok    [+] 78. QA20 URI con @ en la clave sin codificar | postgres://u:[SECRETO-OCULTO]@h:5432/db
+ok    [+] 79. QA21 Comilla de apertura sin cierre | password="[SECRETO-OCULTO]
+ok    [+] 80. QA22 Comilla escapada en JSON | {"client_secret":"[SECRETO-OCULTO]"}
+ok    [+] 81. QA23 Valor sin comillas con coma | PGPASSWORD=[SECRETO-OCULTO] psql
+ok    [+] 82. QA24 Valor sin comillas con punto y coma | PGPASSWORD=[SECRETO-OCULTO] psql
+ok    [+] 83. QA25 Clave en castellano contrasena con enie | contraseña=[SECRETO-OCULTO]
+ok    [-] 84. demo@gmail.com con punto final | Escribe a demo@gmail.com.
+ok    [-] 85. demo@outlook.com con coma | Escribe a demo@outlook.com, gracias
+ok    [-] 86. example.test con punto final | Contacto: fake@sub.example.test.
+ok    [+] 87. demo@ en subdominio de gmail | [correo-oculto]
+ok    [+] 88. example.org con sufijo | [correo-oculto]
+ok    [+] 89. example.test con guion detras | [correo-oculto]
+ok    [-] 90. URL con puerto y @ en la consulta | http://localhost:5678/rest/users?email=fake@example.test
+ok    [+] 91. URI con @ en la ruta | https://u:[SECRETO-OCULTO]@registry.example.test/@scope/pkg
+ok    [+] 92. URI dentro de JSON con otro @ | {"a":"postgres://u:[SECRETO-OCULTO]@h","b":"x@example.test"}
+ok    [+] 93. URI con / y @ en la clave | postgresql://mail_app:[SECRETO-OCULTO]@postgres:5432/mailhub
+ok    [+] 94. Cadena .NET con punto y coma | Host=postgres;Username=mail_app;Password=[SECRETO-OCULTO];Database=mailhub
+ok    [+] 95. YAML en linea con coma | {password: [SECRETO-OCULTO], user: x}
+ok    [+] 96. JSON sin comillas en el valor | {"expires_in":3599,"token":[SECRETO-OCULTO],"x":1}
+ok    [+] 97. Comilla simple sin cierre | token='[SECRETO-OCULTO]
+ok    [+] 98. Comilla sin cierre no salta de linea | password="[SECRETO-OCULTO]
+ok    [+] 99. JSON con barra invertida al final | {"password":"[SECRETO-OCULTO]","x":1}
+ok    [+] 100. CONTRASENA en mayusculas | MI_CONTRASEÑA=[SECRETO-OCULTO]
+ok    [+] 101. contrasena sin tilde | contrasena=[SECRETO-OCULTO]
+ok    [+] 102. contrasena como clave JSON | {"contraseña": "[SECRETO-OCULTO]"}
+ok    [L] 103. contrasena: sin comillas no se oculta | contraseña: FakeEs5
+ok    [L] 104. Clave de URI con forma de puerto | postgres://u:123/abc@h
+ok    [L] 105. Valor cortado antes de otra clave | PGPASSWORD=[SECRETO-OCULTO];Modo=x
+ok    [-] 106. clave en prosa | Dato clave: el resumen por cuenta
+ok    [-] 107. contrasena en prosa | La contraseña no se registra
+ok    [-] 108. contrasena: en prosa de la guia | PDF o ZIP con contraseña: nunca se intenta abrir
+ok    [-] 109. JSON de workflow sin secretos | {"authentication": "oAuth2", "options": {}, "url": "http://ollama:11434/api/chat"}
+ok    [-] 110. Ruta de Windows | C:\Code\Davi\Integrator\evidencias\139\x.txt
+
+Resultado: 110 casos (70 positivos, 33 negativos, 7 limites documentados), 0 fallos.

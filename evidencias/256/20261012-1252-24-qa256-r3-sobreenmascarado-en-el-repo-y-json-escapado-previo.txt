@@ -1,0 +1,46 @@
+# Evidencia issue #256 paso 24
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-limites-repo.ps1 | Select-String -Pattern "Archivos:|altera:|difiere|workflows/ o sql/|^\S.*:\d+$" | % Line; ""; "JSON escapado una vez (ya pasaba en 3bcd90b):"; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-j04.ps1
+# Fecha: 2026-10-12 12:52:51 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: cc5efc5
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+Archivos: 69 (sin evidencias/), lineas: 14719
+Lineas que el enmascarado nuevo altera: 178
+Lineas donde la version nueva difiere de la anterior (3bcd90b): 25
+docs/qa/estrategia-pruebas.md:206
+docs/qa/estrategia-pruebas.md:207
+docs/qa/estrategia-pruebas.md:214
+scripts/qa/enmascarar.ps1:51
+scripts/qa/enmascarar.ps1:83
+tests/qa/probar-enmascarado.ps1:147
+tests/qa/probar-enmascarado.ps1:148
+tests/qa/probar-enmascarado.ps1:149
+tests/qa/probar-enmascarado.ps1:150
+tests/qa/probar-enmascarado.ps1:151
+tests/qa/probar-enmascarado.ps1:153
+tests/qa/probar-enmascarado.ps1:154
+tests/qa/probar-enmascarado.ps1:155
+tests/qa/probar-enmascarado.ps1:162
+tests/qa/probar-enmascarado.ps1:163
+tests/qa/probar-enmascarado.ps1:167
+tests/qa/probar-enmascarado.ps1:175
+tests/qa/probar-enmascarado.ps1:188
+tests/qa/probar-enmascarado.ps1:189
+tests/qa/probar-enmascarado.ps1:193
+tests/qa/probar-enmascarado.ps1:197
+tests/qa/probar-enmascarado.ps1:198
+tests/qa/probar-enmascarado.ps1:207
+tests/qa/probar-enmascarado.ps1:208
+tests/qa/probar-enmascarado.ps1:240
+Lineas alteradas en workflows/ o sql/: workflows/02-normalizar-y-guardar.json=1, workflows/90-prueba-sin-cuentas.json=1, sql/init.sql=2, workflows/01-ingesta-correo.json=18, workflows/05-servidor-mcp.json=1, workflows/04-ejecutor-acciones.json=15
+
+JSON escapado una vez (ya pasaba en 3bcd90b):
+actual : {"a":"{\"password\":\"Fake24\"}"}
+3bcd90b: {"a":"{\"password\":\"Fake24\"}"}
+actual : "{\"client_secret\":\"Fake25\",\"user\":\"u\"}"
+3bcd90b: "{\"client_secret\":\"Fake25\",\"user\":\"u\"}"
+actual : {"h":"{\"authorization\":\"Basic RmFrZTI2\"}"}
+3bcd90b: {"h":"{\"authorization\":\"Basic RmFrZTI2\"}"}
+actual : {"h":"{\"x-n8n-api-key\":\"Fake27abc\"}"}
+3bcd90b: {"h":"{\"x-n8n-api-key\":\"Fake27abc\"}"}

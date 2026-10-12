@@ -1,0 +1,34 @@
+# Evidencia issue #139 paso 08
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa233\casos-qa233.ps1 -Raiz (Get-Location).Path
+# Fecha: 2026-10-12 11:29:28 -05:00
+# Rama: qa/233-validacion  Commit: b9d539c
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+ok        [P ]  1. Comillas simples y resto | password='[SECRETO-OCULTO]' resto
+ok        [P ]  2. JSON con espacio antes de : | {"client_secret" : "[SECRETO-OCULTO]"}
+ok        [P ]  3. Varias claves en una linea | PGPASSWORD=[SECRETO-OCULTO] POSTGRES_PASSWORD=[SECRETO-OCULTO] refresh_token=[SECRETO-OCULTO] ok
+ok        [P ]  4. Dos URI en una linea | postgres://u1:[SECRETO-OCULTO]@h1 postgres://u2:[SECRETO-OCULTO]@h2
+ok        [P ]  5. Dos Bearer en una linea | Bearer [SECRETO-OCULTO] y Bearer [SECRETO-OCULTO]
+ok        [P ]  6. Clave con tabulador | password:    [SECRETO-OCULTO] fin
+ok        [P ]  7. Authorization Bearer y otra linea | Authorization: Bearer [SECRETO-OCULTO] ;(salto); Siguiente intacta
+ok        [N ]  8. Clave vacia no se come la linea | password: ;(salto); filas: 40
+ok        [N ]  9. Rutas y SQL de la guia | SELECT e.account, count(DISTINCT e.id) FROM mail.emails e LEFT JOIN LATERAL unnest(e.tags) t ON true GROUP BY 1;
+ok        [N ] 10. Subdominio de example.test | soporte@sub.example.test
+ok        [N ] 11. Cuentas demo del 90 | demo@gmail.com demo@outlook.com
+LIMITE-1  [L1] 12. Sin comillas con espacios (YAML) | POSTGRES_PASSWORD: [SECRETO-OCULTO] pg con espacios
+LIMITE-1  [L1] 13. docker inspect Env con espacios | "Env": ["POSTGRES_PASSWORD=[SECRETO-OCULTO] pg uno"]
+LIMITE-1  [L1] 14. Cadena .NET con espacio | Host=postgres;Username=mail_app;Password=[SECRETO-OCULTO] Pass 21;
+LIMITE-2  [L2] 15. dedupe_key se oculta de mas | dedupe_key: [SECRETO-OCULTO]
+HALLAZGO  [H ] 16. demo@gmail con sufijo de dominio | demo@gmail.com.invalid
+HALLAZGO  [H ] 17. demo@outlook con sufijo de dominio | demo@outlook.com.invalid
+HALLAZGO  [H ] 18. Dominio que empieza por example.com. | alguien@example.com.invalid
+HALLAZGO  [H ] 19. URI con / en la clave sin codificar | postgres://u:Fake/Cl19@h:5432/db
+HALLAZGO  [H ] 20. URI con @ en la clave sin codificar | postgres://u:[SECRETO-OCULTO]@Cl20@h:5432/db
+HALLAZGO  [H ] 21. Comilla de apertura sin cierre | password="FakeSinCierre24
+HALLAZGO  [H ] 22. Comilla escapada en JSON | {"client_secret":"[SECRETO-OCULTO]"Esc25"}
+HALLAZGO  [H ] 23. Valor sin comillas con coma | PGPASSWORD=[SECRETO-OCULTO],Coma22 psql
+HALLAZGO  [H ] 24. Valor sin comillas con punto y coma | PGPASSWORD=[SECRETO-OCULTO];Pyc23 psql
+HALLAZGO  [H ] 25. Clave en castellano (contraseña=) | contraseña=FakeEs15
+
+Resultado: 25 casos; ok 11, fallos 0, limites documentados 4, hallazgos no documentados 10.
