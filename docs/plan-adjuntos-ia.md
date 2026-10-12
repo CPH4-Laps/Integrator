@@ -241,6 +241,22 @@ GRANT SELECT (id, email_id, filename, detected_mime, size_bytes, is_inline, stat
 
 ### 3.2 Migración 002 — extracciones (Fase 3)
 
+**Implementada** en [`sql/migrations/002-extracciones.sql`](../sql/migrations/002-extracciones.sql) (HU #73), con su prueba en `tests/sql/probar-extracciones.js`. Se aplica aunque `004` ya esté aplicada. Diferencias con este borrador:
+
+- `mail.v_montos`:
+  - toma solo la **última** extracción `valid` o `partial` de cada correo, para no contar dos veces un monto al reprocesar;
+  - usa los campos del esquema de la sección 6 (`origen_tipo` y `origen_adjunto_id`, no `origen`) y añade cuenta, remitente, asunto, fecha y `prompt_version`;
+  - un `valor` no numérico sale como `NULL`, y un `montos` que no es lista no aporta filas; en ningún caso falla la vista.
+- `mail.apply_ai_result`:
+  - además de exigir etiquetas `ia:<nombre>`, exige que las alertas usen la regla `ia` o `ia:<nombre>`, para que la IA no pueda hacerse pasar por `antivirus` u otra regla;
+  - admite como mucho 10 etiquetas y 10 alertas;
+  - ignora `actions` y devuelve cuántas ignoró (`actions_ignored`);
+  - `REVOKE EXECUTE ... FROM PUBLIC`.
+- `mail.extractions`:
+  - `mail_app` solo inserta y lee (sin `UPDATE` ni `DELETE`); reprocesar sin duplicar se hace con `INSERT ... ON CONFLICT (email_id, prompt_version, input_sha256) DO NOTHING`;
+  - `mail_reader` lee todas las columnas salvo `raw_output` (salida del modelo sin validar);
+  - comprueba el formato de `input_sha256` (64 hexadecimales en minúsculas) y de `prompt_version`, y que `data` sea un objeto y `validation_errors` una lista.
+
 ```sql
 -- 002-extracciones.sql  (BORRADOR)
 CREATE TABLE mail.extractions (
