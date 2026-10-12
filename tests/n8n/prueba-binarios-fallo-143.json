@@ -1,0 +1,60 @@
+{
+  "id": "mhPrueba143Fallo",
+  "name": "zz Prueba binarios de ejecuciones fallidas (#143)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "seconds", "secondsInterval": 20 }] }
+      },
+      "id": "b1430000-0143-4000-8000-000000000011",
+      "name": "Cada 20 s",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "b1430000-0143-4000-8000-0000000000a2", "name": "contenido", "value": "Binario fake #143 (fallo) para fake.gmail@example.test", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1430000-0143-4000-8000-000000000012",
+      "name": "Contenido fake",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "contenido",
+        "binaryPropertyName": "data",
+        "options": { "fileName": "binario-fake-143-fallo.txt" }
+      },
+      "id": "b1430000-0143-4000-8000-000000000013",
+      "name": "A archivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [440, 0]
+    },
+    {
+      "parameters": { "errorMessage": "Fallo fake de la prueba #143" },
+      "id": "b1430000-0143-4000-8000-000000000014",
+      "name": "Fallar",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [660, 0]
+    }
+  ],
+  "connections": {
+    "Cada 20 s": { "main": [[{ "node": "Contenido fake", "type": "main", "index": 0 }]] },
+    "Contenido fake": { "main": [[{ "node": "A archivo", "type": "main", "index": 0 }]] },
+    "A archivo": { "main": [[{ "node": "Fallar", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}

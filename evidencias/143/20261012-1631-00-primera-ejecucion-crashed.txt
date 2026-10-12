@@ -1,0 +1,34 @@
+# Primera ejecucion de la prueba (version anterior del script, 2026-10-12 21:31-21:48).
+# La ejecucion 8 empezo antes del reinicio que hace la prueba (n8n activa el workflow publicado sin esperar al reinicio),
+# el reinicio la corto y quedo 'crashed' con su binario, como una fallida. La version actual del script solo evalua las
+# ejecuciones posteriores al arranque y anota las crashed. La salida de 'n8n execute' era 1 porque el workflow no tenia
+# Manual Trigger; ahora usa prueba-binarios-cli-143.json.
+
+Stack efimero mailhub-prueba-143-44712d: postgres:17-alpine (tmpfs) y n8n 2.42.6 en una red interna sin salida
+EXECUTIONS_DATA_SAVE_ON_SUCCESS=none, PRUNE=true, MAX_AGE=1 h, HARD_DELETE_BUFFER=1 h (defecto); intervalos de purga 15 s
+[21:42:24] workflows mhPrueba143Exito y mhPrueba143Fallo publicados (Schedule cada 20 s; binario fake con Convert to File)
+
+## Criterio 1: ejecuciones con exito (SAVE_ON_SUCCESS=none)
+      [21:43:45] ejecuciones de mhPrueba143Exito vistas con su binario en storage/workflows/mhPrueba143Exito/executions/<id>/binary_data: 8, 10, 12, 13, 15
+ok    n8n escribe en disco el binario de cada ejecucion con exito (5 ejecuciones vistas en 80 s)
+FALLO al terminar, n8n borra la carpeta de cada una y su fila de execution_entity (en disco como mucho 79 s con un intervalo de 15 s)
+      quedan en disco: 8; filas: [[8,{"wf":"mhPrueba143Exito","status":"crashed","mode":"trigger","borrada":""}]]
+
+## Criterio 2: ejecuciones fallidas y EXECUTIONS_DATA_MAX_AGE
+ok    las ejecuciones fallidas se guardan con status error y su binario en disco (9, 11, 14, 16, 18, 19, 22, 23)
+ok    antes de MAX_AGE (1 h) siguen ahi tras dos ciclos de purga: 9 y 11, con fila y binario
+      [21:45:48] simulado: la ejecucion 9 termino hace 2 h (> MAX_AGE); 11 queda de control
+ok    la tarea de purga la marca como borrada (deletedAt) en el siguiente ciclo
+ok    durante EXECUTIONS_DATA_HARD_DELETE_BUFFER (1 h) la fila y el binario siguen ahi
+      [21:46:03] simulado: ha pasado el buffer de 1 h
+ok    el borrado definitivo elimina la fila y sus binarios (storage/workflows/mhPrueba143Fallo/executions/9)
+ok    la ejecucion de control 11, mas reciente que MAX_AGE, sigue con su binario
+
+## Caracterizacion: n8n execute (CLI), como en #31
+      n8n execute --id=mhPrueba143Exito: salida 1
+      [21:46:28] ejecucion -Infinity (mode cli) al terminar: fila borrada del todo; binario en disco: no
+      [21:47:06] tras dos ciclos de purga: fila borrada del todo; binario en disco: no
+      [21:47:59] tras reiniciar n8n y dos ciclos mas: fila borrada del todo; binario en disco: no
+ok    stack efimero retirado: 2 contenedores con docker rm -f -v, 1 volumen anonimo borrado, sin redes
+
+Resultado: 1 fallos
