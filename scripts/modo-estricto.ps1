@@ -9,7 +9,8 @@
   comportan como con la migracion 004.
 
   Solo tiene sentido con el pipeline de adjuntos vivo, asi que -Activar comprueba antes que:
-    - todos los triggers de workflows/01 descargan adjuntos (options.downloadAttachments = true),
+    - todos los triggers de workflows/01 descargan adjuntos (options.downloadAttachments = true) y el nodo
+      Cuenta que les sigue marca _attachments_downloaded = true,
     - workflows/02 llama a 08 (mhAdjGuardar0008),
     - 08 y 09 estan publicados en n8n.
   bootstrap.ps1 lo llama con -Activar -SiProcede despues de publicar 08 y 09.
@@ -74,6 +75,14 @@ function Get-Missing {
     $noDownload = @($triggers | Where-Object { $_.parameters.options.downloadAttachments -ne $true })
     if (-not $triggers.Count) { $missing += '01 no tiene triggers de correo' }
     elseif ($noDownload.Count) { $missing += "01 no descarga adjuntos en $(($noDownload | ForEach-Object { $_.name }) -join ', ')" }
+    # Sin la marca, 02 no distingue "sin adjuntos" de "no descargados" y un Gmail multipart/mixed quedaria retenido.
+    $noFlag = @($triggers | Where-Object {
+        $trigger = $_
+        $next = @($w01.connections.($trigger.name).main)[0] | Select-Object -First 1
+        $set = $w01.nodes | Where-Object { $_.name -eq $next.node -and $_.type -eq 'n8n-nodes-base.set' }
+        -not @($set.parameters.assignments.assignments | Where-Object { $_.name -eq '_attachments_downloaded' -and $_.value -eq $true }).Count
+    })
+    if ($noFlag.Count) { $missing += "01 no marca _attachments_downloaded tras $(($noFlag | ForEach-Object { $_.name }) -join ', ')" }
 
     $w02 = Read-Workflow '02-normalizar-y-guardar.json'
     $calls08 = @($w02.nodes | Where-Object { $_.type -eq 'n8n-nodes-base.executeWorkflow' -and $_.parameters.workflowId.value -eq 'mhAdjGuardar0008' })

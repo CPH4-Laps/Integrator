@@ -104,12 +104,17 @@ async function script(args, dir) {
   return { status: r.status, texto: `${r.out}${r.err}`.split(`En ${RAIZ}`)[0].replace(/\s+/g, ' ').trim() };
 }
 // Copias de 01 y 02 con el pipeline completo o sin él, para probar la comprobación de -Activar.
-function carpetaWorkflows(nombre, { descarga, llama08 }) {
+function carpetaWorkflows(nombre, { descarga, llama08, marca = descarga }) {
   const dir = path.join(TMP, nombre);
   fs.mkdirSync(dir);
   const w01 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '01-ingesta-correo.json'), 'utf8'));
   for (const n of w01.nodes.filter((x) => /(gmail|microsoftOutlook)Trigger$/.test(x.type))) {
     n.parameters.options = { ...(n.parameters.options || {}), downloadAttachments: descarga };
+  }
+  for (const n of w01.nodes.filter((x) => x.type === 'n8n-nodes-base.set')) {
+    const resto = n.parameters.assignments.assignments.filter((a) => a.name !== '_attachments_downloaded');
+    n.parameters.assignments.assignments = marca
+      ? [...resto, { id: `${n.id}-marca`, name: '_attachments_downloaded', value: true, type: 'boolean' }] : resto;
   }
   const w02 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '02-normalizar-y-guardar.json'), 'utf8'));
   w02.nodes = w02.nodes.filter((n) => !(n.type === 'n8n-nodes-base.executeWorkflow' && n.parameters.workflowId?.value === 'mhAdjGuardar0008'));
@@ -180,8 +185,12 @@ const pasos = {
     const incompleto = carpetaWorkflows('incompleto', { descarga: false, llama08: false });
     const completo = carpetaWorkflows('completo', { descarga: true, llama08: true });
     r = await script(['-Activar'], incompleto);
-    ok(r.status !== 0 && /01 no descarga adjuntos/.test(r.texto) && /02 no llama a 08/.test(r.texto) && /mhAdjGuardar0008 no esta publicado/.test(r.texto)
-      && await ajuste('attachments_pipeline') === 'off', '-Activar sin pipeline falla, dice que falta y no cambia nada', r.texto);
+    ok(r.status !== 0 && /01 no descarga adjuntos/.test(r.texto) && /no marca _attachments_downloaded/.test(r.texto) && /02 no llama a 08/.test(r.texto)
+      && /mhAdjGuardar0008 no esta publicado/.test(r.texto) && await ajuste('attachments_pipeline') === 'off',
+      '-Activar sin pipeline falla, dice que falta y no cambia nada', r.texto);
+    r = await script(['-Activar'], carpetaWorkflows('sin-marca', { descarga: true, llama08: true, marca: false }));
+    ok(r.status !== 0 && /01 no marca _attachments_downloaded tras Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com/.test(r.texto)
+      && !/01 no descarga/.test(r.texto), 'triggers que descargan pero sin _attachments_downloaded en Cuenta: no activa', r.texto);
     r = await script(['-Activar', '-SiProcede'], incompleto);
     ok(r.status === 0 && /sin activar/.test(r.texto) && await ajuste('attachments_pipeline') === 'off',
       '-Activar -SiProcede (bootstrap) sin pipeline: lo explica, termina sin error y sigue apagado', r.texto);
