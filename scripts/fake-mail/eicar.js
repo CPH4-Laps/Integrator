@@ -45,7 +45,7 @@ function main() {
   }
 }
 
-module.exports = { firma, SHA256_EICAR };
+module.exports = { firma, archivos, SHA256_EICAR };
 
 if (require.main === module) {
   try {
