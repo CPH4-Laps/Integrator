@@ -5,7 +5,8 @@
 // n8n. Comprueba: una alerta con la cuenta y el correo, visible con la consulta de alertas_recientes (05) como
 // mail_reader y sin el cuerpo ni los adjuntos; que no avisa de los retenidos hace menos de 1 h, los enviados, los de
 // correos aptos, los de cuentas desactivadas ni los ya bloqueados; que no repite el aviso antes de 24 h; que 30
-// retenidos dan una sola alerta con 20 correos listados; y que ningún forward cambia. Al terminar elimina
+// retenidos dan una sola alerta con 20 correos listados; que ningún forward cambia; y que 90 sigue pasando sin que
+// 14 avise de sus cuentas demo (desactivadas). Al terminar elimina
 // contenedores, redes y volúmenes del proyecto.
 // Uso (Windows, Docker Desktop): node tests/sql/probar-aviso-retenidos.js [--salida <archivo.txt>]
 //   [--workflow-05 <05-servidor-mcp.json>]  consulta de alertas_recientes alternativa (p. ej. la de otra rama)
@@ -290,6 +291,27 @@ const pasos = {
     ok(await forwards() === E.forwards, 'ningún forward cambia', E.forwards);
     const otras = await valor(`SELECT count(*) FROM mail.notifications WHERE rule <> 'reenvios_retenidos';`);
     ok(otras === '0', 'en toda la prueba 14 solo crea alertas reenvios_retenidos', otras);
+  },
+
+  async regresion90() {
+    log('\n## 90 Prueba sin cuentas');
+    const errores = [];
+    for (const archivo of ['02-normalizar-y-guardar.json', '03-reglas.json', '90-prueba-sin-cuentas.json']) {
+      const r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${archivo}`]);
+      if (r.status !== 0) errores.push(`${archivo}: ${r.err}`);
+    }
+    for (const id of ['mhNormalizarGua2', 'mhReglasCorreo03']) {
+      const r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
+      if (r.status !== 0) errores.push(`${id}: ${r.err}`);
+    }
+    const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', '--id=mhPruebaSinCta90', '--rawOutput'], { tiempo: 300000 });
+    const demo = await valor(`SELECT count(*) FROM mail.emails WHERE account LIKE 'demo.%@example.test';`);
+    ok(errores.length === 0 && r.status === 0 && Number(demo) > 0, `90 sin errores: ${demo} correos de ejemplo guardados`, errores.join('\n') || (r.status ? r.err.slice(-800) : ''));
+    await valor(`UPDATE mail.actions SET created_at = now() - interval '3 hours' WHERE account LIKE 'demo.%@example.test';`);
+    const antes = await avisos();
+    const a = await ejecutar14();
+    ok(!a.error && a.aviso?.held === 0 && nuevas(antes, await avisos()).length === 0,
+      '14 no avisa de las acciones de las cuentas demo de 90 (desactivadas), aunque tengan 3 h', a.error || JSON.stringify(a.aviso));
   },
 
   async publicar() {
