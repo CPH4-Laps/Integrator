@@ -92,15 +92,15 @@ async function script(args) {
 }
 
 // Estado que deja 08 (antes de 09 y de la extracción): el manifiesto guarda el estado final.
-// - skipped por tracking_pixel, icon o repeated_logo, blocked y los topes (unscannable por too_large o
-//   limits_exceeded) los decide 08; skipped por archive o unsupported, la extracción (#60); el resto queda pending
-//   para 09.
+// - blocked y los topes (unscannable por too_large o limits_exceeded) los decide 08; las inline filtradas
+//   (tracking_pixel, icon o repeated_logo) quedan pending con su motivo y 09 las deja skipped si salen limpias (#291);
+//   skipped por archive o unsupported, la extracción (#60); el resto queda pending para 09.
 // - Gmail no conserva el cid: mailparser sustituye cada cid: por un data: URI y 02 empareja por MIME y bytes (spike #22).
 function esperado08(esc, a, parte) {
   let status = 'pending';
   let reason = null;
   if (a.estado === 'blocked') [status, reason] = ['blocked', a.motivo];
-  else if (a.estado === 'skipped' && ['tracking_pixel', 'icon', 'repeated_logo'].includes(a.motivo)) [status, reason] = ['skipped', a.motivo];
+  else if (a.estado === 'skipped' && ['tracking_pixel', 'icon', 'repeated_logo'].includes(a.motivo)) [status, reason] = ['pending', a.motivo];
   else if (a.estado === 'unscannable' && ['too_large', 'limits_exceeded'].includes(a.motivo)) [status, reason] = ['unscannable', a.motivo];
   return {
     part_index: parte, filename: a.nombre == null ? null : a.nombre.slice(0, 255), declared_mime: a.mime_declarado, size_bytes: a.bytes,

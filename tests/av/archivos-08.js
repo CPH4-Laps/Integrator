@@ -35,6 +35,8 @@ function archivos() {
     'otro.pdf': pdf('Documento con nombre hostil (ficticio)'),
     'vacio.txt': Buffer.alloc(0),
     'grande-30mb.bin': crypto.randomBytes(30 * 1024 * 1024),
+    'exacto-25mib.bin': crypto.randomBytes(25 * 1024 * 1024),
+    'casi-25mib.bin': crypto.randomBytes(25 * 1024 * 1024 - 1),
     'parte-20mb-1.bin': crypto.randomBytes(20 * 1024 * 1024),
     'parte-20mb-2.bin': crypto.randomBytes(20 * 1024 * 1024),
     'parte-20mb-3.bin': crypto.randomBytes(20 * 1024 * 1024),

@@ -152,6 +152,11 @@ const ejecutar09 = () => nExecute(ID09);
 const E = {};
 let M = {};
 const adj = (archivo, extra = {}) => ({ archivo, ...extra });
+const png = (archivo, cid) => adj(archivo, { mime: 'image/png', inline: true, cid });
+const conAv = (emailId) => filas(`SELECT part_index, status, status_reason, av_engine, av_scanned_at, storage_path, sha256
+  FROM mail.attachments WHERE email_id = ${emailId} ORDER BY part_index`);
+const detalle = (x) => `${x?.status}/${x?.status_reason ?? ''} av_engine=${x?.av_engine ? 'si' : 'no'} av_scanned_at=${x?.av_scanned_at ? 'si' : 'no'} binario=${x?.storage_path ? 'si' : 'no'}`;
+const reclamar = async () => (await filas('SELECT id FROM mail.claim_actions(20)', 'mail_app')).map((x) => Number(x.id));
 
 const pasos = {
   async preparar() {
@@ -209,7 +214,7 @@ const pasos = {
     }
     r = await docker(['exec', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/archivos-08.js', FAKE]);
     M = r.status === 0 ? JSON.parse(r.out) : {};
-    ok(r.status === 0 && Object.keys(M).length === 43, `43 archivos fake generados en el contenedor (${FAKE})`, r.err);
+    ok(r.status === 0 && Object.keys(M).length === 45, `45 archivos fake generados en el contenedor (${FAKE})`, r.err);
     const permitidos = ['stickyNote', 'executeWorkflowTrigger', 'code', 'crypto', 'postgres', 'switch', 'readWriteFile'];
     const tipos = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8')).nodes.map((n) => n.type.replace('n8n-nodes-base.', ''));
     ok(tipos.every((t) => permitidos.includes(t)), '08 solo usa Code, Crypto, Postgres, Switch y Read/Write Files: ni HTTP, ni comandos, ni extraccion antes del antivirus',
@@ -275,11 +280,13 @@ const pasos = {
     E.logo3 = await correo('logo-3', 'boletin3@example.test');
     E.rem1 = await correo('remitente-1', 'tienda@example.test');
     E.rem2 = await correo('remitente-2', 'tienda@example.test');
-    const png = (archivo, cid) => adj(archivo, { mime: 'image/png', inline: true, cid });
+    E.soloPixel = await correo('solo-pixel', 'boletin4@example.test');
+    E.fwdSoloPixel = await reenvio(E.soloPixel);
     let r = await ejecutar08([
       { email_id: E.inline, adjuntos: [png('pixel.png', 'pixel@example.test'), png('icono.png', 'icono@example.test'), png('logo.png', 'logo@example.test'),
         adj('logo.png', { nombre: 'logo-adjunto.png', mime: 'image/png' })] },
       { email_id: E.rem1, adjuntos: [png('logo-remitente.png', 'marca@example.test')] },
+      { email_id: E.soloPixel, adjuntos: [png('pixel.png', 'pixel-2@example.test')] },
     ]);
     ok(!r.error, '08 termina sin error (primer lote)', r.error || '');
     r = await ejecutar08([{ email_id: E.logo2, adjuntos: [png('logo.png', 'logo@example.test')] }]);
@@ -289,20 +296,28 @@ const pasos = {
     ]);
     ok(!r.error, '08 termina sin error (segundo y tercer correo con el logo)', r.error || '');
     const [pixel, icono, logo1, logoAdj] = await adjuntos(E.inline);
-    ok(pixel?.status === 'skipped' && pixel.status_reason === 'tracking_pixel' && !pixel.storage_path && pixel.width_px === 1 && pixel.height_px === 1
-      && pixel.sha256 === M['pixel.png'].sha256, 'pixel 1x1 inline -> skipped/tracking_pixel, solo el hash', JSON.stringify(pixel));
-    ok(icono?.status === 'skipped' && icono.status_reason === 'icon' && icono.width_px === 60 && Number(icono.size_bytes) >= 2048 && !icono.storage_path,
-      'icono 60x60 inline (mas de 2 KB) -> skipped/icon', JSON.stringify(icono));
-    ok(logo1?.status === 'pending' && logo1.width_px === 300 && logo1.height_px === 100 && logo1.storage_path, 'logo 300x100 inline, primera vez -> pending', JSON.stringify(logo1));
-    ok(logoAdj?.status === 'pending' && logoAdj.is_inline === false, 'la misma imagen como adjunto normal (no inline) no se filtra');
+    const disco = await enDisco();
+    ok(pixel?.status === 'pending' && pixel.status_reason === 'tracking_pixel' && pixel.storage_path === pixel.sha256 && pixel.width_px === 1 && pixel.height_px === 1
+      && pixel.sha256 === M['pixel.png'].sha256 && disco[pixel.sha256]?.bytes === M['pixel.png'].bytes,
+      'pixel 1x1 inline -> pending/tracking_pixel, guardado como ~/.n8n-files/<sha256> para el antivirus (#291)', JSON.stringify(pixel));
+    ok(icono?.status === 'pending' && icono.status_reason === 'icon' && icono.width_px === 60 && Number(icono.size_bytes) >= 2048
+      && icono.storage_path === icono.sha256 && disco[icono.sha256]?.bytes === M['icono.png'].bytes,
+      'icono 60x60 inline (mas de 2 KB) -> pending/icon, guardado', JSON.stringify(icono));
+    ok(logo1?.status === 'pending' && !logo1.status_reason && logo1.width_px === 300 && logo1.height_px === 100 && logo1.storage_path,
+      'logo 300x100 inline, primera vez -> pending sin motivo', JSON.stringify(logo1));
+    ok(logoAdj?.status === 'pending' && logoAdj.is_inline === false && !logoAdj.status_reason, 'la misma imagen como adjunto normal (no inline) no se filtra');
     const [l2] = await adjuntos(E.logo2);
     const [l3] = await adjuntos(E.logo3);
-    ok(l2?.status === 'pending' && l3?.status === 'skipped' && l3.status_reason === 'repeated_logo' && !l3.storage_path,
-      'logo inline en 3 correos de remitentes distintos: el tercero -> skipped/repeated_logo', `${l2?.status}, ${l3?.status}/${l3?.status_reason}`);
+    ok(l2?.status === 'pending' && !l2.status_reason && l3?.status === 'pending' && l3.status_reason === 'repeated_logo' && l3.storage_path === l3.sha256,
+      'logo inline en 3 correos de remitentes distintos: el tercero -> pending/repeated_logo, guardado', `${l2?.status}, ${l3?.status}/${l3?.status_reason}`);
     const [m1] = await adjuntos(E.rem1);
     const [m2] = await adjuntos(E.rem2);
-    ok(m1?.status === 'pending' && m2?.status === 'skipped' && m2.status_reason === 'repeated_logo', 'mismo logo en 2 correos del mismo remitente: el segundo -> skipped/repeated_logo',
-      `${m1?.status}, ${m2?.status}/${m2?.status_reason}`);
+    ok(m1?.status === 'pending' && m2?.status === 'pending' && m2.status_reason === 'repeated_logo',
+      'mismo logo en 2 correos del mismo remitente: el segundo -> pending/repeated_logo', `${m1?.status}, ${m2?.status}/${m2?.status_reason}`);
+    const [sp] = await adjuntos(E.soloPixel);
+    const reclamadas = await reclamar();
+    ok(sp?.status === 'pending' && sp.status_reason === 'tracking_pixel' && !reclamadas.includes(E.fwdSoloPixel),
+      'correo cuya unica parte es un pixel inline sin escanear: 04 no reclama su forward', JSON.stringify(reclamadas));
   },
 
   async bloqueados() {
@@ -387,6 +402,7 @@ const pasos = {
     const reclamadas = (await filas('SELECT id FROM mail.claim_actions(20)', 'mail_app')).map((x) => Number(x.id));
     ok(reclamadas.includes(E.fwdBasico) && !reclamadas.includes(E.fwdEicar) && !reclamadas.includes(E.fwd21) && !reclamadas.includes(E.fwdBloq),
       'se reclama el forward del correo limpio; los del EICAR, los 21 adjuntos y los bloqueados no', JSON.stringify(reclamadas));
+    ok(reclamadas.includes(E.fwdSoloPixel), 'el forward del correo con solo un pixel inline se reclama cuando 09 lo da por limpio (#291)', JSON.stringify(reclamadas));
 
     E.eicar2 = await correo('eicar-otra-vez');
     r = await ejecutar08([{ email_id: E.eicar2, adjuntos: [adj('eicar.com', { nombre: 'otra-vez.com', mime: 'application/octet-stream' })] }]);
@@ -396,6 +412,126 @@ const pasos = {
     const [e2] = await adjuntos(E.eicar2);
     ok(!r.error && e2?.status === 'infected' && !e2.storage_path && (await enDisco())[M['eicar.com'].sha256]?.bytes === 0,
       'y 09 lo vuelve a dar por infectado y lo neutraliza', JSON.stringify(e2));
+  },
+
+  async inlineTras09() {
+    log('\n## Inline filtradas tras 09 (#291): veredicto, binario, reutilizacion y reenvios');
+    const [pixel, icono, logo1] = await conAv(E.inline);
+    const [sp] = await conAv(E.soloPixel);
+    let disco = await enDisco();
+    ok([pixel, sp].every((x) => x?.status === 'skipped' && x.status_reason === 'tracking_pixel' && x.av_engine && x.av_scanned_at && !x.storage_path)
+      && disco[M['pixel.png'].sha256]?.bytes === 0,
+      'pixel inline escaneado limpio -> skipped/tracking_pixel con av_engine y av_scanned_at, y su binario vaciado (D8)', `${detalle(pixel)} | ${detalle(sp)}`);
+    ok(icono?.status === 'skipped' && icono.status_reason === 'icon' && icono.av_engine && icono.av_scanned_at && !icono.storage_path
+      && disco[M['icono.png'].sha256]?.bytes === 0, 'icono inline escaneado limpio -> skipped/icon con veredicto y binario vaciado', detalle(icono));
+    const [l3] = await conAv(E.logo3);
+    const [m2] = await conAv(E.rem2);
+    ok(l3?.status === 'skipped' && l3.status_reason === 'repeated_logo' && l3.av_scanned_at && logo1?.status === 'clean'
+      && l3.storage_path && disco[M['logo.png'].sha256]?.bytes === M['logo.png'].bytes,
+      'logo repetido escaneado -> skipped/repeated_logo; el binario se conserva porque lo comparte el logo no filtrado (clean)', `${detalle(l3)} | logo ${detalle(logo1)}`);
+    ok(m2?.status === 'skipped' && m2.status_reason === 'repeated_logo' && m2.av_scanned_at, 'logo del mismo remitente -> skipped/repeated_logo con veredicto', detalle(m2));
+    ok(await valor(`SELECT count(*) FROM mail.attachments WHERE is_inline AND status_reason IN ('tracking_pixel', 'icon', 'repeated_logo') AND status <> 'skipped';`) === '0',
+      'ninguna inline filtrada queda clean: no pasa a extraccion (10 solo reserva clean) ni a la IA');
+
+    E.logo4 = await correo('logo-4', 'boletin5@example.test');
+    E.pdfDedupe = await correo('pdf-dedupe');
+    E.eicar3 = await correo('eicar-3');
+    E.sinOrigen = await correo('sin-origen');
+    E.eicarInline = await correo('eicar-inline', 'boletin6@example.test');
+    E.fwdEicarInline = await reenvio(E.eicarInline);
+    E.legado = await correo('legado-skipped');
+    E.fwdLegado = await reenvio(E.legado);
+    // Como dejaba 08 las inline filtradas antes de #291: skipped, sin binario y sin veredicto del antivirus.
+    await valor(`SELECT mail.register_attachments('${JSON.stringify({ email_id: E.legado, attachments: [{ part_index: 0, filename: 'pixel-viejo.png',
+      declared_mime: 'image/png', is_inline: true, size_bytes: M['pequeno-21.txt'].bytes, sha256: M['pequeno-21.txt'].sha256,
+      status: 'skipped', reason: 'tracking_pixel' }] })}'::jsonb);`, 'mail_app');
+    let r = await ejecutar08([
+      { email_id: E.logo4, adjuntos: [png('logo.png', 'logo@example.test')] },
+      { email_id: E.pdfDedupe, adjuntos: [adj('factura.pdf', { nombre: 'factura-otra-vez.pdf', mime: 'application/pdf' })] },
+      { email_id: E.eicar3, adjuntos: [adj('eicar.com', { nombre: 'tercera.com', mime: 'application/octet-stream' })] },
+      { email_id: E.sinOrigen, adjuntos: [adj('pequeno-21.txt', { mime: 'text/plain' })] },
+    ]);
+    ok(!r.error, '08 termina sin error', r.error || '');
+    // 08 no puede tomar el EICAR por imagen: la inline filtrada pendiente con ese contenido se registra a mano sobre el
+    // archivo que 08 acaba de escribir para eicar-3.
+    await valor(`SELECT mail.register_attachments('${JSON.stringify({ email_id: E.eicarInline, attachments: [{ part_index: 0, filename: 'pixel.gif',
+      declared_mime: 'image/gif', is_inline: true, content_id: 'pixel@example.test', size_bytes: M['eicar.com'].bytes, sha256: M['eicar.com'].sha256,
+      storage_path: M['eicar.com'].sha256, status: 'pending', reason: 'tracking_pixel' }] })}'::jsonb);`, 'mail_app');
+    const [l4antes] = await conAv(E.logo4);
+    ok(l4antes?.status === 'pending' && l4antes.status_reason === 'repeated_logo', 'cuarto correo con el logo -> pending/repeated_logo', detalle(l4antes));
+    let reclamadas = await reclamar();
+    ok(!reclamadas.includes(E.fwdLegado) && !reclamadas.includes(E.fwdEicarInline),
+      'skipped sin veredicto del antivirus (como lo dejaba 08 antes de #291): 04 no reclama su forward', JSON.stringify(reclamadas));
+
+    r = await ejecutar09();
+    ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
+    const [l4] = await conAv(E.logo4);
+    const origen = await valor(`SELECT max(av_scanned_at) FROM mail.attachments WHERE sha256 = '${M['logo.png'].sha256}' AND email_id <> ${E.logo4};`);
+    ok(l4?.status === 'skipped' && l4.status_reason === 'repeated_logo' && l4.av_engine
+      && await valor(`SELECT av_scanned_at FROM mail.attachments WHERE email_id = ${E.logo4};`) === origen,
+      'logo repetido con escaneo limpio < 24 h: reutiliza el veredicto -> skipped/repeated_logo con av_scanned_at copiado (no clean/dedupe_24h)', detalle(l4));
+    const [pd] = await conAv(E.pdfDedupe);
+    ok(pd?.status === 'clean' && pd.status_reason === 'dedupe_24h', 'PDF no inline con el mismo sha256 limpio < 24 h -> clean/dedupe_24h, como antes', detalle(pd));
+    const [so] = await conAv(E.sinOrigen);
+    ok(so?.status === 'clean' && !so.status_reason && so.av_scanned_at,
+      'un skipped sin av_scanned_at con el mismo sha256 no sirve de origen: el adjunto se escanea (clean, no dedupe_24h)', detalle(so));
+    const [ei] = await conAv(E.eicarInline);
+    disco = await enDisco();
+    ok(ei?.status === 'infected' && ei.av_scanned_at && !ei.storage_path && disco[M['eicar.com'].sha256]?.bytes === 0,
+      'inline filtrada que sale infected: como cualquier adjunto, infected y binario en 0 bytes', detalle(ei));
+    const f = (await filas(`SELECT status, last_error FROM mail.actions WHERE id = ${E.fwdEicarInline}`))[0];
+    const alertas = await filas(`SELECT message FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${E.eicarInline}`);
+    ok(f?.status === 'error' && f.last_error === 'bloqueado por antivirus' && alertas.length === 1,
+      'y su forward queda en error "bloqueado por antivirus" con una alerta antivirus', `${JSON.stringify(f)} ${alertas.map((a) => a.message).join(' | ')}`);
+    reclamadas = await reclamar();
+    ok(!reclamadas.includes(E.fwdLegado) && !reclamadas.includes(E.fwdEicarInline), 'tras 09 siguen sin reclamarse el del skipped sin veredicto y el del infectado',
+      JSON.stringify(reclamadas));
+  },
+
+  async topesInline() {
+    log('\n## Topes con imagenes inline (#291) y 25 MiB exactos (nota de QA de #44)');
+    E.exacto = await correo('exacto-25mib');
+    E.casi = await correo('casi-25mib');
+    E.inline21 = await correo('21-partes-5-iconos', 'boletin7@example.test');
+    E.fwdInline21 = await reenvio(E.inline21);
+    const inline21 = { email_id: E.inline21, adjuntos: [
+      ...Array.from({ length: 16 }, (_, k) => adj(`pequeno-${String(k + 1).padStart(2, '0')}.txt`, { mime: 'text/plain' })),
+      ...Array.from({ length: 5 }, (_, k) => png('icono.png', `icono-${k + 1}@example.test`))] };
+    let r = await ejecutar08([
+      { email_id: E.exacto, adjuntos: [adj('exacto-25mib.bin', { nombre: 'exacto.pdf', mime: 'application/pdf' })] },
+      { email_id: E.casi, adjuntos: [adj('casi-25mib.bin', { nombre: 'casi.pdf', mime: 'application/pdf' })] },
+      inline21,
+    ]);
+    ok(!r.error, `08 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
+    const disco = await enDisco();
+    const [ex] = await adjuntos(E.exacto);
+    const [ca] = await adjuntos(E.casi);
+    ok(ex?.status === 'unscannable' && ex.status_reason === 'too_large' && !ex.storage_path && !disco[ex.sha256],
+      '25 MiB exactos -> unscannable/too_large sin binario (clamav-rest ya rechaza ese tamano)', JSON.stringify(ex));
+    ok(ca?.status === 'pending' && ca.storage_path === ca.sha256 && disco[ca.sha256]?.bytes === M['casi-25mib.bin'].bytes,
+      '25 MiB menos 1 byte -> pending y guardado', JSON.stringify(ca));
+    const v = await adjuntos(E.inline21);
+    ok(v.length === 21 && v.slice(0, 16).every((x) => x.status === 'pending' && !x.status_reason)
+      && v.slice(16, 20).every((x) => x.status === 'pending' && x.status_reason === 'icon' && x.storage_path)
+      && v[20].status === 'unscannable' && v[20].status_reason === 'limits_exceeded' && !v[20].storage_path,
+      '21 partes con 5 iconos inline: las inline cuentan para el tope; 4 iconos pending/icon y la parte 21 (un icono) unscannable/limits_exceeded sin binario',
+      v.map((x) => `${x.status}/${x.status_reason ?? ''}`).join(','));
+    const f = (await filas(`SELECT status, last_error FROM mail.actions WHERE id = ${E.fwdInline21}`))[0];
+    const alertas = await filas(`SELECT message FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${E.inline21}`);
+    ok(f?.status === 'error' && f.last_error === 'bloqueado por antivirus' && alertas.length === 1,
+      'su forward queda bloqueado con una alerta antivirus', `${JSON.stringify(f)} ${alertas.map((a) => a.message).join(' | ')}`);
+    r = await ejecutar08([inline21]);
+    ok(!r.error && await valor(`SELECT count(*) FROM mail.attachments WHERE email_id = ${E.inline21};`) === '21',
+      'el mismo correo procesado dos veces no duplica filas', r.error || '');
+
+    r = await ejecutar09();
+    ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
+    const [ca2] = await conAv(E.casi);
+    ok(ca2?.status === 'clean' && ca2.av_scanned_at, 'clamav-rest acepta 25 MiB menos 1 byte: clean', detalle(ca2));
+    const iconos = (await conAv(E.inline21)).slice(16, 20);
+    ok(iconos.every((x) => x.status === 'skipped' && x.status_reason === 'icon' && x.av_scanned_at && !x.storage_path)
+      && (await enDisco())[M['icono.png'].sha256]?.bytes === 0,
+      'los 4 iconos -> skipped/icon (veredicto reutilizado del icono anterior) y binario vaciado', iconos.map(detalle).join(' | '));
   },
 
   async limite25MiB() {
