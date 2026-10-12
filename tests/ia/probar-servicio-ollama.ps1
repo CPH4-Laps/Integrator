@@ -111,9 +111,10 @@ du -sh /dst/models
     L ("{0}    ollama pull sin salida falla por red: {1}" -f (Ok ("$r" -match 'dial|lookup|network|unreachable')), (Una $r))
 
     # Salida temporal: el modelo no existe, asi que no se descarga nada; el error del registro prueba que hubo salida.
-    $d = & powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\descargar-modelo.ps1 -Modelo mailhub-no-existe-334 -Contenedor $c 2>&1 | ForEach-Object { "$_" }
+    $d = & powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\descargar-modelo.ps1 -Modelo mailhub-no-existe-334 -Contenedor $c 2>&1 |
+        ForEach-Object { "$_" -replace '\x1b\[[0-9;?]*[A-Za-z]', '' }
     $dTxt = Una ($d -join ' ')
-    L ("{0}    descargar-modelo.ps1 con salida temporal llega al registro (el modelo no existe): {1}" -f (Ok ($dTxt -match 'file does not exist|not found|manifest' -and $dTxt -notmatch 'lookup|unreachable')), (($d | Where-Object { $_ -match 'pull|Error|exist' }) -join ' / '))
+    L ("{0}    descargar-modelo.ps1 con salida temporal llega al registro (el modelo no existe): {1}" -f (Ok ($dTxt -match 'file does not exist' -and $dTxt -notmatch 'lookup|unreachable')), (($d | Where-Object { $_ -match 'Salida temporal|^ollama pull|Error:' } | ForEach-Object { $_.Trim() }) -join ' / '))
     $redes2 = (docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' $c).Trim()
     docker network inspect "${p}_ollama_descarga" *> $null; $redBorrada = $LASTEXITCODE -ne 0
     L ("{0}    tras la descarga: redes de ollama {1}; red temporal borrada={2}" -f (Ok ($redes2 -eq "${p}_ollama_net" -and $redBorrada)), $redes2, $redBorrada)
