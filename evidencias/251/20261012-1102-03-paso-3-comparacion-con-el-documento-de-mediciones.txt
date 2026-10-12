@@ -1,0 +1,22 @@
+# Evidencia issue #251 paso 03
+# Comando: CP-170-02 paso 3: coherencia con resumen-06-cuentas.md
+# Fecha: 2026-10-12 11:02:42 -05:00
+# Rama: HEAD  Commit: d1c85a6
+# Secretos y correos fuera de example.* enmascarados.
+
+CP-170-02 paso 3: medicion corta frente a docs/mediciones/resumen-06-cuentas.md
+
+                                 Documento              QA (1 repeticion)        Coherente
+Prompt actual, B1                75 % / 50 % / 100 %    75 % / 50 % / 100 %      SI (identico)
+  (cuenta / exactitud / seccion) 16,3 s                 17,3 s
+Prompt actual, B4                81 % / 60 % / 93 %     86 % / 65 % / 92 %       SI (mismo orden)
+                                 46,7 s                 50,2 s
+Prompt actual, precision cuenta  84 % (4 ejecuciones)   83 % (B1+B4)             SI, claramente < 100 %
+Por cuenta, B1                   100 % / 83 % seccion   100 % / 83 % seccion     SI (identico)
+                                 26,6 s                 29,8 s
+Por cuenta, precision cuenta     100 %                  100 % (12/12)            SI
+
+anterior (develop) y actual dan el mismo orden de magnitud (84 % / 83 % de cuenta, 92 % / 94 % de seccion):
+la rama no cambia el prompt del workflow 06, solo anade el medidor, las variantes y el documento.
+
+Resultado: los valores son del mismo orden que el documento. PASA.
