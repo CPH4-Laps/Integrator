@@ -1,0 +1,58 @@
+# Evidencia issue #257 paso 03
+# Comando: node scripts/probar-asistente-06.js --solo carga (modo suave, numCtx 12288) + gpu-estado.ps1 -Cada 3
+# Fecha: 2026-10-12 12:07:36 -05:00
+# Rama: fix/257-estabilidad-gpu-ollama  Commit: 2ebabd7 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":4300,"keepAlive":"2m"}
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+== Peor caso del resumen: 80 correos con líneas de 400 caracteres
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+┌─────────┬──────────────────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┬────────────────┐
+│ (index) │ llamada              │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │ thinking_chars │
+├─────────┼──────────────────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┼────────────────┤
+│ 0       │ 'resumen 80 correos' │ 5.81    │ 7727          │ 1369.5       │ 77            │ 29.42      │ 14.13   │ 0              │
+└─────────┴──────────────────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┴────────────────┘
+OK    prompt + salida (7727 + 77) caben en num_ctx 12288
+┌─────────┬──────────────┬─────────┬─────────┬──────────┐
+│ (index) │ modelo       │ gb_vram │ gpu     │ contexto │
+├─────────┼──────────────┼─────────┼─────────┼──────────┤
+│ 0       │ 'qwen3.5:4b' │ 3.03    │ '100 %' │ 12288    │
+└─────────┴──────────────┴─────────┴─────────┴──────────┘
+OK    un único modelo cargado y al 100 % GPU con num_ctx 12288
+
+# nvidia-smi durante la tanda (scripts/gpu-estado.ps1)
+[T3 carga 12288] GPU 12:03:01 vram=163 MiB (0.16 GiB) de 6141 MiB temp=63 C potencia=5.02 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:04 vram=239 MiB (0.23 GiB) de 6141 MiB temp=64 C potencia=7.15 W uso=10 % limites=0x0000000000000024
+[T3 carga 12288] GPU 12:03:07 vram=4011 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=7.38 W uso=19 % limites=0x0000000000000024
+[T3 carga 12288] GPU 12:03:10 vram=4015 MiB (3.92 GiB) de 6141 MiB temp=68 C potencia=24.62 W uso=99 % limites=0x0000000000000024
+[T3 carga 12288] GPU 12:03:13 vram=4017 MiB (3.92 GiB) de 6141 MiB temp=69 C potencia=37.37 W uso=85 % limites=0x0000000000000024
+[T3 carga 12288] GPU 12:03:16 vram=4017 MiB (3.92 GiB) de 6141 MiB temp=66 C potencia=13.57 W uso=10 % limites=0x0000000000000024
+[T3 carga 12288] GPU 12:03:20 vram=4017 MiB (3.92 GiB) de 6141 MiB temp=66 C potencia=6.12 W uso=24 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:23 vram=4017 MiB (3.92 GiB) de 6141 MiB temp=65 C potencia=5.32 W uso=40 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:26 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=65 C potencia=5.18 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:29 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=65 C potencia=5.24 W uso=35 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:32 vram=4029 MiB (3.93 GiB) de 6141 MiB temp=65 C potencia=5.22 W uso=36 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:35 vram=4018 MiB (3.92 GiB) de 6141 MiB temp=65 C potencia=5.17 W uso=38 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:38 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.16 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:41 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.12 W uso=38 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:44 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.11 W uso=39 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:48 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.09 W uso=38 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:51 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.05 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:54 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.05 W uso=35 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:03:57 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.07 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:00 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=64 C potencia=5.09 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:03 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=63 C potencia=5.03 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:06 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=63 C potencia=5.10 W uso=38 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:09 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=63 C potencia=5.10 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:13 vram=4016 MiB (3.92 GiB) de 6141 MiB temp=63 C potencia=5.05 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:16 vram=157 MiB (0.15 GiB) de 6141 MiB temp=63 C potencia=5.02 W uso=36 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:19 vram=157 MiB (0.15 GiB) de 6141 MiB temp=62 C potencia=4.99 W uso=36 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:22 vram=182 MiB (0.18 GiB) de 6141 MiB temp=62 C potencia=4.94 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:25 vram=168 MiB (0.16 GiB) de 6141 MiB temp=62 C potencia=4.90 W uso=38 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:28 vram=157 MiB (0.15 GiB) de 6141 MiB temp=62 C potencia=4.86 W uso=38 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:31 vram=157 MiB (0.15 GiB) de 6141 MiB temp=62 C potencia=4.84 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:35 vram=157 MiB (0.15 GiB) de 6141 MiB temp=62 C potencia=4.86 W uso=37 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:38 vram=157 MiB (0.15 GiB) de 6141 MiB temp=62 C potencia=4.80 W uso=36 % limites=0x0000000000000001
+[T3 carga 12288] GPU 12:04:41 vram=157 MiB (0.15 GiB) de 6141 MiB temp=62 C potencia=4.78 W uso=36 % limites=0x0000000000000001
+[T3 carga 12288] MAXIMO vram=4029 MiB (3.93 GiB) temp=69 C
