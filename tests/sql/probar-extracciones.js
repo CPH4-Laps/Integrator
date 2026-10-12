@@ -50,6 +50,17 @@ function migrate(...args) {
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
 
+// docker rm -f sin -v deja el volumen anónimo de /var/lib/postgresql/data (#307, como #284): se anotan los volúmenes
+// del contenedor, se borra con -v y se quita lo que quede (si el autoborrado de --rm gana la carrera).
+function retirar(nombre) {
+  const montajes = (docker(['inspect', '-f', '{{range .Mounts}}{{.Type}}={{.Name}} {{end}}', nombre]).stdout || '').trim().split(/\s+/);
+  const vols = montajes.filter((m) => m.startsWith('volume=')).map((m) => m.slice('volume='.length)).filter(Boolean);
+  docker(['rm', '-f', '-v', nombre]);
+  for (const v of vols) if (docker(['volume', 'inspect', v]).status === 0) docker(['volume', 'rm', '-f', v]);
+  return { vols, quedan: [...(docker(['ps', '-aq', '--filter', `name=^${nombre}$`]).stdout || '').trim().split(/\s+/).filter(Boolean),
+    ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0)] };
+}
+
 function arrancar() {
   const r = docker(['run', '-d', '--rm', '--name', NOMBRE, '--network', 'none',
     '-e', 'POSTGRES_USER=n8n', '-e', 'POSTGRES_PASSWORD=prueba-no-secreta', '-e', 'POSTGRES_DB=n8n',
@@ -233,7 +244,9 @@ try {
   fallos++;
   console.log(`FALLO ${error.message}`);
 } finally {
-  docker(['rm', '-f', NOMBRE]);
+  const r = retirar(NOMBRE);
+  ok(r.quedan.length === 0 && r.vols.length === 1,
+    `sin contenedor ni volúmenes de la prueba (${r.vols.length} volumen anónimo borrado)`, `quedan: ${r.quedan.join(', ')}; volúmenes: ${r.vols.join(', ')}`);
   fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
   process.exitCode = fallos ? 1 : 0;
