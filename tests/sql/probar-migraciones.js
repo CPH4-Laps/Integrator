@@ -69,6 +69,18 @@ function carrera(sql) {
   return Promise.all([uno(), uno()]);
 }
 
+// docker rm -f sin -v deja el volumen anónimo de /var/lib/postgresql/data (#284): se anotan los volúmenes del
+// contenedor, se borra con -v y se quita lo que quede (si el autoborrado de --rm gana la carrera).
+const retirados = [];
+function retirar(nombre) {
+  const montajes = (docker(['inspect', '-f', '{{range .Mounts}}{{.Type}}={{.Name}} {{end}}', nombre]).stdout || '').trim().split(/\s+/);
+  const vols = montajes.filter((m) => m.startsWith('volume=')).map((m) => m.slice('volume='.length)).filter(Boolean);
+  docker(['rm', '-f', '-v', nombre]);
+  for (const v of vols) if (docker(['volume', 'inspect', v]).status === 0) docker(['volume', 'rm', '-f', v]);
+  retirados.push({ nombre, vols, quedan: [...(docker(['ps', '-aq', '--filter', `name=^${nombre}$`]).stdout || '').trim().split(/\s+/).filter(Boolean),
+    ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0)] });
+}
+
 function arrancar() {
   const r = docker(['run', '-d', '--rm', '--name', NOMBRE, '--network', 'none',
     '-e', 'POSTGRES_USER=n8n', '-e', 'POSTGRES_PASSWORD=prueba-no-secreta', '-e', 'POSTGRES_DB=n8n',
@@ -255,7 +267,7 @@ async function main() {
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out), 'y se puede volver a migrar', r.out);
 
   console.log('\n## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)');
-  docker(['rm', '-f', NOMBRE]);
+  retirar(NOMBRE);
   NOMBRE = `mailhub-prueba-mig-${crypto.randomBytes(4).toString('hex')}`;
   arrancar();
   const copiasNueva = path.join(TMP, 'backups-nueva');
@@ -268,7 +280,11 @@ async function main() {
 main()
   .catch((error) => { fallos++; console.log(`FALLO ${error.message}`); })
   .finally(() => {
-    docker(['rm', '-f', NOMBRE]);
+    retirar(NOMBRE);
+    const quedan = retirados.flatMap((r) => r.quedan);
+    ok(quedan.length === 0 && retirados.every((r) => r.vols.length === 1),
+      `sin contenedores ni volúmenes de la prueba (${retirados.length} contenedores y ${retirados.flatMap((r) => r.vols).length} volúmenes anónimos borrados)`,
+      `quedan: ${quedan.join(', ')}; volúmenes: ${JSON.stringify(retirados)}`);
     fs.rmSync(TMP, { recursive: true, force: true });
     console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
     process.exitCode = fallos ? 1 : 0;
