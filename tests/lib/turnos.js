@@ -1,0 +1,246 @@
+#!/usr/bin/env node
+// Turnos de prueba (#396): semáforo entre procesos para que como mucho haya 3 n8n de prueba a la vez en la máquina.
+// Cada turno es un candado C:\Code\Davi\turnos-prueba\slot-<n>.txt con el agente, el PID y la hora. Se toma creando
+// el archivo de forma atómica (archivo temporal + link, que falla si ya existe) y se libera borrándolo solo si sigue
+// siendo nuestro. Un candado de más de 45 minutos o con el PID muerto se puede reclamar (bajo un mutex corto).
+// Uso como biblioteca: const t = await tomarTurno({ agente }); try { ... } finally { t.liberar(); }
+// Uso como envoltorio: node tests/lib/turnos.js ejecutar [--agente <nombre>] -- <comando> [args...]
+//                      node tests/lib/turnos.js estado
+// Variables: MAILHUB_TURNOS_DIR (carpeta), MAILHUB_TURNOS_MAX (3), MAILHUB_AGENTE (nombre en el candado).
+// Un proceso lanzado por "ejecutar" hereda MAILHUB_TURNO=<candado>|<ficha>: si pide turno, reutiliza el del padre
+// (sin esto, envolver una prueba que ya pide turno podría bloquear la máquina con 3 envoltorios esperando).
+'use strict';
+
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const DIR_POR_DEFECTO = process.platform === 'win32' ? 'C:\\Code\\Davi\\turnos-prueba' : path.join(os.tmpdir(), 'turnos-prueba');
+const MAX_POR_DEFECTO = 3;
+const CADUCA_MS = 45 * 60 * 1000;
+const MUTEX_CADUCA_MS = 30 * 1000;
+
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const opcionesBase = (o = {}) => ({
+  dir: o.dir || process.env.MAILHUB_TURNOS_DIR || DIR_POR_DEFECTO,
+  max: Number(o.max || process.env.MAILHUB_TURNOS_MAX || MAX_POR_DEFECTO),
+  caducaMs: o.caducaMs ?? CADUCA_MS,
+});
+
+function pidVivo(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+}
+
+// Formato del candado: líneas "clave: valor" (legible a mano). La ficha distingue dos candados del mismo PID.
+function serializar(c) {
+  return `agente: ${c.agente}\npid: ${c.pid}\nhora: ${c.hora}\nficha: ${c.ficha}\ncomando: ${c.comando || ''}\n`;
+}
+function leer(archivo) {
+  let texto;
+  let mtime;
+  try { texto = fs.readFileSync(archivo, 'utf8'); mtime = fs.statSync(archivo).mtimeMs; } catch { return null; }
+  const c = { texto, mtime };
+  for (const l of texto.split(/\r?\n/)) {
+    const i = l.indexOf(':');
+    if (i > 0) c[l.slice(0, i).trim()] = l.slice(i + 1).trim();
+  }
+  c.pid = Number(c.pid);
+  c.horaMs = Date.parse(c.hora);
+  return c;
+}
+// Huérfano: PID muerto, más viejo que caducaMs o ilegible y con el archivo de hace más de un minuto.
+function motivoHuerfano(c, caducaMs, ahora = Date.now()) {
+  if (!c) return null;
+  if (!Number.isInteger(c.pid) || Number.isNaN(c.horaMs)) return ahora - c.mtime > 60000 ? 'ilegible' : null;
+  if (!pidVivo(c.pid)) return 'pid muerto';
+  if (ahora - c.horaMs > caducaMs) return `mas de ${Math.round(caducaMs / 60000)} min`;
+  return null;
+}
+
+function crearAtomico(archivo, contenido) {
+  const tmp = `${archivo}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, contenido);
+  try { fs.linkSync(tmp, archivo); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } finally {
+    try { fs.unlinkSync(tmp); } catch { /* ya no está */ }
+  }
+}
+
+// Candado exclusivo entre procesos mientras dura fn. Se considera abandonado si su PID murió o tiene más de caducaMs.
+async function conCandado(archivo, fn, { caducaMs = MUTEX_CADUCA_MS, esperaMaxMs = 60000, pausaMs = 100 } = {}) {
+  fs.mkdirSync(path.dirname(archivo), { recursive: true });
+  const ficha = crypto.randomBytes(8).toString('hex');
+  const inicio = Date.now();
+  for (;;) {
+    if (crearAtomico(archivo, `pid: ${process.pid}\nhora: ${new Date().toISOString()}\nficha: ${ficha}\n`)) break;
+    const c = leer(archivo);
+    if (c && motivoHuerfano(c, caducaMs)) {
+      // Renombrar es atómico; si lo renombrado ya no es lo que se vio abandonado (otro lo tomó entre medias), se devuelve.
+      const lapida = `${archivo}.abandonado-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
+      try { fs.renameSync(archivo, lapida); } catch { continue; }
+      const movido = leer(lapida);
+      if (movido && movido.texto !== c.texto) try { fs.linkSync(lapida, archivo); } catch { /* ocupado de nuevo */ }
+      try { fs.unlinkSync(lapida); } catch { /* nada */ }
+      continue;
+    }
+    if (Date.now() - inicio > esperaMaxMs) throw new Error(`no consigo ${archivo} en ${Math.round(esperaMaxMs / 1000)} s (lo tiene el pid ${c?.pid})`);
+    await dormir(pausaMs + Math.random() * pausaMs);
+  }
+  try { return await fn(); } finally {
+    const c = leer(archivo);
+    if (c && c.ficha === ficha) try { fs.unlinkSync(archivo); } catch { /* ya no está */ }
+  }
+}
+
+// Mutex corto para reclamar: sin él, dos procesos podrían reclamar el mismo huérfano y borrarse el candado nuevo.
+const conMutex = (dir, fn) => conCandado(path.join(dir, 'reclamar.lock'), fn, { esperaMaxMs: 30000, pausaMs: 50 });
+
+function slots(o) { return Array.from({ length: o.max }, (_, i) => path.join(o.dir, `slot-${i + 1}.txt`)); }
+
+function estado(opciones) {
+  const o = opcionesBase(opciones);
+  return slots(o).map((archivo) => {
+    const c = leer(archivo);
+    return { slot: path.basename(archivo), libre: !c, agente: c?.agente, pid: c?.pid, hora: c?.hora, comando: c?.comando,
+      huerfano: motivoHuerfano(c, o.caducaMs) };
+  });
+}
+
+// Turno heredado de "ejecutar": válido si el candado sigue existiendo con esa ficha.
+function turnoHeredado() {
+  const v = process.env.MAILHUB_TURNO;
+  if (!v) return null;
+  const [archivo, ficha] = v.split('|');
+  const c = leer(archivo);
+  return c && c.ficha === ficha ? { archivo, ficha, heredado: true, liberar() {} } : null;
+}
+
+// Intenta tomar un turno libre o huérfano; devuelve el archivo o null.
+async function intentar(o, candado) {
+  const contenido = serializar(candado);
+  for (const archivo of slots(o)) if (crearAtomico(archivo, contenido)) return { archivo };
+  const huerfanos = slots(o).map((a) => [a, leer(a)]).filter(([, c]) => motivoHuerfano(c, o.caducaMs));
+  if (!huerfanos.length) return null;
+  return conMutex(o.dir, async () => {
+    for (const [archivo, visto] of huerfanos) {
+      const ahora = leer(archivo);
+      if (!ahora) { if (crearAtomico(archivo, contenido)) return { archivo }; continue; }
+      if (ahora.texto !== visto.texto || !motivoHuerfano(ahora, o.caducaMs)) continue;
+      // Renombrar y comparar: si entre la lectura y el renombrado el dueño lo liberó y otro lo tomó, se devuelve.
+      const lapida = `${archivo}.reclamado-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
+      try { fs.renameSync(archivo, lapida); } catch { continue; }
+      const movido = leer(lapida);
+      if (movido && movido.texto !== visto.texto) {
+        try { fs.linkSync(lapida, archivo); } catch { /* ocupado de nuevo: ese proceso sigue dentro */ }
+        try { fs.unlinkSync(lapida); } catch { /* nada */ }
+        continue;
+      }
+      try { fs.unlinkSync(lapida); } catch { /* nada */ }
+      if (crearAtomico(archivo, contenido)) return { archivo, reclamado: { ...visto, motivo: motivoHuerfano(visto, o.caducaMs) } };
+    }
+    return null;
+  });
+}
+
+/**
+ * Espera un turno libre. opciones: agente, comando, dir, max, caducaMs, esperaMaxMs (sin límite por defecto),
+ * pid (PID que figura en el candado; por defecto el de este proceso), alEsperar(estado) cada ~30 s.
+ */
+async function tomarTurno(opciones = {}) {
+  const heredado = turnoHeredado();
+  if (heredado && !opciones.dir) return heredado;
+  const o = opcionesBase(opciones);
+  fs.mkdirSync(o.dir, { recursive: true });
+  const candado = {
+    agente: String(opciones.agente || process.env.MAILHUB_AGENTE || `${os.userInfo().username}-${process.pid}`).replace(/\s+/g, ' '),
+    pid: opciones.pid || process.pid,
+    hora: new Date().toISOString(),
+    ficha: crypto.randomBytes(8).toString('hex'),
+    comando: String(opciones.comando || process.argv.slice(1).map((a) => path.basename(a)).join(' ')).replace(/\s+/g, ' ').slice(0, 300),
+  };
+  const inicio = Date.now();
+  let aviso = 0;
+  for (;;) {
+    candado.hora = new Date().toISOString();
+    const r = await intentar(o, candado);
+    if (r) {
+      const turno = {
+        archivo: r.archivo, ficha: candado.ficha, reclamado: r.reclamado, esperaMs: Date.now() - inicio,
+        // Libera solo si el candado sigue siendo nuestro (pudo reclamarse tras 45 min).
+        liberar() {
+          const c = leer(r.archivo);
+          if (c && c.ficha === candado.ficha) try { fs.unlinkSync(r.archivo); } catch { /* ya no está */ }
+          process.removeListener('exit', turno.liberar);
+        },
+      };
+      process.on('exit', turno.liberar);
+      return turno;
+    }
+    if (opciones.esperaMaxMs !== undefined && Date.now() - inicio >= opciones.esperaMaxMs) {
+      const e = new Error(`sin turno tras ${Math.round((Date.now() - inicio) / 1000)} s`);
+      e.code = 'SIN_TURNO';
+      throw e;
+    }
+    if (opciones.alEsperar && Date.now() - aviso > 30000) { aviso = Date.now(); opciones.alEsperar(estado(o)); }
+    await dormir(1000 + Math.random() * 1500);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------------------------------------------
+function lanzar(cmd, args, env) {
+  return new Promise((resolver) => {
+    const opciones = { stdio: 'inherit', env, windowsHide: true };
+    const terminar = (h) => h.on('exit', (code, signal) => resolver(code ?? (signal ? 1 : 0)));
+    const hijo = spawn(cmd, args, opciones);
+    hijo.on('error', (e) => {
+      if (e.code !== 'ENOENT' || process.platform !== 'win32') { console.error(`turno: no se pudo ejecutar ${cmd}: ${e.message}`); resolver(127); return; }
+      // .cmd, .bat y alias de cmd (npm, npx...): por cmd.exe.
+      const h2 = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmd, ...args], opciones);
+      h2.on('error', (e2) => { console.error(`turno: no se pudo ejecutar ${cmd}: ${e2.message}`); resolver(127); });
+      terminar(h2);
+    });
+    terminar(hijo);
+  });
+}
+
+async function cli(argv) {
+  const [orden, ...resto] = argv;
+  if (orden === 'estado') {
+    for (const s of estado()) console.log(s.libre ? `${s.slot}: libre` : `${s.slot}: ${s.agente} pid ${s.pid} desde ${s.hora}${s.huerfano ? ` (huerfano: ${s.huerfano})` : ''} ${s.comando || ''}`);
+    return 0;
+  }
+  if (orden !== 'ejecutar') {
+    console.error('Uso: node tests/lib/turnos.js ejecutar [--agente <nombre>] -- <comando> [args...] | estado');
+    return 2;
+  }
+  const sep = resto.indexOf('--');
+  const propias = sep >= 0 ? resto.slice(0, sep) : [];
+  const comando = sep >= 0 ? resto.slice(sep + 1) : resto;
+  if (!comando.length) { console.error('turno: falta el comando tras --'); return 2; }
+  const i = propias.indexOf('--agente');
+  const agente = i >= 0 ? propias[i + 1] : undefined;
+  const textoComando = comando.join(' ');
+  const t0 = Date.now();
+  const turno = await tomarTurno({ agente, comando: textoComando,
+    alEsperar: (e) => console.error(`turno: esperando (${e.map((s) => (s.libre ? `${s.slot} libre` : `${s.slot} ${s.agente}`)).join(', ')})`) });
+  console.error(`turno: ${path.basename(turno.archivo)}${turno.heredado ? ' (heredado)' : ''} tras ${((Date.now() - t0) / 1000).toFixed(1)} s`
+    + `${turno.reclamado ? ` (reclamado a ${turno.reclamado.agente}, pid ${turno.reclamado.pid}: ${turno.reclamado.motivo})` : ''}`);
+  // Ctrl+C llega también al hijo: el envoltorio espera a que termine y libera el turno.
+  const ignorar = () => {};
+  process.on('SIGINT', ignorar);
+  process.on('SIGTERM', ignorar);
+  try {
+    return await lanzar(comando[0], comando.slice(1), { ...process.env, MAILHUB_TURNO: `${turno.archivo}|${turno.ficha}` });
+  } finally {
+    turno.liberar();
+    console.error(`turno: ${path.basename(turno.archivo)} liberado (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  }
+}
+
+module.exports = { tomarTurno, estado, conCandado, pidVivo, leer, motivoHuerfano, DIR_POR_DEFECTO, CADUCA_MS };
+
+if (require.main === module) cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e.stack || e); process.exit(1); });
