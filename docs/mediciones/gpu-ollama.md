@@ -59,7 +59,7 @@ Con ~31 tokens/s de generación y ~6 s por llamada de 187 tokens de salida, la e
 
 ## Workflow 06 con `qwen3.5:4b` (#155)
 
-Los nodos `Ollama (chat)` y `Ollama (resumen)` de `06 Asistente local (Ollama)` usan `qwen3.5:4b` con *Enable Thinking* desactivado. El nodo `lmChatOllama` de n8n 2.42.6 expone la opción `think` y `@langchain/ollama` la envía tal cual en el cuerpo de `/api/chat`, así que no hace falta `/no_think` en el prompt. Opciones: `think: false`, `temperature 0.1`, `keepAlive 5m`, `numCtx` 8192 en el chat y 16384 en el resumen. Desde #257: `keepAlive 2m`, `numCtx` 12288 en el resumen y `numPredict` 4300 en el chat y 1900 en el resumen.
+Los nodos `Ollama (chat)` y `Ollama (resumen)` de `06 Asistente local (Ollama)` usan `qwen3.5:4b` con *Enable Thinking* desactivado. El nodo `lmChatOllama` de n8n 2.42.6 expone la opción `think` y `@langchain/ollama` la envía tal cual en el cuerpo de `/api/chat`, así que no hace falta `/no_think` en el prompt. Opciones: `think: false`, `temperature 0.1`, `keepAlive 5m`, `numCtx` 8192 en el chat y 16384 en el resumen. Desde #257: `keepAlive 2m`, `numCtx` 12288 en el resumen y `numPredict` 2900 en el chat y 1900 en el resumen.
 
 Medido con `node scripts/probar-asistente-06.js --comparar-think`, que reutiliza el código de `Preparar prompt`, el mensaje de sistema del agente y las opciones de los nodos, con correos fake:
 
@@ -92,7 +92,7 @@ Un TDR es Windows reiniciando el driver porque la GPU no respondió a tiempo (2 
 | `num_ctx` del resumen (`06`) | 16384 | **12288** | Modelo con 3,03 GB frente a 3,12 GB y pico total de la GPU de 3,93 GiB frente a 4,04 GiB. El peor caso (80 correos con líneas de 400 caracteres, 7727 tokens de entrada) cabe con el tope de 1900 de salida (9627 < 12288). Con 8192 no cabe. |
 | `OLLAMA_KEEP_ALIVE` | 5m | 1m (variable) y `keepAlive` 2m en los nodos del `06` | La VRAM se libera a los 60 s sin peticiones: 4,04 GiB a las 12:00:12 y 0,19 GiB a las 12:01:13. Coste: recargar el modelo tarda de 5,8 a 8,3 s en caliente. En los nodos se dejan 2 minutos para que una conversación no recargue el modelo entre pregunta y pregunta. |
 | `OLLAMA_CONTEXT_LENGTH` | Automático (4k con 6 GB) | 4096 | Fija el contexto de las peticiones que no lo indican (embeddings, `glm-ocr`) para que no crezca si cambia el valor por defecto de Ollama. |
-| `numPredict` (`06`) | Sin tope | 4300 en el chat y 1900 en el resumen (valores de #222) | Corta una generación desbocada: a 25–30 tokens/s, 1900 tokens son unos 70 s y 4300, unos 2,5 minutos. Antes, una llamada del resumen estuvo más de 300 s generando (#170). |
+| `numPredict` (`06`) | Sin tope | 2900 en el chat y 1900 en el resumen (medidos en #222: 1,5 × el p99 de la salida) | Corta una generación desbocada: a 25–30 tokens/s, 1900 tokens son unos 70 s y 2900, menos de 2 minutos. Antes, una llamada del resumen estuvo más de 300 s generando (#170). |
 | Modo suave de los medidores | Peticiones seguidas, 3 repeticiones en `medir-ollama.js` y sin tope de salida | Por defecto: pausa de 6 s entre peticiones, descanso de 45 s cada 4, `keep_alive` de 1 minuto, `num_predict` de 2048 si la petición no lo fija y 1 repetición | Con 36 llamadas de unos 15 s, la GPU pasa de unos 9 minutos seguidos al 100 % a estar ocupada en torno a la mitad del tiempo (unos 18 minutos en total). `--intensivo` vuelve al comportamiento anterior. |
 
 Medido con la configuración nueva, una petición cada vez y `scripts/gpu-estado.ps1` en paralelo:

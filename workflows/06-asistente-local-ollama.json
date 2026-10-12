@@ -56,7 +56,7 @@
           "think": false,
           "temperature": 0.1,
           "numCtx": 8192,
-          "numPredict": 4300,
+          "numPredict": 2900,
           "keepAlive": "2m"
         }
       },
