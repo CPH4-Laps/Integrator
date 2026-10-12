@@ -78,7 +78,7 @@ function arrancar() {
 }
 
 const correo = (mid, cuenta, proveedor, extra) => `SELECT mail.upsert_email($j$${JSON.stringify({
-  provider: proveedor, account: cuenta, message_id: mid, received_at: '2026-10-01T10:00:00Z', ...extra })}$j$::jsonb);`;
+  provider: proveedor, account: cuenta, account_kind: 'personal', message_id: mid, received_at: '2026-10-01T10:00:00Z', ...extra })}$j$::jsonb);`;
 
 const SEMILLA = [
   correo('bk-1', 'fake.gmail@example.test', 'gmail', { subject: TEXTO, from_name: 'Señora Muñoz «Proveedora»', from_addr: 'facturación@proveedor.example.test', body_text: `${TEXTO}\n${TEXTO}` }),

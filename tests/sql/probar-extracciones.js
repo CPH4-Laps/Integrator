@@ -77,7 +77,7 @@ function arrancar() {
 }
 
 const correo = (mid, cuenta, asunto, extra = {}) => `SELECT mail.upsert_email('${JSON.stringify({
-  provider: cuenta.includes('gmail') ? 'gmail' : 'outlook', account: cuenta, message_id: mid, subject: asunto,
+  provider: cuenta.includes('gmail') ? 'gmail' : 'outlook', account: cuenta, account_kind: 'personal', message_id: mid, subject: asunto,
   from_addr: 'facturacion@proveedor.example.test', received_at: '2026-10-01T10:00:00Z', ...extra })}');`;
 const SEMILLA = [
   correo('ext-a', 'fake.gmail@example.test', 'Factura FAC-001'),
