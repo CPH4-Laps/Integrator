@@ -1,0 +1,36 @@
+# Evidencia issue #224 paso 03
+# Comando: #224 Regresion: escenario chat de probar-asistente-06 con la nueva salida
+# Fecha: 2026-10-12 12:36:46 -05:00
+# Rama: fix/224-recuento-buscar-correos  Commit: 2ebabd7 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"keepAlive":"5m"}
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":16384,"keepAlive":"5m"}
+== Chat con herramientas (nodo "Ollama (chat)"): "¿Qué correos tengo en la cuenta fake.gmail@example.test?"
+┌─────────┬───────────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┬────────────────┐
+│ (index) │ llamada       │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │ thinking_chars │
+├─────────┼───────────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┼────────────────┤
+│ 0       │ 'chat paso 1' │ 0       │ 873           │ 748.6        │ 45            │ 31.94      │ 2.59    │ 0              │
+│ 1       │ 'chat paso 2' │ 0       │ 1505          │ 1588.4       │ 200           │ 29.28      │ 7.79    │ 0              │
+└─────────┴───────────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┴────────────────┘
+-- herramientas llamadas: buscar_correos({"account":"fake.gmail@example.test","limit":50})
+-- respuesta final:
+En la cuenta **fake.gmail@example.test** tienes **5 correos**, todos no leídos. Estos son los más recientes:
+
+*   **Factura FAC-001 vence el 15/10/2026** de *Proveedor Fake SAS* (recibido hoy a las 17:21).
+*   **Boletín semanal de tecnología** de *Noticias Fake* (recibido hoy a las 15:36).
+*   **40 % de descuento solo hoy** de *Tienda Fake* (recibido hoy a las 15:06).
+*   **Tu factura de energía de septiembre** de *Energía Fake ESP* (recibida hoy a las 07:36).
+*   **Tienes 3 notificaciones nuevas** de *Red Social Fake* (recibida hoy a las 02:36).
+--
+OK    el modelo llama a buscar_correos
+OK    filtra por la cuenta fake.gmail@example.test
+OK    responde con correos de esa cuenta
+OK    sin razonamiento en ningún paso (think:false)
+┌─────────┬──────────────┬─────────┬─────────┬──────────┐
+│ (index) │ modelo       │ gb_vram │ gpu     │ contexto │
+├─────────┼──────────────┼─────────┼─────────┼──────────┤
+│ 0       │ 'qwen3.5:4b' │ 3       │ '100 %' │ 8192     │
+└─────────┴──────────────┴─────────┴─────────┴──────────┘
+OK    ollama ps: qwen3.5:4b al 100 % GPU
+[despues-chat] GPU 12:36:20 vram=4066 MiB (3.97 GiB) de 6141 MiB temp=67 C potencia=15.64 W uso=11 % limites=0x0000000000000024

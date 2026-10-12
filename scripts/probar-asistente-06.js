@@ -4,9 +4,10 @@
 // de los nodos Ollama, y hace las mismas llamadas a /api/chat que el nodo lmChatOllama (think, temperature, num_ctx, keep_alive).
 // No importa ni ejecuta el workflow en n8n, no toca Postgres y no levanta contenedores.
 // Uso (desde la raíz del repo, con el stack levantado y el perfil ai):
-//   node scripts/probar-asistente-06.js [--solo todo|resumen|chat|carga] [--comparar-think] [--compose-dir <ruta>]
+//   node scripts/probar-asistente-06.js [--solo todo|resumen|chat|carga|recuento] [--comparar-think] [--compose-dir <ruta>]
 // Modo suave por defecto (#257): pausa de 6 s entre peticiones, descanso de 45 s cada 4, keep_alive 1m y num_predict 2048
 // si la petición no lo fija (--pausa-ms, --tanda, --descanso-ms, --keep-alive, --tope-predict); --intensivo lo desactiva.
+//   --solo recuento (#224): 3 preguntas sobre 22 no leídos x --repeticiones (1).
 // En el anfitrión se reenvía a sí mismo a `docker compose exec -T n8n node -`, porque Ollama no publica puertos.
 const MODO_CONTENEDOR = typeof globalThis.WF06 !== 'undefined';
 const args = process.argv.slice(2);
@@ -228,32 +229,35 @@ const TOOLS = [
   },
 ];
 
-const ejecutarHerramienta = (nombre, a = {}) => {
-  const conId = CORREOS.map((c, i) => ({ id: 1000 + i, ...c }));
+// Misma forma que la consulta del nodo buscar_correos: una fila { resultado: { total_coincidencias, devueltos, correos } } (#224).
+const ejecutarHerramienta = (nombre, a = {}, correos = CORREOS) => {
+  const conId = correos.map((c, i) => ({ id: 1000 + i, is_read: false, ...c }));
   if (nombre === 'listar_cuentas') {
-    return ['fake.gmail@example.test', 'fake.outlook@example.test', 'fake.m365@example.test'].map((account) => ({
+    return [...new Set(conId.map((c) => c.account))].map((account) => ({
       account, emails: conId.filter((c) => c.account === account).length, last_received_at: conId.find((c) => c.account === account).received_at,
     }));
   }
   if (nombre === 'buscar_correos') {
     const q = (a.q || '').toLowerCase();
-    return conId
-      .filter((c) => !a.account || c.account === a.account)
+    const coinciden = conId
+      .filter((c) => !a.account || c.account === String(a.account).toLowerCase())
       .filter((c) => !a.from || `${c.from_name} ${c.from_addr}`.toLowerCase().includes(String(a.from).toLowerCase()))
       .filter((c) => !q || `${c.subject} ${c.snippet} ${c.from_addr}`.toLowerCase().includes(q))
-      .slice(0, Math.min(Number(a.limit) || 15, 50))
-      .map(({ id, account, from_addr, from_name, subject, received_at }) => ({ id, account, from_addr, from_name, subject, received_at }));
+      .filter((c) => !a.unread_only || !c.is_read)
+      .filter((c) => !a.since || c.received_at >= new Date(a.since).toISOString());
+    const limite = Math.min(Math.max(a.limit === undefined || a.limit === '' ? 15 : Number(a.limit) || 1, 1), 50);
+    const devueltos = coinciden.slice(0, limite)
+      .map(({ id, account, from_addr, from_name, subject, snippet, received_at, is_read }) => ({ id, account, from_addr, from_name, subject, snippet, received_at, is_read }));
+    return [{ resultado: { total_coincidencias: coinciden.length, devueltos: devueltos.length, correos: devueltos } }];
   }
   if (nombre === 'leer_correo') return conId.filter((c) => c.id === Number(a.id));
   return { error: `herramienta desconocida: ${nombre}` };
 };
 
-async function probarChat() {
+async function conversar(pregunta, correos = CORREOS) {
   const sistema = nodo('Agente de correo').parameters.options.systemMessage
     .replace(/^=/, '')
     .replace('{{ $now.toISO() }}', new Date(ahora).toISOString());
-  const pregunta = '¿Qué correos tengo en la cuenta fake.gmail@example.test?';
-  console.log(`== Chat con herramientas (nodo "Ollama (chat)"): "${pregunta}"`);
   const messages = [{ role: 'system', content: sistema }, { role: 'user', content: pregunta }];
   const filas = [];
   const llamadas = [];
@@ -267,9 +271,48 @@ async function probarChat() {
     if (!calls.length) { final = r.message.content || ''; break; }
     for (const c of calls) {
       llamadas.push(`${c.function.name}(${JSON.stringify(c.function.arguments)})`);
-      messages.push({ role: 'tool', tool_name: c.function.name, content: JSON.stringify(ejecutarHerramienta(c.function.name, c.function.arguments)) });
+      messages.push({ role: 'tool', tool_name: c.function.name, content: JSON.stringify(ejecutarHerramienta(c.function.name, c.function.arguments, correos)) });
     }
   }
+  return { filas, llamadas, final };
+}
+
+// Caso de #224: fake.gmail con 22 correos no leídos; buscar_correos devuelve como mucho limit (15 por defecto).
+const CORREOS_RECUENTO = [
+  ...Array.from({ length: 22 }, (_, i) => correo(10 + i * 30, 'fake.gmail@example.test', `avisos${i % 4}@servicios${i % 4}.example.test`,
+    `Servicio Fake ${i % 4}`, `Aviso fake ${22 - i}`, `Texto fake del aviso ${22 - i}.`)),
+  ...CORREOS.filter((c) => c.account !== 'fake.gmail@example.test'),
+];
+
+// Cifras que el agente presenta como total («tienes 16 correos», «hay 15 no leídos», «un total de 22»);
+// «aquí tienes los 5 correos más recientes» no cuenta como total.
+const totalesAfirmados = (texto) => [...texto.matchAll(/\b(?:tienes|tiene|hay|total de|total:|en total)\s+(?:[a-záéíóúñ*`]+\s+){0,2}?[*_`]*(\d+)\b(?![^.\n]{0,25}más recientes)/gi)].map((m) => Number(m[1]));
+
+async function probarRecuento() {
+  const repeticiones = Number(opcion('repeticiones', '1'));
+  const preguntas = ['¿Qué correos tengo en la cuenta fake.gmail@example.test?', '¿Cuántos correos no leídos tengo en fake.gmail@example.test?',
+    'Enséñame los 5 correos más recientes de fake.gmail@example.test.'];
+  console.log(`== Recuento (#224): fake.gmail con 22 no leídos; ${preguntas.length} preguntas x ${repeticiones}, pausa ${SUAVE.pausaMs} ms entre peticiones`);
+  const resumenFilas = [];
+  for (let n = 1; n <= repeticiones; n += 1) {
+    for (const pregunta of preguntas) {
+      const { filas, llamadas, final } = await conversar(pregunta, CORREOS_RECUENTO);
+      const totales = totalesAfirmados(final);
+      console.log(`-- [${n}] "${pregunta}"\n   herramientas: ${llamadas.join(' -> ') || '(ninguna)'}\n   respuesta:\n${final.split('\n').map((l) => `   | ${l}`).join('\n')}`);
+      resumenFilas.push({ vuelta: n, pregunta: pregunta.slice(0, 40), pasos: filas.length, s: +filas.reduce((t, f) => t + f.total_s, 0).toFixed(1), totales_afirmados: totales.join(',') || '-', cita_22: /\b22\b/.test(final) });
+      comprobar(llamadas.some((l) => l.startsWith('buscar_correos')), `[${n}] llama a buscar_correos`);
+      comprobar(totales.every((t) => t === 22), `[${n}] no afirma un total distinto de 22 (${totales.join(',') || 'ninguno'})`);
+      if (pregunta.startsWith('¿Cuántos')) comprobar(/\b22\b/.test(final), `[${n}] responde el total real (22)`);
+      else comprobar(/\b22\b/.test(final) || /más recientes/i.test(final), `[${n}] da el total real (22) o dice que son los más recientes`);
+    }
+  }
+  console.table(resumenFilas);
+}
+
+async function probarChat() {
+  const pregunta = '¿Qué correos tengo en la cuenta fake.gmail@example.test?';
+  console.log(`== Chat con herramientas (nodo "Ollama (chat)"): "${pregunta}"`);
+  const { filas, llamadas, final } = await conversar(pregunta);
   console.table(filas);
   console.log(`-- herramientas llamadas: ${llamadas.join(' -> ') || '(ninguna)'}`);
   console.log(`-- respuesta final:\n${final}\n--`);
@@ -290,4 +333,5 @@ async function probarChat() {
   if (SOLO === 'todo' || SOLO === 'resumen') await probarResumen();
   if (SOLO === 'todo' || SOLO === 'chat') await probarChat();
   if (SOLO === 'todo' || SOLO === 'carga') await probarCarga();
+  if (SOLO === 'recuento') await probarRecuento();
 })().catch((e) => { console.error(`ERROR: ${e.message} ${e.cause ? `(${e.cause.code || e.cause.message})` : ''}`); process.exit(1); });
