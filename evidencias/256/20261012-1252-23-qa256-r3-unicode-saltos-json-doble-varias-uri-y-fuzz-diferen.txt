@@ -1,0 +1,54 @@
+# Evidencia issue #256 paso 23
+# Comando: powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-ronda3.ps1; ""; "Caracteres de las claves del fuzz que siguen con fuga (actual):"; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\qa256-clasif.ps1
+# Fecha: 2026-10-12 12:52:16 -05:00
+# Rama: chore/139-enmascarado-evidencias  Commit: cc5efc5
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+ok    X01 [P] postgres://u:[SECRETO-OCULTO]@h/db   (3bcd90b: ok)
+ok    X02 [P] postgres://u:[SECRETO-OCULTO]@h/db   (3bcd90b: ok)
+ok    X03 [P] postgres://u:[SECRETO-OCULTO]@h/db   (3bcd90b: ok)
+ok    X04 [P] postgres://u:[SECRETO-OCULTO]@h/db   (3bcd90b: ok)
+ok    X05 [P] postgres://u:[SECRETO-OCULTO]@h/db   (3bcd90b: ok)
+ok    X06 [P] postgres://usuério:[SECRETO-OCULTO]@hést.example.test/db   (3bcd90b: ok)
+FALLO X07 [F] postgres://u:Fa ke7@h/db   (3bcd90b: falla)
+FALLO X08 [F] postgres://u:Fake8＠h/db   (3bcd90b: falla)
+ok    X09 [P] PGPASSWORD=[SECRETO-OCULTO] psql   (3bcd90b: ok)
+ok    X10 [P] {"password":"[SECRETO-OCULTO]"}   (3bcd90b: ok)
+ok    L01 [P] uno\npostgres://u:[SECRETO-OCULTO]@h/db\ndos x@example.test   (3bcd90b: ok)
+ok    L02 [P] postgres://u:[SECRETO-OCULTO]@h\r\n   (3bcd90b: ok)
+ok    L03 [N] http://u:[SECRETO-OCULTO]@example.test/x   (3bcd90b: ok)
+ok    L04 [P] postgres://u:[SECRETO-OCULTO]@h otra   (3bcd90b: ok)
+ok    L05 [P] password="[SECRETO-OCULTO]"\npassword=[SECRETO-OCULTO] '[SECRETO-OCULTO]'   (3bcd90b: ok)
+FALLO L06 [F] postgres://u:[SECRETO-OCULTO]@h/db   (3bcd90b: falla)
+ok    J01 [P] {"a":"{\"url\":\"postgres://u:[SECRETO-OCULTO]@h/db\"}"}   (3bcd90b: ok)
+ok    J02 [F] {"a":"{\"url\":\"postgres://u:[SECRETO-OCULTO]@h/db\"}"}   (3bcd90b: ok)
+ok    J03 [F] {"a":"{\\\"b\\\":\\\"{\\\\\\\"url\\\\\\\":\\\\\\\"postgres://u:[SECRETO-OCULTO]@h/db\\\\\\\"}\\\"}"}   (3bcd90b: ok)
+FALLO J04 [F] {"a":"{\"password\":\"Fa\\\"ke21\"}"}   (3bcd90b: falla)
+ok    J05 [F] {"a":"{\"cmd\":\"PGPASSWORD=[SECRETO-OCULTO] psql\"}"}   (3bcd90b: falla)
+ok    J06 [F] "{\"Env\":[\"POSTGRES_PASSWORD=[SECRETO-OCULTO]",\"TZ=UTC\"]}"   (3bcd90b: ok)
+ok    M01 [P] postgres://u:[SECRETO-OCULTO]@h1/db,redis://:[SECRETO-OCULTO]@h2:6379   (3bcd90b: ok)
+ok    M02 [P] postgres://u:[SECRETO-OCULTO]@h1/x;amqp://v:[SECRETO-OCULTO]@h2/y   (3bcd90b: ok)
+ok    M03 [P] ["postgres://u:[SECRETO-OCULTO]@h1/db","redis://:[SECRETO-OCULTO]@h2"]   (3bcd90b: ok)
+ok    M04 [F] http://u:[SECRETO-OCULTO]@h2/db   (3bcd90b: ok)
+ok    M05 [P] http://h:8080/a http://u:[SECRETO-OCULTO]@h2/db http://localhost:5678/rest?email=f@example.test   (3bcd90b: ok)
+ok    M06 [F] postgres://u:[SECRETO-OCULTO]@h1:5432/db?x=postgres://v:[SECRETO-OCULTO]@h2/db   (3bcd90b: ok)
+ok    M07 [P] a=postgres://u:[SECRETO-OCULTO]@h1/d b=postgres://u:[SECRETO-OCULTO]@h2/d c=postgres://u:[SECRETO-OCULTO]@h3/d   (3bcd90b: ok)
+
+== Fuzz diferencial: 400 claves aleatorias x 8 contextos, semilla 256 ==
+contexto       regresiones    mejoras  con fuga (actual)     con fuga (3bcd90b)
+uri                      0         34                 21                     55
+uri-json                 0         34                 21                     55
+uri-json2                0          0                  0                      0
+uri-x2-linea             0         34                 21                     55
+uri-comillas             0         34                 21                     55
+pgpassword               0         41                 26                     67
+json-valor               0          5                  0                      5
+env-docker               0         41                 26                     67
+Regresiones frente a 3bcd90b en el fuzz: 0
+
+Resultado: 29 casos dirigidos, 4 fallos; fuzz: 0 regresiones.
+
+Caracteres de las claves del fuzz que siguen con fuga (actual):
+URI con fuga (21): $ K U+00A0 ; % U+201D U+00A0 ; [ N U+00A0 ; [ U+2019 U+00A0 ; 1 d U+00A0 ; A U+00A0 T ; C U+00E7 U+00A0 ; L . U+00A0 ; O F U+00A0 ; O U+201D U+00A0 ; q U+00A0 M ; r U+00A0 : ; U+00A0 - F ; U+00A0 _ 8 ; U+00A0 K U+00F1 ; U+00A0 m p ; U+00A0 U+00BB s ; U+00A0 U+00E7 ' ; U+00A0 U+00E7 ? ; U+4E2D U+00A0 W ; x U+00A0 )
+PGPASSWORD con fuga (26): $ K U+00A0 ; % U+201D U+00A0 ; [ N U+00A0 ; [ U+2019 U+00A0 ; | ' ! ; < U+00E9 ' ; 1 d U+00A0 ; A U+00A0 T ; C U+00E7 U+00A0 ; L . U+00A0 ; M " . ; O F U+00A0 ; O U+201D U+00A0 ; q U+00A0 M ; r U+00A0 : ; u U+4E2D ' ; U+00A0 - F ; U+00A0 _ 8 ; U+00A0 K U+00F1 ; U+00A0 m p ; U+00A0 U+00BB s ; U+00A0 U+00E7 ' ; U+00A0 U+00E7 ? ; U+4E2D U+00A0 W ; v " } ; x U+00A0 )
