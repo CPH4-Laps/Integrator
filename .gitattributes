@@ -3,3 +3,5 @@ tests/fixtures/manifiesto.json text eol=lf
 workflows/92-cargar-correos-fake.json text eol=lf
 # Se montan en los contenedores de ClamAV: con CRLF, clamd leería "yes\r" como valor.
 config/clamav/*.conf text eol=lf
+# El texto del prompt forma parte de la versión (prompt_version): igual en cualquier checkout.
+prompts/** text eol=lf

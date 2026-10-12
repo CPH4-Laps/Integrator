@@ -1,0 +1,46 @@
+# Evidencia issue #170 paso 04
+# Comando: Un resumen por cuenta: cuenta y seccion por bandeja
+# Fecha: 2026-10-12 02:18:39 -05:00
+# Rama: chore/170-cuenta-resumen-06  Commit: f52147f (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+node scripts/medir-resumen-06.js --anterior origin/chore/155-workflow06-qwen35 --variantes anterior --por-cuenta --repeticiones 3
+
+variante | resumenes | correos | citados | cobertura | precision_cuenta | precision_seccion | degradados | s_por_resumen | tokens_por_resumen
+---------|-----------|---------|---------|-----------|------------------|-------------------|------------|---------------|-------------------
+B1       | 3         | 36      | 36      | 27/27     | 100 %            | 83 %              | 0          | 26.6          | 767               
+B2       | 3         | 60      | 60      | 45/45     | 100 %            | 100 %             | 0          | 35.1          | 1017              
+B3       | 3         | 90      | 89      | 68/69     | 100 %            | 88 %              | 3          | 41.9          | 1237              
+B4       | 3         | 120     | 117     | 87/90     | 100 %            | 92 %              | 0          | 41.6          | 1214              
+
+Primeras 30 líneas del resumen de B4 (repetición 1):
+-- anterior+por_cuenta rep 1 B4:
+
+## CUENTA fake.gmail@example.test
+**1. Urgente o requiere respuesta**
+*   **Cuenta:** fake.gmail@example.test
+*   **Remitentes principales:** Laura Fake, Clínica Fake, Inmobiliaria Fake, Pagos Fake, Alertas Tarjeta Fake.
+    *   Se requieren respuestas inmediatas para confirmar una propuesta de Q4 antes de las 17:00, mantener una cita médica del 14/10/2026 y coordinar una visita técnica al apartamento mañana. Además, se debe confirmar un pago recibido de 150.000 COP y verificar si se reconoce una compra sospechosa de 89.900 COP para evitar bloqueos.
+
+**2. Facturas, pagos y bancos**
+*   **Cuenta:** fake.gmail@example.test
+*   **Remitentes principales:** Acueducto Fake, Pagos Fake, Alertas Tarjeta Fake.
+    *   Se ha generado una factura de agua por 98.450 COP disponible para pago hasta el 22/10/2026. También se confirma un pago recibido de 150.000 COP y se alerta sobre una transacción no autorizada de 89.900 COP que podría requerir bloqueo de la tarjeta terminada en 0000.
+
+**3. Informativo**
+*   **Cuenta:** fake.gmail@example.test
+*   **Remitentes principales:** Movilidad Fake, Biblioteca Fake, Noticias Fake, Aerolínea Fake, Envíos Fake, Universidad Fake.
+    *   Se informan restricciones de circulación semanales, la disponibilidad de un libro reservado hasta octubre de 2026, el boletín semanal de tecnología y que el check-in para el vuelo FK123 está disponible. Asimismo, se indica que un pedido PED-7788 llegará entre el 13 y 14 de octubre y que el certificado de notas del semestre está listo para descarga.
+
+**4. Publicidad y boletines**
+*   **Cuenta:** fake.gmail@example.test
+*   **Remitentes principales:** Tienda Fake, Moda Fake, Viajes Fake, Supermercado Fake.
+    *   **Número total de correos:** 4
+    *   **Ofertas destacadas:** Descuento del 40% en tienda con envío gratis (Tienda Fake); Nueva colección de temporada con envío gratis (Moda Fake); Vuelos desde 199.000 COP (Viajes Fake); Ofertas semanales de frutas y verduras (Supermercado Fake).
+
+## CUENTA fake.m365@example.test
+**1. Urgente o requiere respuesta**
+*   **Cuenta:** [fake.m365@example.test] | **Remitentes:** Carlos Fake, Pedro Fake SAS
+    *   Se requieren acciones inmediatas para el contrato del proyecto (firma hoy) y la aprobación de la cotización COT-55 antes del viernes.
+
+**2. Facturas, pagos y bancos**

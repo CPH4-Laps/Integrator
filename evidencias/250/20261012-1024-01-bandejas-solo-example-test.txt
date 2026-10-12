@@ -1,0 +1,53 @@
+# Evidencia issue #250 paso 01
+# Comando: direcciones, dominios y URL de tests/fixtures/resumen-06/bandejas.json
+# Fecha: 2026-10-12 10:24:30 -05:00
+# Rama: HEAD  Commit: 57a47db
+# Secretos y correos fuera de example.* enmascarados.
+
+Head del PR #223: 57a47db
+tests/fixtures/resumen-06/bandejas.json
+direcciones distintas: 43
+fuera de example.test: 0
+URL externas: 0
+
+dominios usados:
+   acueducto.example.test
+   aerolinea.example.test
+   banco.example.test
+   bancodigital.example.test
+   biblioteca.example.test
+   cine.example.test
+   cliente.example.test
+   clinica.example.test
+   cloud.example.test
+   colegio.example.test
+   comunidad.example.test
+   edificio.example.test
+   empresa.example.test
+   energia.example.test
+   envios.example.test
+   example.test
+   gimnasio.example.test
+   inmobiliaria.example.test
+   libreria.example.test
+   moda.example.test
+   movilidad.example.test
+   noticias.example.test
+   nube.example.test
+   pagos.example.test
+   podcast.example.test
+   proveedor.example.test
+   proveedor2.example.test
+   proyecto.example.test
+   red.example.test
+   restaurante.example.test
+   seguros.example.test
+   super.example.test
+   tarjeta.example.test
+   tecno.example.test
+   telefonia.example.test
+   tienda.example.test
+   universidad.example.test
+   viajes.example.test
+
+remitentes (nombres) distintos, muestra:

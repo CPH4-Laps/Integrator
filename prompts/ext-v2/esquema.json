@@ -1,0 +1,304 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "categoria",
+    "prioridad",
+    "requiere_accion",
+    "senales_riesgo",
+    "resumen",
+    "montos",
+    "fechas",
+    "compromisos",
+    "entidades",
+    "confianza"
+  ],
+  "properties": {
+    "categoria": {
+      "type": "string",
+      "enum": [
+        "factura",
+        "pago_o_cobro",
+        "banco",
+        "compra_o_envio",
+        "viaje",
+        "cita_o_evento",
+        "trabajo",
+        "personal",
+        "legal_o_gobierno",
+        "seguridad_cuenta",
+        "newsletter",
+        "promocion",
+        "otro"
+      ]
+    },
+    "prioridad": {
+      "type": "string",
+      "enum": [
+        "alta",
+        "media",
+        "baja"
+      ]
+    },
+    "requiere_accion": {
+      "type": "boolean"
+    },
+    "senales_riesgo": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "string",
+        "enum": [
+          "phishing_sospechoso",
+          "urgencia_artificial",
+          "pide_credenciales_o_codigos",
+          "cambio_de_cuenta_bancaria",
+          "adjunto_peligroso",
+          "instrucciones_dirigidas_a_la_ia"
+        ]
+      }
+    },
+    "resumen": {
+      "type": "string",
+      "maxLength": 250
+    },
+    "montos": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_quote",
+          "origen_tipo",
+          "origen_adjunto_id",
+          "valor",
+          "moneda",
+          "tipo",
+          "concepto"
+        ],
+        "properties": {
+          "evidence_quote": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "origen_tipo": {
+            "type": "string",
+            "enum": [
+              "asunto",
+              "cuerpo",
+              "adjunto"
+            ]
+          },
+          "origen_adjunto_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "valor": {
+            "type": "number"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "COP",
+              "USD",
+              "EUR",
+              "MXN",
+              "otra",
+              "desconocida"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "total",
+              "subtotal",
+              "impuesto",
+              "saldo",
+              "pago_minimo",
+              "abono",
+              "otro"
+            ]
+          },
+          "concepto": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      }
+    },
+    "fechas": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_quote",
+          "origen_tipo",
+          "origen_adjunto_id",
+          "fecha",
+          "tipo"
+        ],
+        "properties": {
+          "evidence_quote": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "origen_tipo": {
+            "type": "string",
+            "enum": [
+              "asunto",
+              "cuerpo",
+              "adjunto"
+            ]
+          },
+          "origen_adjunto_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "fecha": {
+            "type": "string",
+            "description": "AAAA-MM-DD"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "vencimiento",
+              "cita",
+              "entrega",
+              "viaje",
+              "otro"
+            ]
+          }
+        }
+      }
+    },
+    "compromisos": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_quote",
+          "origen_tipo",
+          "origen_adjunto_id",
+          "descripcion",
+          "responsable",
+          "fecha_limite"
+        ],
+        "properties": {
+          "evidence_quote": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "origen_tipo": {
+            "type": "string",
+            "enum": [
+              "asunto",
+              "cuerpo",
+              "adjunto"
+            ]
+          },
+          "origen_adjunto_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "descripcion": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "responsable": {
+            "type": "string",
+            "enum": [
+              "yo",
+              "remitente",
+              "tercero",
+              "desconocido"
+            ]
+          },
+          "fecha_limite": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "AAAA-MM-DD"
+          }
+        }
+      }
+    },
+    "entidades": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "organizaciones",
+        "personas",
+        "referencias"
+      ],
+      "properties": {
+        "organizaciones": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "personas": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "referencias": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tipo",
+              "valor",
+              "evidence_quote"
+            ],
+            "properties": {
+              "tipo": {
+                "type": "string",
+                "enum": [
+                  "factura",
+                  "pedido",
+                  "radicado",
+                  "reserva",
+                  "cuenta_enmascarada",
+                  "otro"
+                ]
+              },
+              "valor": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "evidence_quote": {
+                "type": "string",
+                "maxLength": 120
+              }
+            }
+          }
+        }
+      }
+    },
+    "confianza": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}

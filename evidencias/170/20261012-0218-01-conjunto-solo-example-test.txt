@@ -1,0 +1,20 @@
+# Evidencia issue #170 paso 01
+# Comando: Conjunto fake de bandejas: reparto y solo example.test
+# Fecha: 2026-10-12 02:18:33 -05:00
+# Rama: chore/170-cuenta-resumen-06  Commit: f52147f (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+Conjunto tests/fixtures/resumen-06/bandejas.json
+Remitentes en el repertorio: 40 (U urgente, F facturas, I informativo, P publicidad)
+
+bandeja | correos | fake.gmail | fake.outlook | fake.m365 | urgente | facturas | informativo | publicidad
+--------|---------|------------|--------------|-----------|---------|----------|-------------|-----------
+B1      | 12      | 4          | 3            | 5         | 3       | 3        | 3           | 3         
+B2      | 20      | 5          | 4            | 11        | 4       | 5        | 6           | 5         
+B3      | 30      | 10         | 9            | 11        | 6       | 8        | 9           | 7         
+B4      | 40      | 17         | 11           | 12        | 8       | 10       | 12          | 10        
+
+Direcciones de correo en el archivo: 142
+Dominios raíz: example.test
+Direcciones que no terminan en example.test: 0
+Nombres de remitente: Laura Fake, Clínica Fake, Carlos Fake, Alertas Tarjeta Fake, Soporte TI Fake, Colegio Fake, Inmobiliaria Fake, Pedro Fake, Proveedor Fake SAS, Energía Fake ESP, Acueducto Fake, Telefonía Fake, Banco Fake, Cloud Fake Inc., Pagos Fake, Seguros Fake, Edificio Fake, Banco Digital Fake, Recursos Humanos Fake, Equipo Proyecto Fake, Red Social Fake, Envíos Fake, Aerolínea Fake, Biblioteca Fake, Comunidad Fake, Gimnasio Fake, Universidad Fake, Calendario Fake, Nube Fake, Movilidad Fake, Noticias Fake, Tienda Fake, Viajes Fake, Moda Fake, Cine Fake, Librería Fake, Restaurante Fake, Tecnología Fake, Podcast Fake, Supermercado Fake
