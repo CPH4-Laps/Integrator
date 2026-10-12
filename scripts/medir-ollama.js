@@ -19,6 +19,8 @@ const SUAVE = {
   descansoMs: Number(opcion('descanso-ms', INTENSIVO ? '0' : '45000')),
   keepAlive: opcion('keep-alive', INTENSIVO ? null : '1m'),
   topePredict: INTENSIVO ? null : Number(opcion('tope-predict', '2048')),
+  // Espera acumulada de las pausas, para descontarla de los tiempos medidos con reloj de pared.
+  esperaTotalMs: 0,
 };
 let peticionesOllama = 0;
 const ritmoSuave = async (ruta, cuerpo) => {
@@ -30,6 +32,7 @@ const ritmoSuave = async (ruta, cuerpo) => {
     const ms = descanso ? SUAVE.descansoMs : SUAVE.pausaMs;
     if (descanso && ms > 0) console.log(`-- descanso de ${ms / 1000} s tras una tanda de ${SUAVE.tanda} peticiones`);
     if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+    SUAVE.esperaTotalMs += ms;
   }
   peticionesOllama += 1;
   const suave = { ...cuerpo };
@@ -106,11 +109,12 @@ async function cambioDeModelo() {
   const filas = [];
   for (const [modelo, llamar] of pasos) {
     const t0 = Date.now();
+    const espera0 = SUAVE.esperaTotalMs;
     const r = await llamar();
     const cargados = await ps();
     filas.push({
       modelo,
-      segundos: ((Date.now() - t0) / 1000).toFixed(2),
+      segundos: ((Date.now() - t0 - (SUAVE.esperaTotalMs - espera0)) / 1000).toFixed(2),
       carga_s: r.load_duration ? ns(r.load_duration) : '-',
       modelos_cargados: cargados.length,
       cargados: cargados.map((m) => `${m.modelo} ${m.gb_vram} GB ${m.gpu}`).join(' | '),
