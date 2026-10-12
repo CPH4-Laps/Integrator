@@ -1,0 +1,42 @@
+# Evidencia issue #257 paso 15
+# Comando: scripts/gpu-estado.ps1 + medir-ollama.js --solo llm --ctx 8192,12288 (modo suave) + ollama ps
+# Fecha: 2026-10-12 13:11:48 -05:00
+# Rama: qa/257-evidencias  Commit: 6c79f96
+# Secretos y correos fuera de example.* enmascarados.
+
+Criterio 2 de #257: tanda suave real (2 peticiones a qwen3.5:4b) con gpu-estado.ps1 antes, durante (cada 3 s) y despues.
+Nota: durante la tanda otro proceso (node - --conversaciones C2,C3 en el contenedor n8n, ajeno a QA) tambien llamaba a Ollama;
+por eso el modelo ya estaba cargado al empezar y volvio a cargarse a 8192 tras la tanda. Aun asi, maximo 3,93 GiB y 63 C.
+
+[antes QA-T1] GPU 13:08:36 vram=3997 MiB (3.9 GiB) de 6141 MiB temp=58 C potencia=14.79 W uso=0 % limites=0x0000000000000024
+> docker run --rm --network mailhub_default -v scripts:/s:ro ... /s/medir-ollama.js --solo llm --ctx 8192,12288   (modo suave por defecto)
+== qwen3.5:4b, think=false, num_ctx 8192
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+┌─────────┬─────────┬─────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┐
+│ (index) │ num_ctx │ intento │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │
+├─────────┼─────────┼─────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┤
+│ 0       │ 8192    │ 1       │ '0.00'  │ 120           │ '310.5'      │ 187           │ '27.85'    │ '7.18'  │
+└─────────┴─────────┴─────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┘
+┌─────────┬──────────────┬──────────┬─────────┬─────────┬──────────┐
+│ (index) │ modelo       │ gb_total │ gb_vram │ gpu     │ contexto │
+├─────────┼──────────────┼──────────┼─────────┼─────────┼──────────┤
+│ 0       │ 'qwen3.5:4b' │ 3        │ 3       │ '100 %' │ 8192     │
+└─────────┴──────────────┴──────────┴─────────┴─────────┴──────────┘
+== qwen3.5:4b, think=false, num_ctx 12288
+┌─────────┬─────────┬─────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┐
+│ (index) │ num_ctx │ intento │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │
+├─────────┼─────────┼─────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┤
+│ 0       │ 12288   │ 1       │ '4.82'  │ 120           │ '353.4'      │ 187           │ '27.54'    │ '11.95' │
+└─────────┴─────────┴─────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┘
+┌─────────┐
+│ (index) │
+├─────────┤
+└─────────┘
+> docker compose exec -T ollama ollama ps
+NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL 
+[durante QA-T1] MAXIMO vram=4021 MiB (3.93 GiB) temp=63 C
+[despues QA-T1] GPU 13:09:55 vram=4001 MiB (3.91 GiB) de 6141 MiB temp=63 C potencia=22.51 W uso=92 % limites=0x0000000000000024
+> 65 s despues (keep_alive 1m): ollama ps y gpu-estado
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.2 GB    100% GPU     8192       llamacpp    4 seconds from now    
+[despues+65s QA-T1] GPU 13:11:00 vram=3993 MiB (3.9 GiB) de 6141 MiB temp=59 C potencia=21.38 W uso=85 % limites=0x0000000000000024

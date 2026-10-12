@@ -1,0 +1,21 @@
+# Evidencia issue #257 paso 13
+# Comando: node scripts/validate-workflows.js + opciones de los nodos Ollama del 06
+# Fecha: 2026-10-12 13:07:03 -05:00
+# Rama: qa/257-evidencias  Commit: 6c79f96
+# Secretos y correos fuera de example.* enmascarados.
+
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 420 archivos del repo
+rc=0
+
+Opciones de los nodos Ollama del workflow 06:
+Ollama (chat): {"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"2m"}
+Ollama (resumen): {"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
