@@ -29,7 +29,8 @@ function semilla() {
   let i = 0;
   for (let n = 1; n <= 22; n++) {
     correos.push({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: `g-${n}`, subject: `Aviso fake ${n}`,
-      from_addr: 'avisos@banco.example.test', from_name: 'Banco Fake', is_read: false, received_at: hora(i++) });
+      from_addr: 'avisos@banco.example.test', from_name: 'Banco Fake', is_read: false, received_at: hora(i++),
+      snippet: `Aviso fake número ${n}: movimiento en tu cuenta de ahorros, revisa el extracto adjunto. `.repeat(6).slice(0, 300) });
   }
   for (let n = 1; n <= 3; n++) {
     correos.push({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: `g-leido-${n}`, subject: `Factura fake ${n}`,
@@ -57,7 +58,12 @@ function buscar(p) {
   return { filas, resultado, json };
 }
 
-const idsFuncion = (json) => valor(`SELECT coalesce(string_agg(id::text, ',' ORDER BY received_at DESC), '') FROM mail.search_emails(${literal(json)});`, 'mail_reader');
+// mail.search_emails con el tope de 25 filas que aplica el nodo (#282): el mismo limit, pero como mucho 25.
+const conTope = (json) => {
+  const p = JSON.parse(json);
+  return JSON.stringify({ ...p, limit: Math.min(Math.max(p.limit === null || p.limit === undefined ? 20 : Number(p.limit), 1), 25) });
+};
+const idsFuncion = (json) => valor(`SELECT coalesce(string_agg(id::text, ',' ORDER BY received_at DESC), '') FROM mail.search_emails(${literal(conTope(json))});`, 'mail_reader');
 const totalSinLimite = (json) => valor(`SELECT count(*) FROM mail.search_emails(${literal(JSON.stringify({ ...JSON.parse(json), limit: 50 }))});`, 'mail_reader');
 
 function caso(texto, p, esperado) {
@@ -87,11 +93,18 @@ async function main() {
   console.log('\n## Consulta del nodo como mail_reader');
   const r = caso('22 no leídos en fake.gmail, limit 15 (el caso de #224)', { account: 'fake.gmail@example.test', unread_only: true }, { total: 22, devueltos: 15 });
   ok(r.correos[0].subject === 'Aviso fake 22' && r.correos[14].subject === 'Aviso fake 8', '  devuelve los 15 más recientes (Aviso fake 22 … 8)');
-  ok(['id', 'account', 'from_addr', 'from_name', 'subject', 'snippet', 'received_at', 'is_read'].every((k) => k in r.correos[0]),
-    '  cada correo conserva los campos de mail.search_emails');
+  const funcion = JSON.parse(valor(`SELECT json_agg(s ORDER BY s.received_at DESC) FROM mail.search_emails(${literal(parametros({ account: 'fake.gmail@example.test', unread_only: true }))}) s;`, 'mail_reader'));
+  const iguales = r.correos.every((c, k) => JSON.stringify(Object.keys(c)) === JSON.stringify(Object.keys(funcion[k]))
+    && Object.keys(c).every((campo) => (campo === 'snippet' ? c.snippet === [...funcion[k].snippet].slice(0, 120).join('')
+      : JSON.stringify(c[campo]) === JSON.stringify(funcion[k][campo]))));
+  ok(iguales, '  cada correo tiene los campos de mail.search_emails, en el mismo orden y con los mismos valores salvo snippet', JSON.stringify(r.correos[0]));
+  ok(funcion[0].snippet.length === 300 && r.correos.every((c) => c.snippet.length === 120),
+    `  snippet recortado a 120 caracteres (#282): ${funcion[0].snippet.length} -> ${r.correos[0].snippet.length}, con acentos intactos`);
   caso('cuenta en mayúsculas', { account: 'FAKE.GMAIL@example.test', unread_only: true }, { total: 22, devueltos: 15 });
   caso('todas las cuentas, limit 15', {}, { total: 60, devueltos: 15 });
-  caso('limit 100 se recorta a 50; el total no', { limit: 100 }, { total: 60, devueltos: 50 });
+  caso('limit 50 se recorta a 25 (#282); el total no', { limit: 50 }, { total: 60, devueltos: 25 });
+  caso('limit 100 también se queda en 25', { limit: 100 }, { total: 60, devueltos: 25 });
+  caso('limit 25 devuelve 25', { limit: 25 }, { total: 60, devueltos: 25 });
   caso('limit 0 se sube a 1', { limit: 0 }, { total: 60, devueltos: 1 });
   caso('sin limit (null): 20 como mail.search_emails', { limit: null }, { total: 60, devueltos: 20 });
   caso('texto libre "factura"', { q: 'factura' }, { total: 8, devueltos: 8 });

@@ -3,7 +3,8 @@
 // fijar su tope numPredict (#222): p99 de los tokens de salida por paso × 1,5.
 // Usa el mensaje de sistema del "Agente de correo", las opciones de "Ollama (chat)" (sin numPredict, salvo
 // --con-tope) y las herramientas buscar_correos, leer_correo y listar_cuentas emuladas con las mismas columnas y
-// filtros que mail.search_emails, mail.get_email y mail.list_accounts sobre los 102 correos fake de las 4 bandejas
+// filtros que mail.search_emails, mail.get_email y mail.list_accounts (buscar_correos con la forma y el recorte del snippet
+// de la consulta del nodo) sobre los 102 correos fake de las 4 bandejas
 // de tests/fixtures/resumen-06/bandejas.json (3 cuentas, solo example.test). La memoria guarda, como el nodo
 // "Memoria", la pregunta y la respuesta final de cada turno, sin las llamadas a herramientas.
 // No importa ni ejecuta el workflow en n8n, no toca Postgres y no levanta contenedores.
@@ -120,16 +121,25 @@ const CORREOS = conjunto.bandejas
   .sort((a, b) => b.received_at.localeCompare(a.received_at));
 
 const contiene = (texto, q) => String(texto || '').toLowerCase().includes(String(q).toLowerCase());
+// Longitud del snippet que devuelve la consulta del nodo (left(r.snippet, N), #282); mail.search_emails ya lo corta a 300.
+const FRAGMENTO = Number((nodo('buscar_correos').parameters.query.match(/left\(r\.snippet, (\d+)\)/) || [])[1] || 300);
+// Tope de filas de la consulta del nodo (least(..., N), #282); sin él, el de mail.search_emails (50).
+const MAX_FILAS = Number((nodo('buscar_correos').parameters.query.match(/least\(greatest\(coalesce\(\(p->>'limit'\)::int, 20\), 1\), (\d+)\)/) || [])[1] || 50);
 const HERRAMIENTAS = {
-  // mail.search_emails: filtros opcionales, del más reciente al más antiguo, limit entre 1 y 50 ($fromAI pone 15 por defecto).
-  buscar_correos: (a) => CORREOS
-    .filter((e) => !a.q || contiene(e.subject, a.q) || contiene(e.from_addr, a.q) || contiene(e.snippet, a.q))
-    .filter((e) => !a.account || e.account === String(a.account).toLowerCase())
-    .filter((e) => !a.from || contiene(e.from_addr, a.from) || contiene(e.from_name, a.from))
-    .filter((e) => !(a.unread_only === true || a.unread_only === 'true') || !e.is_read)
-    .filter((e) => !a.since || e.received_at >= new Date(a.since).toISOString())
-    .slice(0, Math.min(Math.max(Number(a.limit ?? 15) || 20, 1), 50))
-    .map((e) => ({ ...e, snippet: e.snippet.slice(0, 300) })),
+  // Consulta del nodo (#224): mail.search_emails (filtros opcionales, del más reciente al más antiguo, limit entre 1 y 50,
+  // $fromAI pone 15 por defecto) envuelto en una fila { resultado: { total_coincidencias, devueltos, correos } }.
+  buscar_correos: (a) => {
+    const coinciden = CORREOS
+      .filter((e) => !a.q || contiene(e.subject, a.q) || contiene(e.from_addr, a.q) || contiene(e.snippet, a.q))
+      .filter((e) => !a.account || e.account === String(a.account).toLowerCase())
+      .filter((e) => !a.from || contiene(e.from_addr, a.from) || contiene(e.from_name, a.from))
+      .filter((e) => !(a.unread_only === true || a.unread_only === 'true') || !e.is_read)
+      .filter((e) => !a.since || e.received_at >= new Date(a.since).toISOString());
+    const correos = coinciden
+      .slice(0, Math.min(Math.max(Number(a.limit ?? 15) || 20, 1), MAX_FILAS))
+      .map((e) => ({ ...e, snippet: e.snippet.slice(0, Math.min(FRAGMENTO, 300)) }));
+    return [{ resultado: { total_coincidencias: coinciden.length, devueltos: correos.length, correos } }];
+  },
   leer_correo: (a) => CORREOS.filter((e) => e.id === Number(a.id)).map((e) => ({
     id: e.id, provider: e.provider, account: e.account, thread_id: `t${e.id}`, from_addr: e.from_addr, from_name: e.from_name,
     to_addrs: [e.account], cc_addrs: [], subject: e.subject, body_text: e.snippet, received_at: e.received_at,
@@ -184,6 +194,7 @@ const percentil = (valores, p) => {
       for (let t = 0; t < turnos.length; t += 1) {
         const messages = [{ role: 'system', content: sistema }, ...memoria, { role: 'user', content: turnos[t] }];
         const usadas = [];
+        let devueltos = [];
         let final = '';
         for (let paso = 1; paso <= maxIteraciones; paso += 1) {
           const inicio = Date.now();
@@ -197,6 +208,9 @@ const percentil = (valores, p) => {
             fin: r.done_reason === 'length' && r.prompt_eval_count + r.eval_count >= cuerpoBase.options.num_ctx ? 'contexto' : r.done_reason,
             s: +((Date.now() - inicio - esperaMs) / 1000).toFixed(1), tok_s: r.eval_duration ? +(r.eval_count / (r.eval_duration / 1e9)).toFixed(1) : null,
             herramientas: calls.map((c) => `${c.function.name}(${JSON.stringify(c.function.arguments)})`).join(' '),
+            // Correos de la última búsqueda cuyo asunto aparece en la respuesta (cita, #282).
+            asuntos_citados: !calls.length && devueltos.length
+              ? `${devueltos.filter((e) => (r.message.content || '').includes(e.subject)).length}/${devueltos.length}` : undefined,
           };
           filas.push(fila);
           console.log(`FILA ${JSON.stringify(fila)}`);
@@ -206,6 +220,7 @@ const percentil = (valores, p) => {
             usadas.push(c.function.name);
             const h = HERRAMIENTAS[c.function.name];
             const salida = h ? h(c.function.arguments || {}) : { error: `herramienta desconocida: ${c.function.name}` };
+            if (c.function.name === 'buscar_correos') devueltos = salida[0].resultado.correos;
             messages.push({ role: 'tool', tool_name: c.function.name, content: JSON.stringify(salida) });
           }
         }
@@ -222,6 +237,7 @@ const percentil = (valores, p) => {
       max_respuesta: Math.max(0, ...f.filter((x) => x.tipo === 'respuesta').map((x) => x.salida_tokens)),
       max_prompt: Math.max(...f.map((x) => x.prompt_tokens)), cortados_tope: f.filter((x) => x.fin === 'length').length,
       cortados_contexto: f.filter((x) => x.fin === 'contexto').length,
+      asuntos_citados: f.filter((x) => x.asuntos_citados).map((x) => x.asuntos_citados).join(' ') || '-',
       s_total: +f.reduce((s, x) => s + x.s, 0).toFixed(1),
     };
   });

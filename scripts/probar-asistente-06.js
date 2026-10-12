@@ -793,7 +793,7 @@ const TOOLS = [
           from: { type: 'string', description: 'Parte del nombre o dirección del remitente. Vacío para no filtrar.' },
           unread_only: { type: 'boolean', description: 'true para solo no leídos.' },
           since: { type: 'string', description: 'Fecha ISO 8601 mínima, por ejemplo 2026-10-01. Vacío para no filtrar.' },
-          limit: { type: 'number', description: 'Máximo de resultados, entre 1 y 50.' },
+          limit: { type: 'number', description: 'Máximo de resultados, entre 1 y 25.' },
         },
       },
     },
@@ -828,9 +828,13 @@ const ejecutarHerramienta = (nombre, a = {}, correos = CORREOS) => {
       .filter((c) => !q || `${c.subject} ${c.snippet} ${c.from_addr}`.toLowerCase().includes(q))
       .filter((c) => !a.unread_only || !c.is_read)
       .filter((c) => !a.since || c.received_at >= new Date(a.since).toISOString());
-    const limite = Math.min(Math.max(a.limit === undefined || a.limit === '' ? 15 : Number(a.limit) || 1, 1), 50);
+    const consulta = nodo('buscar_correos').parameters.query;
+    const maxFilas = Number((consulta.match(/least\(greatest\(coalesce\(\(p->>'limit'\)::int, 20\), 1\), (\d+)\)/) || [])[1] || 50);
+    const limite = Math.min(Math.max(a.limit === undefined || a.limit === '' ? 15 : Number(a.limit) || 1, 1), maxFilas);
+    const fragmento = Number((consulta.match(/left\(r\.snippet, (\d+)\)/) || [])[1] || 300);
     const devueltos = coinciden.slice(0, limite)
-      .map(({ id, account, from_addr, from_name, subject, snippet, received_at, is_read }) => ({ id, account, from_addr, from_name, subject, snippet, received_at, is_read }));
+      .map(({ id, account, from_addr, from_name, subject, snippet, received_at, is_read }) => ({
+        id, account, from_addr, from_name, subject, snippet: snippet.slice(0, fragmento), received_at, is_read }));
     return [{ resultado: { total_coincidencias: coinciden.length, devueltos: devueltos.length, correos: devueltos } }];
   }
   if (nombre === 'leer_correo') return conId.filter((c) => c.id === Number(a.id));

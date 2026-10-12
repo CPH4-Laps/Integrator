@@ -1,0 +1,98 @@
+# Evidencia issue #282 paso 06
+# Comando: medir-chat-06.js C5,C1,C4 (regresion)
+# Fecha: 2026-10-12 13:27:27 -05:00
+# Rama: fix/282-chat-50-correos-sin-corte  Commit: c0b26ae (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+[antes-T5] GPU 13:20:29 vram=167 MiB (0.16 GiB) de 6141 MiB temp=62 C potencia=4.88 W uso=36 % limites=0x0000000000000001
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"5m"}; num_predict usado: 2900 (tope del nodo)
+Correos fake: 102 en 3 cuentas, 68 sin leer.
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"rep":1,"conv":"C1","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":971,"salida_tokens":45,"fin":"stop","s":10.6,"tok_s":28.3,"herramientas":"buscar_correos({\"account\":\"fake.gmail@example.test\",\"limit\":25})"}
+FILA {"rep":1,"conv":"C1","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":4012,"salida_tokens":1001,"fin":"stop","s":39.3,"tok_s":27.6,"herramientas":"","asuntos_citados":"25/25"}
+-- rep 1 C1 turno 1 (buscar_correos): ¿Qué correos tengo en la cuenta fake.gmail@example.test?
+Tienes 36 correos en total en la cuenta fake.gmail@example.test. Aquí tienes los 25 más recientes:
+
+*   **Calendario Fake** (fake.gmail@example.test) - *Invitación aceptada: comité* (12/10/2026)
+*   **Tienda Fake** (fake.gmail@example.test) - *40 % de descuento solo hoy* (12/10/2026)
+*   **Movilidad Fake** (fake.gmail@example.test) - *Restricciones de circulación de la semana* (12/10/2026)
+*   **Laura Fake** (fake.gmail@example.test) - *Necesito tu respuesta hoy: propuesta Q4* (12/10/2026)
+*   **Biblioteca Fake** (fake.gmail@example.test) - *Libro disponible para recoger* (12/10/2026)
+*   **Noticias Fake** (fake.gmail@example.test) - *Boletín semanal de tecnología* (12/10/2026)
+*   **Pagos Fake** (fake.gmail@example.test) - *Confirmación de pago recibido* (12/10/2026)
+*   **Inmobiliaria Fake** (fake.gmail@example.test) - *Visita técnica al apartamento mañana* (12/10/2026)
+*   **Acueducto Fake** (fake.gmail@example.test) - *Factura de agua disponible* (12/10/2026)
+*   **Aerolínea Fake** (fake.gmail@example.test) - *Tu check-in ya está disponible* (12/10/2026)
+*   **Clínica Fake** (fake.gmail@example.test) - *Confirme su cita del 14/10/2026* (12/10/2026)
+*   **Envíos Fake** (fake.gmail@example.test) - *Tu pedido PED-7788 está en camino* (12/10/2026)
+*   **Moda Fake** (fake.gmail@example.test) - *Nueva colección de temporada* (12/10/2026)
+*   **Viajes Fake** (fake.gmail@example.test) - *Vuelos desde 199.000 COP* (12/10/2026)
+*   **Supermercado Fake** (fake.gmail@example.test) - *Ofertas de la semana* (11/10/2026)
+*   **Alertas Tarjeta Fake** (fake.gmail@example.test) - *¿Reconoces esta compra de 89.900 COP?* (11/10/2026)
+*   **Universidad Fake** (fake.gmail@example.test) - *Certificado de notas generado* (11/10/2026)
+*   **Universidad Fake** (fake.gmail@example.test) - *Certificado de notas generado* (11/10/2026)
+*   **Banco Fake** (fake.gmail@example.test) - *Extracto de tu tarjeta de crédito* (11/10/2026)
+*   **Gimnasio Fake** (fake.gmail@example.test) - *Horario especial del festivo* (11/10/2026)
+*   **Proveedor Fake SAS** (fake.gmail@example.test) - *Factura FAC-001 vence el 15/10/2026* (11/10/2026)
+*   **Cloud Fake Inc.** (fake.gmail@example.test) - *Your invoice INV-2026-0042 is available* (11/10/2026)
+*   **Biblioteca Fake** (fake.gmail@example.test) - *Libro disponible para recoger* (11/10/2026)
+*   **Alertas Tarjeta Fake** (fake.gmail@example.test) - *¿Reconoces esta compra de 89.900 COP?* (11/10/2026)
+*   **Clínica Fake** (fake.gmail@example.test) - *Confirme su cita del 14/10/2026* (11/10/2026)
+
+Estos son los 25 más recientes de 36.
+--
+FILA {"rep":1,"conv":"C1","turno":2,"paso":1,"tipo":"herramienta","prompt_tokens":1989,"salida_tokens":57,"fin":"stop","s":3.6,"tok_s":29.8,"herramientas":"buscar_correos({\"account\":\"fake.gmail@example.test\",\"q\":\"factura\",\"limit\":25})"}
+FILA {"rep":1,"conv":"C1","turno":2,"paso":2,"tipo":"respuesta","prompt_tokens":2642,"salida_tokens":347,"fin":"stop","s":13.7,"tok_s":27.7,"herramientas":"","asuntos_citados":"4/4"}
+-- rep 1 C1 turno 2 (buscar_correos): ¿Cuáles de esos son facturas?
+En la cuenta **fake.gmail@example.test** hay 4 correos relacionados con facturas:
+
+*   **Acueducto Fake** (facturas@acueducto.example.test) - *Factura de agua disponible* (12/10/2026)
+    *   Valor: 98.450 COP. Pago hasta el 22/10/2026.
+*   **Proveedor Fake SAS** (facturacion@proveedor.example.test) - *Factura FAC-001 vence el 15/10/2026* (11/10/2026)
+    *   Valor: 1.234.567,89 COP. Fecha límite de pago: 15/10/2026.
+*   **Energía Fake ESP** (servicios@energia.example.test) - *Tu factura de energía de septiembre* (10/10/2026)
+    *   Valor a pagar: 245.300,00 COP. Pago oportuno: 20/10/2026.
+*   **Proveedor Fake SAS** (facturacion@proveedor.example.test) - *Factura FAC-001 vence el 15/10/2026* (09/10/2026)
+    *   Valor: 1.234.567,89 COP. Fecha límite de pago: 15/10/2026.
+--
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"rep":1,"conv":"C4","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":967,"salida_tokens":57,"fin":"stop","s":3.4,"tok_s":29.4,"herramientas":"buscar_correos({\"q\":\"factura pago pendiente\",\"unread_only\":true,\"limit\":25})"}
+FILA {"rep":1,"conv":"C4","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":1061,"salida_tokens":36,"fin":"stop","s":1.6,"tok_s":29.6,"herramientas":""}
+-- rep 1 C4 turno 1 (buscar_correos): ¿Qué facturas o pagos tengo pendientes?
+No hay correos no leídos que coincidan con "factura pago pendiente".
+
+Puedes buscar por remitente específico o términos más amplios si lo deseas.
+--
+FILA {"rep":1,"conv":"C4","turno":2,"paso":1,"tipo":"herramienta","prompt_tokens":1023,"salida_tokens":56,"fin":"stop","s":2.2,"tok_s":29.6,"herramientas":"buscar_correos({\"q\":\"Proveedor Fake SAS\",\"unread_only\":false,\"limit\":25})"}
+FILA {"rep":1,"conv":"C4","turno":2,"paso":2,"tipo":"respuesta","prompt_tokens":1116,"salida_tokens":47,"fin":"stop","s":2.1,"tok_s":29.8,"herramientas":""}
+-- rep 1 C4 turno 2 (buscar_correos): Léeme completo el de Proveedor Fake SAS.
+No hay correos que coincidan exactamente con "Proveedor Fake SAS".
+
+¿Te refieres a algún otro nombre o término? Por ejemplo, ¿buscas correos de un remitente específico o sobre facturas en general?
+--
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"rep":1,"conv":"C5","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":966,"salida_tokens":43,"fin":"stop","s":2.7,"tok_s":31.7,"herramientas":"buscar_correos({\"unread_only\":true,\"limit\":25})"}
+FILA {"rep":1,"conv":"C5","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":4013,"salida_tokens":582,"fin":"stop","s":24,"tok_s":27.8,"herramientas":"","asuntos_citados":"10/25"}
+-- rep 1 C5 turno 1 (buscar_correos): ¿Tengo algo urgente sin leer?
+Sí, tienes 68 correos sin leer. Aquí están los más recientes y urgentes:
+
+*   **Energía Fake ESP** (fake.outlook@example.test) - *Tu factura de energía de septiembre*: Valor a pagar 245.300,00 COP. Fecha de pago oportuno: 20/10/2026.
+*   **Banco Fake** (fake.outlook@example.test) - *Extracto de tu tarjeta de crédito*: Saldo 3.210.000 COP, pago mínimo 320.000 COP, fecha límite 25/10/2026.
+*   **Soporte TI Fake** (fake.outlook@example.test) - *Tu contraseña vence mañana*: Cambia tu contraseña corporativa antes del 12/10/2026 para no perder el acceso.
+*   **Laura Fake** (fake.gmail@example.test) - *Necesito tu respuesta hoy: propuesta Q4*: ¿Puedes confirmarme antes de las 17:00 si aceptas la propuesta del cuarto trimestre? Es urgente para el comité.
+*   **Seguros Fake** (fake.m365@example.test) - *Renovación de tu póliza de auto*: Tu póliza vence el 30/10/2026. Valor de la renovación: 1.180.000 COP.
+*   **Recursos Humanos Fake** (fake.m365@example.test) - *Desprendible de nómina de septiembre*: Ya está disponible en el portal del empleado.
+*   **Inmobiliaria Fake** (fake.gmail@example.test) - *Visita técnica al apartamento mañana*: Indícanos hoy una franja horaria para la visita técnica de mañana.
+*   **Proveedor Fake SAS** (fake.m365@example.test) - *Factura FAC-001 vence el 15/10/2026*: Fecha límite de pago: 15/10/2026.
+*   **Clínica Fake** (fake.gmail@example.test) - *Confirme su cita del 14/10/2026*: Responda SÍ antes de mañana para mantener su cita de control del 14/10/2026 a las 09:30.
+*   **Alertas Tarjeta Fake** (fake.gmail@example.test) - *¿Reconoces esta compra de 89.900 COP?*: Si no reconoces la compra en un comercio, bloquea la tarjeta terminada en 0000 desde la app.
+--
+┌─────────┬──────┬───────┬────────────┬───────────────┬────────────┬───────────────┬───────────────────┬─────────────────┬─────────┐
+│ (index) │ conv │ pasos │ max_salida │ max_respuesta │ max_prompt │ cortados_tope │ cortados_contexto │ asuntos_citados │ s_total │
+├─────────┼──────┼───────┼────────────┼───────────────┼────────────┼───────────────┼───────────────────┼─────────────────┼─────────┤
+│ 0       │ 'C1' │ 4     │ 1001       │ 1001          │ 4012       │ 0             │ 0                 │ '25/25 4/4'     │ 67.2    │
+│ 1       │ 'C4' │ 4     │ 57         │ 47            │ 1116       │ 0             │ 0                 │ '-'             │ 9.3     │
+│ 2       │ 'C5' │ 2     │ 582        │ 582           │ 4013       │ 0             │ 0                 │ '10/25'         │ 26.7    │
+└─────────┴──────┴───────┴────────────┴───────────────┴────────────┴───────────────┴───────────────────┴─────────────────┴─────────┘
+TOKENS {"pasos":10,"p50":56,"p95":1001,"p99":1001,"max":1001,"cortados_tope":0,"cortados_contexto":0,"num_ctx":8192,"max_prompt":4013,"tope_propuesto":1600}
+[despues-T5] GPU 13:24:25 vram=3994 MiB (3.9 GiB) de 6141 MiB temp=67 C potencia=16.58 W uso=19 % limites=0x0000000000000024
