@@ -1,0 +1,45 @@
+# Evidencia issue #248 paso 03
+# Comando: exportar V9, ext-v1 frente a develop, merge-tree y documento
+# Fecha: 2026-10-12 10:27:14 -05:00
+# Rama: HEAD  Commit: 74518dd
+# Secretos y correos fuera de example.* enmascarados.
+
+Head del PR #201: 74518dd
+
+$ node scripts/probar-extraccion.js --variante V9 --exportar tmp-v9
+exportados esquema.json y sistema.txt de V9 a tmp-v9
+
+$ git diff --no-index --stat prompts/ext-v2/esquema.json tmp-v9/esquema.json ; (idem sistema.txt)
+   esquema.json -> identico
+   sistema.txt -> identico
+
+$ git diff --stat origin/develop HEAD -- prompts/ext-v1
+   (sin cambios: ext-v1 intacto)
+
+$ git merge-tree --write-tree origin/develop HEAD -> codigo 0 (0 = sin conflictos)
+
+$ rg en docs/mediciones/extraccion-ext-v2.md (cambios de esquema, campos de BD y riesgos)
+   5:**Respuesta:** sí, en parte. `ext-v2` baja a **13,0 s por correo (−39 %)** con la misma calidad en el conjunto de humo: JSON válido 100 %, montos 36/36, citas literales 98 %, y las mismas señales, categoría y prioridad. Con eso, 100 correos tardan unos 22 minutos en la extracción, dentro del objetivo de ≤ 30 minutos de la Fase 3. No llega al intervalo de 6–12 s: queda a 1 s del límite superior. **Recomendación:** `ext-v2` como versión por defecto, `ext-v1` versionado al lado y `num_predict: 1024` como tope de seguridad.
+   7:## Cómo se midió
+   14:  - cambios de esquema (rutas con puntos), campos quitados y orden de las propiedades;
+   23:  - truncados por `num_predict` (`done_reason: length`);
+   26:## Dónde se va el tiempo
+   30:## Exploración (10 correos × 2)
+   40:| V5 = V3 + `num_predict` 400 | 17,14 | 15,79 | 466 | 1 | **70 %** | 4/6 | 42/47 (89 %) | 86 % | 100 % / 100 % | **13** | 3 GB, 8192 |
+   49:### Qué aporta cada palanca
+   58:- **`num_predict` 400 (V5):** no acelera nada y rompe los correos largos (H01, H02 y H03 dan JSON cortado incluso tras el reintento). Sirve solo como tope de seguridad, por encima del máximo observado.
+   59:- **Dos pasadas (V6):** la primera pasada (clasificación, unos 80 tokens, ~4 s) y la segunda reutilizan la caché del prompt (0,09 s en lugar de 1,1 s). Aun así, 18 de 20 correos necesitan la segunda pasada y el total no baja (14,8 s frente a 14,3 s). Solo ahorraría si más de un 20–25 % de los correos no necesitaran extracción: saltarse la segunda pasada ahorra unos 10 s, y hacerla cuesta unos 3 s de más. D9 ya excluye boletines y promociones antes del LLM, así que en producción casi todos la necesitan. **No se recomienda.**
+   64:## Confirmación: `ext-v1` frente a `ext-v2` (10 correos × 4, prompt en LF)
+   77:## Cambios de esquema de `ext-v1` a `ext-v2`
+   84:| `compromisos.maxItems` / `descripcion` / `evidence_quote` | 5 / 200 / 300 | 3 / 120 / 120 |
+   85:| `montos.maxItems` / `concepto` / `evidence_quote` | 10 / 120 / 300 | 6 / 60 / 120 |
+   86:| `fechas.maxItems` / `evidence_quote` | 10 / 300 | 5 / 120 |
+   87:| `organizaciones`, `personas`, `referencias` (`maxItems`) | 10 | 5 |
+   91:**Compatibilidad con la base de datos:** ningún campo cambia de nombre ni de tipo, y ninguno desaparece. `mail.extractions` lee `categoria`, `prioridad`, `requiere_accion` y `resumen`, y guarda el JSON completo en `data`. `mail.v_montos` lee `valor`, `moneda`, `tipo`, `concepto` y `evidence_quote`. Todos siguen existiendo; el script lo comprueba en `--solo entrada` («el esquema conserva los campos que leen mail.extractions y mail.v_montos»). El orden de las claves no importa en `jsonb`. La validación de la sección 6.2 no cambia: sus límites son iguales o más amplios que los de `ext-v2`, por ejemplo el resumen de 400 caracteres.
+   104:## Recomendación
+   107:2. En la llamada de 11 (#77), añadir **`num_predict: 1024`** como tope de seguridad. El máximo observado con `ext-v2` es 681 tokens y con `ext-v1` 1 650. Si se alcanza el tope, `done_reason: length` produce un JSON cortado, que entra por el camino de reintento y `rejected` de la sección 6.2 en lugar de ocupar la GPU.
+   111:## Riesgos
+   114:- **Datos perdidos por `maxItems` más bajos:** una factura con más de 6 importes relevantes o un correo con más de 3 compromisos pierde los últimos. El prompt ordena los montos (total o saldo primero) y en H03 el saldo y el pago mínimo siguen saliendo los primeros; aun así, en extractos el modelo sigue rellenando con movimientos individuales hasta llegar a 6.
+   116:- **Coste de una segunda pasada:** si en el futuro se usa, cuesta unos 3–4 s por correo y solo compensa si más de un 20–25 % de los correos no necesitan extracción, cosa que D9 hace improbable.
+   120:## Cambios colaterales
+   125:## Cómo repetir
