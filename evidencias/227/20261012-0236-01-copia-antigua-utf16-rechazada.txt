@@ -1,0 +1,26 @@
+# Evidencia issue #227 paso 01
+# Comando: CP-165-02: copia antigua UTF-16 rechazada por restore.ps1 sin tocar la base
+# Fecha: 2026-10-12 02:36:21 -05:00
+# Rama: qa/165  Commit: 9018142
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > antiguo-utf16.sql   # comando antiguo del README, Windows PowerShell 5.1
+primeros bytes: ff fe 2d 00  (FF FE = UTF-16 LE)
+tamano: 3824086 bytes (la copia buena: 1898114)
+asunto de qa-utf8-0001 tal como quedo en la copia antigua:
+410    gmail    qa.utf8@example.test    qa-utf8-0001    \N    \N    pinguino@personas.example.test    Jos├® ├æ├║├▒ez Pe├▒a    {qa.utf8@example.test}    {}    ├æand├║, caf├® y acci├│n Ôÿò­ƒÄë ┬½comilla
+
+PS> docker inspect mailhub-n8n-1 --format '{{.State.StartedAt}}'   # antes
+2026-10-11T23:30:37.575116217Z
+
+PS> .\scripts\restore.ps1 -Path antiguo-utf16.sql -Force
+...\antiguo-utf16.sql esta en UTF-16 (copia hecha con 'pg_dump ... >' en PowerShell 5.1, #165). Sus acentos ya estan corruptos; no se restaura.
+(excepcion en scripts/restore.ps1:50, antes de parar n8n o copiar nada al contenedor)
+
+PS> docker inspect mailhub-n8n-1 --format '{{.State.StartedAt}} {{.State.Status}}'   # despues
+2026-10-11T23:30:37.575116217Z running   (n8n no se ha parado)
+
+PS> instantanea (recuento y md5 de mail.* y de workflow_entity, credentials_entity, shared_workflow, user y settings) antes y despues
+instantanea identica a la previa
+PS> ls /tmp | grep -c mailhub-restore ; bases *restaurando*
+0 ; (ninguna)
