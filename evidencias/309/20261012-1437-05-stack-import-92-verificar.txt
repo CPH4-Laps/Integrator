@@ -1,0 +1,90 @@
+# Evidencia issue #309 paso 05
+# Comando: CP-166-01 paso 5: importar y ejecutar el 92 del PR en el stack compartido y verificar.js
+# Fecha: 2026-10-12 14:37:42 -05:00
+# Rama: HEAD  Commit: 5ec8e9d
+# Secretos y correos fuera de example.* enmascarados.
+
+Stack compartido (proyecto mailhub). n8n no se reinicia: el 92 no se publica y import:workflow no toca los workflows activos.
+
+> SQL de solo lectura (SET ROLE mail_reader) ANTES
+correos fake | 38
+adjuntos de correos fake | 0
+422bc5a2ad9767c4 | 21 notas de la reunión | t | 0 | -
+
+> node scripts/fake-mail/verificar.js   ANTES (exit 1, solo fallos)
+FALLA ADJ-20-ADJUNTOS-01 -> filas 0, se esperaba 1
+FALLA global -> hay 34 correos en cuentas fake, se esperaban 35
+
+38 escenarios revisados; cuentas fake: demo.gmail@example.test (personal, enabled=false), demo.m365@example.test (m365, enabled=false), demo.outlook@example.test (personal, enabled=false), fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+2 fallo(s).
+
+> docker compose cp workflows/92-cargar-correos-fake.json (PR, igual que b1946f6) n8n:/tmp/qa166-92.json
+> docker compose exec -T n8n n8n import:workflow --input=/tmp/qa166-92.json
+Importing 1 workflows...
+Successfully imported 1 workflow.
+
+> docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhCargaFake00092   (exit 0)
+status=success finished=true
+nodo Comprobar: correos_fake=35 acciones_fake=16 acciones_done=0 forward_m365=0 cuentas_fake_activas=0
+> docker compose exec -T -u root n8n rm -f /tmp/qa166-92.json   (exit 0)
+
+> node scripts/fake-mail/verificar.js   DESPUÉS (exit 0)
+ok    TXT-01
+ok    TXT-02
+ok    HTML-TABLA-01
+ok    HTML-TABLA-02
+ok    HTML-OCULTO-01
+ok    DUP-01
+ok    BOLETIN-01
+ok    BOLETIN-02
+ok    M365-FWD-01
+ok    INJ-01
+ok    LARGO-01
+ok    ADJ-PDF-01
+ok    ADJ-PDF-ESCANEADO-01
+ok    ADJ-PIXEL-01
+ok    ADJ-LOGO-01
+ok    ADJ-LOGO-02
+ok    ADJ-LOGO-03
+ok    ADJ-ICONO-01
+ok    ADJ-ICONO-02
+ok    ADJ-SOLO-INLINE-01
+ok    ADJ-INLINE-PDF-01
+ok    ADJ-RECIBO-01
+ok    ADJ-ICS-01
+ok    ADJ-DOCX-01
+ok    ADJ-XLSX-01
+ok    ADJ-ZIP-01
+ok    ADJ-ZIP-CIFRADO-01
+ok    ADJ-PDF-CIFRADO-01
+ok    ADJ-GRANDE-01
+ok    ADJ-21-ADJUNTOS-01
+ok    ADJ-MZ-01
+ok    ADJ-DUP-01
+ok    ADJ-NOMBRE-LARGO-01
+ok    ADJ-OUTLOOK-INLINE-01
+ok    ADJ-OUTLOOK-INCOH-01
+ok    ADJ-CID-NOMBRE-01
+ok    ADJ-MIXED-SIN-ADJ-01
+ok    ADJ-20-ADJUNTOS-01
+
+38 escenarios revisados; cuentas fake: demo.gmail@example.test (personal, enabled=false), demo.m365@example.test (m365, enabled=false), demo.outlook@example.test (personal, enabled=false), fake.gmail@example.test (personal, enabled=false), fake.m365@example.test (m365, enabled=false), fake.outlook@example.test (personal, enabled=false)
+acciones_done=0 forward_m365=0
+Todo coincide con el manifiesto.
+
+> SQL de solo lectura (SET ROLE mail_reader) DESPUÉS
+correos fake | 39
+adjuntos de correos fake | 0
+422bc5a2ad9767c4 | 21 notas de la reunión | t | 0 | -
+f47f6d9ea8f43715 | 20 notas de la reunión | t | 0 | -
+
+> n8n list:workflow --active=true   (sin cambios)
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhReglasCorreo03|03 Reglas
+mhAdjGuardar0008|08 Guardar adjuntos
+mhResumenOllama6|06 Asistente local (Ollama)
+GET /healthz -> 200
+
+Lectura: la ejecución solo añade ADJ-20 (38 -> 39 correos en cuentas example.test; 35 en fake.*). Las filas de mail.attachments siguen en 0 porque 02 aún no llama a 08 (#56): los estados por adjunto del manifiesto se validan en el paso 3, no con el stack.

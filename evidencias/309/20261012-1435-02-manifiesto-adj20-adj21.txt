@@ -1,0 +1,57 @@
+# Evidencia issue #309 paso 02
+# Comando: CP-166-01 paso 2: estados esperados de ADJ-20 y ADJ-21 en el manifiesto
+# Fecha: 2026-10-12 14:35:45 -05:00
+# Rama: HEAD  Commit: 5ec8e9d
+# Secretos y correos fuera de example.* enmascarados.
+
+> node -e (lee tests/fixtures/manifiesto.json: estados esperados de ADJ-20 y ADJ-21)
+ADJ-20-ADJUNTOS-01  cuenta fake.gmail@example.test  filas 1  has_attachments true  adjuntos 20
+   1  nota-01.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   2  nota-02.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   3  nota-03.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   4  nota-04.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   5  nota-05.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   6  nota-06.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   7  nota-07.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   8  nota-08.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   9  nota-09.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+  10  nota-10.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  11  nota-11.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  12  nota-12.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  13  nota-13.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  14  nota-14.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  15  nota-15.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  16  nota-16.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  17  nota-17.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  18  nota-18.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  19  nota-19.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  20  nota-20.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+ADJ-21-ADJUNTOS-01  cuenta fake.gmail@example.test  filas 1  has_attachments true  adjuntos 21
+   1  nota-01.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   2  nota-02.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   3  nota-03.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   4  nota-04.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   5  nota-05.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   6  nota-06.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   7  nota-07.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   8  nota-08.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+   9  nota-09.txt  text/plain   53 B  skipped/unsupported (sin ruta)
+  10  nota-10.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  11  nota-11.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  12  nota-12.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  13  nota-13.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  14  nota-14.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  15  nota-15.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  16  nota-16.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  17  nota-17.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  18  nota-18.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  19  nota-19.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  20  nota-20.txt  text/plain   54 B  skipped/unsupported (sin ruta)
+  21  nota-21.txt  text/plain   54 B  unscannable/limits_exceeded (sin ruta)
+escenarios 38; filas esperadas en la bandeja 35
+
+> git diff --stat origin/develop...b1946f6 -- manifiesto, 92 y adjuntos.js
+ scripts/fake-mail/adjuntos.js         |  19 +-
+ tests/fixtures/manifiesto.json        | 392 ++++++++++++++++++++++++++++++----
+ workflows/92-cargar-correos-fake.json |   2 +-
+ 3 files changed, 368 insertions(+), 45 deletions(-)

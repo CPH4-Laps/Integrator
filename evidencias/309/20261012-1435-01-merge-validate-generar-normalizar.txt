@@ -1,0 +1,43 @@
+# Evidencia issue #309 paso 01
+# Comando: CP-166-01 paso 1: merge-tree, validador, generar --comprobar y probar-normalizar sobre el resultado fusionado
+# Fecha: 2026-10-12 14:35:42 -05:00
+# Rama: HEAD  Commit: 5ec8e9d
+# Secretos y correos fuera de example.* enmascarados.
+
+> git merge-tree --write-tree origin/develop (8b805d0) b1946f6
+rc=0 (0 = sin conflictos)
+
+Resultado fusionado en local (merge de origin/develop sobre b1946f6, sin publicar): 5ec8e9d
+
+> node scripts/validate-workflows.js   (exit 0)
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 19 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 628 archivos del repo
+
+> node scripts/fake-mail/generar.js   (exit 0; últimas líneas)
+24a54b85a6578f7ed1e7f85508880604a372de2e98b1e2226fd78633c568018c  generados/ADJ-20-ADJUNTOS-01.json  (gmail, 1 carga/s)
+
+103 archivos escritos con la semilla mailhub-fake-v1.
+Sin --grande: 1 adjunto(s) de más de 1 MiB no se escriben (solo su sha256 en el manifiesto).
+Los 4 archivos cifrados solo se escriben dentro de un contenedor (volumen mh-fixtures-cifrados).
+
+> node scripts/fake-mail/generar.js --comprobar   (exit 0)
+ok  103 archivos coinciden con la semilla mailhub-fake-v1.
+
+> git status --short   (manifiesto.json y 92 regenerados = versionados)
+(vacío)
+
+> node scripts/fake-mail/probar-normalizar.js   (exit 0; últimas líneas)
+  ADJ-OUTLOOK-INCOH-01: hasAttachments=true -> false
+
+ok  51 casos (escenarios fake y spike #22) y 67 adjuntos coinciden con sus manifiestos.
