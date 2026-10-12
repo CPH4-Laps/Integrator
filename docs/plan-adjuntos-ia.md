@@ -901,7 +901,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 
 ### Fase 5 (opcional) — Grafo de entidades
 
-- [ ] Primero en Postgres (tablas `entities` y `entity_mentions` derivadas de `mail.extractions`). Solo si hace falta, Neo4j Community local (`neo4j:5`, puertos en 127.0.0.1, red interna) sincronizado por un workflow nuevo.
+- [ ] En Postgres: tablas `entities` y `entity_mentions` derivadas de `mail.extractions`, aristas por co-mención y CTE recursivas de hasta 3 saltos. Sin Apache AGE ni Neo4j ([ADR 001](adr/001-grafo-entidades-en-postgres.md), spike #90).
 - [ ] Consultas tipo «todas las facturas de la empresa X y sus montos por mes» respondidas desde el grafo o la vista.
 
 ---
