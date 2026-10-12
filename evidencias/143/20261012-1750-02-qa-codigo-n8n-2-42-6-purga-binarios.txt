@@ -1,0 +1,201 @@
+# Evidencia issue #143 paso 02
+# Comando: docker run --rm n8n:2.42.6 (solo lectura): purga de ejecuciones y binarios, archivo:linea
+# Fecha: 2026-10-12 17:50:25 -05:00
+# Rama: qa/143-evidencias  Commit: 823fd28
+# Secretos y correos fuera de example.* enmascarados.
+
+# Codigo de n8n 2.42.6 en la imagen docker.n8n.io/n8nio/n8n:2.42.6 (solo lectura, docker run --rm)
+
+== /usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+config@file++++home+runner+_work+n8n+n8n+packages+@n8n+config/node_modules/@n8n/config/dist/configs/executions.config.js:20-33
+   20| let PruningIntervalsConfig = class PruningIntervalsConfig {
+   21|     constructor() {
+   22|         this.hardDelete = 15;
+   23|         this.softDelete = 60;
+   24|     }
+   25| };
+   26| __decorate([
+   27|     (0, decorators_1.Env)('EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL'),
+   28|     __metadata("design:type", Number)
+   29| ], PruningIntervalsConfig.prototype, "hardDelete", void 0);
+   30| __decorate([
+   31|     (0, decorators_1.Env)('EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL'),
+   32|     __metadata("design:type", Number)
+   33| ], PruningIntervalsConfig.prototype, "softDelete", void 0);
+
+== /usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+config@file++++home+runner+_work+n8n+n8n+packages+@n8n+config/node_modules/@n8n/config/dist/configs/executions.config.js:112-116
+  112|         this.pruneData = true;
+  113|         this.pruneDataMaxAge = 336;
+  114|         this.pruneDataMaxCount = 10_000;
+  115|         this.pruneDataHardDeleteBuffer = 1;
+  116|         this.saveDataOnError = 'all';
+
+== /usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+config@file++++home+runner+_work+n8n+n8n+packages+@n8n+config/node_modules/@n8n/config/dist/configs/executions.config.js:139-154
+  139| __decorate([
+  140|     (0, decorators_1.Env)('EXECUTIONS_DATA_PRUNE'),
+  141|     __metadata("design:type", Boolean)
+  142| ], ExecutionsConfig.prototype, "pruneData", void 0);
+  143| __decorate([
+  144|     (0, decorators_1.Env)('EXECUTIONS_DATA_MAX_AGE'),
+  145|     __metadata("design:type", Number)
+  146| ], ExecutionsConfig.prototype, "pruneDataMaxAge", void 0);
+  147| __decorate([
+  148|     (0, decorators_1.Env)('EXECUTIONS_DATA_PRUNE_MAX_COUNT'),
+  149|     __metadata("design:type", Number)
+  150| ], ExecutionsConfig.prototype, "pruneDataMaxCount", void 0);
+  151| __decorate([
+  152|     (0, decorators_1.Env)('EXECUTIONS_DATA_HARD_DELETE_BUFFER'),
+  153|     __metadata("design:type", Number)
+  154| ], ExecutionsConfig.prototype, "pruneDataHardDeleteBuffer", void 0);
+
+== /usr/local/lib/node_modules/n8n/dist/services/pruning/execution-pruning-soft-delete.task.js:22-22
+   22|         this.schedule = (0, decorators_1.intervalFromSeconds)(this.executionsConfig.pruneDataIntervals.softDelete * constants_1.Time.minutes.toSeconds);
+
+== /usr/local/lib/node_modules/n8n/dist/scheduling/system-tasks/main-system-tasks.js:17-20
+   17|     if (globalConfig.executions.pruneData) {
+   18|         const { ExecutionPruningSoftDeleteTask } = await import('../../services/pruning/execution-pruning-soft-delete.task.js');
+   19|         tasks.push(ExecutionPruningSoftDeleteTask);
+   20|     }
+
+== /usr/local/lib/node_modules/n8n/dist/services/pruning/executions-pruning.service.js:43-47
+   43|     get isEnabled() {
+   44|         return (this.executionsConfig.pruneData &&
+   45|             this.instanceSettings.instanceType === 'main' &&
+   46|             this.instanceSettings.isLeader);
+   47|     }
+
+== /usr/local/lib/node_modules/n8n/dist/services/pruning/executions-pruning.service.js:85-95
+   85|     async hardDelete() {
+   86|         const refs = await this.executionRepository.findSoftDeletedExecutions();
+   87|         if (refs.length === 0) {
+   88|             this.logger.debug('Found no executions to hard-delete');
+   89|             return this.rates.hardDeletion;
+   90|         }
+   91|         const executionIds = refs.map((r) => r.executionId);
+   92|         try {
+   93|             await this.executionPersistence.hardDelete(refs);
+   94|             this.logger.debug('Hard-deleted executions', { executionIds });
+   95|         }
+
+== /usr/local/lib/node_modules/n8n/dist/execution-lifecycle/execution-lifecycle-hooks.js:436-447
+  436|             const shouldNotSave = (fullRunData.status === 'success' && !saveSettings.success) ||
+  437|                 (fullRunData.status !== 'success' && !saveSettings.error);
+  438|             if (shouldNotSave && !fullRunData.waitTill && !isManualMode) {
+  439|                 if (dispatchesErrorWorkflow) {
+  440|                     (0, execute_error_workflow_1.executeErrorWorkflow)(this.workflowData, fullRunData, this.mode, this.executionId, retryOf);
+  441|                 }
+  442|                 await executionPersistence.deleteInFlightExecution({
+  443|                     workflowId: this.workflowData.id,
+  444|                     executionId: this.executionId,
+  445|                     storedAt: fullRunData.storedAt,
+  446|                 });
+  447|                 return;
+
+== /usr/local/lib/node_modules/n8n/dist/execution-lifecycle/execution-lifecycle-hooks.js:613-621
+  613|         const shouldNotSave = (fullRunData.status === 'success' && !saveSettings.success) ||
+  614|             (fullRunData.status !== 'success' && !saveSettings.error);
+  615|         if (!isManualMode && shouldNotSave && !fullRunData.waitTill) {
+  616|             await executionPersistence.deleteInFlightExecution({
+  617|                 workflowId: this.workflowData.id,
+  618|                 executionId: this.executionId,
+  619|                 storedAt: fullRunData.storedAt,
+  620|             });
+  621|         }
+
+== /usr/local/lib/node_modules/n8n/dist/executions/execution-persistence.js:329-348
+  329|     async deleteInFlightExecution(target) {
+  330|         if (this.executionsConfig.pruneData) {
+  331|             const bufferMs = this.executionsConfig.pruneDataHardDeleteBuffer * constants_1.Time.hours.toMilliseconds;
+  332|             const deletedAt = new Date(Date.now() - bufferMs);
+  333|             await this.executionRepository.update(target.executionId, { deletedAt });
+  334|         }
+  335|         else {
+  336|             await this.hardDelete(target);
+  337|         }
+  338|     }
+  339|     async hardDelete(target) {
+  340|         const targets = Array.isArray(target) ? target : [target];
+  341|         if (targets.length === 0)
+  342|             return;
+  343|         await Promise.all([
+  344|             this.executionRepository.deleteByIds(targets.map((t) => t.executionId)),
+  345|             this.binaryDataService.deleteMany(targets.map((t) => ({ type: 'execution', ...t }))),
+  346|             this.jsonStore.delete(this.toBlobRefs(targets)),
+  347|         ]);
+  348|     }
+
+== /usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+db@file++++home+runner+_work+n8n+n8n+packages+@n8n+db/node_modules/@n8n/db/dist/repositories/execution.repository.js:239-242
+  239|     async transitionToCrashed(where) {
+  240|         const stoppedAt = new Date();
+  241|         return await this.runInTransaction({}, async (tx) => {
+  242|             const updateResult = await tx.update(entities_1.ExecutionEntity, { ...where, status: (0, typeorm_1.In)(n8n_workflow_1.CRASHABLE_EXECUTION_STATUSES) }, { status: 'crashed', stoppedAt, waitTill: null });
+
+== /usr/local/lib/node_modules/n8n/node_modules/.pnpm/@n8n+db@file++++home+runner+_work+n8n+n8n+packages+@n8n+db/node_modules/@n8n/db/dist/repositories/execution.repository.js:381-435
+  381|     async softDeletePrunableExecutions() {
+  382|         const { pruneDataMaxAge, pruneDataMaxCount } = this.globalConfig.executions;
+  383|         const annotatedExecutionsSubQuery = this.manager
+  384|             .createQueryBuilder()
+  385|             .subQuery()
+  386|             .select('annotation.executionId')
+  387|             .from(entities_1.ExecutionAnnotation, 'annotation');
+  388|         const date = new Date();
+  389|         date.setHours(date.getHours() - pruneDataMaxAge);
+  390|         const toPrune = [
+  391|             { stoppedAt: (0, typeorm_1.LessThanOrEqual)(DateUtils_1.DateUtils.mixedDateToUtcDatetimeString(date)) },
+  392|         ];
+  393|         if (pruneDataMaxCount > 0) {
+  394|             const executions = await this.createQueryBuilder('execution')
+  395|                 .select('execution.id')
+  396|                 .where('execution.id NOT IN ' + annotatedExecutionsSubQuery.getQuery())
+  397|                 .skip(pruneDataMaxCount)
+  398|                 .take(1)
+  399|                 .orderBy('execution.id', 'DESC')
+  400|                 .getMany();
+  401|             if (executions[0]) {
+  402|                 toPrune.push({ id: (0, typeorm_1.LessThanOrEqual)(executions[0].id) });
+  403|             }
+  404|         }
+  405|         const [timeBasedWhere, countBasedWhere] = toPrune;
+  406|         return await this.createQueryBuilder()
+  407|             .update(entities_1.ExecutionEntity)
+  408|             .set({ deletedAt: new Date() })
+  409|             .where({
+  410|             deletedAt: (0, typeorm_1.IsNull)(),
+  411|             status: (0, typeorm_1.Not)((0, typeorm_1.In)(['new', 'running', 'waiting'])),
+  412|         })
+  413|             .andWhere('id NOT IN ' + annotatedExecutionsSubQuery.getQuery())
+  414|             .andWhere(new typeorm_1.Brackets((qb) => countBasedWhere
+  415|             ? qb.where(timeBasedWhere).orWhere(countBasedWhere)
+  416|             : qb.where(timeBasedWhere)))
+  417|             .execute();
+  418|     }
+  419|     async findSoftDeletedExecutions() {
+  420|         const date = new Date();
+  421|         date.setHours(date.getHours() - this.globalConfig.executions.pruneDataHardDeleteBuffer);
+  422|         const results = await this.find({
+  423|             select: ['workflowId', 'id', 'storedAt'],
+  424|             where: {
+  425|                 deletedAt: (0, typeorm_1.LessThanOrEqual)(DateUtils_1.DateUtils.mixedDateToUtcDatetimeString(date)),
+  426|             },
+  427|             take: this.hardDeletionBatchSize,
+  428|             withDeleted: true,
+  429|         });
+  430|         return results.map(({ id: executionId, workflowId, storedAt }) => ({
+  431|             workflowId,
+  432|             executionId,
+  433|             storedAt,
+  434|         }));
+  435|     }
+
+== Date.setHours con decimales (misma semantica que execution.repository.js:389 y :421)
+TZ=America/Bogota hora local 17:30 valor=0.5 -> corte a 1.00 h
+TZ=America/Bogota hora local 17:30 valor=1.5 -> corte a 2.00 h
+TZ=America/Bogota hora local 17:30 valor=168.9 -> corte a 168.00 h
+TZ=America/Bogota hora local 17:30 valor=167.5 -> corte a 167.00 h
+TZ=America/Bogota hora local 00:30 valor=0.5 -> corte a 0.00 h
+TZ=America/Bogota hora local 00:30 valor=1.5 -> corte a 1.00 h
+TZ=UTC hora local 17:30 valor=0.5 -> corte a 1.00 h
+TZ=UTC hora local 17:30 valor=1.5 -> corte a 2.00 h
+TZ=UTC hora local 17:30 valor=168.9 -> corte a 168.00 h
+TZ=UTC hora local 17:30 valor=167.5 -> corte a 167.00 h
+TZ=UTC hora local 00:30 valor=0.5 -> corte a 0.00 h
+TZ=UTC hora local 00:30 valor=1.5 -> corte a 1.00 h

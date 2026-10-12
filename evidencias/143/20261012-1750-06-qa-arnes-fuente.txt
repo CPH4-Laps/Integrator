@@ -1,0 +1,365 @@
+# Fuente del arnes de QA de #143 (fuera del repo, ejecutado como: node qa-143.js) y workflows fake de QA montados en /import
+
+===== qa-143.js =====
+#!/usr/bin/env node
+// Arnes de QA independiente para #143 / PR #344. Stack efimero qa-143-<hex>: postgres:17-alpine en tmpfs y n8n 2.42.6 en
+// una red interna sin salida ni puertos publicados. Configuracion de ejecuciones copiada del docker-compose.yml real
+// (SAVE_ON_SUCCESS=none, PRUNE="true", MAX_AGE=168, TZ America/Bogota; buffer e intervalos sin definir = defectos de n8n).
+// Unica desviacion: intervalos de purga a 0.25 min para no esperar 60/15 min. El paso del tiempo se simula restando
+// horas a stoppedAt y deletedAt. Fase B: el mismo stack con EXECUTIONS_DATA_PRUNE=false. Retirada con docker rm -f -v.
+'use strict';
+const { spawnSync } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PROYECTO = `qa-143-${crypto.randomBytes(3).toString('hex')}`;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-143-'));
+const WF = path.join(__dirname, 'wf');
+const ENV = { ...process.env, COMPOSE_FILE: path.join(TMP, 'compose.yml'), COMPOSE_PROJECT_NAME: PROYECTO };
+const EXITO = 'qaBin143Exito001', FALLO = 'qaBin143Fallo001', LENTO = 'qaBin143Lento001';
+let fallos = 0;
+const volumenes = new Set();
+
+const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const docker = (args, input) => spawnSync('docker', args, { encoding: 'utf8', env: ENV, cwd: TMP, input });
+const compose = (...a) => docker(['compose', ...a]);
+const salida = (r) => `${r.stdout || ''}${r.stderr || ''}`.trim();
+const hora = () => new Date().toISOString().slice(11, 19);
+const nota = (t) => console.log(`      [${hora()}] ${t}`);
+function ok(c, t, d) { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? `\n      ${String(d).replace(/\n/g, '\n      ')}` : ''}`); }
+
+const yaml = (prune) => `name: ${PROYECTO}
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: n8n, POSTGRES_PASSWORD: qa-no-secreta, POSTGRES_DB: n8n}
+    tmpfs: [/var/lib/postgresql/data]
+    networks: [interna]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"], interval: 2s, retries: 30}
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.42.6
+    depends_on: {postgres: {condition: service_healthy}}
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: qa-no-secreta
+      N8N_ENCRYPTION_KEY: qa-no-secreta-143-efimera
+      GENERIC_TIMEZONE: America/Bogota
+      TZ: America/Bogota
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_PRUNE: "${prune}"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL: "0.25"
+      EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: "0.25"
+    volumes:
+      - /home/node/.n8n
+      - {type: bind, source: ${JSON.stringify(WF)}, target: /import, read_only: true}
+    networks: [interna]
+networks:
+  interna: {internal: true}
+`;
+
+function sql(t) {
+  const r = docker(['compose', 'exec', '-T', 'postgres', 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n', '-At', '-F', '|', '-f', '-'], t);
+  if (r.status !== 0) throw new Error(`SQL: ${t}\n${salida(r)}`);
+  return r.stdout.trim();
+}
+function filas() {
+  const m = new Map();
+  for (const l of sql(`SELECT id, "workflowId", status, mode, coalesce(to_char("stoppedAt" AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),''), coalesce(to_char("deletedAt" AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS'),'') FROM execution_entity ORDER BY id;`).split('\n').filter(Boolean)) {
+    const [id, wf, status, mode, parada, borrada] = l.split('|');
+    m.set(Number(id), { wf, status, mode, parada, borrada });
+  }
+  return m;
+}
+function binarios() {
+  const r = compose('exec', '-T', 'n8n', 'sh', '-c', 'cd /home/node/.n8n/storage/workflows 2>/dev/null && find . -path "*/binary_data/*" -type f ! -name "*.metadata" || true');
+  const m = new Map();
+  for (const l of (r.stdout || '').split('\n').filter(Boolean)) {
+    const p = l.split('/');
+    if (p.length < 6 || p[2] !== 'executions') continue;
+    const id = Number(p[3]);
+    if (!m.has(id)) m.set(id, { wf: p[1], archivos: 0 });
+    m.get(id).archivos++;
+  }
+  return m;
+}
+function esperarN8n() {
+  const lim = Date.now() + 240000;
+  while (Date.now() < lim) {
+    if (compose('exec', '-T', 'n8n', 'node', '-e', "fetch('http://127.0.0.1:5678/healthz').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))").status === 0) return;
+    dormir(2000);
+  }
+  throw new Error(`n8n no arranco:\n${salida(compose('logs', '--tail', '30', 'n8n'))}`);
+}
+function esperar(c, ms, paso = 2000) { const lim = Date.now() + ms; while (Date.now() < lim) { if (c()) return true; dormir(paso); } return c(); }
+function anotarVolumenes() {
+  const ids = docker(['ps', '-aq', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean);
+  if (ids.length) for (const v of docker(['inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', ...ids]).stdout.trim().split(/\s+/).filter(Boolean)) volumenes.add(v);
+}
+const verEnv = () => compose('exec', '-T', 'n8n', 'sh', '-c', 'env | grep -E "^(EXECUTIONS_|TZ=|GENERIC_TIMEZONE)" | sort').stdout.trim();
+const ver = (id) => { const f = filas().get(id); return `fila ${f ? `${f.status} stoppedAt=${f.parada || 'NULL'} deletedAt=${f.borrada || 'NULL'}` : 'no existe'}; binario ${binarios().has(id) ? 'en disco' : 'no'}`; };
+
+function faseA() {
+  fs.writeFileSync(ENV.COMPOSE_FILE, yaml('true'));
+  let r = compose('up', '-d');
+  if (r.status !== 0) throw new Error(`up: ${salida(r)}`);
+  anotarVolumenes();
+  const nombres = docker(['inspect', '-f', '{{.Name}} {{range $p, $c := .NetworkSettings.Ports}}{{$p}}->{{$c}} {{end}}', ...compose('ps', '-q').stdout.trim().split(/\s+/)]).stdout.trim();
+  nota(`contenedores: ${nombres.replace(/\n/g, ' | ')}`);
+  ok(nombres.split('\n').every((l) => l.startsWith(`/${PROYECTO}-`) && !/->\[\{/.test(l)), 'solo contenedores del proyecto efimero y sin puertos publicados en el host');
+  esperarN8n();
+  nota(`entorno de ejecuciones del n8n efimero:\n        ${verEnv().replace(/\n/g, '\n        ')}`);
+  for (const [a, id] of [['qa-exito.json', EXITO], ['qa-fallo.json', FALLO], ['qa-lento.json', LENTO]]) {
+    let x = compose('exec', '-T', 'n8n', 'n8n', 'import:workflow', `--input=/import/${a}`);
+    if (x.status !== 0) throw new Error(`import ${a}: ${salida(x)}`);
+    x = compose('exec', '-T', 'n8n', 'n8n', 'publish:workflow', `--id=${id}`);
+    if (x.status !== 0) throw new Error(`publish ${id}: ${salida(x)}`);
+  }
+  compose('restart', 'n8n');
+  esperarN8n();
+  const base = Number(sql('SELECT last_value FROM execution_entity_id_seq;'));
+  nota(`workflows ${EXITO}, ${FALLO} y ${LENTO} publicados; n8n reiniciado, ejecuciones previas hasta la ${base}`);
+
+  console.log('\n## CP1: ejecucion con exito y SAVE_ON_SUCCESS=none (PRUNE=true, buffer 1 h por defecto)');
+  const vistos = new Map(); const marcas = new Map();
+  const fin = Date.now() + 90000;
+  while (Date.now() < fin) {
+    const t = Date.now(); const f = filas();
+    for (const [id, b] of binarios()) {
+      if (b.wf !== EXITO || id <= base) continue;
+      if (!vistos.has(id)) vistos.set(id, { desde: t, hasta: t });
+      vistos.get(id).hasta = t;
+      const x = f.get(id);
+      if (x && x.borrada && !marcas.has(id)) marcas.set(id, { ...x, desfase: Math.round((t - Date.parse(`${x.borrada.replace(' ', 'T')}Z`)) / 1000) });
+    }
+    dormir(300);
+  }
+  const ids = [...vistos.keys()].sort((a, b) => a - b);
+  ok(ids.length >= 2, `n8n escribe el binario de cada ejecucion correcta en storage/workflows/${EXITO}/executions/<id>/binary_data (${ids.join(', ')})`);
+  for (const [id, m] of marcas) nota(`ejecucion ${id} terminada y aun en disco: fila ${m.status}, stoppedAt ${m.parada || 'NULL'}, deletedAt ${m.borrada} UTC (${m.desfase} s antes del muestreo)`);
+  ok(marcas.size > 0 && [...marcas.values()].every((m) => m.status === 'running' && !m.parada && m.desfase >= 3590 && m.desfase <= 3700),
+    'al terminar, n8n solo pone deletedAt = ahora - buffer (1 h); la fila no pasa a success (sigue running, sin stoppedAt) y el binario sigue en disco hasta el borrado definitivo');
+  const desaparecen = esperar(() => { const b = binarios(), f = filas(); return ids.every((id) => !b.has(id) && !f.has(id)); }, 60000);
+  const vida = ids.map((id) => Math.round((vistos.get(id).hasta - vistos.get(id).desde) / 1000));
+  ok(desaparecen, `el siguiente ciclo de borrado definitivo elimina fila y carpeta de todas (vida en disco observada: ${vida.join(', ')} s, intervalo 15 s)`, `quedan: ${ids.filter((id) => binarios().has(id) || filas().has(id)).join(', ')}`);
+
+  console.log('\n## CP2: ejecucion fallida y EXECUTIONS_DATA_MAX_AGE=168 (valor real del stack)');
+  let f = filas(); let b = binarios();
+  const fallidas = [...f].filter(([id, x]) => id > base && x.wf === FALLO && x.status === 'error' && b.has(id)).map(([id]) => id);
+  ok(fallidas.length >= 3, `las fallidas se guardan con status error y su binario (${fallidas.join(', ')})`);
+  const [vieja, limite, control] = fallidas;
+  sql(`UPDATE execution_entity SET "startedAt"="startedAt"-interval '167 hours', "stoppedAt"="stoppedAt"-interval '167 hours', "createdAt"="createdAt"-interval '167 hours' WHERE id IN (${vieja}, ${limite});`);
+  nota(`simulado: ${vieja} y ${limite} terminaron hace 167 h (< MAX_AGE); ${control} de control`);
+  dormir(35000);
+  nota(`tras dos ciclos de purga: ${vieja}: ${ver(vieja)}`);
+  f = filas();
+  ok(f.has(vieja) && !f.get(vieja).borrada && binarios().has(vieja), `a 167 h (por debajo de MAX_AGE) siguen con fila y binario tras dos ciclos`);
+  sql(`UPDATE execution_entity SET "startedAt"="startedAt"-interval '2 hours', "stoppedAt"="stoppedAt"-interval '2 hours', "createdAt"="createdAt"-interval '2 hours' WHERE id = ${vieja};`);
+  nota(`simulado: ${vieja} termino hace 169 h (> MAX_AGE); ${limite} sigue a 167 h`);
+  ok(esperar(() => Boolean(filas().get(vieja)?.borrada), 45000), `la purga por edad marca ${vieja} como borrada (deletedAt): ${ver(vieja)}`);
+  ok(binarios().has(vieja) && filas().has(vieja), `durante el buffer (1 h) la fila y el binario de ${vieja} siguen ahi`);
+  dormir(20000);
+  ok(binarios().has(vieja), `tras otro ciclo de borrado definitivo, sin pasar el buffer, el binario de ${vieja} sigue: ${ver(vieja)}`);
+  sql(`UPDATE execution_entity SET "deletedAt"="deletedAt"-interval '1 hour' WHERE id = ${vieja};`);
+  nota(`simulado: ha pasado el buffer de 1 h para ${vieja}`);
+  ok(esperar(() => !filas().has(vieja) && !binarios().has(vieja), 45000), `el borrado definitivo elimina la fila y storage/workflows/${FALLO}/executions/${vieja}`);
+  f = filas();
+  ok(f.has(limite) && !f.get(limite).borrada && binarios().has(limite) && f.has(control) && binarios().has(control),
+    `las de control no se tocan: ${limite} (${ver(limite)}) y ${control} (${ver(control)})`);
+
+  console.log('\n## CP3: ejecucion crashed (n8n muere a mitad de una ejecucion con binario)');
+  // Se elige la ejecucion en curso MAS RECIENTE (le quedan ~45 s de Wait), no la mas antigua, que puede terminar antes del kill.
+  let lenta = null; let enCurso = [];
+  esperar(() => {
+    const fl = filas(), bl = binarios();
+    enCurso = [...fl].filter(([id, x]) => x.wf === LENTO && x.status === 'running' && !x.borrada && bl.has(id)).map(([id]) => id);
+    lenta = enCurso.length ? Math.max(...enCurso) : null;
+    return lenta !== null;
+  }, 60000, 500);
+  ok(lenta !== null, `ejecuciones de ${LENTO} en curso (Wait 50 s) con binario en disco: ${enCurso.join(', ')}; se usa la mas reciente, ${lenta}`);
+  r = compose('kill', 'n8n'); nota(`docker compose kill n8n: ${r.status}`);
+  r = compose('start', 'n8n'); nota(`docker compose start n8n: ${r.status}`);
+  esperarN8n();
+  ok(esperar(() => filas().get(lenta)?.status === 'crashed', 30000), `al arrancar, n8n la marca crashed con stoppedAt: ${ver(lenta)}`);
+  for (const id of enCurso.filter((x) => x !== lenta)) nota(`otra en curso al matar n8n, ${id}: ${ver(id)}`);
+  dormir(35000);
+  f = filas();
+  ok(f.get(lenta)?.status === 'crashed' && !f.get(lenta).borrada && binarios().has(lenta), `se guarda con su binario como una fallida (tras dos ciclos): ${ver(lenta)}`);
+  sql(`UPDATE execution_entity SET "startedAt"="startedAt"-interval '169 hours', "stoppedAt"="stoppedAt"-interval '169 hours', "createdAt"="createdAt"-interval '169 hours' WHERE id = ${lenta};`);
+  nota(`simulado: la crashed ${lenta} paro hace 169 h`);
+  ok(esperar(() => Boolean(filas().get(lenta)?.borrada), 45000) && binarios().has(lenta), `pasado MAX_AGE se marca borrada y el binario sigue durante el buffer: ${ver(lenta)}`);
+  sql(`UPDATE execution_entity SET "deletedAt"="deletedAt"-interval '1 hour' WHERE id = ${lenta};`);
+  ok(esperar(() => !filas().has(lenta) && !binarios().has(lenta), 45000), `pasado el buffer, el borrado definitivo elimina fila y binario de la crashed ${lenta}`);
+  return { control, limite };
+}
+
+function faseB(prev) {
+  console.log('\n## CP4: EXECUTIONS_DATA_PRUNE=false (mismo stack, n8n recreado)');
+  fs.writeFileSync(ENV.COMPOSE_FILE, yaml('false'));
+  const r = compose('up', '-d');
+  if (r.status !== 0) throw new Error(`up PRUNE=false: ${salida(r)}`);
+  anotarVolumenes();
+  esperarN8n();
+  nota(`entorno de ejecuciones:\n        ${verEnv().replace(/\n/g, '\n        ')}`);
+  const base = Number(sql('SELECT last_value FROM execution_entity_id_seq;'));
+  const vistos = new Map(); const filasVistas = new Set();
+  const fin = Date.now() + 70000;
+  while (Date.now() < fin) {
+    const t = Date.now();
+    for (const [id, b] of binarios()) { if (b.wf !== EXITO || id <= base) continue; if (!vistos.has(id)) vistos.set(id, { desde: t, hasta: t }); vistos.get(id).hasta = t; }
+    for (const [id, x] of filas()) if (x.wf === EXITO && id > base && x.status === 'success') filasVistas.add(id);
+    dormir(700);
+  }
+  const ultimo = Number(sql(`SELECT last_value FROM execution_entity_id_seq;`));
+  const ejecutadas = ultimo - base;
+  const fB = filas();
+  const ausentes = Array.from({ length: ejecutadas }, (_, i) => base + 1 + i).filter((id) => !fB.has(id));
+  const exitoFilas = [...fB].filter(([id, x]) => id > base && x.wf === EXITO);
+  nota(`ids sin fila al terminar el muestreo (borrados en el acto: correctas de ${EXITO} y de ${LENTO}): ${ausentes.join(', ')}`);
+  nota(`ejecuciones nuevas: ${ejecutadas}; binarios de ${EXITO} vistos en algun muestreo: ${[...vistos.keys()].join(', ') || 'ninguno'}; filas success vistas tras terminar: ${[...filasVistas].join(', ') || 'ninguna'}`);
+  ok(exitoFilas.length === 0 && [...vistos.keys()].every((id) => !binarios().has(id)) && filasVistas.size === 0,
+    'las correctas se borran al terminar: ninguna fila success ni binario de exito queda (borrado inmediato, sin deletedAt)', JSON.stringify(exitoFilas));
+  const fallidas = [...filas()].filter(([id, x]) => id > base && x.wf === FALLO && x.status === 'error').map(([id]) => id);
+  ok(fallidas.length >= 2 && fallidas.every((id) => binarios().has(id)), `las fallidas se guardan con binario (${fallidas.join(', ')})`);
+  const [vieja, marcada] = fallidas;
+  sql(`UPDATE execution_entity SET "startedAt"="startedAt"-interval '400 hours', "stoppedAt"="stoppedAt"-interval '400 hours', "createdAt"="createdAt"-interval '400 hours' WHERE id IN (${vieja}, ${marcada});
+       UPDATE execution_entity SET "deletedAt" = now() - interval '5 hours' WHERE id = ${marcada};`);
+  nota(`simulado: ${vieja} paro hace 400 h; ${marcada} paro hace 400 h y ademas tiene deletedAt de hace 5 h`);
+  dormir(50000);
+  const f = filas();
+  ok(f.has(vieja) && !f.get(vieja).borrada && binarios().has(vieja), `sin purga por edad: ${vieja} sigue sin deletedAt y con binario tras 50 s (${ver(vieja)})`);
+  ok(f.has(marcada) && binarios().has(marcada), `sin borrado definitivo: ${marcada}, aun marcada, sigue con fila y binario (${ver(marcada)})`);
+  if (prev) nota(`control de la fase A ${prev.control}: ${ver(prev.control)}`);
+}
+
+function faseC() {
+  console.log('\n## CP5 (README, decimales): PRUNE=true, EXECUTIONS_DATA_MAX_AGE=168.9 y EXECUTIONS_DATA_HARD_DELETE_BUFFER=0.5');
+  fs.writeFileSync(ENV.COMPOSE_FILE, yaml('true').replace('EXECUTIONS_DATA_MAX_AGE: "168"', 'EXECUTIONS_DATA_MAX_AGE: "168.9"\n      EXECUTIONS_DATA_HARD_DELETE_BUFFER: "0.5"'));
+  const r = compose('up', '-d');
+  if (r.status !== 0) throw new Error(`up decimales: ${salida(r)}`);
+  anotarVolumenes();
+  esperarN8n();
+  nota(`entorno de ejecuciones:\n        ${verEnv().replace(/\n/g, '\n        ')}`);
+  nota(`hora local del contenedor: ${compose('exec', '-T', 'n8n', 'date', '+%H:%M %Z').stdout.trim()}`);
+  const base = Number(sql('SELECT last_value FROM execution_entity_id_seq;'));
+  let fallidas = [];
+  esperar(() => { const f = filas(), b = binarios(); fallidas = [...f].filter(([id, x]) => id > base && x.wf === FALLO && x.status === 'error' && b.has(id)).map(([id]) => id); return fallidas.length >= 3; }, 90000);
+  const [a, c, m] = fallidas;
+  ok(fallidas.length >= 3, `fallidas nuevas con binario: ${fallidas.join(', ')}`);
+  sql(`UPDATE execution_entity SET "stoppedAt" = now() - interval '168 hours 18 minutes', "startedAt" = now() - interval '168 hours 19 minutes' WHERE id = ${a};
+       UPDATE execution_entity SET "stoppedAt" = now() - interval '167 hours 48 minutes', "startedAt" = now() - interval '167 hours 49 minutes' WHERE id = ${c};
+       UPDATE execution_entity SET "deletedAt" = now() - interval '45 minutes' WHERE id = ${m};`);
+  nota(`simulado: ${a} paro hace 168,3 h; ${c} paro hace 167,8 h; ${m} marcada como borrada hace 45 min`);
+  dormir(50000);
+  const f = filas();
+  ok(Boolean(f.get(a)?.borrada), `MAX_AGE=168.9 se trunca a 168 h: ${a} (168,3 h < 168,9 h) se purga igualmente (${ver(a)})`);
+  ok(f.has(c) && !f.get(c).borrada, `y el corte no baja de 168 h: ${c} (167,8 h) no se purga (${ver(c)})`);
+  ok(f.has(m) && binarios().has(m), `BUFFER=0.5 cuenta como 1 h a esta hora: ${m}, borrada hace 45 min, sigue con fila y binario tras 3 ciclos (${ver(m)})`);
+  const exitoVivas = [...f].filter(([id, x]) => id > base && x.wf === EXITO && x.borrada);
+  for (const [id, x] of exitoVivas.slice(0, 3)) nota(`correcta ${id}: fila ${x.status}, deletedAt ${x.borrada} UTC; binario ${binarios().has(id) ? 'en disco' : 'no'}`);
+  ok(exitoVivas.length >= 3 && exitoVivas.some(([id]) => binarios().has(id)),
+    `con BUFFER=0.5 las correctas reciben deletedAt = ahora - 30 min (exacto) pero el corte es de 1 h: ${exitoVivas.length} siguen en disco tras 50 s`);
+}
+
+function retirar() {
+  anotarVolumenes();
+  const ids = docker(['ps', '-aq', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean);
+  if (ids.length) docker(['rm', '-f', '-v', ...ids]);
+  for (const n of docker(['network', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean)) docker(['network', 'rm', n]);
+  const huerfanos = [...volumenes].filter((v) => docker(['volume', 'inspect', v]).status === 0);
+  for (const v of huerfanos) docker(['volume', 'rm', v]);
+  const quedan = [
+    ...docker(['ps', '-aq', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean),
+    ...docker(['network', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean),
+    ...[...volumenes].filter((v) => docker(['volume', 'inspect', v]).status === 0),
+  ];
+  return { contenedores: ids.length, vols: volumenes.size, huerfanos: huerfanos.length, quedan };
+}
+
+console.log(`QA #143 / PR #344: stack efimero ${PROYECTO} (postgres:17-alpine tmpfs, n8n 2.42.6, red interna) - ${new Date().toISOString()}`);
+console.log('Config del docker-compose.yml real: SAVE_ON_SUCCESS=none, PRUNE="true", MAX_AGE=168, TZ America/Bogota; buffer por defecto (1 h).');
+console.log('Unica desviacion: EXECUTIONS_DATA_PRUNE_{SOFT,HARD}_DELETE_INTERVAL=0.25 min (defectos 60 y 15). El tiempo se simula en stoppedAt/deletedAt.');
+let prev = null;
+try {
+  prev = faseA();
+  faseB(prev);
+  faseC();
+} catch (e) {
+  fallos++;
+  console.log(`FALLO ${e.message}`);
+} finally {
+  const r = retirar();
+  ok(r.quedan.length === 0, `stack efimero retirado: ${r.contenedores} contenedores con docker rm -f -v, ${r.vols} volumenes anonimos vistos (${r.huerfanos} huerfanos de la recreacion borrados), redes borradas`, `quedan: ${r.quedan.join(', ')}`);
+  fs.rmSync(TMP, { recursive: true, force: true });
+  console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${new Date().toISOString()})`);
+  process.exitCode = fallos ? 1 : 0;
+}
+
+
+===== wf\qa-exito.json =====
+{
+  "id": "qaBin143Exito001",
+  "name": "zz QA binarios exito (#143)",
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "seconds", "secondsInterval": 15 }] } }, "id": "c1430000-0143-4000-8000-000000000001", "name": "Cada 15 s", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "assignments": { "assignments": [{ "id": "c1430000-0143-4000-8000-0000000000a1", "name": "contenido", "value": "Adjunto fake QA #143 de qa.exito@example.test", "type": "string" }] }, "options": {} }, "id": "c1430000-0143-4000-8000-000000000002", "name": "Contenido fake", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [220, 0] },
+    { "parameters": { "operation": "toText", "sourceProperty": "contenido", "binaryPropertyName": "data", "options": { "fileName": "qa-fake-143-exito.txt" } }, "id": "c1430000-0143-4000-8000-000000000003", "name": "A archivo", "type": "n8n-nodes-base.convertToFile", "typeVersion": 1.1, "position": [440, 0] }
+  ],
+  "connections": {
+    "Cada 15 s": { "main": [[{ "node": "Contenido fake", "type": "main", "index": 0 }]] },
+    "Contenido fake": { "main": [[{ "node": "A archivo", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}
+
+
+===== wf\qa-fallo.json =====
+{
+  "id": "qaBin143Fallo001",
+  "name": "zz QA binarios fallo (#143)",
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "seconds", "secondsInterval": 15 }] } }, "id": "c1430000-0143-4000-8000-000000000011", "name": "Cada 15 s", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "assignments": { "assignments": [{ "id": "c1430000-0143-4000-8000-0000000000a2", "name": "contenido", "value": "Adjunto fake QA #143 de qa.fallo@example.test", "type": "string" }] }, "options": {} }, "id": "c1430000-0143-4000-8000-000000000012", "name": "Contenido fake", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [220, 0] },
+    { "parameters": { "operation": "toText", "sourceProperty": "contenido", "binaryPropertyName": "data", "options": { "fileName": "qa-fake-143-fallo.txt" } }, "id": "c1430000-0143-4000-8000-000000000013", "name": "A archivo", "type": "n8n-nodes-base.convertToFile", "typeVersion": 1.1, "position": [440, 0] },
+    { "parameters": { "errorMessage": "Fallo fake QA #143" }, "id": "c1430000-0143-4000-8000-000000000014", "name": "Fallar", "type": "n8n-nodes-base.stopAndError", "typeVersion": 1, "position": [660, 0] }
+  ],
+  "connections": {
+    "Cada 15 s": { "main": [[{ "node": "Contenido fake", "type": "main", "index": 0 }]] },
+    "Contenido fake": { "main": [[{ "node": "A archivo", "type": "main", "index": 0 }]] },
+    "A archivo": { "main": [[{ "node": "Fallar", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}
+
+
+===== wf\qa-lento.json =====
+{
+  "id": "qaBin143Lento001",
+  "name": "zz QA binarios lento para crashed (#143)",
+  "nodes": [
+    { "parameters": { "rule": { "interval": [{ "field": "seconds", "secondsInterval": 20 }] } }, "id": "c1430000-0143-4000-8000-000000000021", "name": "Cada 20 s", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "assignments": { "assignments": [{ "id": "c1430000-0143-4000-8000-0000000000a3", "name": "contenido", "value": "Adjunto fake QA #143 de qa.lento@example.test", "type": "string" }] }, "options": {} }, "id": "c1430000-0143-4000-8000-000000000022", "name": "Contenido fake", "type": "n8n-nodes-base.set", "typeVersion": 3.4, "position": [220, 0] },
+    { "parameters": { "operation": "toText", "sourceProperty": "contenido", "binaryPropertyName": "data", "options": { "fileName": "qa-fake-143-lento.txt" } }, "id": "c1430000-0143-4000-8000-000000000023", "name": "A archivo", "type": "n8n-nodes-base.convertToFile", "typeVersion": 1.1, "position": [440, 0] },
+    { "parameters": { "amount": 50, "unit": "seconds" }, "id": "c1430000-0143-4000-8000-000000000024", "name": "Esperar 50 s", "type": "n8n-nodes-base.wait", "typeVersion": 1.1, "position": [660, 0], "webhookId": "c1430000-0143-4000-8000-0000000000w1" }
+  ],
+  "connections": {
+    "Cada 20 s": { "main": [[{ "node": "Contenido fake", "type": "main", "index": 0 }]] },
+    "Contenido fake": { "main": [[{ "node": "A archivo", "type": "main", "index": 0 }]] },
+    "A archivo": { "main": [[{ "node": "Esperar 50 s", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}
+
