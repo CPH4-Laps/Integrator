@@ -64,6 +64,8 @@ function L([string]$nombre, [string]$entrada, [string]$esperado) {
 }
 $enieMin = [string][char]0xF1
 $enieMay = [string][char]0xD1
+$eAguda = [string][char]0xE9
+$nbsp = [string][char]0xA0
 
 $casos = @(
     # Huecos de #139
@@ -211,7 +213,25 @@ $casos = @(
     (L 'Q12 Dos comillas simples interiores' "password=Fa''ke53" "password=$O''ke53"),
     (P 'URI con cifras y comilla en la clave' 'postgres://u:12"ab@h/db' "postgres://u:$O@h/db"),
     (L 'URI sin @ seguida de un correo en JSON' '{"url":"http://u:x","b":"c@example.test"}' "{`"url`":`"http://u:$O@example.test`"}"),
-    (L 'K11 x-access-token en una URI' 'https://x-access-token:FakeTok1@git.example.test/r.git' "https://x-access-token:$O")
+    (L 'K11 x-access-token en una URI' 'https://x-access-token:FakeTok1@git.example.test/r.git' "https://x-access-token:$O"),
+    # #288: clave y valor en JSON escapado (una ejecucion de n8n guardada como cadena, un jsonBody)
+    (P 'B01 password en JSON escapado' '{"a":"{\"password\":\"Fake24\"}"}' ('{"a":"{\"password\":\"' + $O + '\"}"}')),
+    (P 'B02 client_secret en JSON escapado' '"{\"client_secret\":\"Fake25\",\"user\":\"u\"}"' ('"{\"client_secret\":\"' + $O + '\",\"user\":\"u\"}"')),
+    (P 'B03 authorization Basic en JSON escapado' '{"h":"{\"authorization\":\"Basic RmFrZTI2\"}"}' ('{"h":"{\"authorization\":\"Basic ' + $O + '\"}"}')),
+    (P 'B04 x-n8n-api-key en JSON escapado' '{"h":"{\"x-n8n-api-key\":\"Fake27abc\"}"}' ('{"h":"{\"x-n8n-api-key\":\"' + $O + '\"}"}')),
+    (P 'JSON escapado dos veces' '{"a":"{\"b\":\"{\\\"password\\\":\\\"Fake28\\\"}\"}"}' ('{"a":"{\"b\":\"{\\\"password\\\":\\\"' + $O + '\\\"}\"}"}')),
+    (P 'JSON escapado con espacios en el valor' '{"a":"{\"client_secret\":\"Fake con espacios 30\"}"}' ('{"a":"{\"client_secret\":\"' + $O + '\"}"}')),
+    (P 'JSON escapado con comilla escapada en el valor' '{"a":"{\"password\":\"Fa\\\"ke31\"}"}' ('{"a":"{\"password\":\"' + $O + '\"}"}')),
+    (P 'JSON escapado sin comilla de cierre' '"{\"password\":\"Fake32' ('"{\"password\":\"' + $O)),
+    (P 'Authorization Bearer en JSON escapado dos veces' '{"a":"{\\\"Authorization\\\":\\\"Bearer Fake.33\\\"}"}' ('{"a":"{\\\"Authorization\\\":\\\"Bearer ' + $O + '\\\"}"}')),
+    (P 'contrasena como clave en JSON escapado' ('{\"contrase' + $enieMin + 'a\":\"Fake es 34\"}') ('{\"contrase' + $enieMin + 'a\":\"' + $O + '\"}')),
+    (P 'refresh_token y otro campo en JSON escapado' '{"b":"{\"refresh_token\":\"Fake35\",\"expires_in\":3599}"}' ('{"b":"{\"refresh_token\":\"' + $O + '\",\"expires_in\":3599}"}')),
+    (N 'JSON escapado sin secretos' '{"a":"{\"tokens_por_resumen\":897,\"password_policy\":\"strict\",\"url\":\"http://ollama:11434/api/chat\"}"}'),
+    (N 'Authorization en prosa dentro de JSON escapado' '{"a":"{\"nota\":\"La cabecera Authorization no se registra\"}"}'),
+    # #288: comilla interior junto a una letra no ASCII y espacio no separable en una URI
+    (P 'B06 Comilla interior tras una letra no ASCII' "PGPASSWORD=X${eAguda}'Fake psql" "PGPASSWORD=$O psql"),
+    (P 'Comilla interior antes de una letra no ASCII' "password=Fa`"${eAguda}ke36 fin" "password=$O fin"),
+    (L 'B05 URI con espacio no separable en la clave' "postgres://u:Fa${nbsp}ke7@h/db" "postgres://u:Fa${nbsp}ke7@h/db")
 )
 
 # Prueba diferencial con 3bcd90b (tests/qa/referencia): cada caracter ASCII imprimible dentro
@@ -240,6 +260,8 @@ $patologicas = [ordered]@{
     'Comilla escapada repetida' = ('password="' + ('\"' * ($n / 2)))
     "'x@example.' repetido" = ('x@example.' * ($n / 10))
     "'a' repetido"        = ('a' * $n)
+    'Valor escapado sin cierre' = ('password\":\"' + ('\\\"' * ($n / 4)))
+    "'\`"password\`":' repetido" = ('\"password\":' * ($n / 13))
 }
 
 $fallos = 0

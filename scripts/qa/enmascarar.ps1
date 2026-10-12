@@ -18,18 +18,21 @@ function Hide-Sensitive([string]$t) {
         $v = $m.Groups[2].Value
         $q = ''
         $cierre = ''
-        if ($v.Length -ge 1 -and ($v[0] -eq '"' -or $v[0] -eq "'")) {
-            $q = [string]$v[0]
-            if ($v.Length -ge 2 -and $v[$v.Length - 1] -eq $v[0]) { $cierre = $q }
+        $apertura = [regex]::Match($v, '^\\{0,3}["'']')
+        if ($apertura.Success) {
+            $q = $apertura.Value
+            if ($v.Length -gt $q.Length -and $v.EndsWith($q)) { $cierre = $q }
         }
         $m.Groups[1].Value + $q + '[SECRETO-OCULTO]' + $cierre
     }
-    # Por orden: comillas dobles (admite \"), comillas simples, sin comillas y comilla sin
-    # cierre hasta el final de la linea. Sin comillas, el valor sigue tras , ; o & salvo que
-    # empiece otra clave (Host=h;Password=x, ?access_token=x&state=y) y tras una comilla
-    # interior entre letras o cifras (Fa"ke) o escapada (Fa\"ke), no tras una que cierre algo
-    # ("PGPASSWORD=x", ["A=x","B=y"]) ni en codigo como $cfg['X'].
-    $valor = '("(?:[^"\\\r\n]|\\.)*"|''[^''\r\n]*''|[^\s"'',;&]+(?:(?:[,;&](?![A-Za-z_][\w.\-]*[ \t]*[:=])|(?<=[A-Za-z0-9\\])["''](?=[A-Za-z0-9]))[^\s"'',;&]+)*|"[^\r\n]*|''[^\r\n]*)'
+    # Por orden: comillas escapadas de JSON dentro de una cadena (\"x\" o \\\"x\\\", hasta la misma
+    # comilla escapada sin otra \ delante; sin cierre, hasta el final de la linea), comillas dobles
+    # (admite \"), comillas simples, sin comillas y comilla sin cierre hasta el final de la linea.
+    # Sin comillas, el valor sigue tras , ; o & salvo que empiece otra clave (Host=h;Password=x,
+    # ?access_token=x&state=y) y tras una comilla interior entre letras (tambien no ASCII) o cifras
+    # (Fa"ke, Xe'Fake) o escapada (Fa\"ke), no tras una que cierre algo ("PGPASSWORD=x",
+    # ["A=x","B=y"]) ni en codigo como $cfg['X'].
+    $valor = '((?<bs>\\{1,3})"[^\r\n]*?(?<!\\)\k<bs>"|\\{1,3}"[^\r\n]*|"(?:[^"\\\r\n]|\\.)*"|''[^''\r\n]*''|[^\s"'',;&]+(?:(?:[,;&](?![A-Za-z_][\w.\-]*[ \t]*[:=])|(?<=[\p{L}\p{N}\\])["''](?=[\p{L}\p{N}]))[^\s"'',;&]+)*|"[^\r\n]*|''[^\r\n]*)'
 
     $t = [regex]::Replace($t, '-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|\z)', $o)
     $t = [regex]::Replace($t, 'AIza[0-9A-Za-z_\-]{20,}', $o)
@@ -53,9 +56,10 @@ function Hide-Sensitive([string]$t) {
     $t = [regex]::Replace($t,
         '(?i)(\b[a-z][a-z0-9+.\-]{0,31}://[^\s:/?#@]{0,256}:)(?!\d{1,5}(?:[/?#\s]|$|["''<>](?![A-Za-z0-9])))(?:\S{1,256}?(?=@[^\s/?#@"''<>]{1,255}(?:[/?#\s"''<>]|$))|[^\s/?#@]{1,256}(?=@))',
         ('$1' + $o))
-    # Cabecera Authorization con cualquier esquema (Basic, Bearer, Digest, token...).
+    # Cabecera Authorization con cualquier esquema (Basic, Bearer, Digest, token...), tambien en
+    # JSON escapado (\"authorization\":\"Basic x\"): el valor no se come la \ de la comilla de cierre.
     $t = [regex]::Replace($t,
-        '(?i)(\b(?:proxy-)?authorization["'']?[ \t]*[:=][ \t]*["'']?(?:[a-z][a-z0-9_\-]*[ \t]+)?)[^\s"'',;]+',
+        '(?i)(\b(?:proxy-)?authorization(?:\\{0,3}["''])?[ \t]*[:=][ \t]*(?:\\{0,3}["''])?(?:[a-z][a-z0-9_\-]*[ \t]+)?)(?:[^\s"'',;\\]|\\(?!\\*["'']))+',
         ('$1' + $o))
     # Bearer suelto; exige un digito o un simbolo para no ocultar prosa ("Bearer authentication").
     $t = [regex]::Replace($t,
@@ -70,12 +74,13 @@ function Hide-Sensitive([string]$t) {
     # clave=valor, clave: valor y "clave": "valor" (PGPASSWORD, *_PASSWORD, *_KEY, *_TOKEN, *SECRET...).
     # Un valor entre comillas se oculta completo aunque tenga espacios. Los separadores son
     # [ \t] y no \s para que una clave vacia no oculte la primera palabra de la linea siguiente.
+    # Tras la clave se admite su comilla de cierre escapada en JSON dentro de una cadena (\" o \\\").
     $claves = '[a-z0-9_]*(?:password|passwd|passphrase|secret)|[a-z0-9_]*_(?:key|token|pwd)|(?:[a-z0-9]+-){0,8}api-key|api_?key|token|access_token|refresh_token|id_token|auth_token|client_secret|n8n_encryption_key|private_key'
-    $t = [regex]::Replace($t, ('(?i)(\b(?:' + $claves + ')["'']?[ \t]*[:=][ \t]*)' + $valor), $conComillas)
+    $t = [regex]::Replace($t, ('(?i)(\b(?:' + $claves + ')(?:\\{0,3}["''])?[ \t]*[:=][ \t]*)' + $valor), $conComillas)
     # contrasena (con o sin enie): solo con = o con la clave entre comillas, porque
     # "contrasena: nunca se abre" es prosa habitual en las guias.
     $t = [regex]::Replace($t,
-        ('(?i)(\b[a-z0-9_]*contrase(?:\u00f1|n)a[ \t]*=[ \t]*|["'']contrase(?:\u00f1|n)a["''][ \t]*:[ \t]*)' + $valor),
+        ('(?i)(\b[a-z0-9_]*contrase(?:\u00f1|n)a[ \t]*=[ \t]*|["'']contrase(?:\u00f1|n)a\\{0,3}["''][ \t]*:[ \t]*)' + $valor),
         $conComillas)
     $t = [regex]::Replace($t, '(?im)(\b(?:set-)?cookie[ \t]*:[ \t]*)[^\r\n]+', ('$1' + $o))
 
