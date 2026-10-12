@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Genera workflows/11-extraccion-llm.json (#77) con prompts/ext-v2 (entrada.js, sistema.txt y esquema.json) y el
+// Genera workflows/pendientes/11-extraccion-llm.json (#77) con prompts/ext-v2 (entrada.js, sistema.txt y esquema.json) y el
 // validador de esquema de scripts/probar-extraccion.js copiados en sus nodos Code. Si cambia el prompt, el esquema o
 // el validador, se vuelve a generar; tests/ia/probar-11.js falla si el workflow no coincide con lo que genera esto.
 // Uso (desde la raíz del repo):
@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..');
-const ARCHIVO = path.join(RAIZ, 'workflows', '11-extraccion-llm.json');
+const ARCHIVO = path.join(RAIZ, 'workflows', 'pendientes', '11-extraccion-llm.json');
 const VERSION = 'ext-v2';
 
 function generar() {
@@ -114,8 +114,9 @@ function generar() {
     "    data: s, raw_output: s, confidence: Math.round(s.confianza * 100) / 100, validation_status: 'partial',",
     "    validation_errors: pendientes, tags: [`ia:${s.categoria}`, ...(s.requiere_accion ? ['ia:requiere-accion'] : [])] };",
     '}',
-    'const salidas = $input.all().map((item, i) => {',
-    `  const b = $('${reintento ? 'Validar' : 'Pendientes'}').itemMatching(i).json;`,
+    '// Un correo por vuelta de «Uno a uno»: la última ejecución del nodo de referencia es la de este correo.',
+    'const salidas = $input.all().map((item) => {',
+    `  const b = $('${reintento ? 'Validar' : 'Uno a uno'}').first().json;`,
     '  const r = leer(item.json);',
     "  if (r.fallo) return { json: { estado: 'sin_respuesta', email_id: b.email_id, detalle: r.fallo } };",
     reintento
@@ -127,7 +128,7 @@ function generar() {
         "  return { json: { estado: 'guardar', fila: fila(b, r) } };",
       ].join('\n'),
     '});',
-    reintento ? "return salidas.filter((s) => s.json.estado === 'guardar');" : 'return salidas;',
+    'return salidas;',
   ].join('\n');
 
   const seleccionar = `-- D9: últimos 30 días sin la etiqueta local boletin (regla 03) ni CATEGORY_PROMOTIONS (Gmail), más los que traen
@@ -198,6 +199,7 @@ Toma hasta \`lote\` (40) correos de los últimos 30 días sin \`boletin\` ni \`C
 
 - **Entrada:** \`prompts/${VERSION}\` (correo y adjuntos \`extracted\` entre delimitadores, sin caracteres invisibles, con límites). Si esa entrada exacta (\`input_sha256\`) ya tiene extracción, no se llama al modelo.
 - **Modelo:** \`POST /api/chat\` de Ollama, \`qwen3.5:4b\`, \`think:false\`, \`format\` = esquema, \`temperature 0.1\`, \`num_ctx 8192\`, \`num_predict 1024\` y **sin herramientas**. Si la salida no cumple el esquema, un reintento con \`temperature 0\`; si vuelve a fallar, \`rejected\` sin nada de la salida.
+- **Un correo cada vez** (bucle «Uno a uno»): el nodo HTTP no espera una respuesta para enviar la siguiente petición, y Ollama atiende una cada vez; con todas a la vez las encolaría y las últimas agotarían los 300 s de espera.
 - **Resultado:** solo INSERT en \`mail.extractions\` y solo \`ia:<categoria>\` e \`ia:requiere-accion\` con \`mail.apply_ai_result\`; nunca acciones ni alertas. Hasta #78 lo que cumple el esquema queda \`partial\`.
 
 El texto de correos y adjuntos es dato no confiable. Se genera con \`node scripts/generar-workflow-11.js\`: no editar los nodos Code a mano.`;
@@ -211,13 +213,14 @@ El texto de correos y adjuntos es dato no confiable. Se genera con \`node script
   const http = (nombre, n, posicion, campo) => ({
     parameters: { method: 'POST', url: "={{ $('Config').first().json.ollama }}/api/chat", sendBody: true, specifyBody: 'json',
       jsonBody: `={{ JSON.stringify($json.${campo}) }}`,
-      options: { timeout: 300000, batching: { batch: { batchSize: 1, batchInterval: 0 } }, response: { response: { fullResponse: true, neverError: true } } } },
+      options: { timeout: 300000, response: { response: { fullResponse: true, neverError: true } } } },
     id: id(n), name: nombre, type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: posicion, onError: 'continueRegularOutput',
   });
   const pg = (nombre, n, posicion, query, replacement, extra = {}) => ({
     parameters: { operation: 'executeQuery', query, options: { queryReplacement: replacement, ...(extra.batching ? { queryBatching: 'independently' } : {}) } },
     id: id(n), name: nombre, type: 'n8n-nodes-base.postgres', typeVersion: 2.6, position: posicion, credentials: PG,
-    ...(extra.once ? { executeOnce: true, alwaysOutputData: true } : {}),
+    ...(extra.once ? { executeOnce: true } : {}),
+    ...(extra.once || extra.siempre ? { alwaysOutputData: true } : {}),
   });
   const code = (nombre, n, posicion, jsCode) => ({ parameters: { jsCode }, id: id(n), name: nombre, type: 'n8n-nodes-base.code', typeVersion: 2, position: posicion });
 
@@ -234,14 +237,16 @@ El texto de correos y adjuntos es dato no confiable. Se genera con \`node script
       "={{ JSON.stringify({ prompt_version: $('Config').first().json.prompt_version, claves: $('Hash de la entrada').all().map((i) => ({ email_id: i.json.email_id, input_sha256: i.json.input_sha256 })) }) }}",
       { once: true }),
     code('Pendientes', 9, [1320, 100], pendientes),
-    http('Extraer con Ollama', 10, [1540, 100], 'peticion'),
-    code('Validar', 11, [1760, 100], validarNodo(false)),
-    { parameters: { rules: { values: [cond(1, 'guardar'), cond(2, 'reintentar')] }, options: {} },
-      id: id(12), name: 'Según la validación', type: 'n8n-nodes-base.switch', typeVersion: 3.2, position: [1980, 100] },
-    http('Reintentar con temperatura 0', 13, [2200, 300], 'reintento'),
-    code('Validar reintento', 14, [2420, 300], validarNodo(true)),
-    pg('Guardar extracción', 15, [2640, 100], guardar, '={{ JSON.stringify($json.fila) }}', { batching: true }),
-    pg('Aplicar resultado', 16, [2860, 100], aplicar, '={{ JSON.stringify({ email_id: $json.email_id, tags: $json.tags }) }}', { batching: true }),
+    { parameters: { batchSize: 1, options: {} }, id: id(17), name: 'Uno a uno', type: 'n8n-nodes-base.splitInBatches', typeVersion: 3, position: [1540, 100] },
+    http('Extraer con Ollama', 10, [1760, 200], 'peticion'),
+    code('Validar', 11, [1980, 200], validarNodo(false)),
+    // Toda vuelta termina en «Uno a uno»: guardada, sin respuesta (salida de reserva) o ya guardada (sin filas).
+    { parameters: { rules: { values: [cond(1, 'guardar'), cond(2, 'reintentar')] }, options: { fallbackOutput: 'extra', renameFallbackOutput: 'sin_respuesta' } },
+      id: id(12), name: 'Según la validación', type: 'n8n-nodes-base.switch', typeVersion: 3.2, position: [2200, 200] },
+    http('Reintentar con temperatura 0', 13, [2420, 400], 'reintento'),
+    code('Validar reintento', 14, [2640, 400], validarNodo(true)),
+    pg('Guardar extracción', 15, [2420, 100], guardar, '={{ JSON.stringify($json.fila) }}', { siempre: true }),
+    pg('Aplicar resultado', 16, [2640, 100], aplicar, '={{ JSON.stringify({ email_id: $json.email_id, tags: $json.tags }) }}', { siempre: true }),
   ];
   const a = (n) => [{ node: n, type: 'main', index: 0 }];
   const connections = {
@@ -252,13 +257,15 @@ El texto de correos y adjuntos es dato no confiable. Se genera con \`node script
     'Construir entrada': { main: [a('Hash de la entrada')] },
     'Hash de la entrada': { main: [a('Ya extraídos')] },
     'Ya extraídos': { main: [a('Pendientes')] },
-    Pendientes: { main: [a('Extraer con Ollama')] },
+    Pendientes: { main: [a('Uno a uno')] },
+    'Uno a uno': { main: [[], a('Extraer con Ollama')] },
     'Extraer con Ollama': { main: [a('Validar')] },
     Validar: { main: [a('Según la validación')] },
-    'Según la validación': { main: [a('Guardar extracción'), a('Reintentar con temperatura 0')] },
+    'Según la validación': { main: [a('Guardar extracción'), a('Reintentar con temperatura 0'), a('Uno a uno')] },
     'Reintentar con temperatura 0': { main: [a('Validar reintento')] },
-    'Validar reintento': { main: [a('Guardar extracción')] },
+    'Validar reintento': { main: [a('Según la validación')] },
     'Guardar extracción': { main: [a('Aplicar resultado')] },
+    'Aplicar resultado': { main: [a('Uno a uno')] },
   };
   const wf = { id: 'mhExtraccLlm0011', name: '11 Extracción estructurada (IA local)', active: false, settings: { executionOrder: 'v1' }, nodes, connections };
   return `${JSON.stringify(wf, null, 2)}\n`;
@@ -271,12 +278,12 @@ if (require.main === module) {
   if (process.argv.includes('--comprobar')) {
     const actual = fs.existsSync(ARCHIVO) ? fs.readFileSync(ARCHIVO, 'utf8').replace(/\r\n/g, '\n') : '';
     if (actual !== texto) {
-      console.error('workflows/11-extraccion-llm.json no coincide con lo que genera scripts/generar-workflow-11.js: vuelve a generarlo.');
+      console.error('workflows/pendientes/11-extraccion-llm.json no coincide con lo que genera scripts/generar-workflow-11.js: vuelve a generarlo.');
       process.exit(1);
     }
-    console.log('ok: workflows/11-extraccion-llm.json coincide con prompts/ext-v2 y el validador de scripts/probar-extraccion.js');
+    console.log('ok: workflows/pendientes/11-extraccion-llm.json coincide con prompts/ext-v2 y el validador de scripts/probar-extraccion.js');
   } else {
     fs.writeFileSync(ARCHIVO, texto, 'utf8');
-    console.log(`ok: ${JSON.parse(texto).nodes.length} nodos en workflows/11-extraccion-llm.json`);
+    console.log(`ok: ${JSON.parse(texto).nodes.length} nodos en workflows/pendientes/11-extraccion-llm.json`);
   }
 }

@@ -49,15 +49,18 @@ function responder(peticion) {
   };
 }
 
+// Cada respuesta tarda 300 ms, como un Ollama con OLLAMA_NUM_PARALLEL=1 muy rápido: inicio y fin permiten comprobar
+// que 11 no envía una petición antes de recibir la respuesta de la anterior.
 http.createServer((req, res) => {
+  const inicio = Date.now();
   let datos = '';
   req.on('data', (c) => { datos += c; });
-  req.on('end', () => {
+  req.on('end', () => setTimeout(() => {
     let peticion = {};
     try { peticion = JSON.parse(datos || '{}'); } catch { peticion = { no_json: true }; }
     const usuario = String(peticion.messages?.[1]?.content || '');
     fs.appendFileSync(REGISTRO, `${JSON.stringify({
-      ruta: `${req.method} ${req.url}`,
+      ruta: `${req.method} ${req.url}`, inicio, fin: Date.now(),
       claves: Object.keys(peticion).sort(),
       model: peticion.model, think: peticion.think, stream: peticion.stream, keep_alive: peticion.keep_alive,
       options: peticion.options, format: peticion.format, tools: peticion.tools,
@@ -69,5 +72,5 @@ http.createServer((req, res) => {
     const r = responder(peticion);
     res.writeHead(r.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(r.cuerpo));
-  });
+  }, 300));
 }).listen(11434, () => console.log('ollama falso en :11434'));
