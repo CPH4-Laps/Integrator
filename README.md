@@ -48,6 +48,8 @@ Composio corre su SDK en local, pero los tokens OAuth y cada llamada pasan por s
 
 > **Guarda una copia de `N8N_ENCRYPTION_KEY`** (está en `.env`) fuera de esta máquina. Sin ella no se pueden descifrar las credenciales OAuth guardadas.
 
+> Postgres usa una imagen propia, `postgres:17-alpine` con pgvector (`docker/postgres/`), que compose construye la primera vez; hace falta Internet unos 30 s. **Si ya tenías el stack en marcha con `postgres:17-alpine`**, antes del bootstrap o de `docker compose up -d` ejecuta `.\scripts\pasar-a-pgvector.ps1`: hace una copia previa, cambia de imagen sobre el mismo volumen y comprueba que no falta ninguna fila. La vuelta atrás está en [docs/postgres-pgvector.md](docs/postgres-pgvector.md).
+
 Después:
 
 1. Abre <http://localhost:5678> y crea tu usuario de n8n (es local; no se envía a ningún sitio).
@@ -277,6 +279,7 @@ Para pararlo: `docker compose --profile tika stop tika`.
 | Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa con `backup.ps1` en `backups\mailhub-<fecha>-antes-de-<migración>.sql`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
 | Restaurar una copia | `.\scripts\restore.ps1 -Path backups\<archivo>.sql` (o `.dump`). Pide confirmación (`-Force` la omite), para n8n mientras restaura y lo vuelve a arrancar. Restaura primero en una base temporal y solo si termina sin errores sustituye la actual; si falla, la base actual queda intacta. Cierra antes otros clientes SQL conectados. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n. Rechaza las copias UTF-16 hechas con `>` |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
+| Postgres con pgvector | `.\scripts\pasar-a-pgvector.ps1` pasa un stack existente a la imagen con pgvector sobre el mismo volumen. Antes para n8n, cuenta las filas y guarda en `backups\` un `pg_dumpall` del cluster y la copia de `backup.ps1`; después comprueba filas y extensión. `-VueltaAtras` vuelve a `postgres:17-alpine` si la base aún no tiene la extensión `vector`. Detalles y vuelta atrás tras la migración 003 en [docs/postgres-pgvector.md](docs/postgres-pgvector.md) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
 | Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08 |
 | Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md) |
@@ -298,7 +301,8 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 ## Estructura
 
 ```
-docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av, + Tika con --profile tika), solo en 127.0.0.1
+docker-compose.yml         Postgres 17 con pgvector + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av, + Tika con --profile tika), solo en 127.0.0.1
+docker/postgres/           Dockerfile de postgres:17-alpine con pgvector y vuelta-atras.yml (docs/postgres-pgvector.md)
 config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los límites del plan)
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
@@ -307,7 +311,7 @@ tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada)
 tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js)
 tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
 workflows/                 Workflows de n8n (se importan con el bootstrap)
-scripts/                   new-env, bootstrap, migrate, backup, restore, modo-estricto, set-mcp-token, validate-workflows
+scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
 tests/sql/                 Pruebas en un Postgres efímero: migraciones y copia/restauración (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
