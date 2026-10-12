@@ -1,0 +1,57 @@
+# Evidencia issue #338 paso 05
+# Comando: Revision de codigo de verificar.js y README contra los criterios de #338 (archivo:linea)
+# Fecha: 2026-10-12 18:18:01 -05:00
+# Rama: qa/338-evidencias  Commit: 17e062b
+# Secretos y correos fuera de example.* enmascarados.
+
+Revision de codigo del PR #346 (cierra #338), head f87e6c352fc98796ba1730bfd5f1d02e90f9b8dd, base develop 17e062b
+Merge base c4176f3. git merge-tree contra develop: sin conflictos. Desde la base, develop no cambia
+tests/fixtures/manifiesto.json, workflows 02/08/09/10/92, sql/ ni scripts/fake-mail/verificar.js.
+
+Criterio 1 - compara status y status_reason de cada adjunto descargado y dice "Todo coincide con el manifiesto"
+  scripts/fake-mail/verificar.js:44-46   la consulta lee id, filename, size_bytes, is_inline, status, status_reason por correo
+  scripts/fake-mail/verificar.js:182-188 compara los adjuntos con clave (descargados) y sus alertas antivirus
+  scripts/fake-mail/verificar.js:96-121  emparejamiento por nombre/bytes/inline; primero los que ya coinciden en estado
+  scripts/fake-mail/verificar.js:215     "Todo coincide con el manifiesto." solo si no hay fallos
+  Equivalencias: :83 clean | clean/dedupe_24h (09) ; :85 extracted | extracted/dedupe_sha256 (10)
+
+Criterio 2 - --hasta 08: solo lo que decide 08 y el resto pending
+  scripts/fake-mail/verificar.js:77-81   MOTIVOS_08 = blocked (cualquier motivo), skipped tracking_pixel/icon/repeated_logo,
+                                         unscannable too_large/limits_exceeded; si hasta=08 el resto -> pending (motivo null)
+  scripts/fake-mail/verificar.js:126-134 con --hasta 08 solo se esperan alertas de lo que decide 08 (texto exacto)
+  scripts/fake-mail/verificar.js:212-214 si hay pending y --hasta no es 08, sugiere --hasta 08 (o 09)
+
+Criterio 3 - estado distinto, fila de mas o de menos -> codigo != 0 y correo + adjunto identificados
+  scripts/fake-mail/verificar.js:110     fila de menos: "adjunto <nombre> (<bytes> bytes): sin fila en mail.attachments, se esperaba ..."
+  scripts/fake-mail/verificar.js:114     estado distinto: "adjunto <nombre> (id N): <real>, se esperaba <esperado>"
+  scripts/fake-mail/verificar.js:117     fila de mas: "adjunto <nombre> (id N, <estado>): fila de más"
+  scripts/fake-mail/verificar.js:119     resumen "N filas en mail.attachments, se esperaban M"
+  scripts/fake-mail/verificar.js:192-193 prefijo "FALLA <escenario> ->"; :216 process.exitCode = 1
+
+Criterio 4 - escenario sin estados esperados: AVISO y se comprueba el resto
+  scripts/fake-mail/verificar.js:182-184 sin lista de adjuntos o con algun adjunto sin estado -> AVISO, no se compara
+  scripts/fake-mail/verificar.js:206,211 se imprimen los AVISO y "(N escenario(s) omitidos)"; no suman fallos
+
+Criterio 5 - solo ids, nombres de archivo fake y estados; consultas con mail_reader
+  scripts/fake-mail/verificar.js:33      SET ROLE mail_reader al inicio de la unica consulta
+  sql/migrations/001-adjuntos.sql:261-262 mail_reader solo tiene SELECT de columnas de metadatos de mail.attachments
+                                         (sin storage_path, sha256 ni extracted_text); la consulta solo usa esas columnas
+  scripts/fake-mail/verificar.js:37      del cuerpo solo se lee length(body_text)
+  scripts/fake-mail/verificar.js:59-60   docker con execFileSync y argumentos en array (sin shell); :28 --contenedor validado
+                                         con ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ; no lee .env ni process.env (rg sin coincidencias)
+  scripts/fake-mail/verificar.js:144     una alerta adjuntos_sin_procesar se nombra por su regla, sin imprimir su texto
+
+README.md:88-106 contrastado con el codigo: cada frase corresponde a un comportamiento existente.
+  "lee con mail_reader" (:33), "status y status_reason" (:44-46), "por nombre, bytes e inline" (:90-91),
+  tabla --hasta (:77-86), dedupe (:83, :85), alertas antivirus y adjuntos_sin_procesar (:122-145),
+  formato FALLA y codigo 1 (:114, :192, :216), AVISO (:184), --contenedor y --manifiesto (:6-10, :20-30).
+
+Observaciones (no bloquean ningun criterio):
+  O1. Riesgo documentado: el emparejamiento es por nombre/bytes/inline porque mail_reader no ve part_index ni sha256.
+      En el manifiesto actual no hay dos adjuntos descargados del mismo correo con igual nombre, bytes e inline
+      (comprobado: 0 grupos), asi que hoy no hay intercambios indetectables.
+  O2. README "09: ... y el resto clean": un adjunto de 0 bytes se espera clean/empty (:83). Omision menor, no documenta nada inexistente.
+  O3. Las comprobaciones previas de correo (asunto, notificaciones, acciones) imprimen el valor real cuando no coincide
+      (:169-177); ya era asi antes del PR y son datos fake. Las lineas de adjuntos solo muestran ids, nombres y estados.
+  O4. Un manifiesto con JSON valido pero sin "escenarios" sale con codigo 1 y el mensaje "no se pudo leer la bandeja",
+      que no describe la causa (:221-224). Solo afecta a --manifiesto con archivos mal formados.
