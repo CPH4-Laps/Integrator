@@ -35,7 +35,8 @@ const MODELO = process.argv.includes('--modelo');
 const SOLO = argumento('--solo');
 const SALIDA = argumento('--salida');
 const MAX_TANDAS = Number(argumento('--tandas')) || Infinity;
-const PROYECTO = `mailhub-prueba-11-${crypto.randomBytes(3).toString('hex')}`;
+// Único por ejecución y con el PID, para saber de quién es un proyecto que haya quedado huérfano.
+const PROYECTO = `mailhub-prueba-11-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-11-'));
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'override.yml');
@@ -633,10 +634,13 @@ const modelo = {
 
 async function limpiar() {
   log('\n## Limpieza');
-  await docker(['rm', '-f', C.falso]);
+  // Primero los contenedores con sus volúmenes anónimos, aunque compose falle más abajo.
+  const propios = (await docker(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+  await docker(['rm', '-f', '-v', C.falso, ...propios]);
   const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
   const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
   for (const v of vols) await docker(['volume', 'rm', v]);
+  if (down.status !== 0) await docker(['network', 'rm', `${PROYECTO}_default`]);
   const quedan = [
     ...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
     ...(await docker(['volume', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
@@ -683,7 +687,7 @@ async function main() {
       const restos = spawnSync('docker', ['ps', '-a', '--format', '{{.Names}}', '--filter', 'name=mailhub-prueba-11-'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
       if (restos.length) log(`AVISO: quedan contenedores de una ejecución anterior que no terminó (bórralos con docker rm -f y sus volúmenes): ${restos.join(', ')}`);
       let interrumpido = false;
-      process.on('SIGINT', () => { interrumpido = true; log('Interrumpido: limpiando...'); });
+      for (const senal of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(senal, () => { interrumpido = true; log('Interrumpido: limpiando...'); });
       const lista = { ...pasos, ...(MODELO ? modelo : falso) };
       try {
         for (const [nombre, paso] of Object.entries(lista)) {
