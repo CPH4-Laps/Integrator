@@ -1,0 +1,36 @@
+# Evidencia issue #226 paso 02
+# Comando: backup.ps1 / restore.ps1 con la salida redirigida (*> log, 2>&1 | Tee-Object)
+# Fecha: 2026-10-12 02:41:08 -05:00
+# Rama: qa/165  Commit: 91228de
+# Secretos y correos fuera de example.* enmascarados.
+
+Causa: backup.ps1:28 y restore.ps1:37 fijan $ErrorActionPreference = 'Stop', y docker compose cp / stop escriben su progreso
+("Copying", "Copied", "Stopping"...) en stderr. Si quien llama redirige la salida, PowerShell 5.1 convierte cada linea de
+stderr en un ErrorRecord (NativeCommandError) y, con Stop, el script termina en el primer mensaje de progreso.
+
+PS> powershell -Command "& .\scripts\backup.ps1 -Path %TEMP%\qa165\bug-redir.sql 2>&1"     # stderr a la consola heredada
+Copia de seguridad: %TEMP%\qa165\bug-redir.sql (1898953 bytes, sha256 bc5896d3ebf849e2...)
+exit=0 ok=True                                                                              # sin redireccion real: funciona
+
+=== A: & .\scripts\backup.ps1 -Path %TEMP%\qa165\redirA.sql *> %TEMP%\qa165\redirA.log
+EXCEPCION:  mailhub-postgres-1 copy %TEMP%\mailhub-backup-53550b5c48eb.sh to mailhub-postgres-1:/tmp/mailhub-backup-53550b5c48eb.sh Copying
+=== B: & .\scripts\backup.ps1 -Path %TEMP%\qa165\redirB.sql 2>&1 | Tee-Object -FilePath %TEMP%\qa165\redirB.log
+EXCEPCION:  mailhub-postgres-1 copy %TEMP%\mailhub-backup-a57a53c2a1df.sh to mailhub-postgres-1:/tmp/mailhub-backup-a57a53c2a1df.sh Copying
+=== C: $x = & .\scripts\backup.ps1 -Path %TEMP%\qa165\redirC.sql 2>&1
+EXCEPCION:  mailhub-postgres-1 copy %TEMP%\mailhub-backup-991114c81a58.sh to mailhub-postgres-1:/tmp/mailhub-backup-991114c81a58.sh Copying
+copia A existe=False
+copia B existe=False
+copia C existe=False
+
+PS> temporales tras los 3 fallos
+%TEMP%\mailhub-backup-*: 0
+postgres:/tmp mailhub*: ninguno
+
+restore.ps1 con la salida redirigida (*>&1), ejecutado antes en esta sesion de QA:
+- falla igual en el primer mensaje de progreso de "docker compose stop n8n" (restore.ps1:111);
+- el finally (restore.ps1:118-122) vuelve a arrancar n8n; la base no se toca (instantanea sin cambios);
+- repetido sin redireccion, como indica el README, restaura bien (paso 01 de este caso).
+
+Impacto: menor. Falla cerrado (no crea copias a medias ni toca la base), pero cualquier uso con log
+(*> archivo, Tee-Object, tarea programada, o migrate.ps1 llamado con su salida redirigida) se queda sin copia
+y el mensaje ("... Copying") no explica la causa.
