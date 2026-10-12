@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Prueba del workflow 09 (antivirus de adjuntos, #48; caída del antivirus sin gastar intentos, #200) y de la
+// Prueba del workflow 09 (antivirus de adjuntos, #48; caída del antivirus sin gastar intentos, #200; conexión
+// cortada por clamav-rest, #231) y de la
 // migración 004 (C6, #51) en un proyecto efímero
 // (mailhub-prueba-09-<hex>) levantado desde el docker-compose.yml real con perfil av y sin puertos publicados:
 // Postgres con las migraciones aplicadas por scripts/migrate.ps1, n8n con 09 importado y ClamAV con su propio
@@ -335,12 +336,13 @@ const pasos = {
 
     await docker(['exec', C.n8n, 'mkdir', '-p', '/tmp/t/tests/av', '/tmp/t/scripts/fake-mail']);
     for (const [local, remoto] of [['tests/av/macros.js', 'tests/av/macros.js'], ['tests/av/archivos-09.js', 'tests/av/archivos-09.js'],
+      ['tests/av/proxy-corte.js', 'tests/av/proxy-corte.js'],
       ['scripts/fake-mail/binarios.js', 'scripts/fake-mail/binarios.js'], ['scripts/fake-mail/eicar.js', 'scripts/fake-mail/eicar.js']]) {
       await docker(['cp', path.join(RAIZ, local), `${C.n8n}:/tmp/t/${remoto}`]);
     }
     r = await docker(['exec', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/archivos-09.js', DIR, 'prueba-09']);
     M = r.status === 0 ? JSON.parse(r.out) : {};
-    ok(r.status === 0 && Object.keys(M).length === 15, `15 adjuntos fake generados en el contenedor (${DIR})`, r.err);
+    ok(r.status === 0 && Object.keys(M).length === 19, `19 adjuntos fake generados en el contenedor (${DIR})`, r.err);
     ok(M['vacio.txt']?.bytes === 0 && M['vacio.txt']?.sha256 === VACIO && M['grande.bin']?.bytes > 25 * 1024 * 1024
       && M['limpio.pdf']?.sha256 === M['limpio-copia.pdf']?.sha256, 'manifiesto: vacio de 0 bytes, grande > 25 MiB, copia con el mismo sha256');
   },
@@ -522,6 +524,63 @@ const pasos = {
     ok(!r.error && m.status === 'clean' && m.attempts === 1 && await valor('SELECT down_since IS NULL FROM mail.av_service;') === 't',
       'con el antivirus de vuelta: clean al primer intento que cuenta', JSON.stringify(m));
     await valor("DELETE FROM mail.notifications WHERE rule = 'antivirus_no_disponible';");
+  },
+
+  async conexionCortada() {
+    log('\n## Conexion cortada por clamav-rest (#231): un reintento por una conexion nueva, sin gastar el intento');
+    const wf = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8'));
+    const http = wf.nodes.filter((n) => n.type === 'n8n-nodes-base.httpRequest');
+    ok(http.length === 4 && http.every((n) => n.parameters.headerParameters?.parameters?.some((h) => h.name === 'Connection' && h.value === 'close')),
+      `las ${http.length} llamadas a clamav-rest van con Connection: close (no reutilizan conexiones)`, http.map((n) => n.name).join(', '));
+    const LOG = '/tmp/proxy-corte.log';
+    const pararProxy = () => docker(['exec', C.n8n, 'sh', '-c', `pkill -f proxy-corte.js; rm -f ${LOG}; true`]);
+    // proxy-corte.js corta con un RST las <cortes> primeras peticiones POST nada más llegar sus cabeceras.
+    const conProxy = async (cortes, nombre) => {
+      await pararProxy();
+      await docker(['exec', '-d', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/proxy-corte.js', '8181', 'clamav-rest', '8080', String(cortes), LOG, '600']);
+      for (let i = 0; i < 40 && !/escuchando/.test((await docker(['exec', C.n8n, 'cat', LOG])).out); i++) await dormir(250);
+      await importarCopia(nombre, (nodo) => { for (const n of ['Escanear', 'Reintentar escaneo']) nodo(n).parameters.url = 'http://127.0.0.1:8181/api/v1/scan'; });
+    };
+    const conexiones = async () => (await docker(['exec', C.n8n, 'cat', LOG])).out.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.n);
+    const errorDe = (r, nodo) => JSON.stringify(r.runData[nodo]?.[0]?.data?.main?.[0]?.[0]?.json?.error ?? '').slice(0, 200);
+
+    E.cortado = await correo('cortado');
+    await registrar(E.cortado, [regM('cortado.txt')]);
+    await conProxy(1, '09-corta-una-vez');
+    let r = await ejecutar09();
+    let c = await adjunto(E.cortado);
+    let cx = await conexiones();
+    ok(/EPIPE|ECONNRESET|socket hang up/i.test(errorDe(r, 'Escanear')), 'reproducido: el primer envio falla como en #231', errorDe(r, 'Escanear'));
+    ok(!r.error && c.status === 'clean' && c.attempts === 1 && !c.last_error,
+      'cortada una vez: clean por la conexion nueva, con 1 intento (el de la reserva) y sin error', JSON.stringify(c));
+    ok(cx.length === 2 && cx[0].cortada && !cx[1].cortada && cx.every((x) => x.metodo === 'POST' && /^close$/i.test(x.connection || '')),
+      'dos conexiones: la primera cortada y la segunda nueva, las dos con Connection: close', JSON.stringify(cx));
+    ok((r.runData['Reintentar escaneo']?.[0]?.data?.main?.[0] || []).length === 1, 'Reintentar escaneo envia solo el archivo cortado');
+
+    E.cortadoDos = await correo('cortado-dos');
+    await registrar(E.cortadoDos, [regM('cortado-dos.txt')]);
+    await conProxy(2, '09-corta-dos-veces');
+    r = await ejecutar09();
+    c = await adjunto(E.cortadoDos);
+    cx = await conexiones();
+    ok(!r.error && c.status === 'pending' && c.attempts === 1 && /escaneo fallido con el antivirus disponible: .*(EPIPE|ECONNRESET|socket hang up)/i.test(c.last_error || ''),
+      'cortada tambien la conexion nueva: con la version respondiendo cuenta como fallo del archivo (pending, intento 1)', JSON.stringify(c));
+    ok(cx.length === 2 && cx.every((x) => x.cortada), 'un solo reintento por ejecucion (dos envios, sin bucles)', JSON.stringify(cx));
+    await pararProxy();
+    await restaurar09();
+    r = await ejecutar09();
+    c = await adjunto(E.cortadoDos);
+    ok(!r.error && c.status === 'clean' && c.attempts === 2, 'en la siguiente ejecucion, sin cortes: clean en el segundo intento', JSON.stringify(c));
+
+    log('   secuencia real de #231 contra clamav-rest: 24 MiB y justo despues partes.zip, en la misma ejecucion');
+    E.secuencia = await correo('secuencia');
+    await registrar(E.secuencia, [regM('grande-24mib.bin'), { ...regM('partes.zip'), part_index: 1 }]);
+    r = await ejecutar09();
+    const [g, p] = [await adjunto(E.secuencia, 0), await adjunto(E.secuencia, 1)];
+    ok(!r.error && g.status === 'clean' && g.attempts === 1, '24 MiB aleatorios -> clean', JSON.stringify(g));
+    ok(p.status === 'unscannable' && p.status_reason === 'limits_exceeded' && /^Heuristics\.Limits\.Exceeded\.MaxScanSize$/.test(p.av_signature || '') && p.attempts === 1,
+      'partes.zip justo despues -> unscannable/limits_exceeded (MaxScanSize), sin EPIPE', JSON.stringify(p));
+    ok(!r.runData['Reintentar escaneo'], 'con Connection: close no hizo falta reintentar', errorDe(r, 'Escanear'));
   },
 
   async firmasDesactualizadas() {
