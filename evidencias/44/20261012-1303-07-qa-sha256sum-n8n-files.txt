@@ -1,0 +1,5 @@
+# CP-44-01 paso 4: sha256sum de cada archivo de ~/.n8n-files en el n8n efimero (mailhub-prueba-qa08-beae57-n8n-1), tras los pasos de 08 y antes de 09
+
+archivos con nombre sha256: 55; contenido = nombre: 55; vaciados: 0; distintos: 0
+otros nombres en ~/.n8n-files (aparte de fake-08):
+(fin)

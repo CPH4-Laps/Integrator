@@ -1,0 +1,241 @@
+# Fuente del arnes de QA de #221 (fuera del repo, en %TEMP%\qa221). construir.js copia tests/av/probar-08.js e inserta qa-pasos.js.
+
+===== qa-archivos.js =====
+// QA #221 (CP-44): adjuntos fake adicionales, generados dentro del contenedor. Sin EICAR.
+// Uso: node qa-archivos.js <directorio>  -> imprime { nombre: { bytes, sha256 } }
+'use strict';
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const b = require('../../scripts/fake-mail/binarios');
+
+if (!fs.existsSync('/.dockerenv') && !fs.existsSync('/run/.containerenv')) throw new Error('solo dentro de un contenedor');
+const MIB = 1024 * 1024;
+const sha256 = (d) => crypto.createHash('sha256').update(d).digest('hex');
+const pdf = (t) => b.pdfTexto({ lineas: [{ x: 72, y: 760, tam: 14, texto: `${t} ${crypto.randomBytes(4).toString('hex')}` }] }, { id: crypto.randomBytes(16).toString('hex') });
+const ruido = (w, h) => { const l = b.lienzo(w, h); const s = crypto.randomBytes(w * h); b.ruido(l, 0, 0, w, h, (k) => s[k]); return b.png(l); };
+const parcial = (w, h, z) => { const l = b.lienzo(w, h); const s = crypto.randomBytes(z * z); b.ruido(l, 0, 0, z, z, (k) => s[k]); return b.png(l); };
+const gif = (w, h) => { const x = Buffer.alloc(32); x.write('GIF89a', 0, 'latin1'); x.writeUInt16LE(w, 6); x.writeUInt16LE(h, 8); return x; };
+
+const lista = {
+  'qa-exacto-25mib.bin': crypto.randomBytes(25 * MIB),
+  'qa-25mib-mas-1.bin': crypto.randomBytes(25 * MIB + 1),
+  'qa-octeto.pdf': pdf('PDF fake declarado como octet-stream'),
+  'qa-octeto.png': ruido(300, 100),
+  'qa-octeto.jpg': b.jpegGris(b.lienzo(50, 40)),
+  'qa-octeto.gif': gif(120, 80),
+  'qa-octeto.zip': b.zip([{ nombre: 'nota.txt', datos: Buffer.from('nota fake de example.test\n') }]),
+  'qa-octeto.docx': b.docx(['Cotizacion QA (ficticia)'], [['Concepto', 'Valor'], ['Servicio', '1']]),
+  'qa-texto-plano.bin': Buffer.from('Esto es texto plano con extension .pdf (example.test)\n'),
+  'qa-inocuo.txt': Buffer.from('Texto inocuo de la prueba de extensiones bloqueadas (example.test)\n'),
+  'qa-elf.bin': Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]), Buffer.from('ELF falso de QA (example.test); no es un programa.\n'), Buffer.alloc(128)]),
+  'qa-lnk.bin': Buffer.concat([Buffer.from([0x4c, 0, 0, 0, 0x01, 0x14, 0x02, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46]), Buffer.alloc(60)]),
+  'qa-svg.bin': Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>QA</text></svg>\n'),
+  'qa-pixel-2x2.png': ruido(2, 2),
+  'qa-3x3.png': ruido(3, 3),
+  'qa-63x63.png': ruido(63, 63),
+  'qa-64x64-grande.png': Buffer.concat([ruido(64, 64), Buffer.alloc(20 * 1024)]),
+  'qa-200x200-liso.png': parcial(200, 200, 70),
+  'qa-inline-grande.png': ruido(800, 600),
+};
+for (let k = 1; k <= 8; k++) lista[`qa-hostil-${k}.pdf`] = pdf(`PDF hostil ${k}`);
+for (let k = 1; k <= 20; k++) lista[`qa-control-${String(k).padStart(2, '0')}.txt`] = Buffer.from(`Adjunto de control ${k} de 20 ${crypto.randomBytes(8).toString('hex')} (example.test)\n`);
+
+const dir = process.argv[2];
+fs.mkdirSync(dir, { recursive: true });
+const m = {};
+for (const [n, d] of Object.entries(lista)) { fs.writeFileSync(path.join(dir, n), d); m[n] = { bytes: d.length, sha256: sha256(d) }; }
+console.log(JSON.stringify(m));
+
+===== qa-pasos.js =====
+  async qaArchivos() {
+    log('\n## QA: adjuntos fake adicionales (dentro del contenedor)');
+    await docker(['cp', QA_ARCHIVOS, `${C.n8n}:/tmp/t/tests/av/qa-archivos.js`]);
+    const r = await docker(['exec', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/qa-archivos.js', FAKE]);
+    Q = r.status === 0 ? JSON.parse(r.out) : {};
+    ok(r.status === 0 && Object.keys(Q).length === 47, `47 archivos fake de QA generados en ${FAKE}`, r.err);
+  },
+
+  async qaTopes() {
+    log('\n## QA CP-44-02 y CP-44-03: 25 MiB exactos, 25 MiB + 1 byte y control de 20 adjuntos');
+    E.exacto = await correo('qa-25mib-exactos'); E.fwdExacto = await reenvio(E.exacto);
+    E.mas1 = await correo('qa-25mib-mas-1'); E.fwdMas1 = await reenvio(E.mas1);
+    E.veinte = await correo('qa-20-adjuntos'); E.fwdVeinte = await reenvio(E.veinte);
+    const control = Array.from({ length: 20 }, (_, k) => adj(`qa-control-${String(k + 1).padStart(2, '0')}.txt`, { mime: 'text/plain' }));
+    const r = await ejecutar08([
+      { email_id: E.exacto, adjuntos: [adj('qa-exacto-25mib.bin', { nombre: 'informe-25mib.bin', mime: 'application/octet-stream' })] },
+      { email_id: E.mas1, adjuntos: [adj('qa-25mib-mas-1.bin', { nombre: 'informe-25mib-mas-1.bin', mime: 'application/octet-stream' })] },
+      { email_id: E.veinte, adjuntos: control },
+    ]);
+    ok(!r.error, `08 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
+    const disco = await enDisco();
+    const [ex] = await adjuntos(E.exacto);
+    ok(ex?.status === 'pending' && Number(ex.size_bytes) === 26214400 && ex.storage_path === Q['qa-exacto-25mib.bin'].sha256 && disco[ex.sha256]?.bytes === 26214400,
+      '25 MiB exactos (26214400 bytes) -> pending y guardado', `${ex?.status}/${ex?.status_reason} ${ex?.size_bytes}`);
+    const [m1] = await adjuntos(E.mas1);
+    ok(m1?.status === 'unscannable' && m1.status_reason === 'too_large' && !m1.storage_path && m1.sha256 === Q['qa-25mib-mas-1.bin'].sha256 && !disco[m1.sha256],
+      '25 MiB + 1 byte -> unscannable/too_large, con sha256 y sin archivo', `${m1?.status}/${m1?.status_reason} ${m1?.size_bytes}`);
+    const v = await adjuntos(E.veinte);
+    ok(v.length === 20 && v.every((x) => x.status === 'pending'), 'control de 20 adjuntos: 20 filas pending, ninguna limits_exceeded', v.map((x) => x.status).join(','));
+    const fw = await filas(`SELECT id, status, last_error FROM mail.actions WHERE id IN (${E.fwdExacto}, ${E.fwdMas1}, ${E.fwdVeinte}) ORDER BY id`);
+    ok(fw[0].status === 'pending' && fw[1].status === 'error' && fw[1].last_error === 'bloqueado por antivirus' && fw[2].status === 'pending',
+      'forward: 25 MiB exactos pending, 25 MiB + 1 bloqueado, 20 adjuntos pending (a la espera de 09)', JSON.stringify(fw));
+    const al = await filas(`SELECT email_id, message FROM mail.notifications WHERE rule = 'antivirus' AND email_id IN (${E.exacto}, ${E.mas1}, ${E.veinte}) ORDER BY id`);
+    ok(al.length === 1 && Number(al[0].email_id) === E.mas1, 'una sola alerta, la del adjunto de 25 MiB + 1', al.map((a) => a.message).join(' | '));
+    const al50 = await filas(`SELECT message FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${E.correo50} ORDER BY id`);
+    ok(al50.length === 1, 'correo de 3 x 20 MiB (suite): una alerta, la del tercero', al50.map((a) => a.message).join(' | '));
+  },
+
+  async qaTipos() {
+    log('\n## QA CP-44-04: tipo real por magic bytes con MIME declarado generico o falso');
+    E.tipos = await correo('qa-tipos');
+    const oct = 'application/octet-stream';
+    const r = await ejecutar08([{ email_id: E.tipos, adjuntos: [
+      adj('qa-octeto.pdf', { nombre: 'a.pdf', mime: oct }), adj('qa-octeto.png', { nombre: 'b.png', mime: oct }),
+      adj('qa-octeto.jpg', { nombre: 'c.jpg', mime: oct }), adj('qa-octeto.gif', { nombre: 'd.gif', mime: oct }),
+      adj('qa-octeto.zip', { nombre: 'e.zip', mime: oct }), adj('qa-octeto.docx', { nombre: 'f.docx', mime: oct }),
+      adj('qa-octeto.png', { nombre: 'foto.jpg', mime: 'image/jpeg' }), adj('qa-texto-plano.bin', { nombre: 'texto.pdf', mime: 'application/pdf' }),
+    ] }]);
+    ok(!r.error, '08 termina sin error', r.error || '');
+    const a = await adjuntos(E.tipos);
+    const det = a.map((x) => `${x.filename}:${x.declared_mime}->${x.detected_mime}:${x.status}`);
+    log('      ' + det.join('\n      '));
+    ok(a.slice(0, 6).map((x) => x.detected_mime).join(',') === 'application/pdf,image/png,image/jpeg,image/gif,application/zip,application/zip'
+      && a.slice(0, 6).every((x) => x.declared_mime === oct && x.status === 'pending'),
+      'PDF, PNG, JPEG, GIF, ZIP y DOCX declarados octet-stream: detected_mime real (DOCX = application/zip), declared_mime conservado y pending');
+    ok(a[6]?.detected_mime === 'image/png' && a[6].declared_mime === 'image/jpeg' && a[6].status === 'pending', 'PNG declarado image/jpeg -> image/png y pending (benigno, no se bloquea)', det[6]);
+    ok(a[7]?.status === 'pending' && a[7].detected_mime === null, 'texto plano con extension .pdf -> pending con detected_mime NULL (no peligroso: la seccion 5.1 solo bloquea discrepancias peligrosas)', det[7]);
+  },
+
+  async qaExtensiones() {
+    log('\n## QA CP-44-05: extensiones bloqueadas, mayusculas, doble extension, punto y espacio final');
+    E.ext = await correo('qa-extensiones'); E.fwdExt = await reenvio(E.ext);
+    const nombres = ['x.vbs', 'x.bat', 'x.cmd', 'x.scr', 'x.hta', 'x.jar', 'x.htm', 'FACTURA.JS', 'factura.pdf.js', 'aviso.js ', 'X.PS1', 'pagina.HTML'];
+    const r = await ejecutar08([{ email_id: E.ext, adjuntos: nombres.map((n) => adj('qa-inocuo.txt', { nombre: n, mime: 'application/octet-stream' })) }]);
+    ok(!r.error, '08 termina sin error', r.error || '');
+    const a = await adjuntos(E.ext);
+    const est = a.map((x) => `'${x.filename}':${x.status}/${x.status_reason}`);
+    log('      ' + est.join(', '));
+    ok(a.length === nombres.length && a.every((x) => x.status === 'blocked' && x.status_reason === 'blocked_type' && !x.storage_path),
+      `las ${nombres.length} variantes -> blocked/blocked_type sin binario`);
+    ok(!(await enDisco())[Q['qa-inocuo.txt'].sha256], 'el archivo no esta en disco');
+    const al = await valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${E.ext}`);
+    const f = (await filas(`SELECT status, last_error FROM mail.actions WHERE id = ${E.fwdExt}`))[0];
+    ok(Number(al) === nombres.length && f.status === 'error' && f.last_error === 'bloqueado por antivirus', `una alerta por adjunto (${al}) y forward bloqueado`, JSON.stringify(f));
+  },
+
+  async qaEnganosos() {
+    log('\n## QA CP-44-06: ELF como foto.png, .lnk como informe.docx y SVG como nota.txt');
+    E.eng = await correo('qa-enganosos'); E.fwdEng = await reenvio(E.eng);
+    const r = await ejecutar08([{ email_id: E.eng, adjuntos: [
+      adj('qa-elf.bin', { nombre: 'foto.png', mime: 'image/png' }), adj('qa-lnk.bin', { nombre: 'informe.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+      adj('qa-svg.bin', { nombre: 'nota.txt', mime: 'text/plain' })] }]);
+    ok(!r.error, '08 termina sin error', r.error || '');
+    const a = await adjuntos(E.eng);
+    const est = a.map((x) => `${x.filename}:${x.detected_mime}:${x.status}/${x.status_reason}`);
+    ok(a.length === 3 && a.every((x) => x.status === 'blocked' && x.status_reason === 'mime_mismatch' && !x.storage_path)
+      && a.map((x) => x.detected_mime).join(',') === 'application/x-executable,application/x-ms-shortcut,image/svg+xml',
+      'los tres -> blocked/mime_mismatch sin binario y con el tipo real', est.join(', '));
+    const al = await filas(`SELECT message FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${E.eng} ORDER BY id`);
+    const f = (await filas(`SELECT status, last_error FROM mail.actions WHERE id = ${E.fwdEng}`))[0];
+    ok(al.length === 3 && al.every((x) => /extensión engañosa/.test(x.message)) && f.status === 'error', 'tres alertas «extension enganosa» y forward bloqueado',
+      al.map((x) => x.message).join(' | '));
+  },
+
+  async qaNombres() {
+    log('\n## QA CP-44-07: path traversal y nombres hostiles');
+    await docker(['exec', C.n8n, 'touch', '/tmp/marca-cp4407']);
+    await new Promise((res) => setTimeout(res, 1100));
+    E.hostil = await correo('qa-nombres');
+    const nombres = ['../../etc/passwd.pdf', '..\\..\\Windows\\win.ini.pdf', '/etc/shadow.pdf', 'C:\\temp\\x.pdf', 'factura\u202Efdp.exe',
+      'n'.repeat(296) + '.pdf', 'Factura ñandú 📄.pdf', ''];
+    const r = await ejecutar08([{ email_id: E.hostil, adjuntos: nombres.map((n, k) => adj(`qa-hostil-${k + 1}.pdf`, { nombre: n, mime: 'application/pdf' })) }]);
+    ok(!r.error, '08 termina sin error', r.error || '');
+    const a = await filas(`SELECT part_index, filename, length(filename) AS largo, storage_path, sha256, status, status_reason FROM mail.attachments WHERE email_id = ${E.hostil} ORDER BY part_index`);
+    log('      ' + a.map((x) => `${x.part_index}: largo=${x.largo} ${x.status}/${x.status_reason ?? ''} ruta=${String(x.storage_path).slice(0, 12)}...`).join('\n      '));
+    ok(a.length === 8 && a.every((x) => x.storage_path === x.sha256 && /^[0-9a-f]{64}$/.test(x.storage_path)), '8 filas y storage_path = sha256 en todas (la restriccion nunca salta)');
+    ok(a[5].largo === 255 && a[5].status === 'pending', 'nombre de 300 caracteres truncado a 255, pending', `largo ${a[5].largo}`);
+    ok(a[6].filename === 'Factura ñandú 📄.pdf', 'acentos y emoji intactos en filename (UTF-8)', a[6].filename);
+    ok(a[7].filename === '' && a[7].status === 'pending', 'nombre vacio: fila pending sin romper nada', JSON.stringify(a[7].filename));
+    ok(a[4].filename === 'factura\u202Efdp.exe', `RTLO: filename conservado; estado ${a[4].status}/${a[4].status_reason ?? ''} (contenido PDF, extension .exe no bloqueada por si sola)`);
+    const f = await docker(['exec', C.n8n, 'sh', '-c', "find / -xdev -newer /tmp/marca-cp4407 -type f \\( -name '*passwd*' -o -name '*shadow*' -o -name '*win.ini*' -o -name '*.pdf' -o -name '*x.pdf' \\) 2>/dev/null | grep -v '^/proc' ; true"]);
+    ok(f.out.trim() === '', 'find: ningun archivo creado con esos nombres fuera de ~/.n8n-files (ni dentro)', f.out);
+  },
+
+  async qaSinMeta() {
+    log('\n## QA CP-44-08: correo con binarios y sin attachments_meta; binario ausente con alerta');
+    E.sinMeta = await correo('qa-sin-meta');
+    const r = await ejecutar08([{ email_id: E.sinMeta, sinMeta: true, adjuntos: [adj('qa-hostil-1.pdf', { mime: 'application/pdf' }), adj('qa-inocuo.txt', { mime: 'text/plain' })] }]);
+    ok(!r.error, '08 termina sin error', r.error || '');
+    const a = await adjuntos(E.sinMeta);
+    ok(a.length === 2 && a.every((x) => x.status === 'pending' && x.storage_path), 'sin attachments_meta: los 2 binarios se registran como adjuntos normales', a.map((x) => `${x.filename}:${x.status}`).join(', '));
+    const al = await valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${E.sinBinario}`);
+    ok(al === '1', 'binario ausente (suite): una alerta', al);
+  },
+
+  async qaImagenes() {
+    log('\n## QA CP-44-09: limites de los filtros de imagenes inline');
+    E.img = await correo('qa-imagenes', 'novedades@example.test');
+    const png = (archivo, k) => adj(archivo, { mime: 'image/png', inline: true, cid: `img${k}@example.test` });
+    const r = await ejecutar08([{ email_id: E.img, adjuntos: [png('qa-pixel-2x2.png', 1), png('qa-3x3.png', 2), png('qa-63x63.png', 3),
+      png('qa-64x64-grande.png', 4), png('qa-200x200-liso.png', 5), png('qa-inline-grande.png', 6)] }]);
+    ok(!r.error, '08 termina sin error', r.error || '');
+    const a = await adjuntos(E.img);
+    const est = a.map((x) => `${x.width_px}x${x.height_px} ${x.size_bytes} B:${x.status}/${x.status_reason ?? ''}`);
+    log('      ' + est.join('\n      '));
+    ok(a.map((x) => `${x.status}/${x.status_reason ?? ''}`).join(',') === 'skipped/tracking_pixel,skipped/tracking_pixel,skipped/icon,pending/,skipped/icon,pending/',
+      '2x2 y 3x3 (< 2 KB) tracking_pixel; 63x63 icon; 64x64 > 20 KB pending; 200x200 < 20 KB icon; inline 800x600 pending');
+    ok(a.every((x) => x.width_px != null && x.height_px != null), 'width_px y height_px registrados en todas');
+    ok(a.filter((x) => x.status === 'skipped').every((x) => !x.storage_path && /^[0-9a-f]{64}$/.test(x.sha256) && x.sha256 !== '0'.repeat(64)), 'los skipped: sin binario y con su sha256 real');
+  },
+
+  async qaReproceso() {
+    log('\n## QA CP-44-10: reprocesar un correo con bloqueados no duplica filas ni alertas; reimportar 08');
+    const antes = await valor(`SELECT count(*) FROM mail.notifications WHERE email_id = ${E.ext}`);
+    const r = await ejecutar08([{ email_id: E.ext, adjuntos: ['x.vbs', 'x.bat', 'x.cmd', 'x.scr', 'x.hta', 'x.jar', 'x.htm', 'FACTURA.JS', 'factura.pdf.js', 'aviso.js ', 'X.PS1', 'pagina.HTML']
+      .map((n) => adj('qa-inocuo.txt', { nombre: n, mime: 'application/octet-stream' })) }]);
+    const despues = await valor(`SELECT count(*) FROM mail.notifications WHERE email_id = ${E.ext}`);
+    const dup = await valor('SELECT count(*) FROM (SELECT email_id, part_index FROM mail.attachments GROUP BY 1, 2 HAVING count(*) > 1) d');
+    ok(!r.error && dup === '0', 'sin filas duplicadas (email_id, part_index)', dup);
+    ok(antes === despues, `alertas del correo antes ${antes} y despues ${despues} (sin alertas nuevas al reprocesar)`);
+    for (let k = 0; k < 2; k++) {
+      await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/import/workflows/08-guardar-adjuntos.json']);
+      await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID08}`]);
+    }
+    const l = await docker(['exec', C.n8n, 'n8n', 'list:workflow', '--active=true']);
+    const ocurr = l.out.split('\n').filter((x) => x.startsWith(`${ID08}|`));
+    ok(ocurr.length === 1, `tras importar y publicar 08 dos veces mas: aparece una vez publicado (${ocurr.join('')})`);
+  },
+
+  async qaEncadenado() {
+    log('\n## QA CP-44-05 paso 4 y CP-44-02: 09 no reserva bloqueados y escanea los pending de QA');
+    const r = await ejecutar09();
+    ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
+    const bl = await filas(`SELECT status, count(*) AS n FROM mail.attachments WHERE email_id IN (${E.ext}, ${E.eng}) GROUP BY 1`);
+    ok(bl.length === 1 && bl[0].status === 'blocked', '09 no reserva los blocked: siguen blocked', JSON.stringify(bl));
+    const [ex] = await adjuntos(E.exacto);
+    ok(ex?.status === 'clean' || ex?.status === 'unscannable', `25 MiB exactos tras 09: ${ex?.status}/${ex?.status_reason ?? ''} (nunca queda pending ni scanning)`);
+    const pend = await valor("SELECT count(*) FROM mail.attachments WHERE status IN ('pending', 'scanning');");
+    ok(pend === '0', 'nada pending ni scanning tras 09', pend);
+  },
+
+===== construir.js =====
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const base = 'C:\\Code\\Davi\\Integrator-qa221\\tests\\av\\probar-08.js';
+let s = fs.readFileSync(base, 'utf8').replace(/\r\n/g, '\n');
+const pasos = fs.readFileSync(path.join(__dirname, 'qa-pasos.js'), 'utf8').replace(/\r\n/g, '\n');
+const cambiar = (de, a) => { if (!s.includes(de)) throw new Error(`no encontrado: ${de.slice(0, 60)}`); s = s.replace(de, a); };
+
+cambiar("const RAIZ = path.resolve(__dirname, '..', '..');",
+  "const RAIZ = 'C:\\\\Code\\\\Davi\\\\Integrator-qa221';\nconst QA_ARCHIVOS = path.join(__dirname, 'qa-archivos.js');\nlet Q = {};");
+cambiar('`mailhub-prueba-08-${', '`mailhub-prueba-qa08-${');
+cambiar("'  return { json: { email_id: c.email_id, attachments_meta }, binary };',",
+  "'  return { json: c.sinMeta ? { email_id: c.email_id } : { email_id: c.email_id, attachments_meta }, binary };',");
+const [qaEnc, ...resto] = pasos.split('  async qaEncadenado() {');
+cambiar('  async encadenado() {', `${qaEnc}  async encadenado() {`);
+cambiar('\n};\n\nasync function limpiar', `\n  async qaEncadenado() {${resto.join('')}};\n\nasync function limpiar`);
+s = s.replace(/},\n  async qaEncadenado/, '},\n\n  async qaEncadenado');
+fs.writeFileSync(path.join(__dirname, 'qa-probar-08.js'), s, 'utf8');
+console.log('ok', s.length);

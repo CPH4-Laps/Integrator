@@ -491,15 +491,30 @@ volumes:
 
 | Regla | Acción |
 |---|---|
-| Tamaño > 25 MiB por archivo, > 50 MiB por correo o > 20 adjuntos | `unscannable` / `too_large`; no se guarda el binario. |
+Implementado en 08 (#44). Las reglas se aplican en este orden; la primera que encaja decide.
+
+| Regla | Acción |
+|---|---|
+| Adjunto declarado sin binario | `unscannable` / `missing_binary` + alerta; `sha256` = 64 ceros (marcador, no es un hash). |
+| Magic bytes `MZ`, `\x7fELF`, `.lnk` (`4C 00 00 00 01 14 02 00`), ISO (`CD001`), HTML o SVG, con extensión (o, sin ella, MIME declarado) coherente; o extensión o MIME declarado `.js .vbs .ps1 .bat .cmd .scr .hta .jar .html .htm .svg` | `blocked` / `blocked_type` + alerta. **No se guarda el binario** (ver desviación). |
+| MIME declarado ≠ MIME detectado de forma peligrosa (p. ej. `factura.pdf` que es `MZ`, o `documento.pdf` que es HTML) | `blocked` / `mime_mismatch` + alerta «extensión engañosa». No se guarda el binario. |
+| Tamaño > 25 MiB por archivo | `unscannable` / `too_large` + alerta; se guarda el `sha256`, no el binario. |
+| Del adjunto 21 en adelante, o si sumando en orden el correo pasa de 50 MiB | `unscannable` / `limits_exceeded` + alerta; no se guarda el binario. |
 | Imagen inline ≤ 2×2 px o < 2 KB | `skipped` / `tracking_pixel`; solo se guarda el hash. |
 | Imagen inline < 64 px de lado, o ≤ 200×200 px y < 20 KB | `skipped` / `icon`. |
-| Imagen inline cuyo `sha256` ya apareció en ≥ 3 correos (o ≥ 2 del mismo remitente) | `skipped` / `repeated_logo`. |
-| Magic bytes `MZ`, `\x7fELF`, `.lnk` (`4C 00 00 00 01 14 02 00`), ISO (`CD001`), o extensión `.js .vbs .ps1 .bat .cmd .scr .hta .jar .html .htm .svg` | `blocked` / `blocked_type` + alerta. Se escanea igualmente para conocer la firma, pero nunca se parsea. |
-| MIME declarado ≠ MIME detectado de forma peligrosa (p. ej. `factura.pdf` que es `MZ`) | `blocked` / `mime_mismatch` + alerta «extensión engañosa». |
+| Imagen inline cuyo `sha256` está en ≥ 3 correos contando este (o en ≥ 2 del mismo remitente) | `skipped` / `repeated_logo`. Una imagen igual que no es inline no se filtra. |
+| Resto | Se escribe en `/home/node/.n8n-files/<sha256>` y queda `pending` para 09. Si otra fila ya tiene ese archivo (mismo contenido, mismo veredicto) no se reescribe; si se neutralizó, se vuelve a escribir. Si la escritura falla: `unscannable` / `save_failed` + alerta. |
 | Imágenes remotas (`<img src="http...">`) | **Nunca se descargan**: n8n solo procesa partes MIME del mensaje. |
 
-Dimensiones: el nodo *Edit Image* de n8n (GraphicsMagick) da tamaño y permite reescalar **[P]**. Si no está disponible, se leen las cabeceras PNG/GIF/JPEG en un nodo Code. Para `sha256`: nodo *Crypto* con binario **[P]** o `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.
+Toda fila `blocked` o `unscannable` crea su alerta y pasa los `forward` del correo a `error: bloqueado por antivirus` (`mail.register_attachments`). Así, un fallo parcial de 08 nunca deja un correo sin filas, que se reenviaría sin escanear (C6).
+
+Sin parsear nada: 08 solo usa nodos Code, Crypto, Postgres, Switch y *Read/Write Files*. Lee los primeros 64 KiB para los *magic bytes* y, en imágenes, el ancho y el alto de la cabecera PNG/GIF/JPEG en el nodo Code (no hace falta *Edit Image*). Calcula el `sha256` con el nodo *Crypto* sobre el binario **[V]**. Nada se descomprime ni se decodifica antes del veredicto.
+
+**Desviaciones (#44).**
+- **Bloqueados sin binario.** Los `blocked` no se guardan ni se escanean: nunca se van a parsear, la alerta ya existe y guardarlos solo dejaría un archivo hostil en el volumen. Si algún día interesa la firma, se puede guardar y dejar que la neutralización de 09 los vacíe.
+- **Topes.** Pasarse del tope por correo o del número de adjuntos da `limits_exceeded` en vez de `too_large`, como admite #44.
+
+Probado en `tests/av/probar-08.js`.
 
 ### 5.2 Después del antivirus (en 10, solo `clean`)
 
