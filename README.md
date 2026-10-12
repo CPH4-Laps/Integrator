@@ -94,6 +94,15 @@ DELETE FROM mail.accounts WHERE address LIKE 'fake.%@example.test';
 
 Los dos bloques son independientes: cada uno borra solo las cuentas de su workflow (`demo.*` de `90`, `fake.*` de `92`) y se pueden ejecutar en cualquier orden.
 
+Para probar los adjuntos de extremo a extremo, `91 Prueba de adjuntos` inyecta 8 casos (PDF limpio, EICAR, EICAR en ZIP, ZIP y PDF cifrados, píxel, archivo grande y `MZ` disfrazado) en la cuenta desactivada `fake.adjuntos@example.test`, los pasa por `02`/`08` y `09`, y termina con un resumen Pasa/Falla por caso. Necesita el perfil `av` y los adjuntos en el volumen, que se generan dentro del contenedor:
+
+```powershell
+.\scripts\fake-mail\fixtures-91.ps1
+docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhPruebaAdjunt91
+```
+
+Se puede repetir sin duplicar nada. Los casos, la limpieza (solo la cuenta de `91`; el bloque de `92` también la borra) y la prueba automática `node tests/av/probar-91.js` están en [`tests/fixtures/README.md`](tests/fixtures/README.md#workflow-91-prueba-de-adjuntos).
+
 ## Añadir o quitar cuentas
 
 Cada cuenta aparece en **dos** workflows:
