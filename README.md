@@ -70,7 +70,7 @@ DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LI
 
 Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con cualquier cliente en `localhost:5433`.
 
-Para una batería más completa, `92 Cargar correos fake` carga 34 escenarios deterministas en las cuentas `fake.*@example.test`:
+Para una batería más completa, `92 Cargar correos fake` carga 35 escenarios deterministas en las cuentas `fake.*@example.test`:
 - texto, facturas HTML con tablas, texto oculto, duplicado, boletines, M365 con regla de reenvío, prompt injection y cuerpo largo;
 - 23 con adjuntos: PDF con texto y escaneado, imágenes inline, píxel, logo repetido, iconos, recibo JPEG, ICS, DOCX, XLSX, ZIP, `MZ` disfrazado y 21 adjuntos.
 

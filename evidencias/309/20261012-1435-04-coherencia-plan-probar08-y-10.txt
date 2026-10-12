@@ -1,0 +1,39 @@
+# Evidencia issue #309 paso 04
+# Comando: CP-166-01 paso 4: coherencia con el plan, probar-08.js, el 08 y el 10
+# Fecha: 2026-10-12 14:35:48 -05:00
+# Rama: HEAD  Commit: 5ec8e9d
+# Secretos y correos fuera de example.* enmascarados.
+
+Coherencia del criterio 2 nuevo (solo el adjunto 21 da unscannable/limits_exceeded) con develop (8b805d0):
+
+> docs/plan-adjuntos-ia.md (sección 5.1 del 08, desviaciones de #44 y sección 5.2)
+518:| Del adjunto 21 en adelante, o si sumando en orden el correo pasa de 50 MiB | `unscannable` / `limits_exceeded` + alerta; no se guarda el binario. |
+529:**Desviaciones (#44).**
+531:- **Topes.** Pasarse del tope por correo o del número de adjuntos da `limits_exceeded` en vez de `too_large`, como admite #44.
+545:| Otros | `skipped` / `unsupported`. | — |
+
+> tests/av/probar-08.js (prueba del 08 en un stack efímero)
+262-    ok(v.length === 21 && v.slice(0, 20).every((x) => x.status === 'pending') && v[20].status === 'unscannable' && v[20].status_reason === 'limits_exceeded' && !v[20].storage_path,
+263:      '21 adjuntos: 20 pending y el 21 unscannable/limits_exceeded sin binario', `${v.length} filas; ultima ${v[20]?.status}/${v[20]?.status_reason}`);
+
+> workflows/08-guardar-adjuntos.json, nodo «Separar adjuntos» (parte es el índice desde 0)
+Separar adjuntos:5:const MAX_ADJUNTOS = 20;               // por correo; los siguientes quedan unscannable/limits_exceeded
+Separar adjuntos:79:  for (let parte = 0; parte < Math.min(meta.length, MAX_FILAS); parte++) {
+Separar adjuntos:108:    if (a.bytes > MAX_BYTES) a.motivo = 'too_large';
+Separar adjuntos:109:    else if (parte >= MAX_ADJUNTOS || acumulado + a.bytes > MAX_CORREO) a.motivo = 'limits_exceeded';
+Separar adjuntos:110:    else acumulado += a.bytes;
+
+> workflows/10-extraer-contenido.json, nodo «Clasificar» (estado final de un .txt limpio)
+Clasificar:76:  if (t === 'pdf' || t === 'office') salida.push({ json: { accion: 'tika', id: fila.id, attempts: fila.attempts, tipo: t }, binary: leido.binary });
+Clasificar:77:  else if (t === 'ics' && b.length <= 1048576) salida.push({ json: { accion: 'ics', id: fila.id, texto: b.toString('utf8') } });
+Clasificar:78:  else if (t === 'imagen') salida.push(cerrar(fila, 'clean', { reason: 'pending_ocr' }));
+Clasificar:79:  else if (t === 'archivo') salida.push(cerrar(fila, 'skipped', { reason: 'archive' }));
+Clasificar:80:  else if (t === 'vacio') salida.push(cerrar(fila, 'skipped', { reason: 'empty' }));
+Clasificar:81:  else salida.push(cerrar(fila, 'skipped', { reason: 'unsupported' }));
+
+> tests/fixtures/README.md (el mismo estado final para otro .txt del manifiesto)
+151:| `ADJ-NOMBRE-LARGO-01` | outlook | `.txt` con acentos y más de 255 caracteres en el nombre. | `true` | `skipped` / `unsupported` |
+
+Lectura: el 08 cuenta desde 0 y deja fuera la parte 20 (el adjunto 21) y las siguientes con limits_exceeded, sin binario.
+Los 20 primeros siguen a 09 y, limpios, el 10 los cierra como skipped/unsupported (text/plain no es pdf, office, ics,
+imagen, archivo ni vacío). La verdad antigua (too_large en los 21) contradice el plan, probar-08.js y el 08.
