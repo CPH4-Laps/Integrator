@@ -14,6 +14,14 @@ const sha256 = (datos) => crypto.createHash('sha256').update(datos).digest('hex'
 const unico = (texto) => Buffer.from(`${texto}\nmarca ${crypto.randomBytes(16).toString('hex')} (example.test)\n`, 'utf8');
 const pdf = (texto) => b.pdfTexto({ lineas: [{ x: 72, y: 760, tam: 14, texto: `${texto} ${crypto.randomBytes(4).toString('hex')}` }] },
   { id: crypto.randomBytes(16).toString('hex') });
+const MIB = 1024 * 1024;
+// ZIP sin compresión de 25 MiB exactos con EICAR y un relleno aleatorio (#339).
+const zipEicar25 = () => {
+  const entradas = (n) => [{ nombre: 'eicar.com', datos: firma() }, { nombre: 'relleno.bin', datos: crypto.randomBytes(n) }];
+  const datos = b.zip(entradas(25 * MIB - b.zip(entradas(0)).length));
+  if (datos.length !== 25 * MIB) throw new Error(`el ZIP de 25 MiB con EICAR mide ${datos.length} bytes`);
+  return datos;
+};
 const imagen = (ancho, alto) => {
   const l = b.lienzo(ancho, alto);
   const semilla = crypto.randomBytes(ancho * alto);
@@ -43,6 +51,9 @@ function archivos() {
     'html-como-pdf.bin': Buffer.from('<html><body>No soy un PDF (example.test)</body></html>\n'),
     'eicar.com': firma(),
     'sin-escritura.txt': unico('Se intenta guardar con la carpeta en solo lectura'),
+    'limite-25mib.bin': crypto.randomBytes(25 * MIB),
+    'limite-25mib-mas-1.bin': crypto.randomBytes(25 * MIB + 1),
+    'limite-25mib-eicar.zip': zipEicar25(),
   };
   for (let k = 1; k <= 21; k++) lista[`pequeno-${String(k).padStart(2, '0')}.txt`] = unico(`Adjunto pequeno ${k} de 21`);
   return lista;
