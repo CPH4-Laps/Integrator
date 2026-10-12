@@ -1,0 +1,25 @@
+# #39: n8n sigue saliendo a Internet al unirse a av_net (red interna)
+# docker-compose.yml pone a n8n en [default, av_net]. av_net es internal: true (sin pasarela). Se comprueba con un
+# compose efímero (proyecto mailhub-prueba-av-red) con la misma imagen de n8n y las mismas dos redes; no se toca el stack.
+
+$ cat <tmp>/red/docker-compose.yml
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.42.6
+    entrypoint: ["node", "-e", "Promise.all(['https://www.googleapis.com/discovery/v1/apis', 'https://graph.microsoft.com/v1.0/$$metadata'].map((u) => fetch(u, { signal: AbortSignal.timeout(15000) }).then((r) => u + ' ' + r.status, (e) => u + ' ' + (e.cause?.code || e.name)))).then((r) => console.log(r.join('\\n')))"]
+    networks: [default, av_net]
+networks:
+  default:
+  av_net:
+    internal: true
+
+$ docker compose -p mailhub-prueba-av-red up --abort-on-container-exit
+n8n-1  | https://www.googleapis.com/discovery/v1/apis 200
+n8n-1  | https://graph.microsoft.com/v1.0/$metadata 200
+n8n-1 exited with code 0
+
+$ docker compose -p mailhub-prueba-av-red down
+$ docker ps -a / docker network ls | findstr prueba
+(nada)
+
+Resultado: n8n conserva la salida a las APIs de Gmail y Microsoft Graph; av_net solo añade la ruta a clamav-rest.

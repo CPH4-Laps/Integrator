@@ -186,6 +186,25 @@ Los dos nodos `Ollama` usan `qwen3.5:4b` con *Enable Thinking* desactivado (`thi
 
 Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de él: usa `docker compose up -d` sin `--profile ai`. Para usar Ollama en CPU, anula la reserva en un `docker-compose.override.yml` local (`services: { ollama: { deploy: !reset null } }`), o instala Ollama nativo en Windows y apunta la credencial `mailhubOllama001` a `http://host.docker.internal:11434`.
 
+## Antivirus local (ClamAV, perfil `av`)
+
+Preparación de la fase 2 (adjuntos): ningún adjunto pasará a un parser sin un veredicto limpio de ClamAV. De momento solo están los servicios; el workflow que escanea (09) llegará con #48.
+
+```powershell
+docker compose --profile av up -d     # freshclam + clamd + clamav-rest
+docker compose --profile av ps        # los tres en "healthy"
+```
+
+- **Servicios.** `freshclam` descarga las firmas (unos 113 MB) en el volumen `clam_db` y comprueba si hay nuevas 4 veces al día. Es el único con salida a Internet. `clamd` (`clamav/clamav:1.5.4_base`) las carga y escanea. `clamav-rest` (`benzino77/clamav-rest-api:1.6.16`) traduce HTTP a clamd para n8n (`POST http://clamav-rest:8080/api/v1/scan`, campo `FILES`; `GET /api/v1/version` da el motor, la base y su fecha).
+- **Aislamiento.** Dos redes internas sin salida a Internet: `av_net` (n8n y `clamav-rest`) y `clamd_net` (`clamav-rest` y `clamd`). n8n no llega a `clamd`, y `clamd`, que es quien abre los archivos hostiles, no llega a n8n. `freshclam` solo tiene salida a Internet y el volumen de firmas; `clamd` las recarga del volumen cada 10 minutos. Ninguno publica puertos. Los tres corren sin root, con el sistema de archivos en solo lectura, sin capacidades y con límites de memoria, CPU y procesos.
+- **n8n se une a `av_net`** solo para llegar a `clamav-rest`, sin perder su salida a Internet. Al cambiar sus redes, el siguiente `docker compose up -d` **recrea el contenedor de n8n** (los datos están en volúmenes y se conservan).
+- **Recursos (medidos).** Primer arranque: unos 40 s hasta tener los tres sanos (incluida la descarga de firmas). Después, `clamd` tarda unos 15 s en cargarlas. RAM: `clamd` 0,95 GiB en reposo y 1,15 GiB de pico (límite 2,5 GiB), `clamav-rest` < 100 MiB y `freshclam` ~110 MiB. Imágenes: 43 MB y 97 MB.
+- **Límites.** Hasta 25 MiB por archivo (más da 413). Los comprimidos se analizan hasta 100 MiB descomprimidos, 10 niveles y 1000 archivos; lo que se pasa, o va cifrado, da `Heuristics.Limits.Exceeded.*` o `Heuristics.Encrypted.*` y nunca se da por limpio. Detalle en `config/clamav/clamd.conf` y en la sección 7 de [docs/plan-adjuntos-ia.md](docs/plan-adjuntos-ia.md).
+- **Fail-closed.** Para n8n, un archivo solo está limpio con `HTTP 200`, `success: true` e `is_infected: false`. Si `clamd` no responde, `clamav-rest` devuelve 500; si `clamav-rest` no está, la conexión falla. En los dos casos el adjunto se queda sin escanear y no pasa a parseo.
+- **Probarlo sin tocar el stack.** `node tests/av/probar-antivirus.js` levanta los tres servicios del `docker-compose.yml` en un proyecto efímero `mailhub-prueba-av-<hex>` con su propio volumen de firmas, comprueba aislamiento, puertos, endurecimiento, detección (EICAR solo se genera dentro del contenedor cliente), límites, memoria y fail-closed, y al terminar borra contenedores, redes y volumen. Tarda unos 4 minutos y descarga las firmas; con `--semilla <volumen>` las copia de un volumen existente.
+
+Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si borras `clam_db`, `freshclam` vuelve a descargar las firmas.
+
 ## Operación
 
 | Tarea | Cómo |
@@ -217,11 +236,13 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 ## Estructura
 
 ```
-docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai), solo en 127.0.0.1
+docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av), solo en 127.0.0.1
+config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los límites del plan)
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
 sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
+tests/av/                  Prueba de los servicios de antivirus en un proyecto Docker efímero (node tests/av/probar-antivirus.js)
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, migrate, backup, restore, set-mcp-token, validate-workflows
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)

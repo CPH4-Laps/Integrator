@@ -1,0 +1,29 @@
+# Evidencia issue #217 paso 01
+# Comando: CP-39-04: puertos, redes y alcance desde mailhub-n8n-1
+# Fecha: 2026-10-12 02:54:56 -05:00
+# Rama: HEAD  Commit: be1849d
+# Secretos y correos fuera de example.* enmascarados.
+
+## Puertos (docker port / docker ps)
+freshclam    docker port: (ninguno)   docker ps: [3310/tcp, 7357/tcp]  <- EXPOSE de la imagen, sin publicar en el host
+clamd        docker port: (ninguno)   docker ps: []
+clamav-rest  docker port: (ninguno)   docker ps: []
+n8n          5678/tcp -> 127.0.0.1:5678 (sin cambios)
+
+## Desde mailhub-n8n-1
+{"prueba":"tcp","destino":"clamav-rest:8080","ms":2,"conecta":true}
+{"prueba":"dns","host":"clamd","error":"EAI_AGAIN"}
+{"prueba":"tcp","destino":"clamd:3310","ms":3987,"conecta":false,"error":"ENOTFOUND"}
+{"prueba":"dns","host":"freshclam","error":"ENOTFOUND"}
+n8n -> 172.25.0.2:3310 (IP de clamd en mailhub_clamd_net) TIMEOUT 5007 ms      <- tampoco por IP directa
+
+## Redes (docker network inspect)
+mailhub_av_net       internal=true   mailhub-clamav-rest-1 mailhub-n8n-1
+mailhub_clamd_net    internal=true   mailhub-clamav-rest-1 mailhub-clamd-1
+mailhub_clam_egress  internal=false  mailhub-freshclam-1
+mailhub_default      internal=false  mailhub-ollama-1 mailhub-n8n-1 mailhub-postgres-1
+
+## Endurecimiento (docker inspect)
+freshclam    redes=[mailhub_clam_egress]                  user=clamav    ro=true capdrop=[ALL] mem=1536MiB pids=50  no-new-privileges:true
+clamd        redes=[mailhub_clamd_net]                    user=clamav    ro=true capdrop=[ALL] mem=2560MiB pids=100 no-new-privileges:true
+clamav-rest  redes=[mailhub_av_net mailhub_clamd_net]     user=node:node ro=true capdrop=[ALL] mem=256MiB  pids=100 no-new-privileges:true

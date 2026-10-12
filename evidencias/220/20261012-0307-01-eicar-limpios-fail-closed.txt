@@ -1,0 +1,66 @@
+# Evidencia issue #220 paso 01
+# Comando: CP-39-07: EICAR de mail_files, limpios y fail-closed con clamd y con clamav-rest parados
+# Fecha: 2026-10-12 03:07:44 -05:00
+# Rama: HEAD  Commit: be1849d
+# Secretos y correos fuera de example.* enmascarados.
+
+PS> .\scripts\fake-mail\eicar.ps1          # genera eicar.com y eicar.zip DENTRO de mailhub-n8n-1 (volumen mail_files)
+275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f  68 bytes  /home/node/.n8n-files/fixtures/eicar.com
+7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1  184 bytes  /home/node/.n8n-files/fixtures/eicar.zip
+Archivos EICAR generados en /home/node/.n8n-files/fixtures (contenedor n8n). En Windows no se ha escrito nada.
+(Windows %TEMP%\mailhub-eicar-*: 0 ; contenedor /tmp/mailhub-eicar-*: 0)
+# limpios fake: nota.txt, factura.pdf, factura.zip y cotizacion.docx creados con binarios.js en /tmp/qa39/limpios del contenedor
+
+## 1. Todo arriba (03:07:44)
+--- escaneo desde mailhub-n8n-1 (POST http://clamav-rest:8080/api/v1/scan)
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.com","bytes":68,"http":200,"ms":82,"apto":false,"is_infected":true,"virus":"Eicar-Test-Signature"}
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.zip","bytes":184,"http":200,"ms":21,"apto":false,"is_infected":true,"virus":"Eicar-Test-Signature"}
+{"archivo":"/tmp/qa39/limpios/nota.txt","bytes":47,"http":200,"ms":17,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/factura.pdf","bytes":941,"http":200,"ms":10,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/factura.zip","bytes":1163,"http":200,"ms":11,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/cotizacion.docx","bytes":1673,"http":200,"ms":8,"apto":true,"is_infected":false}
+
+## 2. PS> docker compose --profile av stop clamd   (03:01:04)
+--- escaneo desde mailhub-n8n-1 (POST http://clamav-rest:8080/api/v1/scan)
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.com","bytes":68,"http":500,"ms":99,"apto":false}
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.zip","bytes":184,"http":500,"ms":19,"apto":false}
+{"archivo":"/tmp/qa39/limpios/nota.txt","bytes":47,"http":500,"ms":11,"apto":false}
+{"archivo":"/tmp/qa39/limpios/factura.pdf","bytes":941,"http":500,"ms":15,"apto":false}
+{"archivo":"/tmp/qa39/limpios/factura.zip","bytes":1163,"http":500,"ms":9,"apto":false}
+{"archivo":"/tmp/qa39/limpios/cotizacion.docx","bytes":1673,"http":500,"ms":10,"apto":false}
+PS> cliente.js caido
+{"caso":"version","http":500,"apto":false}
+{"caso":"limpio-pdf","http":500,"ms":41,"bytes":996,"apto":false}
+{"caso":"eicar-com","http":500,"ms":12,"bytes":68,"apto":false}
+(clamav-rest sigue "healthy" con clamd parado: su healthcheck no comprueba clamd; el 500 basta para fallar cerrado)
+
+## 3. PS> docker compose --profile av start clamd   (03:01:38) -> clamd healthy tras 34 s
+--- escaneo desde mailhub-n8n-1 (POST http://clamav-rest:8080/api/v1/scan)
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.com","bytes":68,"http":200,"ms":102,"apto":false,"is_infected":true,"virus":"Eicar-Test-Signature"}
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.zip","bytes":184,"http":200,"ms":28,"apto":false,"is_infected":true,"virus":"Eicar-Test-Signature"}
+{"archivo":"/tmp/qa39/limpios/nota.txt","bytes":47,"http":200,"ms":37,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/factura.pdf","bytes":941,"http":200,"ms":45,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/factura.zip","bytes":1163,"http":200,"ms":58,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/cotizacion.docx","bytes":1673,"http":200,"ms":128,"apto":true,"is_infected":false}
+
+## 4. PS> docker compose --profile av stop clamav-rest   (03:02:27)
+--- escaneo desde mailhub-n8n-1 (POST http://clamav-rest:8080/api/v1/scan)
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.com","bytes":68,"http":null,"ms":5067,"apto":false,"error":"EAI_AGAIN"}
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.zip","bytes":184,"http":null,"ms":3973,"apto":false,"error":"ENOTFOUND"}
+{"archivo":"/tmp/qa39/limpios/nota.txt","bytes":47,"http":null,"ms":3984,"apto":false,"error":"ENOTFOUND"}
+{"archivo":"/tmp/qa39/limpios/factura.pdf","bytes":941,"http":null,"ms":3969,"apto":false,"error":"ENOTFOUND"}
+{"archivo":"/tmp/qa39/limpios/factura.zip","bytes":1163,"http":null,"ms":5014,"apto":false,"error":"EAI_AGAIN"}
+{"archivo":"/tmp/qa39/limpios/cotizacion.docx","bytes":1673,"http":null,"ms":5021,"apto":false,"error":"EAI_AGAIN"}
+PS> cliente.js caido
+{"caso":"version","http":null,"error":"ENOTFOUND","apto":false}
+{"caso":"limpio-pdf","http":null,"ms":5019,"bytes":996,"error":"ENOTFOUND","apto":false}
+{"caso":"eicar-com","http":null,"ms":3990,"bytes":68,"error":"ENOTFOUND","apto":false}
+
+## 5. PS> docker compose --profile av start clamav-rest   (03:03:10) -> healthy tras 9 s
+--- escaneo desde mailhub-n8n-1 (POST http://clamav-rest:8080/api/v1/scan)
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.com","bytes":68,"http":200,"ms":111,"apto":false,"is_infected":true,"virus":"Eicar-Test-Signature"}
+{"archivo":"/home/node/.n8n-files/fixtures/eicar.zip","bytes":184,"http":200,"ms":31,"apto":false,"is_infected":true,"virus":"Eicar-Test-Signature"}
+{"archivo":"/tmp/qa39/limpios/nota.txt","bytes":47,"http":200,"ms":17,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/factura.pdf","bytes":941,"http":200,"ms":20,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/factura.zip","bytes":1163,"http":200,"ms":16,"apto":true,"is_infected":false}
+{"archivo":"/tmp/qa39/limpios/cotizacion.docx","bytes":1673,"http":200,"ms":14,"apto":true,"is_infected":false}

@@ -1,0 +1,33 @@
+# Evidencia issue #211 paso 02
+# Comando: n8n execute --id mhPruebaSinCta90 (90 Prueba sin cuentas)
+# Fecha: 2026-10-12 03:11:19 -05:00
+# Rama: qa/39  Commit: 3dae752
+# Secretos y correos fuera de example.* enmascarados.
+
+Regresion tras recrear mailhub-n8n-1 con av_net (docker compose up -d, 02:49) y con el perfil av en marcha
+
+PS> docker exec -e N8N_RUNNERS_BROKER_PORT=5690 mailhub-n8n-1 n8n execute --id mhPruebaSinCta90
+   (puerto de broker distinto porque la instancia principal ya usa el 5679)
+Execution was successful
+finished=True status=success error=ninguno
+
+Ejecutar prueba        success  items=1
+Correos de ejemplo     success  items=4
+    demo.gmail@example.test gmail id=demo-gmail-1
+    demo.outlook@example.test outlook id=AAMk-demo-2
+    demo.m365@example.test outlook id=AAMk-demo-3
+    demo.gmail@example.test gmail id=demo-gmail-4
+Normalizar y guardar   success  items=4
+    email_id=318 inserted=False
+    email_id=319 inserted=False
+    email_id=320 inserted=False
+    email_id=321 inserted=False
+
+inserted=false: los 4 correos demo ya existian (dedupe por cuenta + id del proveedor); ningun error.
+
+PS> docker exec mailhub-n8n-1 n8n list:workflow --active=true
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhReglasCorreo03|03 Reglas
+mhResumenOllama6|06 Asistente local (Ollama)
+GET http://localhost:5678/healthz -> 200
