@@ -132,4 +132,4 @@ node scripts/probar-extraccion.js --solo modelo --sin-sonda --repeticiones 2 --v
 node scripts/probar-extraccion.js --variante V9 --exportar prompts/ext-v2                  # regenera ext-v2 (sin diferencias)
 ```
 
-Evidencias: `evidencias/171/`.
+Evidencias: `evidencias/171/`. Su cabecera dice «Commit: dc00430 (con cambios sin commitear)» porque se generaron antes de commitear `ext-v2`. El código con el que se midieron es el del commit `d600edf` (los commits de antes del rebase sobre `develop` tenían otros SHA): `prompts/ext-v2`, `scripts/probar-extraccion.js` y `tests/fixtures/extraccion`. Después de ese commit solo entran este documento y las evidencias; `git diff d600edf chore/171-spike-latencia-ext-v2 -- scripts prompts tests` sale vacío.
