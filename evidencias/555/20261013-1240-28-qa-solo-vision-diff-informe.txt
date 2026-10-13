@@ -1,0 +1,15 @@
+# QA #607 (#555) head a09e369 - diff del informe tras --solo-vision (solo cambian commit, latencias, tokens/s y VRAM de la vision directa; restaurado despues)
+# worktree propio c:\Code\Davi\Integrator-qa-607 (detached en a09e369)
+
+diff --git a/docs/evaluacion-ocr-vision.md b/docs/evaluacion-ocr-vision.md
+index ee6b3c3..4262764 100644
+--- a/docs/evaluacion-ocr-vision.md
++++ b/docs/evaluacion-ocr-vision.md
+@@ -83 +83 @@ Todas pasan antes por el OCR, como en producción: solo llegan a qwen3.5:4b las
+-Las mismas 10 imágenes, registradas directamente en `pending_vision` (`node tests/eval-ocr/evaluar.js --solo-vision`, 2026-10-13, commit 357a2be (medido como 2d39413, antes de los rebases sobre develop; mismo 10 y mismo prompt que develop a6c540a y 4da0950)),
++Las mismas 10 imágenes, registradas directamente en `pending_vision` (`node tests/eval-ocr/evaluar.js --solo-vision`, 2026-10-13, commit a09e369),
+@@ -91,2 +91,2 @@ para medir qwen3.5:4b también con las que glm-ocr se queda. Resultados: `eviden
+-- qwen3.5:4b: 10 peticiones, 2831 / 16116 ms (p50 / p95), 28.4 tokens/s, 2 cargas (máx 10.7 s).
+-  GPU: máximo 3777 MiB y 65 °C; dos modelos a la vez: nunca.
++- qwen3.5:4b: 10 peticiones, 2898 / 16097 ms (p50 / p95), 29.8 tokens/s, 2 cargas (máx 12.4 s).
++  GPU: máximo 4084 MiB y 65 °C; dos modelos a la vez: nunca.

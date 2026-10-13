@@ -1,0 +1,64 @@
+QA de #451 / bug del paso "90 sin errores" (intermitente). Reproducción en develop d185dd5 (SIN #451), entorno
+compartido mailhub-pruebas, base propia y n8n de prueba con turno. Datos fake (demo.*@example.test).
+Nota: salida transcrita de la consola de QA (ejecución de 15:19:36 a 15:22:02 UTC). El .txt original se borró por
+error al renombrarlo; el arnés es 20261013-1018-13-qa-arnes-repetir-90.js.txt (versión con --alternar añadida después,
+el resto igual). Se omiten las líneas en blanco y se recortan las rutas largas de la traza (marcadas con …).
+
+PS> cd <worktree en develop d185dd5>
+PS> .\scripts\turno-prueba.ps1 -Agente qa-mailhub-451 -- node evidencias\451\qa-repetir-90.js 3
+turno: slot-2.txt tras 0.0 s
+[15:19:36] base t_qa_451_90_0e4f5085 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 5.3 s
+[15:20:15] n8n de prueba mailhub-pruebas-n8n-89b8b589 listo en 38.3 s, respondio en 11.0 s (slot-2.txt heredado)
+{"i":1,"exit":1,"s":"6.4","stdout":22774,"stderr":0,"json":"roto","status":null,"errorTest":" (/usr/local/lib/node_modules/n8n/…/n8n-core/src/execution-engine/workflow-execute.ts:1431:11)\n    at /usr/local/","demo":4,"prev":""}
+   stdout antes del primer '{' (2592 bytes):
+   | Acquiring database migration lock...
+   | n8n Task Broker ready on 127.0.0.1, port 5690
+   | Failed to start Python task runner in internal mode. because Python 3 is missing from this system. (…)
+   | [license SDK] Skipping renewal on init: renewOnInit is disabled in config
+   | [license SDK] Skipping renewal on init: license cert is not initialized
+   | [runner:js] (node:373) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+   | (Use `node --trace-warnings ...` to show where the warning was created)
+   | Registered runner "JS Task Runner" (q3Hn-zi39574zIQFENxA5)
+   | Workflow is not active and cannot be executed.
+   | Error
+   | Error
+   |     at getPublishedWorkflowData (/usr/local/lib/node_modules/n8n/src/workflow-execute-additional-data.ts:214:10)
+   |     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+   |     at Object.executeWorkflow (/usr/local/lib/node_modules/n8n/src/workflow-execute-additional-data.ts:323:6)
+   |     at ExecuteContext.executeWorkflow (…/node-execution-context/base-execute-context.ts:181:13)
+   |     at ExecuteContext.execute (…/nodes-base/nodes/ExecuteWorkflow/ExecuteWorkflow/ExecuteWorkflow.node.ts:500:50)
+   |     at WorkflowExecute.executeNode (…/execution-engine/workflow-execute.ts:1129:8)
+   |     at WorkflowExecute.runNode (…/execution-engine/workflow-execute.ts:1431:11)
+   |     at …/execution-engine/workflow-execute.ts:2333:27
+   |     at …/execution-engine/workflow-execute.ts:2814:11
+   |
+   | Execution was NOT successful. See log message for details.
+   | Execution error:
+   | ====================================
+   mensajes en stdout: ["\"message\": \"Workflow is not active and cannot be executed.\""]
+   ultimas lineas de texto (no JSON):
+   | Error executing workflow. See log messages for details.
+   | Execution error:
+   | ====================================
+   | Workflow is not active and cannot be executed.
+   | Error: Workflow is not active and cannot be executed.
+   |     at getPublishedWorkflowData (/usr/local/lib/node_modules/n8n/src/workflow-execute-additional-data.ts:214:10)
+   |     (misma traza que arriba)
+   | Workflow is not active and cannot be executed.
+   (hay otro bloque JSON en el byte 2591)
+{"i":2,"exit":0,"s":"6.2","stdout":10194,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+{"i":3,"exit":0,"s":"10.8","stdout":10194,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+FALLO  90 ejecutado 3 veces tras importar y publicar: 2 sin error, 1 con error
+[15:22:02] n8n de prueba parado: true
+[15:22:02] base borrada: true
+
+Resultado: 1 fallo(s)
+turno: slot-2.txt liberado (151.7 s)
+
+Lectura de QA:
+- La vuelta 1 es la única que inserta correos nuevos (demo = 4 ya tras ella): 02 los pasa por "Solo nuevos" ->
+  "Con adjuntos" (no) -> "Aplicar reglas", que es un Execute Workflow a mhReglasCorreo03. Ese Execute Workflow
+  falla con "Workflow is not active and cannot be executed" (getPublishedWorkflowData), aunque se acaba de
+  ejecutar "n8n publish:workflow --id=mhReglasCorreo03" con exit 0. 02 ya ha guardado los 4 correos.
+- En las vueltas 2 y 3 los correos ya existen, "Solo nuevos" no deja pasar nada y 03 no se llama: por eso pasan.
+- Este árbol no contiene #451: el fallo es anterior al PR.

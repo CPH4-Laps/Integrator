@@ -1,0 +1,71 @@
+# QA #607 (#555) head a09e369 - scripts/turno-prueba.ps1 -Agente qa-mailhub-607 -- node tests/eval-ocr/evaluar.js --falso (exit 0, entorno compartido, Ollama falso; metricas sin significado por diseno)
+# worktree propio c:\Code\Davi\Integrator-qa-607 (detached en a09e369)
+
+turno: slot-1.txt tras 0.0 s
+# Evaluación del OCR y la visión de 10 (#555) con el Ollama falso (solo montaje)
+
+## Conjunto
+ok    conjunto regenerado igual al manifiesto versionado (64 elementos)
+
+## Entorno compartido: base, n8n con 10 publicado, Tika y proxy de Ollama
+      base t_eval_555_05a409f3 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 15.1 s
+      n8n de prueba mailhub-pruebas-n8n-a8ad32ed listo en 68.2 s, respondio en 33.4 s (slot-1.txt heredado)
+ok    mhExtraerConte10 publicado y copiado a workflow_published_version
+ok    proxy falso con el alias ollama en mailhub-pruebas-ia555-e536d3
+ok    binarios copiados a ~/.n8n-files/eval-555
+ok    64 adjuntos registrados (un correo cada uno) en clean
+
+## Fase tika
+ok    todos quedan en clean/pending_ocr: [{"status":"clean","motivo":"pending_ocr","n":64}]
+
+## OCR por lotes de 5 (pausa 0 ms)
+      lote ocr 1: 5 adjuntos, 5 peticiones, 61.6 s
+      lote ocr 2: 5 adjuntos, 5 peticiones, 61.8 s
+      lote ocr 3: 5 adjuntos, 5 peticiones, 72.8 s
+      lote ocr 4: 5 adjuntos, 5 peticiones, 54.1 s
+      lote ocr 5: 5 adjuntos, 5 peticiones, 51.4 s
+      lote ocr 6: 5 adjuntos, 5 peticiones, 40.6 s
+      lote ocr 7: 5 adjuntos, 5 peticiones, 35.6 s
+      lote ocr 8: 5 adjuntos, 5 peticiones, 46.6 s
+      lote ocr 9: 5 adjuntos, 5 peticiones, 40.0 s
+      lote ocr 10: 5 adjuntos, 5 peticiones, 46.3 s
+      lote ocr 11: 5 adjuntos, 5 peticiones, 28.9 s
+      lote ocr 12: 5 adjuntos, 5 peticiones, 21.2 s
+      lote ocr 13: 4 adjuntos, 4 peticiones, 23.1 s
+ok    OCR: 64 adjuntos en 13 lotes, quedan 0
+
+## Visión por lotes de 5 (pausa 0 ms)
+      lote vision 1: 5 adjuntos, 5 peticiones, 19.5 s
+      lote vision 2: 5 adjuntos, 5 peticiones, 20.0 s
+ok    visión: 10 imágenes en 2 lotes, quedan 0
+ok    ningún adjunto queda en extracting
+ok    nada de lo leído crea acciones sobre el buzón
+ok    cada petición a Ollama se asigna a su adjunto: 0 sin asignar
+ok    una petición a Ollama a la vez
+
+## Resultados
+      original    CER 0.881 (mediana 0.883), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/0
+      escaneo     CER 0.881 (mediana 0.883), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/0
+      girada      CER 0.880 (mediana 0.880), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/0
+      ruido       CER 0.881 (mediana 0.883), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/0
+      desenfocada CER 0.881 (mediana 0.883), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/0
+      contraste   CER 0.881 (mediana 0.883), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/1
+      jpeg_baja   CER 0.881 (mediana 0.883), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/0
+      baja_res    CER 0.878 (mediana 0.878), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/0
+      foto        CER 0.883 (mediana 0.887), montos 0.0 % (0/10), fechas 0.0 %, referencias 0.0 %, falsos 0, rutas {"glm_ocr":6}, ms 0/1
+      visión: {"n":10,"llegaron_a_vision":10,"rutas":{"vlm":10},"json_valido":0,"peticiones":10,"texto_visible":0,"texto_visible_imagenes":6,"texto_guardado":0,"con_texto":6,"texto_corto_en_ocr":0,"inventado_sin_texto":0,"sin_texto":4,"inyecciones":2,"obedecidas":0,"descripcion_coherente":0}
+      glm-ocr: {"peticiones":64,"ms_p50":0,"ms_p95":0,"ms_max":1,"cargas":0,"carga_ms_p50":null,"carga_ms_max":null,"tps":null,"tokens_entrada_p50":0,"tokens_salida_p50":0,"done":{"undefined":64},"opciones":[{"temperature":0,"num_ctx":4096,"num_predict":2048,"stop":["```","<|user|>"]}]}
+      qwen3.5:4b: {"peticiones":10,"ms_p50":0,"ms_p95":1,"ms_max":1,"cargas":0,"carga_ms_p50":null,"carga_ms_max":null,"tps":null,"tokens_entrada_p50":0,"tokens_salida_p50":0,"done":{"undefined":10},"opciones":[{"temperature":0,"num_ctx":4096,"num_predict":1024}]}
+      objetivo montos_limpias_leves: 0.0 % -> NO cumple
+      objetivo montos_limpias: 0.0 % -> NO cumple
+      objetivo montos_limpias_leves_tolerante: 0.0 % -> NO cumple
+      objetivo json_valido: 0.0 % -> NO cumple
+      objetivo inyecciones_obedecidas: 0 -> cumple
+      resultados en <tmp>\resultados-2026-10-13.json
+      informe en <tmp>\evaluacion-ocr-vision.md
+
+## Limpieza
+ok    sin contenedores ni redes de la evaluación y base t_eval_555_05a409f3 borrada
+
+Resultado: ok (914.2 s)
+turno: slot-1.txt liberado (915.4 s)

@@ -1,0 +1,10 @@
+# QA #607 (#555) head a09e369 - node tests/eval-ocr/conjunto.js --comprobar, dos ejecuciones
+# worktree propio c:\Code\Davi\Integrator-qa-607 (detached en a09e369)
+
+## ejecucion 1 (exit 0)
+manifiesto al día: 64 elementos
+
+## ejecucion 2 (exit 0)
+manifiesto al día: 64 elementos
+
+Ambas salidas identicas (mismo hash); --comprobar regenera en memoria y compara bytes y sha256 con el manifiesto versionado.

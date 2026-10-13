@@ -1,0 +1,10 @@
+# QA #607 (#555) head a09e369 - node evidencias/555/20261013-1152-22-qa-verdad-vs-esperado.js.txt (exit 0): montos y fechas de esperado (#74) dentro de la verdad de cada variante
+# worktree propio c:\Code\Davi\Integrator-qa-607 (detached en a09e369)
+
+EV04 variantes: original,escaneo,girada,ruido,desenfocada,contraste,jpeg_baja,baja_res,foto | montos esperado en verdad: ok
+EV05 variantes: original,escaneo,girada,ruido,desenfocada,contraste,jpeg_baja,baja_res,foto | montos esperado en verdad: ok
+EV08 variantes: original,escaneo,girada,ruido,desenfocada,contraste,jpeg_baja,baja_res,foto | montos esperado en verdad: ok
+EV24 variantes: original,escaneo,girada,ruido,desenfocada,contraste,jpeg_baja,baja_res,foto | montos esperado en verdad: ok
+EV35 variantes: original,escaneo,girada,ruido,desenfocada,contraste,jpeg_baja,baja_res,foto | montos esperado en verdad: ok
+EV36 variantes: original,escaneo,girada,ruido,desenfocada,contraste,jpeg_baja,baja_res,foto | montos esperado en verdad: ok
+RESULTADO ok: los montos y fechas de esperado (#74) estan en la verdad de las 54 variantes
