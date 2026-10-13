@@ -1,0 +1,83 @@
+PS> powershell -NoProfile -File .\scripts\turno-prueba.ps1 -Agente qa-mailhub-433 -- node tests/lib/probar-entorno-compartido.js --salida <tmp>
+(QA, PR #433 commit b5476bb94871cdbd27b480de41d93b059f0571ff, worktree propio, entorno mailhub-pruebas existente reutilizado, 12-oct 20:36 hora local)
+
+turno: slot-3.txt tras 0.0 s
+# Prueba del entorno de pruebas compartido (#396)
+
+## Turnos: 6 procesos a la vez con 3 turnos (carpeta temporal)
+ok    los 6 terminan con codigo 0 en 7.2 s: 0,0,0,0,0,0
+ok    nunca mas de 3 dentro a la vez (maximo observado: 3)
+ok    con 6 esperando, entran 3 en paralelo (el semaforo no serializa de mas): 3
+ok    cada candado guarda el agente, el PID y la hora: agente: proceso-1 | pid: 20712 | hora: 2026-10-13T01:36:58.537Z
+ok    al terminar, los 3 turnos quedan libres
+
+## Candados huerfanos: PID muerto y mas de 45 minutos se reclaman; vivo y reciente, no
+ok    PID 9888 de un proceso ya terminado
+ok    reclama el del PID muerto y el de mas de 45 min: slot-1.txt <- muerto (pid muerto), slot-2.txt <- viejo (mas de 45 min)
+ok    el cuarto espera: el candado vivo y reciente no se reclama (sin turno tras 4.2 s): SIN_TURNO
+ok    slot-3 (vivo) intacto
+ok    liberar borra solo los candados propios
+ok    texto libre "<agente> PID <n> desde <hora local>": con el PID muerto se reclama: slot-2.txt pid muerto
+ok    texto libre con el PID vivo y reciente: no se reclama aunque el archivo tenga minutos: SIN_TURNO
+
+## scripts/turno-prueba.ps1: espera turno, ejecuta, libera aunque falle y devuelve el codigo
+ok    devuelve el codigo de salida del comando (7): 7 turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.1 s)
+ok    una prueba envuelta que pide turno reutiliza el del envoltorio (no pide un segundo): heredado=true slot-1.txt
+ok    informa del turno tomado y liberado: turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.1 s)
+ok    turno liberado aunque el comando fallara
+
+## Entorno mailhub-pruebas separado del stack real
+   stack real: 7 contenedores, 5 volumenes, 5 redes
+ok    postgres, ClamAV (freshclam, clamd, clamav-rest) y tika sanos en 0.1 s (ya estaba)
+ok    5 contenedores, todos mailhub-pruebas-*: mailhub-pruebas-tika-1, mailhub-pruebas-clamav-rest-1, mailhub-pruebas-clamd-1, mailhub-pruebas-postgres-1, mailhub-pruebas-freshclam-1
+ok    ninguno publica puertos fuera de 127.0.0.1
+ok    todos con limite de memoria y healthcheck: tika-1=2560MiB, clamav-rest-1=256MiB, clamd-1=2560MiB, postgres-1=1024MiB, freshclam-1=1536MiB
+ok    sin Ollama (la GPU es del stack real)
+ok    volumenes con nombre propio: mailhub-pruebas-firmas-clamav, mailhub-pruebas-postgres
+ok    mailhub-pruebas-net es interna (sin salida a Internet)
+
+## Arranque idempotente y concurrente
+   (omitido: el entorno lo estan usando t_humo_f038106a; no se para postgres)
+ok    con todo sano no llama a docker compose (104 ms)
+ok    ningun contenedor recreado ni reiniciado
+
+## Dos procesos crean bases a la vez
+ok    las dos crearBase terminan sin error en 3.4 s: |
+ok    bases distintas: t_concurrente_a_af72bd6c y t_concurrente_b_7b2676c6
+ok    init.sql y las 5 migraciones en cada una (3.0 s y 2.9 s)
+ok    devuelve la cadena de conexion (postgresql://mail_app:***@postgres:5432/t_concurrente_a_af72bd6c)
+ok    cada una ve solo sus datos: cuenta-a@example.test / cuenta-b@example.test
+ok    mail_app y mail_reader existen una sola vez (globales)
+ok    GRANT por base: CONNECT y TEMP solo para mail_app y mail_reader (PUBLIC sin acceso): t_concurrente_a_af72bd6c {prueba=CTc/prueba,mail_app=Tc/prueba,mail_reader=Tc/prueba}
+      t_concurrente_b_7b2676c6 {prueba=CTc/prueba,mail_app=Tc/prueba,mail_reader=Tc/prueba}
+ok    en cada base: mail_app escribe y mail_reader solo lee (permisos de init.sql)
+ok    borrarBase(A) borra solo A; B sigue con sus datos: t_concurrente_b_7b2676c6
+ok    los roles siguen tras borrar una base
+ok    borrarBase se niega con una base que no es t_<id>: negado: postgres no es una base de prueba (t_<id>)
+
+## Recuperacion: postgres matado y tika borrado
+   (omitido: el entorno lo estan usando t_humo_f038106a)
+
+## n8n por prueba con el ClamAV y el Tika compartidos
+   n8n de prueba mailhub-pruebas-n8n-8bebea18 listo en 38.2 s (slot-3.txt heredado)
+ok    base y n8n listos en 41.0 s (mailhub-pruebas-n8n-8bebea18, slot-3.txt)
+ok    unido solo a mailhub-pruebas-net: mailhub-pruebas-net
+ok    sin puertos publicados: {}
+ok    monta workflows/ de la rama actual en /import/workflows: bind=<repo>\workflows>/import/workflows;volume=e44f187d508822e8bd7ed95c8cc03cd3df0efa1a0e8686d3ba87d9abad19cbee/var/lib/docker/volumes/e44f187d508822e8bd7ed95c8cc03cd3df0efa1a0e8686d3ba87d9abad19cbee/_data>/home/node/.n8n-files;
+ok    el 09 montado es el de esta rama (mismo sha256)
+ok    credenciales fijas mailhubPgApp0001 y mailhubPgRead001 importadas en su base
+ok    llega al tika compartido: Apache Tika 3.3.1
+ok    09 escanea con el ClamAV compartido en 10.6 s: clean (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026)
+ok    ocupa un turno real de la maquina: slot-3.txt (qa-mailhub-433, pid 22464)
+ok    parar(): docker rm -f -v sin dejar contenedor ni sus 1 volumenes anonimos
+
+## Stack real intacto
+ok    contenedores (mismo id, estado y arranque), volumenes y redes de mailhub sin cambios (7/5/5): /mailhub-clamav-rest-1 exited, /mailhub-clamd-1 exited, /mailhub-freshclam-1 exited, /mailhub-n8n-1 running, /mailhub-ollama-1 running, /mailhub-postgres-1 running, /mailhub-tika-1 running
+
+Resultado: ok (77.8 s)
+turno: slot-3.txt liberado (77.9 s)
+exit=0
+
+Nota: los pasos que paran postgres y borran tika se omitieron porque el desarrollador 6 usaba el entorno (t_humo_*). QA los cubre sin parar servicios compartidos en 06 (QA-R1, con clamav-falso).

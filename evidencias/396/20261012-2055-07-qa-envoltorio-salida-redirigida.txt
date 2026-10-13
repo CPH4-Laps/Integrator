@@ -1,0 +1,43 @@
+# scripts/turno-prueba.ps1 con la salida redirigida (PR #433, commit b5476bb94871cdbd27b480de41d93b059f0571ff)
+# Windows PowerShell 5.1.26100.9444. MAILHUB_TURNOS_DIR=<tmp>\turnos-ps (carpeta temporal, sin tocar los turnos reales).
+# sale7.js: console.log('hijo ejecutado'); setTimeout(()=>process.exit(7),1500)
+
+=== A) llamada directa en la sesion, sin redirigir (como el README)
+PS> .\scripts\turno-prueba.ps1 -Agente qa-a -- node <tmp>\sale7.js
+turno: slot-1.txt tras 0.0 s
+hijo ejecutado
+turno: slot-1.txt liberado (1.6 s)
+exit=7
+candados tras A: (ninguno)
+
+=== B) llamada directa en la sesion con 2>&1 (o *> archivo, o la consola de un agente que captura stderr)
+PS> try { .\scripts\turno-prueba.ps1 -Agente qa-b -- node <tmp>\sale7.js 2>&1 | % { "  > $_" } } catch { "EXCEPCION: $($_.Exception.Message)" }
+EXCEPCION: turno: slot-1.txt tras 0.0 s
+candados tras B: slot-1.txt         <- el comando no llego a ejecutarse ("hijo ejecutado" no aparece), sin codigo 7
+PS> Get-Content <tmp>\turnos-ps\slot-1.txt
+agente: qa-b
+pid: 12412
+hora: 2026-10-13T01:36:07.030Z
+ficha: c8bfdb451e789e3d
+comando: node <tmp>\sale7.js
+pid=12412 vivo=False                <- PowerShell mato a node al abortar: candado abandonado (se reclama por PID muerto)
+
+=== C) powershell -File con 2>&1
+turno: slot-2.txt tras 0.0 s / hijo ejecutado / turno: slot-2.txt liberado (1.6 s) / exit=7
+
+=== D) powershell -File sin redireccion
+turno: slot-2.txt tras 0.0 s / hijo ejecutado / turno: slot-2.txt liberado (1.6 s) / exit=7
+
+=== Primer intento real de QA (turnos reales), 12-oct 20:33 hora local
+PS> .\scripts\turno-prueba.ps1 -Agente qa-mailhub-433 -- node tests/lib/probar-entorno-compartido.js --salida <tmp> *> <tmp>\probar-infra.txt
+node.exe : turno: slot-1.txt tras 0.0 s
+En C:\Code\Davi\Integrator-qa-433\scripts\turno-prueba.ps1: 54 Caracter: 1
++ & node @nodeArgs
+    + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+exit_code: 1 (1,2 s; la prueba no llego a ejecutarse)
+
+Causa: scripts/turno-prueba.ps1:27 fija $ErrorActionPreference = 'Stop' y :54 ejecuta "& node @nodeArgs" en la misma
+sesion. En PowerShell 5.1, cuando stderr de un programa nativo esta redirigido, cada linea se convierte en un
+ErrorRecord (NativeCommandError) y con 'Stop' aborta el script en la primera linea que turnos.js escribe por stderr
+("turno: slot-N.txt tras ..."). Con -File (como lo invoca probar-entorno-compartido.js) no ocurre.
