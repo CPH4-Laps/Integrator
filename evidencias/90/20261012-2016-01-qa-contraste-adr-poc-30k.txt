@@ -1,0 +1,50 @@
+# Evidencia issue #90 paso 01
+# Comando: QA PR #403 (41cdf10): PoC 30 000 correos reproducida y ADR 001 contrastado con develop
+# Fecha: 2026-10-12 20:16:15 -05:00
+# Rama: qa/cola-12oct-evidencias  Commit: f2f71cf
+# Secretos y correos fuera de example.* enmascarados.
+
+QA del PR #403 (spike #90, ADR 001), head 41cdf10e48ef2923229f68020f9df5fdc318cd27, base develop f2f71cf
+git merge-tree contra develop: sin conflictos. Solo docs/: adr/001, spikes/90-grafo-entidades-poc.sql, plan-adjuntos-ia.md (1 linea).
+
+1. Reproduccion de la PoC (postgres:17-alpine efimero qa403b-pg, --memory 2g, Postgres 17.11, n_emails=30000; docker rm -f -v)
+   psql rc=0, 0 lineas ERROR, 34 s en total.
+   Comprobaciones contra la verdad conocida:
+     normalizacion ACME                              | PASS
+     proveedor una sola entidad                      | PASS
+     rejected sin entidades                          | PASS
+     facturas proveedor = 26 760 000 COP en 24 meses | PASS
+     Q1d proveedor = 26 760 000                      | PASS
+     cascada menciones                               | PASS
+     camino mas corto: 3 | PROVEEDOR FICTICIO SAS -> Contadora Ficticia -> Cliente Ficticio Ltda. -> Transportes Aislados S.A.
+
+   Execution Time (EXPLAIN ANALYZE) medido por QA frente a la tabla del ADR (30 000 correos):
+     Q1 JOIN/LATERAL con v_montos ........ 75-81 ms    ADR 105-118 ms
+     Q1d por extraction_id ................ 9,1 ms     ADR 12 ms
+     Q2 2 saltos sobre entity_edges ...... 21,8 ms     ADR 27 ms
+     Q2b sin vista materializada ......... 116 ms      ADR 139 ms
+     Q3 camino mas corto ................. 3,5 ms      ADR 8 ms
+     Q3b dos empresas al azar ............ 104 ms      ADR 52 ms (par aleatorio; mismo orden de magnitud)
+     Q4 3 saltos heterogeneos ............ 132 ms      ADR 141 ms
+     Q5 hilo de una referencia ........... 0,4 ms      ADR 0,4 ms
+     Refresco CONCURRENTLY entity_edges .. ~4,9 s      ADR 4,4 s
+   Hallazgo 1 del ADR (por extraction_id ~10 veces mas rapido que v_montos): 75,5 ms -> 9,1 ms (x8). Coincide.
+   No se repitio el volumen de 300 000 correos.
+
+2. Afirmaciones del ADR sobre el repo, contrastadas con develop
+   - D22 de #2: "Grafo de la Fase 5 con tablas relacionales ... AGE o Neo4j solo si un spike demuestra que hace falta" (registro de decisiones de #2). Coincide.
+   - D9: docs/plan-adjuntos-ia.md:783 y :923 "Ultimos 30 dias + correos con adjuntos". Coincide.
+   - ext-v2 limita a 5 organizaciones, 5 personas y 5 referencias: prompts/ext-v2/esquema.json entidades.{organizaciones,personas,referencias}.maxItems = 5. Coincide.
+   - mail.v_montos calcula la ultima extraccion de todos los correos (DISTINCT ON en una CTE antes de unir):
+     sql/migrations/002-extracciones.sql:36-52. La vista de la PoC (poc.sql:41-54) tiene la misma CTE y solo omite columnas. Coincide.
+   - backup.ps1 usa pg_dump (scripts/backup.ps1:6-11). Coincide.
+   - Roles mail_app/mail_reader, n8n 2.42.6, tests/sql/*.js (6 archivos). Coinciden.
+   - "Postgres 17 Alpine con pgvector compilado (#83)": en develop docker-compose.yml:5 sigue con image: postgres:17-alpine;
+     la imagen con pgvector es el PR #381 (#83), aun abierto. El ADR la cita por numero de historia (observacion menor).
+   - No crea ni modifica docker-compose.yml, workflows, sql/ ni migraciones (git diff --name-only).
+
+3. Fuente externa principal del descarte de AGE
+   https://github.com/apache/age/issues/2503 (abierta): "Cypher fails after pg_dump/restore: ag_graph.graphid is a bare oid".
+   Coincide con lo que dice el ADR.
+
+4. Higiene: UTF-8 sin BOM, sin mojibake; solo dominios *.example.test; sin secretos; sin .cursor/.env; commit sin atribuciones automaticas.
