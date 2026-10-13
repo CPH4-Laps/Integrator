@@ -1,0 +1,61 @@
+# QA #341 (PR #391): revisión de código, criterios y documentación con archivo:línea
+# Árbol evaluado: cabeza del PR 0dae801397374acdf360418de043116f06f6220c fusionada en local con origin/develop 17e062b
+# (merge sin conflictos, no publicado). Las líneas son las de ese árbol.
+
+## Cambio (workflows/10-extraer-contenido.json:424, jsCode del nodo «Leer respuesta de Tika», líneas internas)
+ 58| const fallo = String(doc['X-TIKA:EXCEPTION:container_exception'] ?? '').split('\n')[0].slice(0, 500) || null;
+ 59| const sinPaginas = tipo === 'pdf' && String(doc['xmpTPg:NPages'] ?? '') === '0';
+ 60| if (tipo === 'pdf' && !fallo && !sinPaginas) {            <- el umbral de escaneo (pending_ocr) solo se aplica sin excepción y con páginas
+ 63|   if (!paginas || total / paginas < cfg.min_caracteres_pagina) return cerrar('clean', { reason: 'pending_ocr', pages: paginas });
+ 68| if (!texto) {
+ 69|   return cerrar('skipped', { reason: fallo || sinPaginas ? 'no_extraible' : 'sin_texto', extraction_method: 'tika', pages: paginas,
+ 70|     error: fallo ?? (sinPaginas ? 'el PDF no tiene páginas' : null) });
+ 72| return cerrar('extracted', { ... error: fallo });            <- con excepción pero con texto parcial se extrae (sin cambio de comportamiento)
+- Distingue por la excepción de Tika (nota técnica de la HU), y además por NPages = 0 (no por "sin páginas" en general:
+  si NPages falta y no hay excepción, sigue el camino anterior).
+- skipped pasa por mail.finish_extraction -> mail.finish_attachment (sql/migrations/006-extraccion-tika.sql:66-72), que no
+  crea notificaciones; claim_extraction solo reserva clean (sin pending_ocr) o extracting atascado (006:19-20): skipped es terminal.
+- Sin migración: status_reason es text sin CHECK (docs/plan-adjuntos-ia.md:102 lo documenta como lista abierta).
+
+## Criterios de la HU
+1. PDF corrupto -> skipped/no_extraible, sin texto ni pending_ocr: CUMPLE.
+   Código: 10:424 (líneas 58-70). Prueba del PR: tests/tika/probar-10.js:281 y :283. Reejecución QA: evidencia 04.
+   Casos QA propios (evidencia 05): cabecera válida + cuerpo binario basura, + texto basura y solo cabecera (9 B) ->
+   skipped/no_extraible con "java.io.IOException: Missing root object specification in trailer.".
+   Línea base QA-0 (evidencia 05): con el 10 de origin/develop los mismos PDF iban a clean/pending_ocr.
+2. PDF escaneado de #13 sigue pending_ocr: CUMPLE. probar-10.js (evidencia 04): {"status":"clean","reason":"pending_ocr","paginas":1}.
+3. probar-10.js en verde: CUMPLE. Evidencia 04 «Resultado: ok (454.2 s)»; 6 peticiones a Tika (probar-10.js:301).
+4. Sin alerta y sin bloquear el correo: CUMPLE. probar-10.js:286 (0 notificaciones) y :291 (claim_actions entrega los 2
+   reenvíos). QA (evidencia 05): 0 alertas nuevas de 10 en 9 casos; la única alerta es la de antivirus de 09 por el PDF cifrado.
+
+## PDF cifrado (cómo lo tratan hoy 08/09/10)
+- 08 no distingue cifrado: lo registra pending.
+- 09: config/clamav/clamd.conf:400 «AlertEncrypted yes» -> Heuristics.Encrypted.PDF -> unscannable/encrypted con alerta
+  antivirus (workflows/09-antivirus-adjuntos.json:381; README «Workflow 09»). Nunca llega a 10. QA-3: CUMPLE.
+- Cifrado solo con contraseña de propietario (se abre sin clave): ClamAV no alerta, 09 lo deja clean y 10 lo extrae
+  (pdf:encrypted = true, 131 caracteres). QA-3b: no se confunde con dañado.
+- Observación (menor, no bloqueante): si un PDF con contraseña de usuario llegara a 10 sin pasar por 09 (forzado a clean,
+  QA-3c), Tika devuelve 200 con container_exception EncryptedDocumentException y 10 lo deja skipped/no_extraible, igual
+  que un dañado; solo last_error lo distingue. Antes de #341 iba a pending_ocr. Con AlertEncrypted yes no ocurre en el
+  flujo normal.
+
+## Documentación
+- README.md:269: fila nueva de la tabla de 10: «PDF dañado que Tika no puede abrir (container_exception) o que declara
+  0 páginas | skipped/no_extraible, sin texto y con el motivo en last_error; no va al OCR ni crea alertas». Coincide con
+  10:424 (58-70) y con lo observado (last_error = primera línea de la excepción o «el PDF no tiene páginas»).
+- README.md:274: límite: «Un PDF recortado que PDFBox consigue reparar (una página sin caracteres y sin excepción) no se
+  distingue de un escaneo y sigue yendo a pending_ocr». Confirmado por QA-1 y QA-1b: recortes al 50 % de la factura y
+  del escaneado -> Tika NPages = 1, charsPerPage = 0 y sin excepción -> clean/pending_ocr.
+- README.md:275: probar-10 ahora incluye «dos PDF recortados, uno dañado y otro sin páginas». Coincide con probar-10.js:160-169.
+- docs/plan-adjuntos-ia.md:552: coincide, con una imprecisión menor: dice «con la primera línea de la excepción en
+  last_error» también para el PDF de 0 páginas, que no tiene excepción y guarda «el PDF no tiene páginas» (10:424, línea 70).
+- Menor: la nota «Instrucciones» del propio workflow (workflows/10-extraer-contenido.json:13) no menciona el nuevo
+  skipped/no_extraible; sigue listando solo el escaneo -> pending_ocr. No forma parte de README ni del plan.
+
+## Higiene del PR
+- Base develop, rama fix/341-pdf-corrupto-no-extraible creada desde develop (merge-base d18c5d6), «Closes #341».
+- 3 commits convencionales (fix(n8n), test(tika), docs), sin Co-authored-by ni «Generated with».
+- Archivos: README.md, docs/plan-adjuntos-ia.md, evidencias/341 (2), tests/tika/probar-10.js, workflows/10. Ningún otro workflow.
+- Diff sin secretos (AIza, sk-, BEGIN, client_secret: 0) ni .env/.cursor; direcciones solo @example.test.
+- 90 Prueba sin cuentas solo invoca a mhNormalizarGua2 (02), no a 10, y el PR no lo toca: sin regresión posible.
+- validate-workflows en verde (evidencia 03), con el 91 que trae develop incluido.
