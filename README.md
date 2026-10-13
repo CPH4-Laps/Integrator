@@ -349,6 +349,14 @@ docker compose --profile tika ps         # tika en "healthy"
 
 Para pararlo: `docker compose --profile tika stop tika`.
 
+## Extracción estructurada con IA (workflow 11, en pruebas)
+
+`workflows/pendientes/11-extraccion-llm.json` resume cada correo elegible en un JSON con categoría, prioridad, montos, fechas, compromisos y entidades, con `qwen3.5:4b` en Ollama y el prompt `prompts/ext-v2` (#77). Solo guarda filas en `mail.extractions` y etiquetas `ia:*`: nunca acciones sobre el buzón. Hasta la validación determinista (#78) **no se importa en el stack** (el bootstrap no lee `workflows/pendientes/`) y lo que guarda queda `partial`. Detalle en la sección 6.3 de [docs/plan-adjuntos-ia.md](docs/plan-adjuntos-ia.md).
+
+- **Probarlo sin tocar el stack.** `node tests/ia/probar-11.js` lo ejecuta en un proyecto efímero `mailhub-prueba-11-<pid>-<hex>` (Postgres y n8n, sin puertos) con un Ollama falso: parámetros de la petición, un correo cada vez, reintento, `partial` y `rejected`, selección, idempotencia, OCR posterior y Ollama caído. Tarda unos 3 minutos con Docker libre (14 con otras pruebas en marcha). Solo admite una ejecución a la vez en el equipo (candado `%TEMP%\mailhub-prueba-11.lock` con el PID) y al terminar, también si falla, borra el proyecto con sus volúmenes. `--solo local` hace solo las comprobaciones sin Docker.
+- **Medirlo con el modelo.** `node tests/ia/probar-11.js --modelo` añade al proyecto efímero su propio Ollama con el volumen de modelos del stack en solo lectura y extrae los 40 correos del conjunto de #74 en modo suave (tandas de 4, `scripts/gpu-estado.ps1` antes, durante y después de cada tanda). Coge antes el candado de Ollama del equipo.
+- **Si cambia el prompt o el esquema:** `node scripts/generar-workflow-11.js` vuelve a copiar `prompts/ext-v2` y el validador en los nodos Code.
+
 ## Entorno de pruebas compartido (#396)
 
 Las pruebas pesadas comparten un solo Postgres, un solo ClamAV y un solo Tika, en lugar de levantar cada una su stack completo. Cada prueba pone solo lo mínimo propio: una base `t_<id>` y, si lo necesita, un n8n. Como mucho puede haber 3 n8n de prueba a la vez en la máquina (o más, solo con memoria libre: ver «Turnos extra»).
@@ -497,7 +505,8 @@ tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en p
 tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js, probar-10b-ocr.js, probar-10b-repeticion.js, probar-10c-vision.js, probar-13-ocr-vision.js, medir-glm-ocr.js)
 tests/eval-ocr/            Conjunto fake degradado y evaluación del OCR y la visión de 10 (conjunto.js, metricas.js, evaluar.js)
 tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
-workflows/                 Workflows de n8n (se importan con el bootstrap)
+tests/ia/                  Prueba del workflow 11 en un proyecto Docker efímero con Ollama falso o con el modelo (probar-11.js, ollama-falso.js)
+workflows/                 Workflows de n8n (se importan con el bootstrap; workflows/pendientes/ no)
 scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa) y prueba de binarios de ejecuciones
 tests/sql/                 Pruebas de SQL y scripts (migraciones, copia/restauración, aviso de reenvíos retenidos, retención de binarios) en una base propia del Postgres compartido o en un Postgres propio; base-prueba.js (node tests/sql/probar-*.js)

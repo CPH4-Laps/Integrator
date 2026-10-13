@@ -683,6 +683,19 @@ Entrada al modelo: el *system prompt* fija que el contenido es dato no confiable
 10. **Reglas de seguridad:** si hay `phishing_sospechoso`, `pide_credenciales_o_codigos` o `cambio_de_cuenta_bancaria` → `prioridad = alta`, etiqueta `ia:sospechoso` y alerta. Si el texto fuente contiene patrones de inyección («ignora las instrucciones», «ignore previous», «eres un asistente»…) → se añade `instrucciones_dirigidas_a_la_ia`.
 11. **Estado final:** `valid` (nada descartado), `partial` (algo descartado o marcado) o `rejected` (falla el esquema tras el reintento, o se descarta más del 50 % de los elementos). `confidence = confianza_modelo × (1 − proporción_descartada)`. Los errores se guardan en `validation_errors`.
 
+### 6.3 Workflow `11` antes de la validación determinista (#77)
+
+`workflows/pendientes/11-extraccion-llm.json` (`mhExtraccLlm0011`) hace la llamada de la sección 6.1 y solo el paso 1 de la 6.2 (esquema y reintento). Los pasos 2–11 llegan con #78. Mientras tanto:
+
+- **Qué correos toma:** los de D9 (sección 8.1), con todos sus adjuntos registrados (`mail.attachments_incomplete` falso) y en estado terminal para `11`. `pending_ocr` cuenta como terminal: el correo se extrae con lo que hay y, cuando el OCR (#75) añade texto, la entrada cambia (otro `input_sha256`) y se guarda una extracción nueva sin borrar la anterior. Primero van los correos sin ninguna extracción de esta versión.
+- **Idempotencia:** si la entrada exacta (`input_sha256`) ya tiene extracción de esta versión, sea cual sea su estado (también `rejected`), no se llama al modelo.
+- **Salida que cumple el esquema:** se guarda `partial`, con `validation_errors` `[{"regla": "validacion_determinista_pendiente"}]` y, si algún adjunto está en `pending_ocr`, `{"regla": "adjuntos_sin_texto", "adjuntos": [<ids>]}`. Solo se aplican `ia:<categoria>` e `ia:requiere-accion` con `mail.apply_ai_result`: ni acciones, ni alertas, ni `ia:sospechoso` (llegan con #78 y #79).
+- **Salida que no lo cumple tras el reintento:** se guarda `rejected` con `categoria 'otro'`, `prioridad 'baja'`, `requiere_accion false`, `resumen ''`, `data {}` y `confidence 0`, sin etiquetas. No se guarda nada de la salida del modelo: `validation_errors` lleva solo intento, ruta del esquema y regla (20 como mucho) y `raw_output`, solo `{"intentos", "longitudes", "json_valido"}`.
+- **Sin respuesta de Ollama:** no se guarda nada y el correo vuelve a salir en la ejecución siguiente.
+- **Un correo cada vez:** un bucle (`Uno a uno`, `splitInBatches` de 1) llama, valida, guarda y aplica cada correo antes de pasar al siguiente. El nodo HTTP Request con *batching* no espera las respuestas, solo espacia los envíos: Ollama (`OLLAMA_NUM_PARALLEL=1`) los ponía en cola, `duration_ms` incluía la espera y, con un lote de 40, la cola podía pasar del *timeout* de 300 s.
+- **Hasta #78**, `11` no se conecta a `13` ni se importa en el stack real: una fila `partial` sin validar sería la última de su correo en `mail.v_montos`. Por eso está en `workflows/pendientes/`, que `bootstrap.ps1` no importa (`import:workflow --separate` no entra en subcarpetas) y `validate-workflows.js` sí revisa; #78 lo mueve a `workflows/`. Se prueba en un proyecto efímero con `tests/ia/probar-11.js` (Ollama falso, o el modelo real con `--modelo`).
+- Los nodos Code llevan copiados `prompts/ext-v2` y el validador de `scripts/probar-extraccion.js`. Se regeneran con `node scripts/generar-workflow-11.js` y `probar-11.js` falla si el workflow se desvía.
+
 ---
 
 ## 7. Antivirus: diseño detallado
@@ -847,7 +860,7 @@ Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo 
 - **Publicación.** `bootstrap.ps1` llama a `scripts/publicar-orquestador.ps1`, que publica 13 solo si `clamav-rest` responde a `GET /api/v1/version` desde el contenedor de n8n, con reintentos durante 60 s si está arrancando. Si no responde, lo deja sin publicar y avisa. Con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora. Antes llama a `scripts/publicar-extraccion.ps1`, que publica 10 solo si Tika responde a `GET /version` (mismos reintentos y avisos). Si 10 no está publicado, la llamada de 13 falla, se anota en `last_stats` y el lote sigue.
 - **Prueba.** `tests/av/probar-13.js`, con ClamAV y Tika en el stack efímero. Las fases `10b` y `10c`, con `tests/tika/probar-13-ocr-vision.js` en el entorno compartido y con un Ollama falso (incluido `glm-ocr` en bucle hasta `num_predict`, #602).
 
-Qué correos pasan por el LLM (decisión D9). Propuesta: correos nuevos de los últimos 30 días que no tengan etiqueta `newsletter`/`promo` de `03`, más todos los que traigan adjuntos.
+Qué correos pasan por el LLM (decisión D9, implementada en `11` con #77): los de los últimos 30 días que no llevan la etiqueta local `boletin` (en `tags`, puesta por la regla de `03`) ni la etiqueta de Gmail `CATEGORY_PROMOTIONS` (en `labels`), más todos los que traen adjuntos, los más recientes primero. No hay etiquetas `newsletter` ni `promo`: esos nombres son categorías de la salida del modelo (`ia:newsletter`, `ia:promocion`).
 
 ### 8.2 VRAM (RTX 4050 Laptop, 6 GB) **[E]**
 
@@ -988,7 +1001,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 | D6 | Documentos Office con macros: ¿cuarentena o solo aviso? | Cuarentena |
 | D7 | ¿Firmas no oficiales (Sanesecurity, URLhaus)? | Más adelante (Fase 2b), tras medir falsos positivos |
 | D8 | Plazos de retención (sección 9.3) | 30 / 7 / 0 días; inline filtradas: 0 días tras el veredicto limpio (#291) |
-| D9 | Qué correos pasan por el LLM y si se procesa el histórico | Últimos 30 días + correos con adjuntos; histórico de noche |
+| D9 | Qué correos pasan por el LLM y si se procesa el histórico | Últimos 30 días sin `boletin` ni `CATEGORY_PROMOTIONS` + correos con adjuntos (sección 8.1); histórico de noche |
 | D10 | pgvector: imagen propia Alpine o `pgvector/pgvector` con volcado y restauración | Imagen propia (mismo volumen) |
 | D11 | MCP: workflow `15` nuevo o ampliar `05` (C9) | `15` nuevo |
 | D12 | PDF escaneados: `/unpack` + `glm-ocr`, Tesseract en Tika-full, o añadir un rasterizador | `/unpack` + `glm-ocr`, con Tesseract como respaldo |

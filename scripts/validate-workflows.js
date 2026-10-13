@@ -1,6 +1,7 @@
 // Uso: node scripts/validate-workflows.js
 // Revisa los JSON de workflows/ antes de importarlos: JSON válido, ids únicos, conexiones a nodos
 // existentes, nodos sin entrada (desconectados) y sintaxis del JavaScript de los nodos Code.
+// También revisa workflows/pendientes/, que el bootstrap no importa (workflows listos que aún no deben llegar al stack).
 // Además falla si algún archivo del repo contiene la firma EICAR completa (scripts/guardia-eicar.js) o si alguna
 // evidencia .txt no está en UTF-8 sin BOM o tiene acentos rotos (scripts/guardia-evidencias.js), y si un workflow o
 // un fixture tiene una dirección de correo fuera de un dominio .test (scripts/guardia-dominios.js).
@@ -10,7 +11,11 @@ const guardiaEicar = require('./guardia-eicar');
 const guardiaEvidencias = require('./guardia-evidencias');
 const guardiaDominios = require('./guardia-dominios');
 
-const dir = path.join(__dirname, '..', 'workflows');
+const raiz = path.join(__dirname, '..', 'workflows');
+const listar = (sub) => {
+  const d = path.join(raiz, sub);
+  return fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.json')).sort().map((f) => path.posix.join(sub, f)) : [];
+};
 const isTrigger = (type) => /trigger$/i.test(type) || type.endsWith('.manualTrigger');
 let problems = 0;
 const fail = (file, message) => {
@@ -18,10 +23,10 @@ const fail = (file, message) => {
   console.log(`ERROR ${file}: ${message}`);
 };
 
-for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
+for (const file of [...listar(''), ...listar('pendientes')]) {
   let wf;
   try {
-    wf = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    wf = JSON.parse(fs.readFileSync(path.join(raiz, file), 'utf8'));
   } catch (error) {
     fail(file, `JSON inválido: ${error.message}`);
     continue;
