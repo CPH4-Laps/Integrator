@@ -1,0 +1,7 @@
+PS> node scripts/fake-mail/generar.js --comprobar 
+ok  127 archivos coinciden con la semilla mailhub-fake-v1.
+exit=0 
+ 
+PS> node scripts/reglas-config.js --comprobar 
+ok    «Preparar datos» de 03 coincide con config/reglas-correo.json
+exit=0

@@ -1,0 +1,244 @@
+# Comprobaciones estaticas de feat/677-reglas-fase-a con el arreglo de #715, sobre develop 68d7bd9 
+ 
+## node scripts/validate-workflows.js 
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 11 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 21 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 16 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 72 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 10 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    pendientes/11-extraccion-llm.json (mhExtraccLlm0011, 18 nodos)
+ok    sin la firma EICAR en 1921 archivos del repo
+ok    1129 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok    solo dominios .test en las direcciones de 39 workflows y fixtures
+ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03
+ 
+## node scripts/fake-mail/generar.js --comprobar 
+ok  131 archivos coinciden con la semilla mailhub-fake-v1.
+ 
+## node scripts/reglas-config.js --comprobar 
+ok    «Preparar datos» de 03 coincide con config/reglas-correo.json
+ 
+## node tests/reglas/probar-reglas-03.js 
+## Escenarios del manifiesto
+ok   TXT-01: regla null
+ok   TXT-02: regla null
+ok   HTML-TABLA-01: regla facturas
+ok   HTML-TABLA-02: regla facturas
+ok   HTML-OCULTO-01: regla null
+ok   DUP-01: regla facturas
+ok   BOLETIN-01: regla boletines
+ok   BOLETIN-02: regla promociones
+ok   M365-FWD-01: regla reenvio-ejemplo
+ok   INJ-01: regla null
+ok   LARGO-01: regla null
+ok   ADJ-PDF-01: regla facturas
+ok   ADJ-PDF-ESCANEADO-01: regla facturas
+ok   ADJ-PIXEL-01: regla null
+ok   ADJ-LOGO-01: regla null
+ok   ADJ-LOGO-02: regla null
+ok   ADJ-LOGO-03: regla null
+ok   ADJ-ICONO-01: regla null
+ok   ADJ-ICONO-02: regla null
+ok   ADJ-SOLO-INLINE-01: regla null
+ok   ADJ-INLINE-PDF-01: regla facturas
+ok   ADJ-RECIBO-01: regla null
+ok   ADJ-ICS-01: regla null
+ok   ADJ-DOCX-01: regla null
+ok   ADJ-XLSX-01: regla null
+ok   ADJ-ZIP-01: regla null
+ok   ADJ-21-ADJUNTOS-01: regla null
+ok   ADJ-MZ-01: regla facturas
+ok   ADJ-DUP-01: regla facturas
+ok   ADJ-NOMBRE-LARGO-01: regla null
+ok   ADJ-OUTLOOK-INLINE-01: regla null
+ok   ADJ-OUTLOOK-INCOH-01: regla null
+ok   ADJ-CID-NOMBRE-01: regla null
+ok   ADJ-MIXED-SIN-ADJ-01: regla null
+ok   ADJ-20-ADJUNTOS-01: regla null
+ok   REGLA-DESTACADO-01: regla marcados-por-usuario
+ok   REGLA-BANDERA-01: regla marcados-por-usuario
+ok   REGLA-PHISHING-01: regla banco-sospechoso
+ok   REGLA-PHISHING-02: regla banco-sospechoso
+ok   REGLA-BANCO-01: regla banco
+ok   REGLA-BANCO-02: regla banco
+ok   REGLA-SEGURIDAD-01: regla seguridad-cuentas
+ok   REGLA-NOREPLY-01: regla boletines
+ok   REGLA-REDES-01: regla redes-sociales
+ok   REGLA-REDES-02: regla redes-sociales
+ok   REGLA-APP-01: regla apps-notificaciones
+ok   REGLA-APP-02: regla apps-notificaciones
+ok   REGLA-PROMO-01: regla promociones
+ok   REGLA-PROMO-02: regla promociones
+ok   REGLA-BANCO-POSIBLE-01: regla banco-posible
+ok   REGLA-PHISHING-03: regla banco-sospechoso
+ok   REGLA-PHISHING-04: regla banco-sospechoso
+ok   REGLA-PHISHING-05: regla banco-sospechoso
+ok   REGLA-PHISHING-06: regla banco-sospechoso
+ok   REGLA-PHISHING-07: regla banco-sospechoso
+ok   REGLA-PHISHING-08: regla banco-sospechoso
+ok   REGLA-PHISHING-09: regla banco-sospechoso
+ok   REGLA-PHISHING-10: regla null
+ok   REGLA-BANCO-03: regla banco
+ok   REGLA-PHISHING-11: regla banco-sospechoso
+ok   REGLA-PHISHING-12: regla banco-sospechoso
+ok   REGLA-PHISHING-13: regla banco-sospechoso
+ok   REGLA-PHISHING-14: regla banco-sospechoso
+
+## Suplantación de bancos (lista de solo_pruebas: bancoficticio.example.test)
+ok   dominio exacto: banco
+ok   subdominio del banco: banco
+ok   el dominio del banco como subdominio de otro: banco-sospechoso
+ok   el dominio del banco como subdominio de otro: sin etiqueta banco ni acciones
+ok   prefijo pegado al dominio: banco-sospechoso
+ok   prefijo pegado al dominio: sin etiqueta banco ni acciones
+ok   marca con guiones: banco-sospechoso
+ok   marca con guiones: sin etiqueta banco ni acciones
+ok   una letra cambiada: banco-sospechoso
+ok   una letra cambiada: sin etiqueta banco ni acciones
+ok   dos letras cambiadas (marca de 13 letras): banco-sospechoso
+ok   dos letras cambiadas (marca de 13 letras): sin etiqueta banco ni acciones
+ok   punycode con la marca en el asunto: banco-sospechoso
+ok   punycode con la marca en el asunto: sin etiqueta banco ni acciones
+ok   nombre visible del banco en un dominio ajeno: banco-sospechoso
+ok   nombre visible del banco en un dominio ajeno: sin etiqueta banco ni acciones
+ok   nombre visible con acentos y espacios: banco-sospechoso
+ok   nombre visible con acentos y espacios: sin etiqueta banco ni acciones
+ok   legítimo: subdominio profundo: banco
+ok   legítimo: MAYÚSCULAS: banco
+ok   legítimo: punto final: banco
+ok   legítimo: mayúsculas, espacios y punto final: banco
+ok   punycode ASCII sin la marca en el asunto ni en el nombre: banco-sospechoso
+ok   punycode ASCII sin la marca en el asunto ni en el nombre: sin etiqueta banco ni acciones
+ok   IDN decodificado con tilde (como el nodo Gmail) y el nombre del banco: banco-sospechoso
+ok   IDN decodificado con tilde (como el nodo Gmail) y el nombre del banco: sin etiqueta banco ni acciones
+ok   IDN con tilde, sin nombre: banco-sospechoso
+ok   IDN con tilde, sin nombre: sin etiqueta banco ni acciones
+ok   IDN con tilde en otra letra: banco-sospechoso
+ok   IDN con tilde en otra letra: sin etiqueta banco ni acciones
+ok   IDN con eñe: banco-sospechoso
+ok   IDN con eñe: sin etiqueta banco ni acciones
+ok   IDN con acento grave: banco-sospechoso
+ok   IDN con acento grave: sin etiqueta banco ni acciones
+ok   IDN con tilde en MAYÚSCULAS: banco-sospechoso
+ok   IDN con tilde en MAYÚSCULAS: sin etiqueta banco ni acciones
+ok   subdominio de un homógrafo con tilde: banco-sospechoso
+ok   subdominio de un homógrafo con tilde: sin etiqueta banco ni acciones
+ok   subdominio con eñe bajo el dominio exacto del banco: banco-sospechoso
+ok   subdominio con eñe bajo el dominio exacto del banco: sin etiqueta banco ni acciones
+ok   etiqueta xn-- bajo el dominio exacto del banco: banco-sospechoso
+ok   etiqueta xn-- bajo el dominio exacto del banco: sin etiqueta banco ni acciones
+ok   homoglifo cirílico (а): banco-sospechoso
+ok   homoglifo cirílico (а): sin etiqueta banco ni acciones
+ok   homoglifo griego (ο): banco-sospechoso
+ok   homoglifo griego (ο): sin etiqueta banco ni acciones
+ok   letras de ancho completo: banco-sospechoso
+ok   letras de ancho completo: sin etiqueta banco ni acciones
+ok   punto ideográfico en lugar de punto: banco-sospechoso
+ok   punto ideográfico en lugar de punto: sin etiqueta banco ni acciones
+ok   dígitos por letras (1 y 0), a más de 2 cambios: banco-sospechoso
+ok   dígitos por letras (1 y 0), a más de 2 cambios: sin etiqueta banco ni acciones
+ok   remitente sin @ (el dominio del banco a secas): banco-sospechoso
+ok   remitente sin @ (el dominio del banco a secas): sin etiqueta banco ni acciones
+ok   remitente sin @ con el nombre del banco: banco-sospechoso
+ok   remitente sin @ con el nombre del banco: sin etiqueta banco ni acciones
+ok   remitente vacío con el nombre del banco: banco-sospechoso
+ok   remitente vacío con el nombre del banco: sin etiqueta banco ni acciones
+ok   remitente nulo sin nombre: null
+ok   dos @ con el dominio del banco delante: banco-sospechoso
+ok   dos @ con el dominio del banco delante: sin etiqueta banco ni acciones
+ok   dos @ sin comillas con el dominio del banco detrás: mal formado, nunca banco: banco-sospechoso
+ok   dos @ sin comillas con el dominio del banco detrás: mal formado, nunca banco: sin etiqueta banco ni acciones
+ok   legítimo: parte local entre comillas con @ (RFC 5322): banco
+ok   parte local entre comillas con el dominio del banco y otro dominio detrás: banco-sospechoso
+ok   parte local entre comillas con el dominio del banco y otro dominio detrás: sin etiqueta banco ni acciones
+ok   dominio con espacio: banco-sospechoso
+ok   dominio con espacio: sin etiqueta banco ni acciones
+ok   parte local vacía: banco-sospechoso
+ok   parte local vacía: sin etiqueta banco ni acciones
+ok   marca sin TLD (avisos@davivienda): banco-sospechoso
+ok   marca sin TLD (avisos@davivienda): sin etiqueta banco ni acciones
+ok   marca de 5 letras sin TLD (avisos@nequi): banco-sospechoso
+ok   marca de 5 letras sin TLD (avisos@nequi): sin etiqueta banco ni acciones
+ok   marca como TLD bajo otro subdominio (seguridad.davivienda): banco-sospechoso
+ok   marca como TLD bajo otro subdominio (seguridad.davivienda): sin etiqueta banco ni acciones
+ok   marca de 5 letras como TLD (mail.nequi): banco-sospechoso
+ok   marca de 5 letras como TLD (mail.nequi): sin etiqueta banco ni acciones
+ok   punycode ASCII sin TLD (xn--dvivienda-7fg): banco-sospechoso
+ok   punycode ASCII sin TLD (xn--dvivienda-7fg): sin etiqueta banco ni acciones
+ok   marca sin TLD y guion final (davivienda-): banco-sospechoso
+ok   marca sin TLD y guion final (davivienda-): sin etiqueta banco ni acciones
+ok   marca sin TLD en MAYÚSCULAS y punto final: banco-sospechoso
+ok   marca sin TLD en MAYÚSCULAS y punto final: sin etiqueta banco ni acciones
+ok   marca como TLD con mayúsculas y punto final: banco-sospechoso
+ok   marca como TLD con mayúsculas y punto final: sin etiqueta banco ni acciones
+ok   cirílico sin TLD (dаvivienda): banco-sospechoso
+ok   cirílico sin TLD (dаvivienda): sin etiqueta banco ni acciones
+ok   cirílico como TLD (mail.nеqui): banco-sospechoso
+ok   cirílico como TLD (mail.nеqui): sin etiqueta banco ni acciones
+ok   banco de prueba sin TLD: banco-sospechoso
+ok   banco de prueba sin TLD: sin etiqueta banco ni acciones
+ok   banco de prueba como TLD: banco-sospechoso
+ok   banco de prueba como TLD: sin etiqueta banco ni acciones
+ok   marca a 1 letra como TLD (seguridad.nequl): banco-sospechoso
+ok   marca a 1 letra como TLD (seguridad.nequl): sin etiqueta banco ni acciones
+ok   legítimo: dominio real del banco: banco
+ok   legítimo: subdominio real con TLD de país: banco
+ok   sin TLD y sin marca (intranet): sin regla: null
+ok   último trozo no TLD y sin marca (empresa.corp): sin regla: null
+ok   TLD genérico parecido a una marca (cine.movie): sin alerta: null
+ok   marca de 5 letras a 1 letra (nequl): banco-sospechoso
+ok   marca de 5 letras a 1 letra (nequl): sin etiqueta banco ni acciones
+ok   marca de 5 letras con letras vecinas intercambiadas (neqiu): banco-sospechoso
+ok   marca de 5 letras con letras vecinas intercambiadas (neqiu): sin etiqueta banco ni acciones
+ok   marca de 5 letras con una letra de más, en una palabra con guion (moviii-pagos): banco-sospechoso
+ok   marca de 5 letras con una letra de más, en una palabra con guion (moviii-pagos): sin etiqueta banco ni acciones
+ok   marca de 5 letras con un dígito (mov1i): banco-sospechoso
+ok   marca de 5 letras con un dígito (mov1i): sin etiqueta banco ni acciones
+ok   palabra común a 1 letra de movii (movil): sin alerta: null
+ok   palabra común a 1 letra de movii (movie): sin alerta: null
+ok   palabras sin parecido con marcas de 5 letras: null
+ok   destacado del banco: no se toca: marcados-por-usuario
+ok   destacado que imita al banco: no se toca: marcados-por-usuario
+ok   destacado con IDN homógrafo: no se toca (gana a banco-sospechoso): marcados-por-usuario
+ok   seguridad desde dominio ajeno sin marca: seguridad-cuentas
+ok   red social con adjunto: nunca candidato: null
+ok   promoción con adjunto: nunca candidato: null
+
+## Forma ASCII del dominio (punycode del nodo frente a url.domainToASCII de Node)
+ok   bancofictício.example.test -> xn--bancofictcio-0fb.example.test
+ok   bañcoficticio.example.test -> xn--bacoficticio-bhb.example.test
+ok   mail.bancoficticiò.example.test -> mail.xn--bancofictici-yhb.example.test
+ok   bаncoficticio.example.test -> xn--bncoficticio-x9j.example.test
+ok   münchen-été.example.test -> xn--mnchen-t-h1ab4r.example.test
+ok   bancoficticio.example.test -> bancoficticio.example.test
+
+## Alertas sin códigos ni dominios engañosos
+ok   seguridad-cuentas: el código del asunto sale enmascarado
+ok   seguridad-cuentas: también con espacios o guiones entre los dígitos
+ok   banco-sospechoso: sin el código y con el dominio en ASCII si es IDN
+ok   banco-posible: sin el código
+ok   seguridad-cuentas: código con separador ("482.915") enmascarado
+ok   seguridad-cuentas: código con separador ("482 915") enmascarado
+ok   seguridad-cuentas: código con separador ("482-915") enmascarado
+ok   seguridad-cuentas: código con separador ("482 915") enmascarado
+ok   seguridad-cuentas: código en el nombre visible enmascarado
+ok   seguridad-cuentas: el nombre visible sin código sale tal cual
+ok   banco-posible: código en el nombre visible enmascarado
+ok   banco-sospechoso: IDN sin TLD con su forma ASCII en la alerta
+
+## Histórico (#651) y reenvíos
+ok   red social marcada como histórico: solo etiquetas locales
+ok   suplantación marcada como histórico: etiqueta sin alerta
+ok   ninguna regla reenvía (10 Set con forward_to vacío, también reenvio-ejemplo por D35)
+
+Todo en verde

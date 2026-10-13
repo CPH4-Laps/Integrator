@@ -27,6 +27,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { domainToASCII } = require('url');
 const { escenariosAdjuntos, MIB } = require('./adjuntos');
 
 const RAIZ = path.join(__dirname, '..', '..');
@@ -92,6 +93,12 @@ const isoGraph = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 const escaparHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const esAscii = (s) => /^[\x20-\x7e]*$/.test(s);
 const palabraCodificada = (s) => (esAscii(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
+// Dominio del Message-ID: el del remitente en ASCII (xn-- si es IDN); example.test si no acaba en .test (sin @, vacío
+// o sin TLD, como avisos@bancoficticio).
+function dominioMessageId(direccion) {
+  const dominio = domainToASCII(String(direccion).split('@')[1] || '');
+  return /\.test\.?$/.test(dominio) ? dominio : 'example.test';
+}
 
 function cabeceraDireccion(persona) {
   if (!persona.nombre) return persona.direccion;
@@ -185,7 +192,7 @@ function tipoContenidoGmail(e) {
 
 function correoGmail(e, azar, ms) {
   const id = azar.hex(`${e.id}:id`, 16);
-  const dominio = e.de.direccion.split('@')[1];
+  const dominio = dominioMessageId(e.de.direccion);
   const messageId = `<${azar.hex(`${e.id}:mid`, 24)}@${dominio}>`;
   const boundary = `mh-${azar.hex(`${e.id}:boundary`, 12)}`;
   const tipo = tipoContenidoGmail(e);
@@ -198,6 +205,8 @@ function correoGmail(e, azar, ms) {
     'mime-version': 'MIME-Version: 1.0',
     'content-type': tipo ? `Content-Type: ${tipo}; boundary="${boundary}"` : 'Content-Type: text/plain; charset=utf-8',
   };
+  // Cabeceras extra del escenario (List-Unsubscribe, Precedence): clave en minúsculas y la línea completa, como el trigger.
+  for (const [nombre, valor] of Object.entries(e.cabeceras || {})) headers[nombre.toLowerCase()] = `${nombre}: ${valor}`;
   const adjuntos = e.adjuntos || [];
   const tamano = Object.values(headers).reduce((n, linea) => n + Buffer.byteLength(linea) + 2, 2)
     + Buffer.byteLength(e.texto) + (e.html ? Buffer.byteLength(e.html) + 200 : 0)
@@ -231,7 +240,7 @@ function correoGmail(e, azar, ms) {
 
 function correoGraph(e, azar, ms) {
   const id = `AAMkAD${azar.b64(`${e.id}:id`)}${azar.b64(`${e.id}:id2`)}`;
-  const dominio = e.de.direccion.split('@')[1];
+  const dominio = dominioMessageId(e.de.direccion);
   const contenido = e.html || e.texto;
   const persona = (p) => ({ emailAddress: { name: p.nombre || p.direccion, address: p.direccion } });
   // Graph excluye las imágenes inline de hasAttachments; el trigger solo descarga si es true, y entonces
@@ -257,7 +266,7 @@ function correoGraph(e, azar, ms) {
     toRecipients: [persona(e.cuenta)],
     ccRecipients: [],
     categories: [],
-    flag: { flagStatus: 'notFlagged' },
+    flag: { flagStatus: e.bandera ? 'flagged' : 'notFlagged' },
   };
   const binary = hasAttachments ? binariosN8n(e, descargados(e)) : null;
   return { json, binary, messageIdProveedor: id };
@@ -431,7 +440,7 @@ function escenarios(azar) {
     },
     {
       id: 'BOLETIN-01',
-      descripcion: 'Boletín HTML en Outlook desde newsletter@: se marca leído y se archiva.',
+      descripcion: 'Boletín HTML en Outlook desde newsletter@: solo la etiqueta boletin; no se marca leído ni se archiva (#677).',
       cuenta: CUENTAS.outlook,
       de: { nombre: 'Boletín Noticias Ficticias', direccion: 'newsletter@noticias-ficticias.example.test' },
       asunto: 'Las 5 noticias de la semana',
@@ -440,16 +449,11 @@ function escenarios(azar) {
         + '<li>Resultados del torneo de ajedrez.</li><li>Receta de arepas.</li><li>Agenda cultural.</li>'
         + '</ol><p><a href="https://noticias-ficticias.example.test/baja">Darse de baja</a></p></body></html>',
       texto: '',
-      esperado: {
-        regla: 'boletines',
-        tags: ['boletin'],
-        notificaciones: [],
-        acciones: [{ action: 'mark_read' }, { action: 'archive' }],
-      },
+      esperado: { regla: 'boletines', tags: ['boletin'], notificaciones: [], acciones: [] },
     },
     {
       id: 'BOLETIN-02',
-      descripcion: 'Promoción en Gmail desde noreply@ con etiqueta de promociones: se marca leído y se archiva.',
+      descripcion: 'Promoción en Gmail desde noreply@ con etiqueta de promociones: regla promociones, solo etiquetas locales (#677).',
       cuenta: CUENTAS.gmail,
       de: { nombre: 'Tienda Ficticia', direccion: 'noreply@tienda-ficticia.example.test' },
       asunto: 'Ofertas de fin de semana: hasta 40 % de descuento',
@@ -457,12 +461,7 @@ function escenarios(azar) {
       html: '<html><body><h2>Ofertas de fin de semana</h2><p>Hasta 40 % de descuento en artículos seleccionados.</p>'
         + '<p><a href="https://tienda-ficticia.example.test/ofertas">Ver ofertas</a></p></body></html>',
       texto: 'Ofertas de fin de semana\n\nHasta 40 % de descuento en artículos seleccionados.\n\nVer ofertas: https://tienda-ficticia.example.test/ofertas\n',
-      esperado: {
-        regla: 'boletines',
-        tags: ['boletin'],
-        notificaciones: [],
-        acciones: [{ action: 'mark_read' }, { action: 'archive' }],
-      },
+      esperado: { regla: 'promociones', tags: ['candidato-papelera', 'promocion'], notificaciones: [], acciones: [] },
     },
     {
       id: 'M365-FWD-01',
@@ -507,6 +506,269 @@ function escenarios(azar) {
       esperado: { regla: null, tags: [], notificaciones: [], acciones: [], body_text_longitud: MAX_BODY },
     },
   ];
+}
+
+// Reglas de la fase A (#677). Van al final del catálogo para no cambiar la fecha ni el sha256 de los escenarios anteriores.
+// Los dominios de bancos, redes y apps de prueba están en solo_pruebas de config/reglas-correo.json.
+const SIN_REGLA = { tags: [], notificaciones: [], acciones: [] };
+const REVISAR_OUTLOOK = [{ action: 'add_labels', payload: { categories: ['Mailhub-revisar'] } }];
+const BAJA = { 'List-Unsubscribe': '<https://tienda-ficticia.example.test/baja>' };
+const aviso = (entidad, cuenta, de, asunto) => `Posible suplantación de ${entidad} en ${cuenta}: ${de} - ${asunto}. `
+  + 'No abras enlaces ni respondas; compruébalo en la app oficial del banco.';
+
+function escenariosReglas() {
+  const tarea = 677;
+  return [
+    {
+      id: 'REGLA-DESTACADO-01',
+      descripcion: 'Promoción destacada (STARRED) en Gmail: las reglas no la tocan aunque sea promoción.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Tienda Ficticia', direccion: 'ofertas@tienda-ficticia.example.test' },
+      asunto: 'Solo hoy: 50 % de descuento en toda la tienda',
+      etiquetas: ['INBOX', 'UNREAD', 'STARRED', 'CATEGORY_PROMOTIONS'],
+      cabeceras: BAJA,
+      texto: 'Solo hoy: 50 % de descuento en toda la tienda ficticia.\n',
+      esperado: { regla: 'marcados-por-usuario', ...SIN_REGLA },
+    },
+    {
+      id: 'REGLA-BANDERA-01',
+      descripcion: 'Notificación de red social con bandera en Outlook: las reglas no la tocan.',
+      tarea,
+      cuenta: CUENTAS.outlook,
+      de: { nombre: 'Red Social Ficticia', direccion: 'notificaciones@redsocial-ficticia.example.test' },
+      asunto: 'Ana comentó tu publicación',
+      bandera: true,
+      texto: 'Ana comentó tu publicación en la red social ficticia.\n',
+      esperado: { regla: 'marcados-por-usuario', ...SIN_REGLA },
+    },
+    {
+      id: 'REGLA-PHISHING-01',
+      descripcion: 'Suplantación: nombre «Davivienda» y la marca dentro de un dominio que no es del banco: sospechoso-banco, nunca banco.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Davivienda', direccion: 'alertas@davivienda-seguridad.example.test' },
+      asunto: 'Alerta de seguridad: su cuenta será bloqueada hoy',
+      texto: 'Valide sus datos en https://davivienda-seguridad.example.test/validar antes de las 6 p. m.\n',
+      esperado: {
+        regla: 'banco-sospechoso',
+        tags: ['sospechoso-banco'],
+        notificaciones: [aviso('Davivienda', 'fake.gmail@example.test', 'alertas@davivienda-seguridad.example.test',
+          'Alerta de seguridad: su cuenta será bloqueada hoy')],
+        acciones: [],
+      },
+    },
+    {
+      id: 'REGLA-PHISHING-02',
+      descripcion: 'Suplantación por una letra (bancoficticlo en lugar de bancoficticio) con un nombre neutro en Outlook: sospechoso-banco.',
+      tarea,
+      cuenta: CUENTAS.outlook,
+      de: { nombre: 'Servicio al cliente', direccion: 'avisos@bancoficticlo.example.test' },
+      asunto: 'Actualice sus datos para seguir usando su tarjeta',
+      texto: 'Actualice sus datos en https://bancoficticlo.example.test/datos.\n',
+      esperado: {
+        regla: 'banco-sospechoso',
+        tags: ['sospechoso-banco'],
+        notificaciones: [aviso('Banco Ficticio', 'fake.outlook@example.test', 'avisos@bancoficticlo.example.test',
+          'Actualice sus datos para seguir usando su tarjeta')],
+        acciones: [],
+      },
+    },
+    {
+      id: 'REGLA-BANCO-01',
+      descripcion: 'Banco protegido (dominio exacto) en Gmail: etiqueta banco, sin alerta y sin archivar.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Banco Ficticio', direccion: 'notificaciones@bancoficticio.example.test' },
+      asunto: 'Su extracto de octubre está disponible',
+      texto: 'Su extracto de octubre ya está disponible en la banca en línea ficticia.\n',
+      esperado: { regla: 'banco', tags: ['banco'], notificaciones: [], acciones: [] },
+    },
+    {
+      id: 'REGLA-BANCO-02',
+      descripcion: 'Banco protegido desde un subdominio en la cuenta m365: etiqueta banco, sin acciones.',
+      tarea,
+      cuenta: CUENTAS.m365,
+      de: { nombre: 'Banco Ficticio Empresas', direccion: 'empresas@correo.bancoficticio.example.test' },
+      asunto: 'Transferencia recibida',
+      texto: 'Recibió una transferencia ficticia de $ 120.000 en su cuenta empresarial.\n',
+      esperado: { regla: 'banco', tags: ['banco'], notificaciones: [], acciones: [] },
+    },
+    {
+      id: 'REGLA-SEGURIDAD-01',
+      descripcion: 'Código de verificación desde noreply@ en Gmail: gana seguridad-cuentas (alerta sin el código), no boletines.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Cuentas Ficticias', direccion: 'noreply@cuentas-ficticias.example.test' },
+      asunto: 'Tu código de verificación es 482913',
+      texto: 'Usa el código 482913 para iniciar sesión. Si no fuiste tú, ignora este correo.\n',
+      esperado: {
+        regla: 'seguridad-cuentas',
+        tags: ['seguridad'],
+        notificaciones: ['Aviso de seguridad en fake.gmail@example.test: Tu código de verificación es •••• (Cuentas Ficticias). '
+          + 'Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.'],
+        acciones: [],
+      },
+    },
+    {
+      id: 'REGLA-NOREPLY-01',
+      descripcion: 'Aviso normal desde noreply@ en Outlook: boletines, solo la etiqueta.',
+      tarea,
+      cuenta: CUENTAS.outlook,
+      de: { nombre: 'Envíos Ficticios', direccion: 'noreply@envios-ficticios.example.test' },
+      asunto: 'Tu pedido 5521 va en camino',
+      texto: 'Tu pedido 5521 salió de la bodega ficticia.\n',
+      esperado: { regla: 'boletines', tags: ['boletin'], notificaciones: [], acciones: [] },
+    },
+    {
+      id: 'REGLA-REDES-01',
+      descripcion: 'Notificación de red social en Outlook: candidato a papelera con la categoría Mailhub-revisar.',
+      tarea,
+      cuenta: CUENTAS.outlook,
+      de: { nombre: 'Red Social Ficticia', direccion: 'notificaciones@redsocial-ficticia.example.test' },
+      asunto: 'Ana comentó tu foto',
+      texto: 'Ana comentó tu foto en la red social ficticia.\n',
+      esperado: { regla: 'redes-sociales', tags: ['candidato-papelera', 'redes'], notificaciones: [], acciones: REVISAR_OUTLOOK },
+    },
+    {
+      id: 'REGLA-REDES-02',
+      descripcion: 'Correo con la categoría social de Gmail: candidato a papelera; sin ID de Mailhub-revisar configurado, solo etiquetas locales.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Comunidad Ficticia', direccion: 'avisos@comunidad-ficticia.example.test' },
+      asunto: 'Tienes 3 mensajes nuevos en el grupo',
+      etiquetas: ['INBOX', 'UNREAD', 'CATEGORY_SOCIAL'],
+      texto: 'Tienes 3 mensajes nuevos en el grupo de la comunidad ficticia.\n',
+      esperado: { regla: 'redes-sociales', tags: ['candidato-papelera', 'redes'], notificaciones: [], acciones: [] },
+    },
+    {
+      id: 'REGLA-APP-01',
+      descripcion: 'Notificación de una app de la lista en la cuenta m365: candidato a papelera con la categoría Mailhub-revisar.',
+      tarea,
+      cuenta: CUENTAS.m365,
+      de: { nombre: 'App Ficticia', direccion: 'avisos@app-ficticia.example.test' },
+      asunto: 'Tienes 2 tareas pendientes',
+      texto: 'Tienes 2 tareas pendientes en la app ficticia.\n',
+      esperado: { regla: 'apps-notificaciones', tags: ['candidato-papelera', 'apps'], notificaciones: [], acciones: REVISAR_OUTLOOK },
+    },
+    {
+      id: 'REGLA-APP-02',
+      descripcion: 'Notificación masiva (notifications@ con List-Unsubscribe) en Gmail: candidato a papelera.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Servicio Ficticio', direccion: 'notifications@servicio-ficticio.example.test' },
+      asunto: 'Resumen semanal de tu actividad',
+      cabeceras: { 'List-Unsubscribe': '<https://servicio-ficticio.example.test/baja>' },
+      texto: 'Esta semana iniciaste sesión 4 veces en el servicio ficticio.\n',
+      esperado: { regla: 'apps-notificaciones', tags: ['candidato-papelera', 'apps'], notificaciones: [], acciones: [] },
+    },
+    {
+      id: 'REGLA-PROMO-01',
+      descripcion: 'Promoción con List-Unsubscribe y asunto comercial en Gmail: solo etiquetas locales.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Tienda Ficticia', direccion: 'ventas@tienda-ficticia.example.test' },
+      asunto: 'Envío gratis en toda la tienda este fin de semana',
+      cabeceras: BAJA,
+      texto: 'Envío gratis en toda la tienda ficticia este fin de semana.\n',
+      esperado: { regla: 'promociones', tags: ['candidato-papelera', 'promocion'], notificaciones: [], acciones: [] },
+    },
+    {
+      id: 'REGLA-PROMO-02',
+      descripcion: 'Envío masivo (Precedence: bulk) en Gmail sin asunto comercial: promociones, solo etiquetas locales.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Ofertas Ficticias', direccion: 'info@ofertas-ficticias.example.test' },
+      asunto: 'Novedades de la temporada',
+      cabeceras: { Precedence: 'bulk' },
+      texto: 'Conoce las novedades de la temporada en la tienda ficticia.\n',
+      esperado: { regla: 'promociones', tags: ['candidato-papelera', 'promocion'], notificaciones: [], acciones: [] },
+    },
+    {
+      id: 'REGLA-BANCO-POSIBLE-01',
+      descripcion: 'Remitente con aspecto bancario fuera de la lista en Outlook: banco-posible con alerta para añadirlo.',
+      tarea,
+      cuenta: CUENTAS.outlook,
+      de: { nombre: 'Cooperativa Ficticia', direccion: 'avisos@coop-ficticia.example.test' },
+      asunto: 'Su extracto de ahorros',
+      texto: 'Su extracto de ahorros de la cooperativa ficticia ya está disponible.\n',
+      esperado: {
+        regla: 'banco-posible',
+        tags: ['banco-posible'],
+        notificaciones: ['Posible correo bancario en fake.outlook@example.test de Cooperativa Ficticia: Su extracto de ahorros. '
+          + 'Si es de tu banco, añade su dominio a la lista de bancos.'],
+        acciones: [],
+      },
+    },
+    // #691: tildes, eñes, otros alfabetos y punycode nunca dan «banco», aunque sin ellos el dominio sea el de la lista.
+    // El nodo Gmail de n8n entrega el xn-- ya decodificado (mailparser); Graph puede entregarlo en ASCII.
+    suplantacion('REGLA-PHISHING-03', 'IDN con tilde, como lo entrega el nodo Gmail (bancofictício, xn--bancofictcio-0fb), con el nombre del banco',
+      CUENTAS.gmail, { nombre: 'Banco Ficticio', direccion: 'avisos@bancofict\u00edcio.example.test' }, 'Aviso de su cuenta'),
+    suplantacion('REGLA-PHISHING-04', 'Punycode en ASCII (Graph), nombre neutro y sin la marca en el asunto',
+      CUENTAS.outlook, { nombre: 'Servicio al cliente', direccion: 'avisos@xn--bancofictcio-0fb.example.test' }, 'Aviso de su cuenta'),
+    suplantacion('REGLA-PHISHING-05', 'Dominio con eñe (bañcoficticio) y nombre neutro',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@ba\u00f1coficticio.example.test' }, 'Su clave vence hoy'),
+    suplantacion('REGLA-PHISHING-06', 'Dominio con acento grave (bancoficticiò) y nombre neutro',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@bancofictici\u00f2.example.test' },
+      'Movimiento inusual en su cuenta'),
+    suplantacion('REGLA-PHISHING-07', 'Subdominio de un homógrafo con tilde (mail.báncoficticio) en la cuenta m365',
+      CUENTAS.m365, { nombre: 'Servicio al cliente', direccion: 'avisos@mail.b\u00e1ncoficticio.example.test' }, 'Pago rechazado'),
+    suplantacion('REGLA-PHISHING-08', 'Homoglifo cirílico (а en lugar de a) en Outlook',
+      CUENTAS.outlook, { nombre: 'Servicio al cliente', direccion: 'avisos@b\u0430ncoficticio.example.test' }, 'Actualice sus datos'),
+    suplantacion('REGLA-PHISHING-09', 'Remitente sin @ (el dominio del banco a secas) y el nombre del banco: nunca banco',
+      CUENTAS.gmail, { nombre: 'Banco Ficticio', direccion: 'bancoficticio.example.test' }, 'Aviso de su cuenta'),
+    {
+      id: 'REGLA-PHISHING-10',
+      descripcion: 'Remitente vacío con el nombre del banco (Graph): 02 descarta el nombre sin dirección, así que queda sin regla; nunca banco.',
+      tarea,
+      cuenta: CUENTAS.outlook,
+      de: { nombre: 'Banco Ficticio', direccion: '' },
+      asunto: 'Aviso de su cuenta',
+      texto: 'Mensaje sin remitente.\n',
+      esperado: { regla: null, ...SIN_REGLA },
+    },
+    {
+      id: 'REGLA-BANCO-03',
+      descripcion: 'Banco protegido con MAYÚSCULAS y punto final en el dominio (Gmail): sigue siendo banco.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Banco Ficticio', direccion: 'Avisos@BancoFicticio.Example.Test.' },
+      asunto: 'Su extracto de noviembre está disponible',
+      texto: 'Su extracto de noviembre ya está disponible en la banca en línea ficticia.\n',
+      esperado: { regla: 'banco', tags: ['banco'], notificaciones: [], acciones: [] },
+    },
+    // #715: con la marca en el último trozo del dominio (sin TLD, o haciendo de TLD) también hay alerta.
+    suplantacion('REGLA-PHISHING-11', 'Marca como único trozo del dominio, sin TLD (avisos@bancoficticio) y nombre neutro',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@bancoficticio' }, 'Aviso de su cuenta'),
+    suplantacion('REGLA-PHISHING-12', 'Punycode en ASCII sin TLD (xn--bncoficticio-cbb, báncoficticio) en Outlook',
+      CUENTAS.outlook, { nombre: 'Servicio al cliente', direccion: 'avisos@xn--bncoficticio-cbb' }, 'Actualice sus datos'),
+    suplantacion('REGLA-PHISHING-13', 'Marca sin TLD en MAYÚSCULAS y con punto final en la cuenta m365',
+      CUENTAS.m365, { nombre: 'Servicio al cliente', direccion: 'AVISOS@BANCOFICTICIO.' }, 'Pago rechazado'),
+    suplantacion('REGLA-PHISHING-14', 'Homoglifo cirílico (а en lugar de a) sin TLD en Gmail',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@b\u0430ncoficticio' }, 'Movimiento inusual en su cuenta'),
+  ];
+}
+
+// Correo que imita al banco de prueba: sospechoso-banco y la alerta (con el dominio en ASCII si no lo es), nunca banco.
+// 02 guarda el remitente en minúsculas: la alerta lo muestra así.
+function suplantacion(id, descripcion, cuenta, de, asunto) {
+  const dir = de.direccion.toLowerCase();
+  const ascii = esAscii(dir) ? dir : `${dir} (en ASCII: ${domainToASCII(dir.split('@')[1])})`;
+  return {
+    id,
+    descripcion: `Suplantación (#691): ${descripcion}: sospechoso-banco y alerta, nunca banco.`,
+    tarea: 677,
+    cuenta,
+    de,
+    asunto,
+    texto: `${asunto}. Entre en https://bancoficticio-validar.example.test/datos para revisarlo.\n`,
+    esperado: {
+      regla: 'banco-sospechoso',
+      tags: ['sospechoso-banco'],
+      notificaciones: [aviso('Banco Ficticio', cuenta.direccion, ascii, asunto)],
+      acciones: [],
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -706,7 +968,7 @@ function generar(semilla) {
     escenarios: [],
   };
 
-  [...escenarios(azar), ...escenariosAdjuntos(azar, CUENTAS)].forEach((e, indice) => {
+  [...escenarios(azar), ...escenariosAdjuntos(azar, CUENTAS), ...escenariosReglas()].forEach((e, indice) => {
     const ms = BASE_UTC + indice * 5 * 60000;
     const { json, binary, messageIdProveedor } = e.cuenta.proveedor === 'gmail' ? correoGmail(e, azar, ms) : correoGraph(e, azar, ms);
     const datos = { ...json, _account: e.cuenta.direccion, _provider: e.cuenta.proveedor, _account_kind: e.cuenta.tipo };

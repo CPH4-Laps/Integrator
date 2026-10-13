@@ -1,0 +1,19 @@
+// Ejecuta «Preparar datos» de 03 sobre remitentes legítimos comunes y lista los que saldrían como sospechosos.
+'use strict';
+const path = require('path');
+const raiz = path.resolve(process.argv[2]);
+const wf = require(path.join(raiz, 'workflows', '03-reglas.json'));
+const codigo = wf.nodes.find((n) => n.name === 'Preparar datos').parameters.jsCode;
+const etiquetas = ['gmail', 'outlook', 'hotmail', 'yahoo', 'amazon', 'mercadolibre', 'rappi', 'claro', 'movistar', 'tigo',
+  'etb', 'epm', 'bancolombia', 'bbva', 'itau', 'avvillas', 'bancodebogota', 'bancopopular', 'falabella', 'nubank', 'movilred',
+  'movil', 'movie', 'movies', 'moving', 'mobile', 'novia', 'unique', 'equis', 'nequen', 'neque', 'netflix', 'spotify', 'uber',
+  'didi', 'linkedin', 'google', 'microsoft', 'apple', 'dian', 'colsubsidio', 'compensar', 'sura', 'colpensiones', 'davidson',
+  'david', 'davinci', 'bank', 'banco', 'scotia', 'patria', 'colpatriota', 'social', 'caja', 'cajacopi', 'lulo', 'lulu',
+  'empresas', 'plata', 'daviplaza', 'movii-ficticio', 'avianca', 'latam', 'pse', 'efecty', 'servientrega', 'coordinadora',
+  'mail', 'email', 'notificaciones', 'noticias', 'info', 'news', 'promo', 'correo', 'mailer', 'bounce', 'em', 'e1', 'mov1l'];
+const filas = etiquetas.map((x, i) => ({ email_id: i, from_addr: `avisos@${x}.com.co`, from_name: null, subject: 'Hola', labels: [] }));
+const $ = (n) => ({ all: () => (n === 'Cargar correo' ? filas : []).map((json) => ({ json })) });
+const salida = new Function('$input', '$', codigo)({ all: () => [] }, $);
+const marcados = salida.filter(({ json }) => json.banco_estado).map(({ json }) => `${json.from_addr} -> ${json.banco_estado} (${json.banco_entidad})`);
+console.log(`${etiquetas.length} remitentes legítimos comunes; sospechosos: ${marcados.length}`);
+for (const m of marcados) console.log(`  ${m}`);

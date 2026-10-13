@@ -4,12 +4,14 @@
 // También revisa workflows/pendientes/, que el bootstrap no importa (workflows listos que aún no deben llegar al stack).
 // Además falla si algún archivo del repo contiene la firma EICAR completa (scripts/guardia-eicar.js) o si alguna
 // evidencia .txt no está en UTF-8 sin BOM o tiene acentos rotos (scripts/guardia-evidencias.js), y si un workflow o
-// un fixture tiene una dirección de correo fuera de un dominio .test (scripts/guardia-dominios.js).
+// un fixture tiene una dirección de correo fuera de un dominio .test (scripts/guardia-dominios.js), y si
+// config/reglas-correo.json no es válido o no está copiado en 03 Reglas (scripts/reglas-config.js).
 const fs = require('fs');
 const path = require('path');
 const guardiaEicar = require('./guardia-eicar');
 const guardiaEvidencias = require('./guardia-evidencias');
 const guardiaDominios = require('./guardia-dominios');
+const reglasConfig = require('./reglas-config');
 
 const raiz = path.join(__dirname, '..', 'workflows');
 const listar = (sub) => {
@@ -81,5 +83,10 @@ if (!evidencias.hallazgos.length) console.log(`ok    ${evidencias.revisados} evi
 const dominios = guardiaDominios.revisar();
 for (const h of dominios.hallazgos) fail('dominios', guardiaDominios.mensaje(h));
 if (!dominios.hallazgos.length) console.log(`ok    solo dominios .test en las direcciones de ${dominios.revisados} workflows y fixtures`);
+
+const reglas = reglasConfig.revisar();
+for (const e of reglas.errores) fail('config/reglas-correo.json', e);
+if (reglas.cambia) fail('03-reglas.json', '«Preparar datos» no coincide con config/reglas-correo.json: ejecuta node scripts/reglas-config.js');
+if (!reglas.errores.length && !reglas.cambia) console.log('ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03');
 
 process.exit(problems ? 1 : 0);
