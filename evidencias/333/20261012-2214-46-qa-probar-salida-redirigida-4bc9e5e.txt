@@ -1,0 +1,184 @@
+# QA de #333 (PR #363), revalidación tras el rebase. 20261012 22:14. Worktree de QA en 4bc9e5e (detached), stack efímero propio con turno de prueba (c:\Code\Davi\turnos-prueba\slot-N.txt) y limpieza con docker rm -f -v.
+# Comando: node tests/sql/probar-salida-redirigida.js
+# Resultado: exit 0, 69 s
+
+Proyecto compose efimero mailhub-prueba-229-df672c0e (postgres:17-alpine en tmpfs y n8n 2.42.6 dormido, sin red)
+Scripts: scripts
+
+## backup.ps1 con la salida redirigida
+      > mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-f13961c544dc.sh to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-f13961c544dc.sh Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-f13961c544dc.sh to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-f13961c544dc.sh Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-f13961c544dc.sql to 
+      > %TEMP%\...\copia-archivo.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-f13961c544dc.sql to 
+      > %TEMP%\...\copia-archivo.sql Copied
+      > Copia de seguridad: %TEMP%\...\copia-archivo.sql (27903 bytes, sha256 
+      > 3996757945dbec0046b6bf388b3e2eedc93a0dc47626ade98b5ea9b3f4a4cefd)
+ok    archivo: crea la copia
+ok    archivo: el progreso de docker compose va al log y no es un error
+      > mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-eb5cf2b2e0d5.sh to mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-eb5cf2b2e0d5.sh Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-eb5cf2b2e0d5.sh to mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-eb5cf2b2e0d5.sh Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-eb5cf2b2e0d5.sql to %TEMP%\...\copia-tee.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-eb5cf2b2e0d5.sql to %TEMP%\...\copia-tee.sql Copied
+      > Copia de seguridad: %TEMP%\...\copia-tee.sql (27903 bytes, sha256 17f1c4786180a0a19f842458958ad54970d241f284d749199d8ecf387867ddbd)
+ok    tee: crea la copia
+ok    tee: el progreso de docker compose va al log y no es un error
+      > mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-81a44d06baa8.sh to mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-81a44d06baa8.sh Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-81a44d06baa8.sh to mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-81a44d06baa8.sh Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-81a44d06baa8.sql to %TEMP%\...\copia-variable.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-81a44d06baa8.sql to %TEMP%\...\copia-variable.sql Copied
+      > Copia de seguridad: %TEMP%\...\copia-variable.sql (27903 bytes, sha256 324da54bb57d93556c1091150ffef7076aaffcfed46564223eb93502dcfa84ee)
+ok    variable: crea la copia
+ok    variable: el progreso de docker compose va al log y no es un error
+ok    un error de verdad sigue abortando con la salida redirigida (copia existente)
+ok    no quedan temporales en /tmp del contenedor de Postgres
+
+## restore.ps1 con la salida redirigida (para y arranca el n8n efimero)
+      > Container mailhub-prueba-229-df672c0e-n8n-1  Stopping
+      >  Container mailhub-prueba-229-df672c0e-n8n-1  Stopped
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-restore-ca2502918a04.sh to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-restore-ca2502918a04.sh Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-restore-ca2502918a04.sh to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-restore-ca2502918a04.sh Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\...\base.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-restore-ca2502918a04.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\...\base.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-restore-ca2502918a04.sql Copied
+      > NOTICE:  database "n8n_restaurando" does not exist, skipping
+      > Restaurada %TEMP%\...\base.sql
+      >  Container mailhub-prueba-229-df672c0e-n8n-1  Starting
+      >  Container mailhub-prueba-229-df672c0e-n8n-1  Started
+ok    archivo: restaura
+ok    archivo: el progreso de "compose stop/start n8n" va al log
+ok    el correo fake borrado despues de la copia vuelve a estar
+ok    n8n vuelve a estar en marcha
+ok    tee: restaura y n8n vuelve a estar en marcha
+ok    una copia rota falla con el mensaje de psql en el log
+ok    tras el fallo, la base sigue intacta y n8n en marcha
+ok    no quedan temporales en /tmp del contenedor de Postgres
+
+## migrate.ps1 con la salida redirigida (con correos: copia previa con backup.ps1)
+      > mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-0.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-0.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copied
+      > Migraciones pendientes: 001-prueba-229
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-1.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-1.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-6ed08ee26d68.sh to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-6ed08ee26d68.sh Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-backup-6ed08ee26d68.sh to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-6ed08ee26d68.sh Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-6ed08ee26d68.sql to 
+      > %TEMP%\...\copias\mailhub-20261012-221504-antes-de-001-prueba-229.sql 
+      > Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-backup-6ed08ee26d68.sql to 
+      > %TEMP%\...\copias\mailhub-20261012-221504-antes-de-001-prueba-229.sql 
+      > Copied
+      > Copia de seguridad: 
+      > %TEMP%\...\copias\mailhub-20261012-221504-antes-de-001-prueba-229.sql 
+      > (27903 bytes, sha256 f5cd6ac2219de7cdcf644d1b726ee8ab13ae3298230bbc6e0399a02c5dba6711)
+      > Para volver atras: .\scripts\restore.ps1 -Path "%TEMP%\...\copias\mail
+      > hub-20261012-221504-antes-de-001-prueba-229.sql"
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-2.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-2.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-3.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy %TEMP%\mailhub-mig-858fde017ecb-3.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-0.sql Copied
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy 
+      > %TEMP%\...\migraciones\001-prueba-229.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-1.sql Copying
+      >  mailhub-prueba-229-df672c0e-postgres-1 copy 
+      > %TEMP%\...\migraciones\001-prueba-229.sql to 
+      > mailhub-prueba-229-df672c0e-postgres-1:/tmp/mailhub-mig-858fde017ecb-1.sql Copied
+      > Aplicada 001-prueba-229
+ok    archivo: aplica la migracion
+ok    archivo: hace la copia previa
+ok    no quedan temporales en /tmp del contenedor de Postgres
+
+## fake-mail/eicar.ps1 con la salida redirigida (los archivos se crean solo en el contenedor)
+      > mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-eicar-786d4dcecf64 to 
+      > mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-eicar-786d4dcecf64 Copying
+      >  mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-eicar-786d4dcecf64 to 
+      > mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-eicar-786d4dcecf64 Copied
+      > 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f  68 bytes  /home/node/.n8n-files/fixtures/eicar.com
+      > 7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1  184 bytes  /home/node/.n8n-files/fixtures/eicar.zip
+      > Archivos EICAR generados en /home/node/.n8n-files/fixtures (contenedor n8n). En Windows no se ha escrito nada.
+ok    archivo: genera los archivos
+ok    eicar.com y eicar.zip existen en el contenedor y no quedan temporales
+ok    no quedan temporales mailhub-eicar-* en %TEMP%
+
+## fake-mail/fixtures-91.ps1 con la salida redirigida (#364; los adjuntos se crean solo en el contenedor)
+      > mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-fixtures91-92c7db2d7048 to 
+      > mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-fixtures91-92c7db2d7048 Copying
+      >  mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-fixtures91-92c7db2d7048 to 
+      > mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-fixtures91-92c7db2d7048 Copied
+      > 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1      2194 bytes  
+      > /home/node/.n8n-files/f91-archivo/ADJ-PDF-01/factura-FE-2026-0101.pdf
+      > 1145af2a2e0cef7ff1fd1e4e67d36f1c5baa0f7b9bddf80b7a18aef91d48630d        70 bytes  
+      > /home/node/.n8n-files/f91-archivo/ADJ-PIXEL-01/pixel.png
+      > a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830       512 bytes  
+      > /home/node/.n8n-files/f91-archivo/ADJ-MZ-01/factura.pdf
+      > d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89      2352 bytes  
+      > /home/node/.n8n-files/f91-archivo/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+      > 85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c      2231 bytes  
+      > /home/node/.n8n-files/f91-archivo/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+      > bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b  31457280 bytes  
+      > /home/node/.n8n-files/f91-archivo/ADJ-GRANDE-01/informe-anual-grande.pdf
+      > 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f        68 bytes  
+      > /home/node/.n8n-files/f91-archivo/eicar.com
+      > 7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1       184 bytes  
+      > /home/node/.n8n-files/f91-archivo/eicar.zip
+      > 8 archivos escritos en /home/node/.n8n-files/f91-archivo.
+      > Adjuntos de 91 generados en /home/node/.n8n-files/f91-archivo (contenedor n8n). En Windows no se ha escrito ningun 
+      > binario.
+ok    archivo: genera los adjuntos
+ok    archivo: el progreso de docker compose cp va al log y no es un error
+ok    archivo: los 8 adjuntos existen en el contenedor
+      > mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-fixtures91-841cfe6bad6c to mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-fixtures91-841cfe6bad6c Copying
+      >  mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-fixtures91-841cfe6bad6c to mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-fixtures91-841cfe6bad6c Copied
+      > 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1      2194 bytes  /home/node/.n8n-files/f91-tee/ADJ-PDF-01/factura-FE-2026-0101.pdf
+      > 1145af2a2e0cef7ff1fd1e4e67d36f1c5baa0f7b9bddf80b7a18aef91d48630d        70 bytes  /home/node/.n8n-files/f91-tee/ADJ-PIXEL-01/pixel.png
+      > a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830       512 bytes  /home/node/.n8n-files/f91-tee/ADJ-MZ-01/factura.pdf
+      > d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89      2352 bytes  /home/node/.n8n-files/f91-tee/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+      > 85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c      2231 bytes  /home/node/.n8n-files/f91-tee/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+      > bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b  31457280 bytes  /home/node/.n8n-files/f91-tee/ADJ-GRANDE-01/informe-anual-grande.pdf
+      > 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f        68 bytes  /home/node/.n8n-files/f91-tee/eicar.com
+      > 7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1       184 bytes  /home/node/.n8n-files/f91-tee/eicar.zip
+      > 8 archivos escritos en /home/node/.n8n-files/f91-tee.
+      > Adjuntos de 91 generados en /home/node/.n8n-files/f91-tee (contenedor n8n). En Windows no se ha escrito ningun binario.
+ok    tee: genera los adjuntos
+ok    tee: el progreso de docker compose cp va al log y no es un error
+ok    tee: los 8 adjuntos existen en el contenedor
+      > mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-fixtures91-37df308d1850 to mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-fixtures91-37df308d1850 Copying
+      >  mailhub-prueba-229-df672c0e-n8n-1 copy %TEMP%\mailhub-fixtures91-37df308d1850 to mailhub-prueba-229-df672c0e-n8n-1:/tmp/mailhub-fixtures91-37df308d1850 Copied
+      > 7fe924ec357d002845aae7d3a8ab515b7197c20001d1fdaaffecd3cbbee3c9c1      2194 bytes  /home/node/.n8n-files/f91-variable/ADJ-PDF-01/factura-FE-2026-0101.pdf
+      > 1145af2a2e0cef7ff1fd1e4e67d36f1c5baa0f7b9bddf80b7a18aef91d48630d        70 bytes  /home/node/.n8n-files/f91-variable/ADJ-PIXEL-01/pixel.png
+      > a5b8697c566fe911e9ec7bcbca82b04327d4b5135c47524db0969fad8a184830       512 bytes  /home/node/.n8n-files/f91-variable/ADJ-MZ-01/factura.pdf
+      > d0bbbf1737b73da20e660f7f185ca5e559fed08850eea189dd3aacc8ea205a89      2352 bytes  /home/node/.n8n-files/f91-variable/ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip
+      > 85e1de8eb015c54f17c29f244847a236a43d40062b77c5eb8c72159219394a5c      2231 bytes  /home/node/.n8n-files/f91-variable/ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf
+      > bcf532087edef00adf21a8ebd7f84ca38451d9939b8c67f1aa3db04cd5c0010b  31457280 bytes  /home/node/.n8n-files/f91-variable/ADJ-GRANDE-01/informe-anual-grande.pdf
+      > 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f        68 bytes  /home/node/.n8n-files/f91-variable/eicar.com
+      > 7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1       184 bytes  /home/node/.n8n-files/f91-variable/eicar.zip
+      > 8 archivos escritos en /home/node/.n8n-files/f91-variable.
+      > Adjuntos de 91 generados en /home/node/.n8n-files/f91-variable (contenedor n8n). En Windows no se ha escrito ningun binario.
+ok    variable: genera los adjuntos
+ok    variable: el progreso de docker compose cp va al log y no es un error
+ok    variable: los 8 adjuntos existen en el contenedor
+ok    no quedan temporales mailhub-fixtures91-* en /tmp del contenedor de n8n
+ok    no quedan temporales mailhub-fixtures91-* en %TEMP%
+ok    un error de verdad sigue abortando con la salida redirigida (contenedor inexistente)
+ok    sin contenedores, volumenes ni redes del proyecto (2 contenedores con docker rm -f -v, 0 volumenes)
+
+Resultado: ok
