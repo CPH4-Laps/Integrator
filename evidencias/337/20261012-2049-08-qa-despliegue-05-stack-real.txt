@@ -1,0 +1,25 @@
+# Evidencia issue #337 paso 08
+# Comando: Despliegue del 05 (PR #412) en el stack real mailhub con copia previa
+# Fecha: 2026-10-12 20:49:44 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: 6965bcf
+# Secretos y correos fuera de example.* enmascarados.
+
+Despliegue del workflow 05 (PR #412, merge 2e6c553) en el stack real (proyecto compose mailhub), 2026-10-12 20:47-20:50 -05:00
+
+1. Copia previa: scripts/backup.ps1 -Container mailhub-postgres-1 -Path c:\Code\Davi\qa-backups\mailhub-20261012-204748-qax-antes-05-pr412.sql
+   -> Copia de seguridad: ... (1929443 bytes, sha256 403115b737eca259a6eca118877b48cbacec5cdc08a3fcaa1bb87de083764844)  exit=0
+2. Vuelta atras del 05 anterior: n8n export:workflow --id=mhServidorMcp005 -> c:\Code\Davi\qa-backups\05-servidor-mcp-20261012-204748-antes-pr412.json (10227 bytes)
+3. workflows/05-servidor-mcp.json de 2e6c553 (identico al de origin/develop) copiado a /tmp del contenedor mailhub-n8n-1:
+   n8n import:workflow --input=/tmp/05-pr412.json -> Deactivating workflow "05 Servidor MCP". Successfully imported 1 workflow. exit=0
+   n8n publish:workflow --id=mhServidorMcp005 -> exit=0 (aviso: reiniciar n8n)
+   rm del /tmp del contenedor (como root)
+4. docker restart mailhub-n8n-1 -> GET http://localhost:5678/healthz = 200 {"status":"ok"} tras 8 s
+5. Verificacion:
+   n8n list:workflow --active=true -> mhServidorMcp005|05 Servidor MCP
+   export del publicado: active=true, versionId = activeVersionId = c63644a3-8b47-4bca-a20d-ad12890e23f2
+   crear_borrador_nuevo con el rechazo m365: true ; regla 5 en instructions: true ; aviso DATO NO CONFIABLE en alertas_recientes: true
+   POST /mcp/mailhub sin token -> HTTP 403 (endpoint registrado) ; control POST /mcp/no-existe -> HTTP 404
+   logs de n8n tras el reinicio: n8n ready on ::, port 5678 ; sin errores del 05
+
+No se leyo .env ni el token; no se llamo a ninguna herramienta MCP en el stack real (sin datos reales en esta evidencia).
+El checkout principal c:\Code\Davi\Integrator no se toco (el import se hizo desde /tmp del contenedor).
