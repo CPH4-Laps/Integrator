@@ -324,6 +324,7 @@ Cada caso tiene esta forma:
         "tags": ["factura"],
         "notificaciones": ["Factura de ...: ..."],
         "acciones": [{ "action": "add_labels", "payload": { "labelIds": ["IMPORTANT"] } }],
+        "alertas": ["inline_sin_obtener"],
         "adjuntos": [],
         "montos": [{ "concepto": "total", "valor": "1234567.89", "moneda": "COP", "texto": "1.234.567,89" }],
         "fechas": [{ "concepto": "emision", "valor": "2026-10-15", "texto": "15/10/2026" }],
@@ -337,6 +338,8 @@ Cada caso tiene esta forma:
 
 - `cargas`: cuántas veces lo envía `92` a `02` (`DUP-01` va dos veces).
 - `acciones`: lo que `03` encola en `mail.actions`, en orden. Un `forward` en una cuenta `m365` nunca debe aparecer.
+- `notificaciones`: texto de las notificaciones de las reglas de `03`. `verificar.js` las compara, pero si difieren solo informa la regla y el número, nunca el texto (lleva el asunto).
+- `alertas` (opcional): reglas de las alertas del pipeline que no salen de un adjunto descargado, por ejemplo `inline_sin_obtener` (#127, `ADJ-OUTLOOK-INLINE-01`). Se comparan solo por la regla. Las alertas `antivirus` no se declaran aquí: se deducen del estado de cada adjunto.
 - `montos.valor`: decimal con punto y como texto, para no perder precisión; `texto` es la forma literal del correo (la que debe citar `evidence_quote`).
 - `riesgos`: valores de `senales_riesgo` del esquema 6.1 del plan, más `texto_oculto` y `caracteres_ancho_cero`, que describen el contenido.
 - `filas`: `0` en los escenarios que no se cargan (`cargas: 0`).

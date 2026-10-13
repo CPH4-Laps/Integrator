@@ -3,7 +3,8 @@
 // (mailhub-prueba-ver-<hex>) levantado desde el docker-compose.yml real con los perfiles av y tika, sin puertos
 // publicados. Importa del repo 02, 03, 08, 09, 10 y 92, carga con 92 los correos fake y ejecuta verificar.js tras
 // 08 (--hasta 08), tras 09 (--hasta 09) y tras 10 (por defecto). Después cambia filas de mail.attachments (estado
-// distinto, una fila de más en ADJ-20-ADJUNTOS-01 y una de menos) y usa una copia del manifiesto sin estados de
+// distinto, una fila de más en ADJ-20-ADJUNTOS-01 y una de menos), quita alertas, añade una notificación de regla
+// (la salida las nombra por su regla, sin asuntos ni textos: #530) y usa una copia del manifiesto sin estados de
 // adjunto. Al terminar elimina contenedores, redes y volúmenes del proyecto.
 // Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia en el Postgres
 // compartido (verificar.js entra por la pasarela C.pg), n8n propio con turno y el ClamAV y el Tika compartidos.
@@ -285,6 +286,26 @@ const pasos = {
     ok(r.status === 1 && /^FALLA ADJ-MZ-01 -> falta la alerta "Adjunto BLOQUEADO, extensión engañosa: factura\.pdf \(mime_mismatch\)"$/m.test(r.out),
       'sin la alerta de 08 del MZ disfrazado (rule antivirus): sale con 1 y dice que alerta falta', resumen(r));
     await valor('INSERT INTO mail.notifications SELECT * FROM public.respaldo_alerta; DROP TABLE public.respaldo_alerta;');
+
+    const inline = MANIFIESTO.escenarios.find((e) => e.id === 'ADJ-OUTLOOK-INLINE-01');
+    await valor(`CREATE TABLE public.respaldo_alerta AS SELECT n.* FROM mail.notifications n JOIN mail.emails e ON e.id = n.email_id
+        WHERE e.message_id = '${inline.message_id}' AND n.rule = 'inline_sin_obtener';
+      DELETE FROM mail.notifications WHERE id IN (SELECT id FROM public.respaldo_alerta);`);
+    r = await verificar();
+    ok(r.status === 1 && /^FALLA ADJ-OUTLOOK-INLINE-01 -> falta la alerta \(inline_sin_obtener\)$/m.test(r.out) && !r.todo.includes(inline.asunto),
+      'sin la alerta inline_sin_obtener de 02 (#127): sale con 1 y la nombra por su regla, sin el asunto', resumen(r));
+    await valor('INSERT INTO mail.notifications SELECT * FROM public.respaldo_alerta; DROP TABLE public.respaldo_alerta;');
+
+    const pdfEsc = MANIFIESTO.escenarios.find((e) => e.id === 'ADJ-PDF-01');
+    const otra = await valor(`INSERT INTO mail.notifications (email_id, rule, message)
+      SELECT n.email_id, n.rule, n.message FROM mail.notifications n JOIN mail.emails e ON e.id = n.email_id
+       WHERE e.message_id = '${pdfEsc.message_id}' AND n.rule NOT IN ('antivirus', 'inline_sin_obtener') LIMIT 1 RETURNING id, rule;`);
+    const [otraId, otraRegla] = otra.split('\n').pop().split('|');
+    r = await verificar();
+    ok(r.status === 1 && new RegExp(`^FALLA ADJ-PDF-01 -> notificaciones de reglas: 2 \\(${otraRegla}\\), se esperaban 1$`, 'm').test(r.out)
+      && !r.todo.includes(pdfEsc.asunto) && !pdfEsc.esperado.notificaciones.some((n) => r.todo.includes(n)),
+    `una notificacion de mas de la regla ${otraRegla} en ADJ-PDF-01: sale con 1 y da la regla y el numero, sin el asunto ni el texto`, resumen(r));
+    await valor(`DELETE FROM mail.notifications WHERE id = ${otraId};`);
 
     r = await verificar();
     ok(r.status === 0 && r.out === E.base.out, 'deshechos los cambios: la salida vuelve a ser identica y sale con 0', resumen(r));

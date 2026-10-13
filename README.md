@@ -96,7 +96,7 @@ node scripts/fake-mail/generar.js --evaluacion; node scripts/fake-mail/verificar
 | `10` (por defecto) | Además, lo de 10: `extracted`, `skipped` por `archive` o `unsupported`, y `clean/pending_ocr` para lo que irá al OCR (PDF escaneados e imágenes) |
 
 - **Copias de un archivo ya visto:** `clean/dedupe_24h` (09) y `extracted/dedupe_sha256` (10) cuentan como el mismo estado.
-- **Alertas de adjuntos:** las alertas `antivirus` de 08 y 09 (una por adjunto `blocked`, `unscannable` o `infected`) se comprueban con ese mismo estado esperado, aparte de las notificaciones de las reglas. Un correo fake nunca debe tener alertas `adjuntos_sin_procesar`.
+- **Alertas de adjuntos:** las alertas `antivirus` de 08 y 09 (una por adjunto `blocked`, `unscannable` o `infected`) se comprueban con ese mismo estado esperado, aparte de las notificaciones de las reglas. La alerta `inline_sin_obtener` de 02 (#127) se compara solo por su regla, con `esperado.alertas` del manifiesto. Un correo fake nunca debe tener alertas `adjuntos_sin_procesar`. La salida solo lleva ids, nombres de archivo fake, estados y reglas: ni asuntos, ni remitentes, ni textos de notificación.
 - **Fallos:** un estado distinto, una fila de más o una de menos (por ejemplo 21 en `ADJ-20-ADJUNTOS-01`) salen como `FALLA <escenario> -> adjunto <nombre> (id N): ...`, y el script termina con código 1.
 - **Escenarios sin estado esperado:** si un escenario no trae el estado de sus adjuntos, se omite con un `AVISO`.
 - **Privacidad:** la salida solo muestra identificadores, nombres de archivo fake y estados.
