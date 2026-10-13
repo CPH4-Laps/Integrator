@@ -1,0 +1,27 @@
+# Evidencia issue #235 paso 07
+# Comando: docker stats y carga del anfitrion antes de medir B4
+# Fecha: 2026-10-13 04:16:33 -05:00
+# Rama: qa/222-r4-evidencias  Commit: 840cb8e
+# Secretos y correos fuera de example.* enmascarados.
+
+mailhub-pruebas-cliente-e8b8a888 0.00% 1.84MiB / 128MiB
+mailhub-pruebas-cliente-e8d2eb67 0.00% 428KiB / 128MiB
+mailhub-prueba-10c-97200b-ollama-falso 0.00% 13.84MiB / 256MiB
+mailhub-prueba-10c-97200b-n8n-1 114.50% 573.4MiB / 15.48GiB
+mailhub-prueba-10c-97200b-postgres-1 0.09% 63.91MiB / 15.48GiB
+mailhub-prueba-10c-97200b-tika-1 0.29% 215.1MiB / 2.5GiB
+mailhub-pruebas-n8n-c0bf4969 5.10% 822.9MiB / 1.5GiB
+mailhub-pruebas-puente12-6bdc8a54 0.63% 21.75MiB / 256MiB
+mailhub-pruebas-postgres-1 5.87% 277.2MiB / 1GiB
+mailhub-pruebas-clamav-rest-1 0.00% 108.6MiB / 256MiB
+mailhub-n8n-1 0.71% 393.2MiB / 15.48GiB
+mailhub-clamav-rest-1 0.01% 74.53MiB / 256MiB
+mailhub-postgres-1 0.54% 45.57MiB / 15.48GiB
+mailhub-pruebas-tika-1 0.31% 376.7MiB / 2.5GiB
+mailhub-ollama-1 0.08% 4.464GiB / 6GiB
+mailhub-pruebas-clamd-1 0.00% 258.5MiB / 2.5GiB
+mailhub-pruebas-freshclam-1 0.00% 2.785MiB / 1.5GiB
+mailhub-tika-1 0.30% 154.1MiB / 2.5GiB
+mailhub-clamd-1 0.01% 602MiB / 2.5GiB
+mailhub-freshclam-1 0.01% 7.797MiB / 1.5GiB
+CPU del anfitrion: 39 %  (2026-10-13 04:15:31)

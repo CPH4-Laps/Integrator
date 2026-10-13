@@ -1,0 +1,78 @@
+# Evidencia issue #238 paso 01
+# Comando: cp222-05.js: develop e7fc14d + PR 5db1ab5 en mailhub-pruebas, n8n de prueba y Ollama real
+# Fecha: 2026-10-13 04:16:26 -05:00
+# Rama: qa/222-r4-evidencias  Commit: 840cb8e
+# Secretos y correos fuera de example.* enmascarados.
+
+[09:12:48] base t_qa_222_05_d354bc43 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 19 migraciones en 5.2 s
+[09:12:48] base: postgresql://t_qa_222_05_d354bc43_app:[SECRETO-OCULTO]@postgres:5432/t_qa_222_05_d354bc43
+ok     carga de 4 cuentas fake desactivadas y 10 correos fake con mail_app 
+Paso 1 (mail_reader): correos en 24 h por cuenta [{"account":"fake.gmail@example.test","n":4},{"account":"fake.m365@example.test","n":2},{"account":"fake.outlook@example.test","n":3}]; total 9; filas en mail.digests 0
+[09:13:26] n8n de prueba mailhub-pruebas-n8n-f2121b83 listo en 37.3 s, respondio en 11.3 s (slot-2.txt)
+[09:13:26] n8n de prueba mailhub-pruebas-n8n-f2121b83 listo en 11334 ms
+ok     n8n de prueba unido a mailhub_ollama_net (llega al único Ollama) 
+ok     credencial mailhubOllama001 (sin secretos: Ollama no usa clave) importada
+list:workflow:
+Acquiring database migration lock...
+mhServidorMcp005|05 Servidor MCP
+mhResumenOllama6|06 Asistente local (Ollama)
+ok     06 importado
+ok     desde el n8n de prueba, Ollama responde {"version":"0.40.3"}
+[09:13:39] Generar ahora: n8n execute --id=mhResumenOllama6
+ok     ejecución terminada sin error en 40.1 s 
+Elementos por nodo: {"Cada día 07:00":1,"Correos últimas 24 h":9,"Preparar prompt":3,"Ollama (resumen)":0,"Resumir y clasificar":3,"Unir resúmenes":1,"Guardar resumen":1}
+ok     Preparar prompt y Resumir y clasificar: un elemento por cuenta con correos (3)
+ok     Unir resúmenes y Guardar resumen: un elemento
+ok     exactamente 1 fila nueva en mail.digests (0 -> 1)
+ok     emails = 9, igual al total del paso 1 (9)
+ok     el periodo cubre 24 h (24.00 h: 2026-10-12T09:13:47.847+00:00 a 2026-10-13T09:13:47.847+00:00)
+ok     hay bloque de fake.gmail@example.test
+ok     hay bloque de fake.m365@example.test
+ok     hay bloque de fake.outlook@example.test
+ok     no hay bloque para fake.vieja@example.test (sin correos en 24 h)
+ok     las 9 huellas de correo están en el bloque de su cuenta 
+ok     la consulta de ultimo_resumen devuelve la fila nueva tal cual
+
+-- resumen guardado (id 1, emails 9):
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Banco Fake**: Notifica una compra no reconocida de 310.000 COP y solicita acción inmediata para bloquear la tarjeta si no es suya. (alertas@banco.example.test – «Compra no reconocida por 310.000,00 COP»)
+
+*fake.outlook@example.test*
+*   **Remitente:** Laura Fake (jefa@empresa.example.test) (jefa@empresa.example.test – «Necesito tu respuesta hoy: presupuesto»)
+    *   Requiere confirmación del presupuesto antes de las 17:00 hoy.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+*   **Proveedor Fake SAS**: Envía la factura FAC-221 por 450.000 COP con vencimiento el 20/10/2026. (facturacion@proveedor.example.test – «Factura FAC-221 vence el 20/10/2026»)
+
+*fake.m365@example.test*
+*   **Remitente:** Energía Fake ESP (servicios@energia.example.test) (servicios@energia.example.test – «Factura de energía de septiembre»)
+    *   Se recibió una factura de energía de septiembre con un valor a pagar de 245.300,00 COP, venciente el 25/10/2026.
+
+**3. Informativo**
+
+*fake.gmail@example.test*
+*   **Clínica Fake**: Recuerda su cita programada para el 16/10/2026 a las 08:00. (citas@clinica.example.test – «Recordatorio de cita 16/10/2026 08:00»)
+*   **Noticias Fake**: Envía el boletín semanal de tecnología con novedades recientes. (boletin@noticias.example.test – «Boletín semanal de tecnología»)
+
+*fake.m365@example.test*
+*   **Remitente:** Recursos Humanos Fake (nomina@empresa.example.test) (nomina@empresa.example.test – «Desprendible de nómina de septiembre»)
+    *   Se notificó la disponibilidad del desprendible de nómina de septiembre en el portal interno.
+
+*fake.outlook@example.test*
+*   **Remitente:** Equipo Proyecto Fake (equipo@proyecto.example.test) (equipo@proyecto.example.test – «Acta de la reunión del lunes»)
+    *   Envío del acta de la reunión del lunes con los acuerdos.
+
+**4. Publicidad y boletines**
+
+*fake.outlook@example.test*
+*   **Remitentes principales:** Tienda Fake (ofertas@tienda.example.test) (ofertas@tienda.example.test – «40 % de descuento solo hoy»)
+    *   Número de correos: 1
+--
+[09:14:20] n8n de prueba parado: true
+[09:14:21] base borrada: true
+
+Resultado: ok

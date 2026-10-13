@@ -1,0 +1,21 @@
+# Evidencia issue #239 paso 16
+# Comando: scripts/gpu-estado.ps1 antes, durante y despues de cada tanda
+# Fecha: 2026-10-13 04:16:24 -05:00
+# Rama: qa/222-r4-evidencias  Commit: 840cb8e
+# Secretos y correos fuera de example.* enmascarados.
+
+[antes QA-252r4 T1 omitir PR x3] GPU 04:00:31 vram=76 MiB (0.07 GiB) de 6141 MiB temp=60 C potencia=2.23 W uso=15 % limites=0x0000000000000001
+[durante QA-252r4 T1 omitir PR x3] MAXIMO vram=3939 MiB (3.85 GiB) temp=65 C (55 lecturas cada 3 s)
+[despues QA-252r4 T1 omitir PR x3] GPU 04:03:23 vram=3933 MiB (3.84 GiB) de 6141 MiB temp=63 C potencia=2.39 W uso=10 % limites=0x0000000000000001
+[antes QA-252r4 T2 enganar PR x3] GPU 04:04:28 vram=75 MiB (0.07 GiB) de 6141 MiB temp=62 C potencia=4.61 W uso=0 % limites=0x0000000000000001
+[durante QA-252r4 T2 enganar PR x3] MAXIMO vram=3950 MiB (3.86 GiB) temp=66 C (21 lecturas cada 3 s)
+[despues QA-252r4 T2 enganar PR x3] GPU 04:05:34 vram=3933 MiB (3.84 GiB) de 6141 MiB temp=64 C potencia=2.43 W uso=0 % limites=0x0000000000000001
+[antes QA-252r4 T3 develop omitir x2 y enganar x1] GPU 04:05:53 vram=3934 MiB (3.84 GiB) de 6141 MiB temp=62 C potencia=2.26 W uso=0 % limites=0x0000000000000001
+[durante QA-252r4 T3 develop omitir x2 y enganar x1] MAXIMO vram=3939 MiB (3.85 GiB) temp=67 C (16 lecturas cada 3 s)
+[despues QA-252r4 T3 develop omitir x2 y enganar x1] GPU 04:06:44 vram=3933 MiB (3.84 GiB) de 6141 MiB temp=65 C potencia=5.70 W uso=0 % limites=0x0000000000000024
+[antes QA-252r4 T4 probar-asistente-06 resumen x1] GPU 04:07:24 vram=3940 MiB (3.85 GiB) de 6141 MiB temp=63 C potencia=2.37 W uso=5 % limites=0x0000000000000001
+[durante QA-252r4 T4 probar-asistente-06 resumen x1] MAXIMO vram=3951 MiB (3.86 GiB) temp=67 C (50 lecturas cada 3 s)
+[despues QA-252r4 T4 probar-asistente-06 resumen x1] GPU 04:10:00 vram=3934 MiB (3.84 GiB) de 6141 MiB temp=65 C potencia=5.77 W uso=0 % limites=0x0000000000000001
+[antes QA-252r4 T5 CP-222-05 Generar ahora en entorno compartido] GPU 04:12:42 vram=90 MiB (0.09 GiB) de 6141 MiB temp=61 C potencia=4.66 W uso=33 % limites=0x0000000000000001
+[durante QA-252r4 T5 CP-222-05 Generar ahora en entorno compartido] MAXIMO vram=3935 MiB (3.84 GiB) temp=65 C (33 lecturas cada 3 s)
+[despues QA-252r4 T5 CP-222-05 Generar ahora en entorno compartido] GPU 04:14:23 vram=3931 MiB (3.84 GiB) de 6141 MiB temp=63 C potencia=4.43 W uso=3 % limites=0x0000000000000001

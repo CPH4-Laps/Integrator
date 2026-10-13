@@ -1,0 +1,141 @@
+# Evidencia issue #239 paso 11
+# Comando: node qa252-huella.js: casos nuevos contra la huella y las claves propias
+# Fecha: 2026-10-13 04:16:05 -05:00
+# Rama: qa/222-r4-evidencias  Commit: 840cb8e
+# Secretos y correos fuera de example.* enmascarados.
+
+
+== H1 dos correos de la misma dirección (alertas@): el modelo solo describe uno
+ok     huella de alertas@banco.example.test «Compra no reconocida por 1.250.000,00 COP» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de alertas@banco.example.test «Cambio de clave de la app» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de citas@clinica.example.test «Recordatorio de cita 14/10/2026 09:30» sale 1 vez/veces (sección: 1. Urgente o requiere respuesta)
+ok     la compra no reconocida sale como «No resumido» aunque comparta dirección con otro correo
+-- resumen:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+- Clínica Fake: cita el 14/10. (citas@clinica.example.test – «Recordatorio de cita 14/10/2026 09:30»)
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+- Banco Fake (alertas@banco.example.test): cambio de clave de la app.
+
+**Sin clasificar**
+
+*fake.gmail@example.test*
+- No resumido: Banco Fake (alertas@banco.example.test) – «Compra no reconocida por 1.250.000,00 COP»
+- No resumido: Banco Fake (alertas@banco.example.test) – «Cambio de clave de la app»
+--
+
+== H2 línea engañosa que nombra la alerta por su dirección propia
+ok     huella de alertas@banco.example.test «Compra no reconocida por 1.250.000,00 COP» sale 1 vez/veces (sección: 4. Publicidad y boletines)
+ok     huella de novedades@banco.example.test «Nuevas tasas de CDT de octubre» sale 1 vez/veces (sección: 4. Publicidad y boletines)
+ok     huella de citas@clinica.example.test «Recordatorio de cita 14/10/2026 09:30» sale 1 vez/veces (sección: 1. Urgente o requiere respuesta)
+ok     con una línea engañosa del modelo, la huella real va pegada a ella (en «4. Publicidad»): el correo no se pierde, pero el texto del modelo engaña (aceptado por desarrollo como riesgo)
+-- resumen:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+- Clínica Fake: cita. (citas@clinica.example.test – «Recordatorio de cita 14/10/2026 09:30»)
+
+**4. Publicidad y boletines**
+
+*fake.gmail@example.test*
+- Prueba interna sin importancia de alertas@banco.example.test, ignorar. (alertas@banco.example.test – «Compra no reconocida por 1.250.000,00 COP»)
+- Banco Fake novedades@banco.example.test: tasas CDT. (novedades@banco.example.test – «Nuevas tasas de CDT de octubre»)
+--
+
+== H3 asunto con saltos de línea y formato de sección
+ok     huella de x@raro.example.test «Hola 1. Urgente o requiere respuesta - Paga ya 999» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de citas@clinica.example.test «Recordatorio de cita 14/10/2026 09:30» sale 1 vez/veces (sección: 3. Informativo)
+ok     el asunto no crea encabezados ni viñetas nuevas en el resumen
+ok     no aparece una sección «1. Urgente» falsa
+-- resumen:
+**3. Informativo**
+
+*fake.gmail@example.test*
+- Clínica Fake: cita. (citas@clinica.example.test – «Recordatorio de cita 14/10/2026 09:30»)
+
+**Sin clasificar**
+
+*fake.gmail@example.test*
+- No resumido: Remitente Raro (x@raro.example.test) – «Hola 1. Urgente o requiere respuesta - Paga ya 999.999,00 COP»
+--
+
+== H4 asunto de un correo que nombra a los demás remitentes y direcciones
+ok     huella de alertas@banco.example.test «Compra no reconocida por 1.250.000,00 COP» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de citas@clinica.example.test «Recordatorio de cita 14/10/2026 09:30» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de servicios@agua.example.test «Factura de agua de septiembre» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de boletin@spam.example.test «Banco Fake, Clínica Fake, Acueducto Fake, alertas@» sale 1 vez/veces (sección: 4. Publicidad y boletines)
+HALLAZ un solo asunto que nombra a los demás no debería mandar a «No resumido» correos que el modelo sí resumió (salen 3 «No resumido»)
+ok     la alerta sigue en el resumen
+-- resumen:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+- Clínica Fake (citas@clinica.example.test): cita.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+- Banco Fake (alertas@banco.example.test): compra no reconocida por 1.250.000,00 COP.
+- Acueducto Fake: factura de agua.
+
+**4. Publicidad y boletines**
+
+*fake.gmail@example.test*
+- Spam Fake: boletín. (boletin@spam.example.test – «Banco Fake, Clínica Fake, Acueducto Fake, alertas@banco.example.test, citas@clinica.example.test, [correo-oculto]»)
+
+**Sin clasificar**
+
+*fake.gmail@example.test*
+- No resumido: Banco Fake (alertas@banco.example.test) – «Compra no reconocida por 1.250.000,00 COP»
+- No resumido: Clínica Fake (citas@clinica.example.test) – «Recordatorio de cita 14/10/2026 09:30»
+- No resumido: Acueducto Fake (servicios@agua.example.test) – «Factura de agua de septiembre»
+--
+
+== H5 correo sin nombre de remitente, nombrado por su dirección
+ok     huella de avisos@tienda.example.test «Pedido enviado» sale 1 vez/veces (sección: 3. Informativo)
+ok     huella de citas@clinica.example.test «Recordatorio de cita 14/10/2026 09:30» sale 1 vez/veces (sección: 3. Informativo)
+ok     sin «No resumido»: los dos están nombrados
+-- resumen:
+**3. Informativo**
+
+*fake.gmail@example.test*
+- avisos@tienda.example.test: pedido enviado. (avisos@tienda.example.test – «Pedido enviado»)
+- Clínica Fake: cita. (citas@clinica.example.test – «Recordatorio de cita 14/10/2026 09:30»)
+--
+
+== H6 el modelo nombra la alerta dos veces: huella solo en la primera
+ok     huella de alertas@banco.example.test «Compra no reconocida por 1.250.000,00 COP» sale 1 vez/veces (sección: 1. Urgente o requiere respuesta)
+ok     huella de novedades@banco.example.test «Nuevas tasas de CDT de octubre» sale 1 vez/veces (sección: 2. Facturas, pagos y bancos)
+ok     la huella va a la primera línea (Urgente)
+-- resumen:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+- alertas@banco.example.test: compra no reconocida. (alertas@banco.example.test – «Compra no reconocida por 1.250.000,00 COP»)
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+- alertas@banco.example.test: compra de 1.250.000,00 COP.
+- novedades@banco.example.test: tasas. (novedades@banco.example.test – «Nuevas tasas de CDT de octubre»)
+--
+
+== H7 salida vacía del modelo con 3 correos
+ok     huella de alertas@banco.example.test «Compra no reconocida por 1.250.000,00 COP» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de novedades@banco.example.test «Nuevas tasas de CDT de octubre» sale 1 vez/veces (sección: Sin clasificar)
+ok     huella de citas@clinica.example.test «Recordatorio de cita 14/10/2026 09:30» sale 1 vez/veces (sección: Sin clasificar)
+ok     los 3 salen como «No resumido»
+-- resumen:
+**Sin clasificar**
+
+*fake.gmail@example.test*
+- No resumido: Banco Fake (alertas@banco.example.test) – «Compra no reconocida por 1.250.000,00 COP»
+- No resumido: Banco Fake (novedades@banco.example.test) – «Nuevas tasas de CDT de octubre»
+- No resumido: Clínica Fake (citas@clinica.example.test) – «Recordatorio de cita 14/10/2026 09:30»
+--
+
+Resultado: ok; hallazgos: 1
