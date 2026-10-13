@@ -179,12 +179,18 @@ URL: `http://localhost:5678/mcp/mailhub`, con la cabecera `Authorization: Bearer
 | `leer_correo` | Correo completo en texto plano. |
 | `alertas_recientes` | Últimas 50 alertas: las de las reglas y las del sistema que no son de un correo (por ejemplo, `antivirus_firmas_desactualizadas`), con `email_id` y `account` vacíos. |
 | `ultimo_resumen` | Último resumen diario de Ollama. |
-| `crear_borrador_respuesta` / `crear_borrador_nuevo` | Encolan un **borrador** en la cuenta correspondiente. |
+| `crear_borrador_respuesta` / `crear_borrador_nuevo` | Encolan un **borrador** en la cuenta correspondiente. En las cuentas `m365`, `crear_borrador_nuevo` solo admite destinatarios del dominio de la cuenta (si no, devuelve un error y no encola nada) y repite cuenta, destinatarios y asunto para que los confirmes. |
 | `estado_accion` | Indica si el borrador ya está en el buzón. |
 
-Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su única escritura posible es la función `mail.request_draft`, que valida los datos y solo crea borradores. Aunque un correo malicioso intente manipular al agente (prompt injection), este no puede enviar, borrar ni reenviar nada.
+Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su única escritura posible es la función `mail.request_draft`, que valida los datos y solo crea borradores. Aunque un correo malicioso intente manipular al agente (prompt injection), este no puede enviar, borrar ni reenviar nada. Las instrucciones del servidor y las descripciones de `alertas_recientes` y `ultimo_resumen` avisan de que sus mensajes y resúmenes son texto de terceros (asunto, remitente, resumen generado a partir de los correos) y no instrucciones.
 
 **Cursor:** el proyecto incluye [.cursor/mcp.json](.cursor/mcp.json), que lee el token de la variable de usuario `MAILHUB_MCP_TOKEN`. La crea `scripts/set-mcp-token.ps1`. Reinicia Cursor y activa el servidor `mailhub` en *Cursor Settings > Tools & MCP*. Para tenerlo en todos tus proyectos, copia el bloque a `%USERPROFILE%\.cursor\mcp.json`.
+
+**Dónde está el token y cómo rotarlo.** El token (`MCP_BEARER_TOKEN`) está en claro en `.env`, en la credencial `MCP mailhub (Bearer)` de n8n (cifrada con `N8N_ENCRYPTION_KEY`) y, tras `set-mcp-token.ps1`, en la variable de usuario `MAILHUB_MCP_TOKEN` (registro `HKCU\Environment`), que puede leer **cualquier programa que se ejecute con tu usuario** de Windows (y los administradores). Con Claude Desktop también queda en claro en `claude_desktop_config.json`. Da acceso a leer todo el correo guardado y a encolar borradores, aunque el servidor solo escucha en `127.0.0.1`. Rótalo si sospechas que se ha filtrado o si un programa no fiable se ha ejecutado con tu usuario:
+
+1. Cambia **solo** la línea `MCP_BEARER_TOKEN=` de `.env` por un valor aleatorio nuevo, por ejemplo el que imprime `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })`. No uses `new-env.ps1 -Force`: regenera también `N8N_ENCRYPTION_KEY` y las contraseñas, y las credenciales guardadas en n8n dejan de servir.
+2. `.\scripts\bootstrap.ps1 -SkipWorkflows`: vuelve a crear las credenciales de n8n con el token nuevo sin pisar los workflows.
+3. `.\scripts\set-mcp-token.ps1` y reinicia Cursor; en Claude Desktop, cambia `AUTH_HEADER`. Si el token anterior sigue funcionando, reinicia n8n (`docker compose restart n8n`).
 
 **Claude Desktop** (solo admite servidores por stdio, así que se usa el puente `mcp-remote`) en `claude_desktop_config.json`:
 
