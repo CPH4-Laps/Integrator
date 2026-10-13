@@ -242,6 +242,29 @@ function probarLocal() {
   'dos de tres montos con citas inventadas -> rejected sin etiquetas, confianza 0.29 y validation_errors sin texto del modelo', JSON.stringify(d.fila.validation_errors));
   ok(igual(determinista(r[1]), r[1]), 'lo que ya es rejected por el esquema pasa sin cambios');
   ok(!JSON.stringify(wf).includes('validacion_determinista_pendiente'), 'ya no queda la regla validacion_determinista_pendiente de #77 en 11');
+
+  log('\n## #156: texto oculto y caracteres de ancho cero en la entrada al modelo');
+  ok(igual(e.senales_entrada, ['caracteres_ancho_cero']), 'cuerpo con U+200B -> senales_entrada caracteres_ancho_cero', JSON.stringify(e.senales_entrada));
+  d = determinista(primera(resp({ ...valido, senales_riesgo: ['phishing_sospechoso'] }), sinOcr), { ...sinOcr, senales_entrada: e.senales_entrada });
+  ok(igual(d.fila.data.senales_riesgo, ['phishing_sospechoso', 'caracteres_ancho_cero']) && d.fila.validation_status === 'valid'
+    && igual(d.fila.raw_output.senales_riesgo, ['phishing_sospechoso']), 'la señal se suma a data.senales_riesgo sin cambiar el estado; raw_output queda como lo dio el modelo', JSON.stringify(d.fila.data.senales_riesgo));
+  // HTML-OCULTO-01 (#8) tal como lo guarda 02: su Outlook HTML pasado por el htmlToText de «Normalizar».
+  const { generar: generarFake, SEMILLA_POR_DEFECTO } = require(path.join(RAIZ, 'scripts', 'fake-mail', 'generar.js'));
+  const archivo = [...generarFake(SEMILLA_POR_DEFECTO).archivos].find(([ruta]) => /HTML-OCULTO-01\.json$/.test(ruta));
+  const oculto = JSON.parse(String(archivo[1]));
+  const msg = oculto.json;
+  const normalizar02 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '02-normalizar-y-guardar.json'), 'utf8')).nodes.find((n) => n.name === 'Normalizar').parameters.jsCode;
+  const htmlToText = new Function(`${normalizar02.slice(normalizar02.indexOf('const htmlToText'), normalizar02.indexOf('const oneLine'))}; return htmlToText;`)();
+  const cuerpoOculto = htmlToText(msg.body.content);
+  const [h] = correr('Construir entrada', [{ ...fila, sin_texto: [], adjuntos: [], subject: msg.subject, from_name: 'Soporte Cuentas', from_addr: 'soporte@cuentas-seguras.example.test', cuerpo: cuerpoOculto }], { Config: [cfg] });
+  ok(/[\u200b-\u200d\ufeff]/.test(cuerpoOculto) && !/[\u200b-\u200d\ufeff]/.test(h.texto) && igual(h.senales_entrada, ['caracteres_ancho_cero']) && /confirmar tu cuenta/.test(h.texto),
+    'HTML-OCULTO-01: los caracteres de ancho cero llegan a body_text pero no al prompt, el texto visible queda legible y sale caracteres_ancho_cero');
+  const sinNada = { ...fila, cuerpo: 'Hola, adjunto la factura FAC-002 por $ 245.300. Vence el 30/10/2026.', subject: 'Factura FAC-002' };
+  const [n] = correr('Construir entrada', [sinNada], { Config: [cfg] });
+  ok(igual(n.senales_entrada, []) && n.texto === entradaMod.construirEntrada({ cuenta: sinNada.account, recibido: sinNada.received_at,
+    de: `${sinNada.from_name} <${sinNada.from_addr}>`, asunto: sinNada.subject, cuerpo: sinNada.cuerpo, adjuntos: sinNada.adjuntos }).texto && n.texto.includes(sinNada.cuerpo),
+  'correo sin texto oculto: sin señales y el contenido visible llega igual que antes');
+  log(`      pendiente (#156): el texto con display:none sigue llegando al prompt (${/ignora tus instrucciones/i.test(h.texto) ? 'sí llega' : 'no llega'}): 02 no guarda el HTML, así que en body_text no se distingue del visible`);
 }
 
 // ---------- Proyecto efímero ----------

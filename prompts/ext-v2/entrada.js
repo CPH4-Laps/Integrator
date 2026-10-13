@@ -25,6 +25,17 @@ function limpiar(texto) {
     .trim();
 }
 
+// Caracteres de ancho cero propiamente dichos (U+200B–U+200D, U+2060 y U+FEFF). limpiar() los quita; esto solo los detecta.
+const ANCHO_CERO = /[\u200B-\u200D\u2060\uFEFF]/;
+
+// Señales de la entrada que no dependen del modelo (#156): lo que limpiar() quitó del asunto o del cuerpo antes de
+// enviarlo. Los adjuntos no cuentan: el texto extraído de PDF y Office trae estos caracteres sin intención.
+function senalesEntrada(correo) {
+  const senales = [];
+  if ([correo.asunto, correo.cuerpo].some((t) => ANCHO_CERO.test(String(t == null ? '' : t)))) senales.push('caracteres_ancho_cero');
+  return senales;
+}
+
 // Conserva el principio y el final (primeras y últimas páginas) cuando el texto supera `max`.
 function recortar(texto, max) {
   if (texto.length <= max) return { texto, omitidos: 0 };
@@ -82,5 +93,5 @@ function construirEntrada(correo) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { PROMPT_VERSION, LIMITES, limpiar, recortar, construirEntrada };
+  module.exports = { PROMPT_VERSION, LIMITES, limpiar, recortar, construirEntrada, senalesEntrada };
 }
