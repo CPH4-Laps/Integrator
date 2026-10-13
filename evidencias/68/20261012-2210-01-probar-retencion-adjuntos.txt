@@ -1,4 +1,4 @@
-# Prueba de la retención de binarios (#68, #69): proyecto mailhub-prueba-68-d0f5c0
+# Prueba de la retención de binarios (#68, #69): proyecto mailhub-prueba-68-954cd5
 ok    proyecto sin puertos publicados
 
 ## workflows/14-retencion-adjuntos.json y sql/migrations/011-retencion-adjuntos.sql
@@ -9,10 +9,10 @@ ok    sin Execute Command, solo la credencial mailhubPgApp0001 y la escritura si
 ok    plazos 30 y 7 días, lote de 200; attachment_file_purged no cambia status ni status_reason
 
 ## Arranque (postgres y n8n)
-ok    stack efimero healthy en 19.0 s
+ok    stack efimero healthy en 10.4 s
 
 ## Migraciones con scripts/migrate.ps1 -Container
-ok    migraciones del repo aplicadas, la 011 incluida: Aplicada 001-adjuntos, Aplicada 002-extracciones, Aplicada 004-antivirus-reenvios, Aplicada 005-modo-estricto-reenvios, Aplicada 006-extraccion-tika, Aplicada 010-aviso-reenvios-retenidos, Aplicada 011-retencion-adjuntos
+ok    migraciones del repo aplicadas, la 011 incluida: Aplicada 001-adjuntos, Aplicada 002-extracciones, Aplicada 004-antivirus-reenvios, Aplicada 005-modo-estricto-reenvios, Aplicada 006-extraccion-tika, Aplicada 010-aviso-reenvios-retenidos, Aplicada 011-retencion-adjuntos, Aplicada 012-lector-batch-runs
 
 ## Permisos
 ok    mail_app ejecuta las dos funciones; mail_reader y PUBLIC no; mail_reader no ve binary_purged_at: true true false false false
@@ -30,8 +30,8 @@ ok    16 adjuntos y 12 archivos de 4096 B (no-escribible.bin de root con modo 44
 ok    desde SQL como mail_app, expired_attachment_files(200, 30, 7) devuelve: retencion/extracted31.bin, retencion/no-escribible.bin, retencion/skipped31.bin, retencion/unscannable8.bin
 ok    14 termina sin error; vencidos: retencion/extracted31.bin, retencion/no-escribible.bin, retencion/skipped31.bin, retencion/unscannable8.bin; escritos: retencion/extracted31.bin, retencion/skipped31.bin, retencion/unscannable8.bin; filas anotadas: 3: null
 ok    elige solo los archivos con todos sus adjuntos vencidos; el que no se puede escribir no se anota y el resto del lote sigue: items por nodo: Ejecutar ahora: 1; Avisar reenvíos retenidos: 1; Buscar binarios vencidos: 4; Preparar vaciado: 4; Sobrescribir con 0 bytes: 4; Solo los escritos: 3; Anotar neutralizado: 3
-ok    criterio 1: extracted de 31 días a 0 bytes, storage_path NULL y binary_purged_at; sigue extracted con su texto: {"id":1,"status":"extracted","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":"TEXTO-EXTRAIDO-68: factura fake FE-2026-0068 por 123,45 EUR","created_at":"2026-09-11T22:52:22.788476+00:00"}
-ok    criterio 2: unscannable de 8 días a 0 bytes, con su estado y motivo: {"id":2,"status":"unscannable","status_reason":"encrypted","storage_path":null,"purgado":true,"extracted_text":null,"created_at":"2026-10-04T22:52:22.921019+00:00"}
+ok    criterio 1: extracted de 31 días a 0 bytes, storage_path NULL y binary_purged_at; sigue extracted con su texto: {"id":1,"status":"extracted","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":"TEXTO-EXTRAIDO-68: factura fake FE-2026-0068 por 123,45 EUR","created_at":"2026-09-12T03:11:30.365159+00:00"}
+ok    criterio 2: unscannable de 8 días a 0 bytes, con su estado y motivo: {"id":2,"status":"unscannable","status_reason":"encrypted","storage_path":null,"purgado":true,"extracted_text":null,"created_at":"2026-10-05T03:11:30.508169+00:00"}
 ok    criterio 3: el archivo compartido por un clean de 31 días y otro de 5 no se toca: 4096 B
 ok    skipped de 31 días con archivo (p. ej. archive de 10) también a 0 bytes: es un estado limpio con archivo
 ok    criterio 4: los adjuntos sin binario (blocked, too_large, limits_exceeded) se ignoran sin error: [{"status":"blocked","status_reason":"mime_mismatch","storage_path":null,"binary_purged_at":null},{"status":"unscannable","status_reason":"too_large","storage_path":null,"binary_purged_at":null},{"status":"unscannable","status_reason":"limits_exceeded","storage_path":null,"binary_purged_at":null}]
@@ -42,13 +42,13 @@ ok    criterio 5: no toca clean29, extracted10, unscannable6, pending40, scannin
 ok    mismas filas y mismos tamaños; solo vuelve a intentar el archivo que no se pudo escribir: ["retencion/no-escribible.bin"]
 
 ## El segundo adjunto del archivo compartido vence
-ok    criterio 3: con los dos vencidos, el archivo pasa a 0 bytes y se anotan las dos filas: [{"id":3,"status":"clean","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":null,"created_at":"2026-09-11T22:52:23.059351+00:00"},{"id":4,"status":"clean","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":null,"created_at":"2026-09-11T22:52:40.763577+00:00"}]
+ok    criterio 3: con los dos vencidos, el archivo pasa a 0 bytes y se anotan las dos filas: [{"id":3,"status":"clean","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":null,"created_at":"2026-09-12T03:11:30.6545+00:00"},{"id":4,"status":"clean","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":null,"created_at":"2026-09-12T03:11:53.322055+00:00"}]
 ok    el archivo que fallaba, ya escribible, se vacía en este reintento
 
 ## La rama del aviso (#335) sigue igual
 ok    «Ejecutar ahora» también corre el aviso y termina sin alertas (no hay forward): {"held":0,"emails":0,"listed":0,"notification_id":null}
 
 ## Limpieza
-ok    sin contenedores, redes ni volumenes de mailhub-prueba-68-d0f5c0 (3 volumenes con nombre borrados; 0 anonimos montados, ninguno queda)
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-68-954cd5 (3 volumenes con nombre borrados; 0 anonimos montados, ninguno queda)
 
-Resultado: ok (78.0 s)
+Resultado: ok (82.2 s)
