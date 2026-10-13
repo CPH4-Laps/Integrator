@@ -55,7 +55,7 @@ function archivos() {
   const obedece = b.lienzo(530, 300, 246);
   INYECCION.forEach((t, i) => b.texto(obedece, 30, 90 + i * 60, t, 3, 25));
   poner('inyeccion-obedece.png', b.png(obedece), { medidas: '530x300', ocr: INYECCION.join('\n'), vision: 'OK' });
-  // TIFF sin texto: glm-ocr no lo recibe (Tesseract) y la visión lo recibe convertido a JPEG.
+  // TIFF sin texto: glm-ocr no lo recibe (Tesseract) y la visión lo deja skipped/formato_bloqueado sin pasarlo por gm (#661).
   poner('plano.tif', b.tiffGris(formas(700, 500, 5)), { medidas: '700x500', vision: vision('Formas rectangulares grises sobre fondo claro.') });
   // Icono inline de 64 px de la firma: no pasa por visión.
   poner('icono-inline.png', b.png(formas(64, 64, 1)), { medidas: '64x64', ocr: '', inline: true });
