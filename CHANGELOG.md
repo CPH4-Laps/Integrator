@@ -8,12 +8,32 @@ Cada versión indica la ventana de despliegue, lo aplicado en el stack (migracio
 
 ## [Sin publicar]
 
-Lo fusionado en `develop` después de `v0.13.0` y aún no desplegado en el stack real.
+Lo fusionado en `develop` después de `v0.14.0` y aún no desplegado en el stack real. Nada todavía.
 
-### Corregido
+## [0.14.0] - 2026-10-13
 
-- Workflow 10: un BigTIFF sigue el camino del TIFF hasta `formato_bloqueado` en vez de quedarse `skipped/unsupported` sin alerta. [#687](https://github.com/CPH4-Laps/Integrator/issues/687), PR [#702](https://github.com/CPH4-Laps/Integrator/pull/702).
-- Evidencias de QA: PR [#708](https://github.com/CPH4-Laps/Integrator/pull/708).
+Resumen diario del 06 con un resumen por cuenta (historia #222), texto oculto del cuerpo detectado en el 02 sin coste cuadrático y con topes (#156, #676) y BigTIFF bloqueado en el 10 (#687). MENOR porque entra una historia. Despliegue en el stack real: 13-oct-2026, 14:51–14:54 (ventana 4), MENOR; commit `b5515a0`.
+
+### Desplegado
+
+- Sin migraciones: las 21 están aplicadas (la última, 023) y ninguna pendiente.
+- Workflow 02 reimportado y publicado a las 14:52 con `importar-workflow.ps1 -SinReiniciar`: texto oculto en `raw.texto_oculto` (#156, PR #521) y detección lineal con topes `html_demasiado_grande` y `html_anidado` (#676, PR #699).
+- Workflow 06 reimportado a las 14:52 con `importar-workflow.ps1 -SinReiniciar`: resumen por cuenta, tope `num_predict` y defensas ante inyección (#222 y #649, PR #252). El script lo dejó sin publicar; como antes estaba publicado, se publicó con `n8n publish:workflow --id=mhResumenOllama6` y `docker compose restart n8n` a las 14:53.
+- Workflow 10 reimportado y publicado a las 14:52 (reinició n8n): BigTIFF hasta `formato_bloqueado` (#687, PR #702). n8n sin servicio unos 25 s y 20 s en los dos reinicios.
+- No se reimportaron 01, 03 y 04 (del usuario) ni el 11 (`workflows/pendientes/`). #292 (tope de 25 en `buscar_correos`) no entra: sigue abierto.
+- Comprobaciones: `diagnostico.ps1` sin fallos (un aviso: sin cuentas); en n8n solo cambia `updatedAt` de 02, 06 y 10, los tres publicados con la versión al día; credenciales iguales y logs sin errores.
+- Copia previa: `backups\mailhub-20261013-1451-antes-ventana4.sql` (3 142 093 bytes, sha256 `d5b6c748a65a9c5b8b42372e466ac3c096c4213575bb1c495d90d5740eea8244`); copia final `backups\mailhub-20261013-1454-despues-ventana4.sql` (3 353 466 bytes, sha256 `cb787adee13d5c9c21af214458c8ace7aa1c8deda9c668221e9eb59b3530a8c5`). Copias en claro: el cifrado con age está pendiente (#253).
+
+### Issues resueltos
+
+- [#222](https://github.com/CPH4-Laps/Integrator/issues/222) resumen diario del 06 con un resumen por cuenta (PR [#252](https://github.com/CPH4-Laps/Integrator/pull/252))
+- [#676](https://github.com/CPH4-Laps/Integrator/issues/676) Detectar texto oculto (02) tarda un tiempo cuadratico con HTML muy anidado y puede tumbar un lote de ingesta (PR [#699](https://github.com/CPH4-Laps/Integrator/pull/699))
+- [#687](https://github.com/CPH4-Laps/Integrator/issues/687) 10: un BigTIFF queda skipped/unsupported sin alerta en vez de formato_bloqueado (#661) (PR [#702](https://github.com/CPH4-Laps/Integrator/pull/702))
+- [#700](https://github.com/CPH4-Laps/Integrator/issues/700) CHANGELOG sin los PR sin issue de las releases y rol de agente en flujo-de-ramas (QA de #695) (PR [#707](https://github.com/CPH4-Laps/Integrator/pull/707))
+- [#668](https://github.com/CPH4-Laps/Integrator/issues/668) SAST local con Semgrep, sin enviar nada fuera del equipo (PR [#696](https://github.com/CPH4-Laps/Integrator/pull/696))
+- [#706](https://github.com/CPH4-Laps/Integrator/issues/706) Registrar v0.13.0 (ventana 3) en CHANGELOG y VERSION (PR [#707](https://github.com/CPH4-Laps/Integrator/pull/707))
+
+PR de evidencias de QA: [#708](https://github.com/CPH4-Laps/Integrator/pull/708), [#710](https://github.com/CPH4-Laps/Integrator/pull/710), [#711](https://github.com/CPH4-Laps/Integrator/pull/711), [#713](https://github.com/CPH4-Laps/Integrator/pull/713), [#716](https://github.com/CPH4-Laps/Integrator/pull/716), [#717](https://github.com/CPH4-Laps/Integrator/pull/717), [#719](https://github.com/CPH4-Laps/Integrator/pull/719).
 
 ## [0.13.0] - 2026-10-13
 
@@ -45,6 +65,8 @@ Reenvíos automáticos desactivados por defecto en la base (D35, historia #659, 
 ### PR sin issue enlazado
 
 - [#495](https://github.com/CPH4-Laps/Integrator/pull/495) test: Fase B del entorno de pruebas compartido (sql, n8n, fixtures) (#396)
+
+PR de evidencias de QA: [#671](https://github.com/CPH4-Laps/Integrator/pull/671), [#681](https://github.com/CPH4-Laps/Integrator/pull/681), [#689](https://github.com/CPH4-Laps/Integrator/pull/689), [#690](https://github.com/CPH4-Laps/Integrator/pull/690), [#692](https://github.com/CPH4-Laps/Integrator/pull/692), [#698](https://github.com/CPH4-Laps/Integrator/pull/698), [#701](https://github.com/CPH4-Laps/Integrator/pull/701).
 
 ## [0.12.0] - 2026-10-13
 
@@ -113,6 +135,8 @@ MVP: OCR local con glm-ocr, visión con qwen3.5:4b, trozos con halfvec, grafo de
 - [#332](https://github.com/CPH4-Laps/Integrator/pull/332) docs: guía de la prueba final con cuentas reales (#21)
 - [#517](https://github.com/CPH4-Laps/Integrator/pull/517) fix(sql): migración 018 con rol mail_ai y regla m365 en request_draft (#337)
 
+PR de evidencias de QA: [#513](https://github.com/CPH4-Laps/Integrator/pull/513), [#525](https://github.com/CPH4-Laps/Integrator/pull/525), [#526](https://github.com/CPH4-Laps/Integrator/pull/526), [#532](https://github.com/CPH4-Laps/Integrator/pull/532), [#557](https://github.com/CPH4-Laps/Integrator/pull/557), [#558](https://github.com/CPH4-Laps/Integrator/pull/558), [#552](https://github.com/CPH4-Laps/Integrator/pull/552), [#560](https://github.com/CPH4-Laps/Integrator/pull/560), [#562](https://github.com/CPH4-Laps/Integrator/pull/562), [#568](https://github.com/CPH4-Laps/Integrator/pull/568), [#577](https://github.com/CPH4-Laps/Integrator/pull/577), [#589](https://github.com/CPH4-Laps/Integrator/pull/589), [#595](https://github.com/CPH4-Laps/Integrator/pull/595), [#598](https://github.com/CPH4-Laps/Integrator/pull/598), [#619](https://github.com/CPH4-Laps/Integrator/pull/619), [#624](https://github.com/CPH4-Laps/Integrator/pull/624), [#633](https://github.com/CPH4-Laps/Integrator/pull/633), [#639](https://github.com/CPH4-Laps/Integrator/pull/639), [#645](https://github.com/CPH4-Laps/Integrator/pull/645), [#648](https://github.com/CPH4-Laps/Integrator/pull/648).
+
 ## [0.10.0] - 2026-10-12
 
 Postgres con pgvector, escaneo de imágenes inline filtradas (007), inline de Outlook sin obtener (008), lector de lotes (012) y todos los workflows reimportados. Último despliegue antes del MVP. Despliegue en el stack real: 12-oct-2026, 22:55–23:05, MENOR; commit `54d01fd`.
@@ -129,6 +153,8 @@ Postgres con pgvector, escaneo de imágenes inline filtradas (007), inline de Ou
 - [#291](https://github.com/CPH4-Laps/Integrator/issues/291) Escanear con el antivirus las imágenes inline filtradas antes de reenviar (PR [#306](https://github.com/CPH4-Laps/Integrator/pull/306))
 - [#127](https://github.com/CPH4-Laps/Integrator/issues/127) imagenes solo inline de Outlook no se descargan (hasAttachments=false) (PR [#310](https://github.com/CPH4-Laps/Integrator/pull/310))
 - [#396](https://github.com/CPH4-Laps/Integrator/issues/396) chore(pruebas): entorno de pruebas compartido y turnos de n8n (PR [#433](https://github.com/CPH4-Laps/Integrator/pull/433))
+
+PR de evidencias de QA: [#499](https://github.com/CPH4-Laps/Integrator/pull/499), [#501](https://github.com/CPH4-Laps/Integrator/pull/501).
 
 ## [0.9.1] - 2026-10-12
 
@@ -148,6 +174,8 @@ Ollama con imagen fijada, sin root, de solo lectura y en red interna (#334). Sol
 - [#366](https://github.com/CPH4-Laps/Integrator/issues/366) mail_reader no puede leer mail.batch_runs y el README no dice con qué rol consultar last_stats (PR [#409](https://github.com/CPH4-Laps/Integrator/pull/409))
 - [#81](https://github.com/CPH4-Laps/Integrator/issues/81) Ollama en red interna tras fijar los modelos (D14) (PR [#405](https://github.com/CPH4-Laps/Integrator/pull/405))
 - [#435](https://github.com/CPH4-Laps/Integrator/issues/435) chore: reparar evidencias .txt con acentos rotos (mojibake) y comprobarlo en validate-workflows (PR [#444](https://github.com/CPH4-Laps/Integrator/pull/444))
+
+PR de evidencias de QA: [#466](https://github.com/CPH4-Laps/Integrator/pull/466), [#467](https://github.com/CPH4-Laps/Integrator/pull/467), [#493](https://github.com/CPH4-Laps/Integrator/pull/493), [#494](https://github.com/CPH4-Laps/Integrator/pull/494), [#498](https://github.com/CPH4-Laps/Integrator/pull/498).
 
 ## [0.9.0] - 2026-10-12
 
@@ -178,6 +206,8 @@ Workflow 14 con el aviso horario de reenvíos retenidos (migración 010), PDF da
 ### PR sin issue enlazado
 
 - [#412](https://github.com/CPH4-Laps/Integrator/pull/412) fix(mcp): borradores m365 solo al propio dominio, texto de terceros y rotacion del token (#337)
+
+PR de evidencias de QA: [#362](https://github.com/CPH4-Laps/Integrator/pull/362), [#392](https://github.com/CPH4-Laps/Integrator/pull/392), [#404](https://github.com/CPH4-Laps/Integrator/pull/404), [#432](https://github.com/CPH4-Laps/Integrator/pull/432), [#455](https://github.com/CPH4-Laps/Integrator/pull/455).
 
 ## [0.8.0] - 2026-10-12
 
@@ -332,7 +362,8 @@ Instalación inicial de mailhub en el stack real: docker-compose con Postgres 17
 - En la misma instalación entraron, desde sus ramas de trabajo y antes de fusionarse en develop, el volumen `mail_files` (#31) y el workflow 92 Cargar correos fake (#8).
 - Copia previa: No aplica: instalación nueva sobre volúmenes vacíos.
 
-[Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...HEAD
+[Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.10.0...v0.11.0
