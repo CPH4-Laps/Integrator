@@ -1,0 +1,38 @@
+# QA de PR #699 (#676), commit fe1afcf: node tests/ia/probar-676-texto-oculto.js (sin n8n)
+
+# #676: «Detectar texto oculto» de 02 (referencia 22bd3dc, tope 2000 ms por caso)
+
+## Misma salida que la referencia
+ok    fixtures, workflows y prompts del repo: 271 textos con la misma salida
+ok    5000 HTML aleatorios con la misma salida (peor caso 16.2 ms)
+
+## Salida segura
+ok    999 niveles: se analiza como siempre
+ok    1001 niveles: un único fragmento vacío html_demasiado_anidado (los fragmentos hallados antes del tope se descartan)
+ok    más de 2 MiB: html_demasiado_grande sin analizar
+ok    HTML sin texto oculto, vacío o sin etiquetas: raw sin texto_oculto
+
+## Tiempos
+| Caso | Tamaño | Ahora | Resultado ahora |
+| --- | --- | --- | --- |
+| <div> anidado 1000 niveles | 11 KiB | 4 ms | sin texto_oculto |
+| <div> anidado 10000 niveles | 107 KiB | 5 ms | html_demasiado_anidado |
+| <div> anidado 20000 niveles | 215 KiB | 5 ms | html_demasiado_anidado |
+| <div> anidado 50000 niveles | 537 KiB | 8 ms | html_demasiado_anidado |
+| <div> anidado 100000 niveles | 1074 KiB | 12 ms | html_demasiado_anidado |
+| <div> x 100 000 y </span> x 100 000 (cierres sin pareja) | 1172 KiB | 14 ms | html_demasiado_anidado |
+| HTML normal (~200 KB) | 200 KiB | 32 ms | display:none |
+| HTML normal grande (~1 MB, tabla de productos) | 1024 KiB | 161 ms | display:none |
+| <script sin cierre x 100 000 | 781 KiB | 9 ms | html_demasiado_anidado |
+| <!-- sin cierre x 100 000 | 391 KiB | 20 ms | sin texto_oculto |
+| <a  sin > x 300 000 | 879 KiB | 153 ms | sin texto_oculto |
+| <a " sin cierre de comillas x 200 000 | 781 KiB | 91 ms | sin texto_oculto |
+| <style> con @media sin { x 100 000 | 684 KiB | 6 ms | sin texto_oculto |
+| <style> con 500 000 caracteres sin llaves | 488 KiB | 4 ms | sin texto_oculto |
+| <style sin > ni cierre x 100 000 | 684 KiB | 74 ms | sin texto_oculto |
+| HTML de 3 MB (por encima del tope de tamaño) | 3072 KiB | 2 ms | html_demasiado_grande |
+ok    20 000 niveles en menos de 1 s (6 ms)
+ok    sin tope, 5 000 niveles: misma salida que la referencia (antes 116 ms, ahora 49 ms)
+ok    sin tope, 100 000 niveles: 308 ms
+
+Resultado: ok
