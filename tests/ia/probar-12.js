@@ -192,9 +192,9 @@ const pasos = {
   async preparar() {
     log(`# Prueba del workflow 12, la migracion 014 y la fase 12 de 13 (#85), entorno compartido${CON_MODELO ? ' (con --modelo)' : ''}`
       + `${REF ? `; 12 y la 014 de ${REF}` : ''}${SOLO ? `; solo ${SOLO.join(', ')}` : ''}`);
-    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
-    const lista = boot.match(/\$autoPublishIds = ((?:[^\n]*,[ \t]*\r?\n)*[^\n]*)/)?.[1] ?? '';
-    ok(lista.includes("'mhEmbeddings0012'"), 'bootstrap.ps1 publica mhEmbeddings0012 (13 lo llama como subworkflow)', lista.replace(/\s+/g, ' '));
+    const reglas = fs.readFileSync(path.join(RAIZ, 'scripts', 'publicar-workflows.ps1'), 'utf8');
+    const lista = reglas.match(/\$autoPublishIds = ((?:[^\n]*,[ \t]*\r?\n)*[^\n]*)/)?.[1] ?? '';
+    ok(lista.includes("'mhEmbeddings0012'"), 'publicar-workflows.ps1 (bootstrap.ps1 e importar-workflow.ps1) publica mhEmbeddings0012 (13 lo llama como subworkflow)', lista.replace(/\s+/g, ' '));
     const wf12 = JSON.parse(delRepo('workflows/12-embeddings.json'));
     const veces = JSON.stringify(wf12).split(URL_OLLAMA).length - 1;
     ok(veces === 1, `12 llama a ${URL_OLLAMA} en un solo sitio (nodo Config); la prueba lo cambia por http://${C.puente}:11434`, `${veces} veces`);
