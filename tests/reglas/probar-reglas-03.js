@@ -180,9 +180,9 @@ const phishing = desdeFixture(manifiesto.escenarios.find((e) => e.id === 'REGLA-
 r = reglas03(phishing.fila, phishing.senal, true);
 ok(JSON.stringify(r.tags) === JSON.stringify(['sospechoso-banco', 'historico']) && !r.notificaciones.length,
   'suplantación marcada como histórico: etiqueta sin alerta', JSON.stringify(r));
-const nuevas = wf.nodes.filter((n) => n.type === 'n8n-nodes-base.set' && n.name !== 'Acciones: reenvio-ejemplo');
-ok(nuevas.every((n) => n.parameters.assignments.assignments.find((a) => a.name === 'forward_to').value === '={{ [] }}'),
-  `ninguna regla reenvía (${nuevas.length} Set sin forward_to; reenvio-ejemplo es de #659)`);
+const acciones = wf.nodes.filter((n) => n.type === 'n8n-nodes-base.set');
+ok(acciones.length > 0 && acciones.every((n) => n.parameters.assignments.assignments.find((a) => a.name === 'forward_to').value === '={{ [] }}'),
+  `ninguna regla reenvía (${acciones.length} Set con forward_to vacío, también reenvio-ejemplo por D35)`);
 
 console.log(fallos ? `\n${fallos} fallo(s)` : '\nTodo en verde');
 process.exitCode = fallos ? 1 : 0;

@@ -367,7 +367,7 @@ Si tu `03` es anterior a #677, aplícalo desde la interfaz de n8n (<http://local
    - **Reglas del Switch `Clasificar`:** las salidas que añadiste tú, con sus condiciones, en la misma posición respecto a las de la fase A (gana la primera que coincide). Conecta cada una a su nodo `Acciones: ...`.
    - **Etiquetas de Gmail:** los IDs `Label_...` que tenías en `add_labels_gmail` de cada `Acciones: ...` (los IDs de sistema como `IMPORTANT` vienen ya en el archivo).
    - **Categorías de Outlook:** los nombres en `add_labels_outlook` de cada `Acciones: ...`.
-   - **Reenvíos:** `forward_to` de cada `Acciones: ...`. Hasta que se fusione #688, el `03` de `develop` aún trae `reenvio-ejemplo` con reenvío a `contabilidad@example.test`: **borra esa salida y su nodo, o deja su `forward_to` vacío**, antes de publicar. Las reglas de la fase A no reenvían.
+   - **Reenvíos:** **no los repongas**. El `03` de `develop` no reenvía en ninguna regla (#688, D35: `reenvio-ejemplo` tiene `forward_to` vacío). Si tu copia tenía direcciones en algún `forward_to` (por ejemplo `contabilidad@example.test` en `reenvio-ejemplo`, si tu `03` es anterior a #688), déjalas fuera: comprueba que todos los `forward_to` quedan en `[]`.
    - **Textos de alerta:** `notify` de cada `Acciones: ...` que hubieras cambiado.
    - **ID de `gmail_etiqueta_revisar`** en `Preparar datos`, si ya lo tenías (paso 5).
 5. **Etiqueta de Gmail (opcional):** crea en Gmail la etiqueta `Mailhub-revisar`, busca su ID (`Label_...`; por ejemplo con un nodo Gmail *Label > Get Many* en un workflow de prueba) y escríbelo en el nodo `Preparar datos`, en `"gmail_etiqueta_revisar": ""`. Anótalo también en `config/reglas-correo.json` si quieres conservarlo en tu copia del repo.
