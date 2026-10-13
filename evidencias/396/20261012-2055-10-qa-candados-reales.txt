@@ -1,0 +1,17 @@
+# Candados reales de C:\Code\Davi\turnos-prueba observados durante la QA (12-oct, hora local)
+
+## 20:30 - slot-2 escrito a mano por otro QA con el PID de un PowerShell ya terminado, mientras su prueba seguia
+PS> node tests/lib/entorno-compartido.js estado
+slot-1.txt: libre
+slot-2.txt: qa-mailhub pid 20736 desde 2026-10-13T01:28:57.8716194Z (huerfano: pid muerto)
+slot-3.txt: desarrollador-ia-4 pid 19984 desde 2026-10-13T01:29:22.4951629Z
+PS> Get-Process -Id 20736      -> no existe
+PS> docker ps                  -> mailhub-prueba-mig-fdcb8b68 Up 8 seconds   (la prueba de ese QA, #376, en marcha)
+=> turnos.js lo reclamaria en cuanto los 3 turnos estuvieran ocupados (criterio 6: PID muerto => se reclama), aunque su
+   duenio siga probando. El comportamiento es el pedido; el riesgo es el candado escrito a mano con un PID efimero.
+
+## 20:38 - slot-1 "restaurado" a mano por desarrollador-6 a nombre de QA, sin PID
+slot-1.txt: qa-mailhub-433 (restaurado por desarrollador-6: se reclamo por PID muerto mientras QA seguia probando) pid NaN desde 2026-10-13T01:38:50.1742242Z
+=> Era el candado que dejo el primer intento abortado de QA (ver 07): la reclamacion por PID muerto fue correcta (QA ya no
+   probaba). Restaurado sin PID, habria bloqueado un turno 45 min sin uso; QA (su titular) lo borro y tomo un turno real
+   con el envoltorio.
