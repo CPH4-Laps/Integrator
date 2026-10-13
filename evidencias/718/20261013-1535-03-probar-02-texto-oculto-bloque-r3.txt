@@ -1,0 +1,31 @@
+# #156: 02 «Detectar texto oculto» de punta a punta (entorno compartido, sin stack real ni Ollama)
+ok    02 de la rama con el nodo; variante «antes» sin él
+base t_156_antes_4f09bc58 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.0 s
+n8n de prueba mailhub-pruebas-n8n-dd12fac2 listo en 19.2 s, respondio en 8.8 s e importo en 10.3 s (bloque, 2 arranques de la CLI, 2.0 s esperando la publicacion) (slot-1.txt heredado)
+ok    antes: 92 carga el corpus fake por 02, 08 y 03 (10.6 s)
+base t_156_ahora_0dfd0120 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.3 s
+n8n de prueba mailhub-pruebas-n8n-0bb04a1f listo en 20.0 s, respondio en 10.0 s e importo en 9.9 s (bloque, 2 arranques de la CLI, 2.0 s esperando la publicacion) (slot-1.txt heredado)
+ok    ahora: 92 carga el corpus fake por 02, 08 y 03 (10.6 s)
+
+## Mismo resultado salvo raw.texto_oculto
+ok    adjuntos: hay filas (64)
+ok    adjuntos: iguales con y sin el nodo (64 filas)
+ok    partes: hay filas (23)
+ok    partes: iguales con y sin el nodo (23 filas)
+ok    acciones: hay filas (10)
+ok    acciones: iguales con y sin el nodo (10 filas)
+ok    correos: 63 en las dos cargas
+ok    correos: body_text, snippet, labels, raw y el resto de columnas iguales, salvo raw.texto_oculto
+ok    antes: ningún correo con raw.texto_oculto
+
+## raw.texto_oculto en la base
+      Verifica tu cuenta hoy: ["display:none","display:none"]
+ok    HTML-OCULTO-01: raw.texto_oculto con sus 2 fragmentos display:none
+ok    HTML-OCULTO-01: body_text guardado sin cambios (con el texto oculto)
+ok    solo HTML-OCULTO-01 tiene texto oculto en el corpus (1)
+
+## 11 «Construir entrada» con la fila de la base
+ok    el prompt no lleva el texto oculto y sí el visible
+ok    señales de entrada: texto_oculto y caracteres_ancho_cero
+
+Resultado: ok (72.6 s)
