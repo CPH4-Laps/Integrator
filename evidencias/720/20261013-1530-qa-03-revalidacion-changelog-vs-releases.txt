@@ -1,0 +1,86 @@
+Revalidación del PR #722 (Closes #720 y #726) tras la corrección de #726.
+Head 9fdebb8, rebasado sobre develop 7d0f21d. Head validado en la ronda anterior: 163e00e.
+CHANGELOG.md del head comparado con:
+- git log v0.14.1..origin/develop;
+- las notas de las releases v0.1.0 a v0.14.1 (gh api repos/CPH4-Laps/Integrator/releases);
+- CHANGELOG.md de 6c3464d (secciones 0.1.0 a 0.13.0) y de 163e00e (secciones 0.14.0 y 0.14.1).
+
+$ git diff --stat 163e00e 9fdebb8 -- CHANGELOG.md VERSION
+ CHANGELOG.md | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+== [Sin publicar] frente a git log v0.14.1..origin/develop ==
+7d0f21d test(qa): evidencias de QA del PR #722 (#720) (#725)
+2fd7caa test(qa): evidencias de la tercera ronda de QA del PR #683 (#677, #715) (#723)
+024c885 feat(reglas): fase A de reglas de correo, solo etiquetar (#677) (#683)
+PR en git log: [683,723,725]
+PR en [Sin publicar]: [683,723,725]; issues: [677]
+[Sin publicar] CUBRE todos los PR fusionados tras v0.14.1
+
+== Etiquetas y Latest ==
+v0.13.0 -> 9ac7d08
+v0.14.0 -> b5515a0
+v0.14.1 -> 6c3464d
+v0.13.0 ancestro de v0.14.0: sí
+v0.14.0 ancestro de v0.14.1: sí
+v0.14.1 ancestro de origin/develop: sí
+Latest: v0.14.1
+
+== Por versión: CHANGELOG (head 9fdebb8) vs release ==
+v0.1.0: issues 0/0; PR sin issue []; evidencias [] -> OK
+v0.2.0: issues 20/20; PR sin issue [149]; evidencias [] -> OK
+v0.3.0: issues 8/8; PR sin issue []; evidencias [] -> OK
+v0.4.0: issues 4/4; PR sin issue []; evidencias [] -> OK
+v0.5.0: issues 4/4; PR sin issue []; evidencias [] -> OK
+v0.6.0: issues 5/5; PR sin issue []; evidencias [] -> OK
+v0.7.0: issues 1/1; PR sin issue []; evidencias [] -> OK
+v0.8.0: issues 4/4; PR sin issue []; evidencias [] -> OK
+v0.9.0: issues 12/12; PR sin issue [412]; evidencias [362,392,404,432,455] -> OK
+v0.9.1: issues 6/6; PR sin issue []; evidencias [466,467,493,494,498] -> OK
+v0.10.0: issues 3/3; PR sin issue []; evidencias [499,501] -> OK
+v0.11.0: issues 24/24; PR sin issue [332,517]; evidencias [513,525,526,532,552,557,558,560,562,568,577,589,595,598,619,624,633,639,645,648] -> OK
+v0.12.0: issues 6/6; PR sin issue [531]; evidencias [] -> OK
+   Desplegado 4/4 literal; resumen igual; nota de copias changelog=true release=true
+v0.13.0: issues 12/12; PR sin issue [495]; evidencias [671,681,689,690,692,698,701] -> OK
+   Desplegado 5/5 literal; resumen igual; nota de copias changelog=true release=true
+v0.14.0: issues 6/6; PR sin issue []; evidencias [708,710,711,713,716,717,719] -> OK
+   Desplegado 7/7 literal; resumen igual; nota de copias changelog=true release=true
+v0.14.1: issues 1/1; PR sin issue []; evidencias [] -> OK
+   Desplegado 4/4 literal; resumen igual; nota de copias changelog=true release=true
+Nota esperada: «Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).»
+
+== 0.14.0 y 0.14.1 frente al head validado antes (163e00e), quitando solo la frase de copias ==
+0.14.0: igual
+0.14.1: igual
+
+== Secciones 0.1.0–0.13.0 frente a 6c3464d (quitando línea de evidencias y frase de copias) ==
+Secciones con otros cambios: 0
+
+== Menciones prohibidas (CHANGELOG.md, VERSION) ==
+CHANGELOG.md .sql.age / age / cifrad: 2
+  224: - [#90](https://github.com/CPH4-Laps/Integrator/issues/90) ¿hace falta Apache AGE o Neo4j para el grafo de entidades? (PR [#403](https://github.com/CP
+  364: - [#16](https://github.com/CPH4-Laps/Integrator/issues/16) Office, ZIP, cifrados, archivo grande y MZ disfrazado (PR [#147](https://github.com/CPH4-La
+CHANGELOG.md D34: 0
+CHANGELOG.md Cursor/agentes: 1
+  53: - [#700](https://github.com/CPH4-Laps/Integrator/issues/700) CHANGELOG sin los PR sin issue de las releases y rol de agente en flujo-de-ramas (QA de #
+VERSION .sql.age / age / cifrad: 0
+VERSION D34: 0
+VERSION Cursor/agentes: 0
+(cifrad/age aceptable solo dentro de la nota «decidió no cifrarlas» y del texto original de 0.11.0 o anteriores si existiera)
+
+VERSION = 0.14.1
+Enlaces:
+  [Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.1...HEAD
+  [0.14.1]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.0...v0.14.1
+  [0.14.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...v0.14.0
+  [0.13.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...v0.13.0
+
+Fallos: 0
+
+Las 2 coincidencias de "age/cifrad" son títulos de issues antiguos (#90 "Apache AGE", #16 "cifrados"),
+no la nota de copias. Sin coincidencias de .sql.age ni D34.
+Mensajes de commit del PR (git log origin/develop..HEAD): 0 coincidencias de .sql.age, age, D34, cifrad, cursor o agente.
+$ git log --format="%h %s" origin/develop..HEAD
+9fdebb8 fix(changelog): [Sin publicar] con #677 y copias en claro desde 0.12.0 (#726)
+e621092 chore: v0.14.1 desplegada en el stack real en CHANGELOG y VERSION (#720)
+a3b2335 chore: v0.14.0 desplegada en el stack real en CHANGELOG y VERSION (#720)
