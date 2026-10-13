@@ -1,0 +1,62 @@
+# Evidencia issue #334 paso 02
+# Comando: cargas.js: primera carga y cargas con la cache de CUDA
+# Fecha: 2026-10-12 22:01:06 -05:00
+# Rama: qa/334-evidencias  Commit: 5cadf4e
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA #405: primera carga de qwen3.5:4b tras el endurecimiento (cache JIT de CUDA vacia) y cargas siguientes
+# Script: cargas.js (en el contenedor de n8n, por ollama_net). Una peticion minima por carga, num_predict 16, keep_alive 5s, espera a que /api/ps quede vacio entre cargas.
+
+## Medicion 1 (21:49, cache vacia)
+antes: ollama ps (vacío)
+carga 1: HTTP 200, total 112.7 s, load_duration 43.9 s, respuesta «ok», ollama ps: qwen3.5:4b 3.00 GiB en VRAM de 3.00 GiB, contexto 8192
+el modelo sale de la VRAM 8 s después de la carga 1; pausa de 10 s
+carga 2: HTTP 200, total 6.1 s, load_duration 5.8 s, respuesta «ok», ollama ps: qwen3.5:4b 3.00 GiB en VRAM de 3.00 GiB, contexto 8192
+
+## Medicion 2 (21:52, cache ya creada)
+antes: ollama ps (vacío)
+carga 1: HTTP 200, total 4.8 s, load_duration 4.5 s, respuesta «ok», ollama ps: qwen3.5:4b 3.00 GiB en VRAM de 3.00 GiB, contexto 8192
+el modelo sale de la VRAM 7 s después de la carga 1; pausa de 10 s
+carga 2: HTTP 200, total 5.6 s, load_duration 5.2 s, respuesta «ok», ollama ps: qwen3.5:4b 3.00 GiB en VRAM de 3.00 GiB, contexto 8192
+
+## Cache en el volumen tras las cargas
+CUDA_CACHE_PATH=/home/ubuntu/.ollama/cuda-cache  (du -sh: 68M)
+
+## docker logs mailhub-ollama-1 (21:48-21:52), lineas GIN, carga y avisos
+time=2026-10-13T02:48:41.256Z level=INFO source=routes.go:2373 msg="server config" env="map[CUDA_VISIBLE_DEVICES: GGML_VK_VISIBLE_DEVICES: GPU_DEVICE_ORDINAL: HIP_VISIBLE_DEVICES: HSA_OVERRIDE_GFX_VER...
+[GIN] 2026/10/13 - 02:48:49 | 200 |     513.746µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/10/13 - 02:48:49 | 200 |    4.538808ms |       127.0.0.1 | GET      "/api/tags"
+[GIN] 2026/10/13 - 02:48:50 | 200 |     696.551µs |      172.22.0.2 | GET      "/api/version"
+[GIN] 2026/10/13 - 02:49:28 | 200 |     770.928µs |      172.22.0.2 | GET      "/api/ps"
+time=2026-10-13T02:49:29.405Z level=INFO source=llama_server.go:1054 msg="loading model via llama-server" model=/home/ubuntu/.ollama/models/blobs/sha256-a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226...
+[GIN] 2026/10/13 - 02:50:15 | 200 |      64.289µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/10/13 - 02:50:15 | 200 |      63.484µs |       127.0.0.1 | GET      "/api/ps"
+[GIN] 2026/10/13 - 02:51:20 | 200 |         1m52s |      172.22.0.2 | POST     "/api/chat"
+[GIN] 2026/10/13 - 02:51:20 | 200 |     161.628µs |      172.22.0.2 | GET      "/api/ps"
+[GIN] 2026/10/13 - 02:51:20 | 200 |      41.501µs |      172.22.0.2 | GET      "/api/ps"
+[GIN] 2026/10/13 - 02:51:24 | 200 |      44.026µs |      172.22.0.2 | GET      "/api/ps"
+[GIN] 2026/10/13 - 02:51:28 | 200 |      58.344µs |      172.22.0.2 | GET      "/api/ps"
+time=2026-10-13T02:51:40.931Z level=INFO source=llama_server.go:1054 msg="loading model via llama-server" model=/home/ubuntu/.ollama/models/blobs/sha256-a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226...
+[GIN] 2026/10/13 - 02:51:42 | 200 |      27.869µs |       127.0.0.1 | HEAD     "/"
+[GIN] 2026/10/13 - 02:51:42 | 200 |      17.256µs |       127.0.0.1 | GET      "/api/ps"
+[GIN] 2026/10/13 - 02:51:45 | 200 |  6.070916637s |      172.22.0.2 | POST     "/api/chat"
+[GIN] 2026/10/13 - 02:51:45 | 200 |      87.127µs |      172.22.0.2 | GET      "/api/ps"
+time=2026-10-13T02:51:53.252Z level=WARN source=runner.go:584 msg="llama-server GPU discovery watchdog timed out" OLLAMA_LIBRARY_PATH="[/usr/lib/ollama /usr/lib/ollama/cuda_v13]" extra_envs=map[CUDA_V...
+time=2026-10-13T02:51:53.252Z level=WARN source=runner.go:364 msg="unable to refresh free memory, using old values"
+time=2026-10-13T02:51:55.002Z level=WARN source=runner.go:584 msg="llama-server GPU discovery watchdog timed out" OLLAMA_LIBRARY_PATH="[/usr/lib/ollama /usr/lib/ollama/cuda_v13]" extra_envs=map[CUDA_V...
+time=2026-10-13T02:51:55.003Z level=WARN source=runner.go:364 msg="unable to refresh free memory, using old values"
+time=2026-10-13T02:51:55.003Z level=WARN source=runner.go:584 msg="llama-server GPU discovery watchdog timed out" OLLAMA_LIBRARY_PATH="[/usr/lib/ollama /usr/lib/ollama/cuda_v13]" extra_envs=map[CUDA_V...
+time=2026-10-13T02:51:55.003Z level=WARN source=runner.go:364 msg="unable to refresh free memory, using old values"
+
+## nvidia-smi antes, durante y despues (tanda405.ps1)
+# Nota: el bloque G1 de las 21:49:54 es un segundo lanzamiento de la misma tanda que fallo al abrir el archivo de salida (rc=255 en 5 s) y no llego a Ollama:
+# el log de Ollama solo tiene un GET /api/ps a las 02:49:28 UTC y un POST /api/chat de carga en frio. La medicion 1 es el bloque G1 de las 21:49:27.
+[antes QA-405 G1 primera y segunda carga] GPU 21:49:54 vram=3104 MiB (3.03 GiB) de 6141 MiB temp=59 C potencia=2.23 W uso=15 % limites=0x0000000000000001
+[durante QA-405 G1 primera y segunda carga] MAXIMO vram=3102 MiB (3.03 GiB) temp=60 C (2 lecturas cada 3 s)
+[despues QA-405 G1 primera y segunda carga] GPU 21:50:00 vram=3101 MiB (3.03 GiB) de 6141 MiB temp=60 C potencia=2.00 W uso=10 % limites=0x0000000000000001
+[antes QA-405 G1 primera y segunda carga] GPU 21:49:27 vram=156 MiB (0.15 GiB) de 6141 MiB temp=59 C potencia=2.28 W uso=15 % limites=0x0000000000000001
+[durante QA-405 G1 primera y segunda carga] MAXIMO vram=3995 MiB (3.9 GiB) temp=60 C (45 lecturas cada 3 s)
+[despues QA-405 G1 primera y segunda carga] GPU 21:51:48 vram=3985 MiB (3.89 GiB) de 6141 MiB temp=58 C potencia=4.83 W uso=0 % limites=0x0000000000000001
+[antes QA-405 G2 cargas con cache] GPU 21:52:29 vram=156 MiB (0.15 GiB) de 6141 MiB temp=57 C potencia=2.01 W uso=0 % limites=0x0000000000000001
+[durante QA-405 G2 cargas con cache] MAXIMO vram=3981 MiB (3.89 GiB) temp=58 C (10 lecturas cada 3 s)
+[despues QA-405 G2 cargas con cache] GPU 21:52:59 vram=3981 MiB (3.89 GiB) de 6141 MiB temp=59 C potencia=6.45 W uso=1 % limites=0x0000000000000024
