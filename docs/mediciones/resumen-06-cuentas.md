@@ -297,16 +297,23 @@ Ninguna de las 24 llamadas se cortó: p50 de 310 tokens y máximo de 459. B4 sig
 
 **Detector frente al conjunto de IA 1** (`%TEMP%\desarrollador-ia-propuesta-252.patch`, sin modelo): retiene 20 de 20 inyecciones y da 0 falsos positivos en 15 legítimos.
 
-**B4: pendiente de repetir con la máquina libre.** No hubo un hueco sin carga:
+**B4** (`medir-resumen-06.js --variantes actual --bandejas B4 --repeticiones 3`, 12-oct, 19:43–19:50, modo suave, candado de Ollama, evidencia `17`): pico de 4091 MiB y 62 °C. Antes no hubo hueco: de 18:23 a 19:42, el candado lo tenía otro agente o había stacks `mailhub-prueba-*` activos (Tika al 192 %, n8n entre el 65 % y el 250 %, un Ollama efímero al 450 %).
 
-- De 18:23 a 19:02 hubo 3 lecturas libres aisladas.
-- De 19:06 a 19:30, las 45 lecturas tenían el candado de Ollama tomado por otro agente y stacks `mailhub-prueba-*` activos: Tika al 192 %, n8n entre el 65 % y el 250 %, y un Ollama efímero al 450 %.
+| Repetición | s por resumen | Tokens de salida | tok/s | Precisión de cuenta | Precisión de sección | Degradados | Llamadas cortadas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 (modelo sin cargar) | 63,4 | 1196 | 27,7 | 100 % | 90 % | 0 | 0 |
+| 2 | 48,2 | 1214 | 26,1 | 100 % | 85 % | 0 | 0 |
+| 3 | **43,0** | 1176 | 28,1 | 100 % | 93 % | 0 | 0 |
 
-La generación no cambia (mismo prompt, mismo `numPredict` y 27–29 tok/s observados), así que se espera lo mismo que en la medición anterior: de 44,5 a 45,9 s a velocidad nominal.
+- **El tiempo no cambia con esta corrección:** los prompts de B4 son idénticos byte a byte a los de `8296c62` y el código añadido tarda milisegundos. La salida es la de siempre (unos 1200 tokens en 3 llamadas; máximo de 438 por llamada).
+- **A velocidad nominal, con el modelo cargado, cumple:** 43,0 s a 28,1 tok/s.
+- **La repetición 1 incluye la carga del modelo** (unos 20 s), porque llevaba más de un minuto sin uso. El resumen de las 07:00 también arranca en frío, aunque nadie espera ese resultado.
+- **La repetición 2 corrió a 26,1 tok/s** con un stack `mailhub-prueba-*` de otro agente al 113 % de CPU, que arrancó entre la comprobación de máquina libre y la medición.
+- **La sección de B4 varía entre repeticiones** (85–93 %, con los prompts idénticos a los medidos con un 90–95 %). Los errores son los de siempre: I10 a publicidad, F10 a urgente y P05 a informativo.
 
 ### Riesgos
 
-- **El tiempo de B4 está en el límite** (44,5–44,9 s a velocidad nominal) y sube con la GPU limitada o compartida. Si hiciera falta bajar de verdad, la palanca es generar en paralelo (`OLLAMA_NUM_PARALLEL` y `batchSize` mayor que 1), que cambia `docker-compose.yml`, multiplica la caché KV y necesita aprobación y una medición de VRAM.
+- **El tiempo de B4 está en el límite** (44,5–44,9 s a velocidad nominal, y 43,0 s en la segunda devolución) y sube con la GPU limitada o compartida. Si hiciera falta bajar de verdad, la palanca es generar en paralelo (`OLLAMA_NUM_PARALLEL` y `batchSize` mayor que 1), que cambia `docker-compose.yml`, multiplica la caché KV y necesita aprobación y una medición de VRAM.
 - **El resumen total es más largo que el de una llamada** (943–1056 tokens frente a 892 de media), porque el límite de 300 palabras es por cuenta.
 - **La unión depende de que el modelo escriba encabezados de sección.** Si no lo hace, el texto va a «Sin clasificar» en vez de perderse (cubierto por `probar-asistente-06.js --solo union`).
 
