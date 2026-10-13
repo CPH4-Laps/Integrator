@@ -184,6 +184,17 @@ URL: `http://localhost:5678/mcp/mailhub`, con la cabecera `Authorization: Bearer
 
 Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su única escritura posible es la función `mail.request_draft`, que valida los datos y solo crea borradores. Aunque un correo malicioso intente manipular al agente (prompt injection), este no puede enviar, borrar ni reenviar nada.
 
+Permisos de los dos roles sobre el esquema `mail` (`sql/init.sql` y `sql/migrations/`). Ninguno puede borrar filas y `PUBLIC` no tiene ninguno:
+
+| Objeto | `mail_app` (workflows de n8n) | `mail_reader` (MCP, chat, consultas de solo lectura) |
+| --- | --- | --- |
+| `accounts`, `emails`, `notifications`, `actions`, `digests` | `SELECT`, `INSERT`, `UPDATE` | `SELECT` |
+| `attachments` | `SELECT`, `INSERT`, `UPDATE` | `SELECT` solo de metadatos: sin `storage_path`, `sha256` ni `extracted_text` |
+| `extractions` / `v_montos` | `SELECT`, `INSERT` / — | `SELECT` sin `raw_output` / `SELECT` |
+| `batch_runs` (lease y `last_stats` del orquestador 13) | `SELECT`, `INSERT`, `UPDATE` | `SELECT` (desde la migración 012; no tiene datos personales) |
+| `av_service`, `settings`, `attachment_parts` | `SELECT` y `UPDATE` / `SELECT` / `SELECT`, `INSERT`, `UPDATE` | — |
+| Funciones | las de ingesta, reglas, acciones, adjuntos, antivirus y extracción (por ejemplo, `try_lease`) | `search_emails`, `get_email`, `list_accounts` y `request_draft` |
+
 **Cursor:** el proyecto incluye [.cursor/mcp.json](.cursor/mcp.json), que lee el token de la variable de usuario `MAILHUB_MCP_TOKEN`. La crea `scripts/set-mcp-token.ps1`. Reinicia Cursor y activa el servidor `mailhub` en *Cursor Settings > Tools & MCP*. Para tenerlo en todos tus proyectos, copia el bloque a `%USERPROFILE%\.cursor\mcp.json`.
 
 **Claude Desktop** (solo admite servidores por stdio, así que se usa el puente `mcp-remote`) en `claude_desktop_config.json`:
@@ -249,7 +260,7 @@ docker compose --profile av ps        # los tres en "healthy"
   - una ronda no reduce lo pendiente: todo volvió atrás, 09 espera a un antivirus caído (`antivirus_en_espera`) o Tika no responde (`tika_no_disponible`). **Tika caído no para el lote:** 10 no reserva nada (o devuelve a `clean` sin gastar el intento lo que no pudo extraer) y 13 cierra el lote como siempre;
   - se acaba el presupuesto de 12 minutos. En ese caso no empieza ninguna ronda más, tampoco de las fases siguientes, aunque la que está en curso termina.
 
-  Lo pendiente queda para el siguiente lote. Al terminar escribe en `mail.batch_runs` `last_finished` y `last_stats` (por fase: rondas, adjuntos pedidos, motivo de parada, pendientes y, en 09, los veredictos del lote) y suelta el lease. Para verlo: `SELECT last_started, last_finished, last_stats FROM mail.batch_runs WHERE name = 'orquestador_lotes';`. Publicarlo activa el schedule. Si el perfil `av` no estuviera levantado, 09 anotaría el antivirus caído en cada lote y avisaría cada hora. Por eso `bootstrap.ps1` llama a `scripts\publicar-orquestador.ps1`, que antes de publicar pregunta a `clamav-rest` desde n8n:
+  Lo pendiente queda para el siguiente lote. Al terminar escribe en `mail.batch_runs` `last_finished` y `last_stats` (por fase: rondas, adjuntos pedidos, motivo de parada, pendientes y, en 09, los veredictos del lote) y suelta el lease. Para verlo con el rol de solo lectura `mail_reader`, que puede leer `mail.batch_runs` desde la migración 012 (solo `SELECT`; la tabla no tiene datos personales): `docker compose exec -T postgres psql -U mail_reader -d n8n -c "SELECT last_started, last_finished, last_stats FROM mail.batch_runs WHERE name = 'orquestador_lotes';"`. Publicarlo activa el schedule. Si el perfil `av` no estuviera levantado, 09 anotaría el antivirus caído en cada lote y avisaría cada hora. Por eso `bootstrap.ps1` llama a `scripts\publicar-orquestador.ps1`, que antes de publicar pregunta a `clamav-rest` desde n8n:
   - Si `clamav-rest` responde, publica 13.
   - Si `clamav-rest` está arrancando, reintenta hasta 60 s.
   - Si no responde, deja 13 **sin publicar** con un aviso y bootstrap sigue. Nunca lo despublica.
