@@ -215,7 +215,8 @@ Permisos de los dos roles sobre el esquema `mail` (`sql/init.sql` y `sql/migrati
 | `extractions` / `v_montos` | `SELECT`, `INSERT` / — | `SELECT` sin `raw_output` / `SELECT` |
 | `batch_runs` (lease y `last_stats` del orquestador 13) | `SELECT`, `INSERT`, `UPDATE` | `SELECT` (desde la migración 012; no tiene datos personales) |
 | `av_service`, `settings`, `attachment_parts` | `SELECT` y `UPDATE` / `SELECT` / `SELECT`, `INSERT`, `UPDATE` | — |
-| Funciones | las de ingesta, reglas, acciones, adjuntos, antivirus y extracción (por ejemplo, `try_lease`) | `search_emails`, `get_email`, `list_accounts` y `request_draft` |
+| `chunks` (trozos y embeddings, migración 003) | `SELECT`, `INSERT`, `DELETE` | — (solo mediante `search_hybrid`, sin el embedding) |
+| Funciones | las de ingesta, reglas, acciones, adjuntos, antivirus y extracción (por ejemplo, `try_lease`), `embedding_pending` y `search_hybrid` | `search_emails`, `get_email`, `list_accounts`, `request_draft` y `search_hybrid` (búsqueda híbrida, migración 020; la herramienta MCP es #87) |
 
 **Cursor:** el proyecto incluye [.cursor/mcp.json](.cursor/mcp.json), que lee el token de la variable de usuario `MAILHUB_MCP_TOKEN`. La crea `scripts/set-mcp-token.ps1`. Reinicia Cursor y activa el servidor `mailhub` en *Cursor Settings > Tools & MCP*. Para tenerlo en todos tus proyectos, copia el bloque a `%USERPROFILE%\.cursor\mcp.json`.
 

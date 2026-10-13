@@ -320,6 +320,12 @@ GRANT SELECT ON mail.extractions, mail.v_montos TO mail_reader;
 
 ### 3.3 Migración 003 — pgvector (Fase 4)
 
+**[V] Implementado** en la 003 (#84, `halfvec(1024)`), la 014 (#85, lo pendiente de vectorizar) y la 020 (#86). La
+búsqueda no es `mail.search_semantic` sino `mail.search_hybrid(p jsonb)`: HNSW + texto completo en español sin
+acentos + códigos exactos, combinados con RRF (k = 60), con `hnsw.iterative_scan = relaxed_order` para los filtros.
+Detalle en [docs/postgres-pgvector.md](postgres-pgvector.md#la-migración-020-búsqueda-híbrida-mailsearch_hybrid).
+El borrador de abajo se conserva como referencia del diseño inicial.
+
 ```sql
 -- 003-pgvector.sql  (BORRADOR; requiere la imagen con pgvector, ver 3.4)
 CREATE EXTENSION IF NOT EXISTS vector;
