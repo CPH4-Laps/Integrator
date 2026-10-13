@@ -5,8 +5,9 @@
 .DESCRIPTION
   Como mucho 3 pruebas con n8n a la vez en toda la maquina: candados C:\Code\Davi\turnos-prueba\slot-1..3.txt con el
   agente, el PID y la hora (tests/lib/turnos.js). Con max-turnos.txt en esa carpeta puede haber turnos extra
-  (slot-4...), que solo se dan con memoria libre en la VM de Docker y sin OOM recientes (#587). Un candado de este envoltorio se reclama si pasa de 45 minutos o
-  su PID murio; uno escrito a mano, solo por antiguedad. Funciona tambien con la salida redirigida (2>&1, *>).
+  (slot-4...), que solo se dan con memoria libre en la VM de Docker y sin OOM recientes (#587). Mientras dura el turno, un vigilante renueva la hora del
+  candado cada minuto (#588): solo se reclama si su PID murio o si el latido lleva 10 minutos parado, nunca por lo que
+  dure la prueba. Uno escrito a mano, o de un turnos.js anterior sin latido, caduca a los 45 minutos. Funciona tambien con la salida redirigida (2>&1, *>).
   Sirve para envolver las pruebas actuales sin cambiarlas. El turno se libera aunque el comando falle o se
   interrumpa con Ctrl+C, y el script devuelve el codigo de salida del comando. Si el comando pide turno por su
   cuenta (tests/lib/entorno-compartido.js), reutiliza este en lugar de pedir otro.
