@@ -198,6 +198,10 @@ Van al final del catálogo, así no cambian la fecha ni el `sha256` de los anter
 | `REGLA-PHISHING-09` | gmail | Remitente sin `@` (el dominio del banco a secas) y el nombre del banco. | banco-sospechoso | — (`sospechoso-banco` y alerta) |
 | `REGLA-PHISHING-10` | outlook | Remitente vacío con el nombre del banco: `02` descarta el nombre sin dirección. | ninguna | — (nunca `banco`) |
 | `REGLA-BANCO-03` | gmail | Dominio exacto del banco con MAYÚSCULAS y punto final. | banco | — (solo `banco`) |
+| `REGLA-PHISHING-11` | gmail | Marca como único trozo del dominio, sin TLD (`avisos@bancoficticio`, #715). | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-12` | outlook | Punycode en ASCII sin TLD (`xn--bncoficticio-cbb`). | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-13` | m365 | Marca sin TLD en MAYÚSCULAS y con punto final. | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-14` | gmail | Homoglifo cirílico sin TLD. | banco-sospechoso | — (`sospechoso-banco` y alerta, con el dominio en ASCII) |
 
 ### Con adjuntos (HU #13)
 

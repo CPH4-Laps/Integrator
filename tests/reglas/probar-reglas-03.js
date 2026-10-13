@@ -130,6 +130,25 @@ const casos = [
   ['parte local entre comillas con el dominio del banco y otro dominio detrás', { from_addr: '"avisos@bancoficticio.example.test"@otro.example.test' }, 'banco-sospechoso'],
   ['dominio con espacio', { from_addr: 'avisos@bancoficticio .example.test' }, 'banco-sospechoso'],
   ['parte local vacía', { from_addr: '@bancoficticio.example.test' }, 'banco-sospechoso'],
+  // #715: el último trozo solo se descarta si es un TLD conocido; sin TLD, o con la marca de TLD, también alerta.
+  ['marca sin TLD (avisos@davivienda)', { from_addr: 'avisos@davivienda' }, 'banco-sospechoso'],
+  ['marca de 5 letras sin TLD (avisos@nequi)', { from_addr: 'avisos@nequi' }, 'banco-sospechoso'],
+  ['marca como TLD bajo otro subdominio (seguridad.davivienda)', { from_addr: 'avisos@seguridad.davivienda' }, 'banco-sospechoso'],
+  ['marca de 5 letras como TLD (mail.nequi)', { from_addr: 'avisos@mail.nequi' }, 'banco-sospechoso'],
+  ['punycode ASCII sin TLD (xn--dvivienda-7fg)', { from_addr: 'avisos@xn--dvivienda-7fg' }, 'banco-sospechoso'],
+  ['marca sin TLD y guion final (davivienda-)', { from_addr: 'avisos@davivienda-' }, 'banco-sospechoso'],
+  ['marca sin TLD en MAYÚSCULAS y punto final', { from_addr: 'AVISOS@DAVIVIENDA.' }, 'banco-sospechoso'],
+  ['marca como TLD con mayúsculas y punto final', { from_addr: 'Avisos@Seguridad.Davivienda.' }, 'banco-sospechoso'],
+  ['cirílico sin TLD (dаvivienda)', { from_addr: 'avisos@d\u0430vivienda' }, 'banco-sospechoso'],
+  ['cirílico como TLD (mail.nеqui)', { from_addr: 'avisos@mail.n\u0435qui' }, 'banco-sospechoso'],
+  ['banco de prueba sin TLD', { from_addr: 'avisos@bancoficticio' }, 'banco-sospechoso'],
+  ['banco de prueba como TLD', { from_addr: 'avisos@seguridad.bancoficticio' }, 'banco-sospechoso'],
+  ['marca a 1 letra como TLD (seguridad.nequl)', { from_addr: 'avisos@seguridad.nequl' }, 'banco-sospechoso'],
+  ['legítimo: dominio real del banco', { from_addr: 'avisos@davivienda.com' }, 'banco'],
+  ['legítimo: subdominio real con TLD de país', { from_addr: 'avisos@mail.nequi.com.co' }, 'banco'],
+  ['sin TLD y sin marca (intranet): sin regla', { from_addr: 'soporte@intranet' }, null],
+  ['último trozo no TLD y sin marca (empresa.corp): sin regla', { from_addr: 'soporte@empresa.corp' }, null],
+  ['TLD genérico parecido a una marca (cine.movie): sin alerta', { from_addr: 'estrenos@cine.movie' }, null],
   // Marcas de 5 letras (nequi, movii): a 1 cambio, salvo las palabras de parecidos_legitimos.
   ['marca de 5 letras a 1 letra (nequl)', { from_addr: 'pagos@nequl.example.test' }, 'banco-sospechoso'],
   ['marca de 5 letras con letras vecinas intercambiadas (neqiu)', { from_addr: 'pagos@neqiu.example.test' }, 'banco-sospechoso'],
@@ -170,6 +189,18 @@ ok(!/12345678/.test(texto) && texto.includes('(en ASCII: xn--bancofictcio-0fb.ex
   'banco-sospechoso: sin el código y con el dominio en ASCII si es IDN', texto);
 texto = alerta({ from_addr: 'avisos@coop.example.test', from_name: 'Cooperativa', subject: 'Transferencia 99887766 recibida' });
 ok(!/99887766/.test(texto), 'banco-posible: sin el código', texto);
+for (const codigo of ['482.915', '482 915', '482-915', '482\u00a0915']) {
+  texto = alerta({ from_addr: 'noreply@cuentas.example.test', subject: `Tu código de verificación es ${codigo}` });
+  ok(!/482|915/.test(texto) && texto.includes('••••'), `seguridad-cuentas: código con separador (${JSON.stringify(codigo)}) enmascarado`, texto);
+}
+texto = alerta({ from_addr: 'noreply@cuentas.example.test', from_name: 'Código 482915', subject: 'Nuevo inicio de sesión' });
+ok(!/482915/.test(texto) && texto.includes('(Código ••••)'), 'seguridad-cuentas: código en el nombre visible enmascarado', texto);
+texto = alerta({ from_addr: 'noreply@cuentas.example.test', from_name: 'Seguridad', subject: 'Código de verificación 1234' });
+ok(!/1234/.test(texto) && texto.includes('(Seguridad)'), 'seguridad-cuentas: el nombre visible sin código sale tal cual', texto);
+texto = alerta({ from_addr: 'avisos@coop.example.test', from_name: 'Cooperativa 4829.15', subject: 'Su extracto de ahorros' });
+ok(!/4829/.test(texto), 'banco-posible: código en el nombre visible enmascarado', texto);
+texto = alerta({ from_addr: 'avisos@d\u0430vivienda', subject: 'Aviso de su cuenta' });
+ok(texto.includes(`(en ASCII: ${domainToASCII('d\u0430vivienda')})`), 'banco-sospechoso: IDN sin TLD con su forma ASCII en la alerta', texto);
 
 console.log('\n## Histórico (#651) y reenvíos');
 const red = desdeFixture(manifiesto.escenarios.find((e) => e.id === 'REGLA-REDES-01'));

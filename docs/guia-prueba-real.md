@@ -327,8 +327,9 @@ Antisuplantación (#691):
 
 - El nodo Gmail de n8n entrega los dominios `xn--` ya decodificados (`bancofictício`). Por eso `03` pasa el dominio a su forma ASCII antes de comparar y nunca quita tildes para dar confianza. En la alerta, un dominio así sale también en ASCII: `(en ASCII: xn--…)`.
 - Umbral de parecido con una marca: con 4 letras, solo si el dominio la contiene. Con 5 a 9 (`nequi`, `movii`, `davivienda`), a 1 cambio: una letra cambiada, añadida o quitada, o dos vecinas intercambiadas. Con 10 o más, a 2 cambios.
+- La marca se busca en todas las etiquetas del dominio menos el TLD. El último trozo solo se descarta si es un TLD conocido (los de 2 letras y los genéricos habituales, como `com` o `test`). Un dominio sin TLD (`avisos@davivienda`) o con la marca como último trozo (`avisos@seguridad.nequi`) también alerta (#715).
 - Las palabras de `parecidos_legitimos` (`movil`, `movie`) no alertan aunque estén a 1 cambio de una marca corta. Añade ahí las que den falsas alertas; si contienen la marca, alertan igual.
-- Las alertas de `banco-sospechoso`, `seguridad-cuentas` y `banco-posible` no llevan códigos: el asunto sale con las secuencias de 4 o más dígitos como `••••`. Las alertas se ven por MCP (`alertas_recientes`).
+- Las alertas de `banco-sospechoso`, `seguridad-cuentas` y `banco-posible` no llevan códigos. En el asunto y en el remitente, 4 o más dígitos salen como `••••`, también con espacios, puntos o guiones entre ellos (`482.915`). Las alertas se ven por MCP (`alertas_recientes`).
 
 | Paso | Resultado esperado | Dónde mirarlo |
 | --- | --- | --- |

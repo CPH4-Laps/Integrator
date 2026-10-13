@@ -3182,6 +3182,126 @@
         "notificaciones": [],
         "acciones": []
       }
+    },
+    {
+      "id": "REGLA-PHISHING-11",
+      "descripcion": "Suplantación (#691): Marca como único trozo del dominio, sin TLD (avisos@bancoficticio) y nombre neutro: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PHISHING-11.json",
+      "sha256": "77fe0e79e69427aa84dda2ac7626a809e5e3babfb1ca9568856c72f8099eb1eb",
+      "message_id": "317908d030945385",
+      "asunto": "Aviso de su cuenta",
+      "remitente": "avisos@bancoficticio",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.gmail@example.test: avisos@bancoficticio - Aviso de su cuenta. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-12",
+      "descripcion": "Suplantación (#691): Punycode en ASCII sin TLD (xn--bncoficticio-cbb, báncoficticio) en Outlook: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-PHISHING-12.json",
+      "sha256": "92133f5e75fb9fa2ffec4e4fd4110f3c89b4c58289e0243004a8486489a82bde",
+      "message_id": "AAMkADsJeSKRr7UpVVkSrPGkZmh5ihZtLLcu3ulNVg-TZJGsgjHp6tyxScu7F5znmL35s3qaWxXZJ4BM5zyYtum0cikU",
+      "asunto": "Actualice sus datos",
+      "remitente": "avisos@xn--bncoficticio-cbb",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.outlook@example.test: avisos@xn--bncoficticio-cbb - Actualice sus datos. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-13",
+      "descripcion": "Suplantación (#691): Marca sin TLD en MAYÚSCULAS y con punto final en la cuenta m365: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "m365",
+      "cuenta": "fake.m365@example.test",
+      "archivo": "generados/REGLA-PHISHING-13.json",
+      "sha256": "80df9a1608061c846ae761299c0ca053fc2434b817bb55c626f7a83b54bcec78",
+      "message_id": "AAMkAD3psK0y9g5u2msZ5m6m9lcpeVAfosefBt5DF1LsXxw8k58PO2h2KmVr-QMl71qOwdH5oxsNhEZifmYFHqUHgHPM",
+      "asunto": "Pago rechazado",
+      "remitente": "AVISOS@BANCOFICTICIO.",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.m365@example.test: avisos@bancoficticio. - Pago rechazado. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-14",
+      "descripcion": "Suplantación (#691): Homoglifo cirílico (а en lugar de a) sin TLD en Gmail: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PHISHING-14.json",
+      "sha256": "a6f8606cc9b6b1f1422da8e12f785e812c9494e0dc469b39db54422a6acb3bf6",
+      "message_id": "6d4f040a991195f1",
+      "asunto": "Movimiento inusual en su cuenta",
+      "remitente": "avisos@bаncoficticio",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.gmail@example.test: avisos@bаncoficticio (en ASCII: xn--bncoficticio-x9j) - Movimiento inusual en su cuenta. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
     }
   ]
 }

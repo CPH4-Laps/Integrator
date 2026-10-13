@@ -93,8 +93,12 @@ const isoGraph = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 const escaparHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const esAscii = (s) => /^[\x20-\x7e]*$/.test(s);
 const palabraCodificada = (s) => (esAscii(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
-// Dominio del Message-ID: el del remitente en ASCII (xn-- si es IDN); example.test si no tiene @ o está vacío.
-const dominioMessageId = (direccion) => domainToASCII(String(direccion).split('@')[1] || '') || 'example.test';
+// Dominio del Message-ID: el del remitente en ASCII (xn-- si es IDN); example.test si no acaba en .test (sin @, vacío
+// o sin TLD, como avisos@bancoficticio).
+function dominioMessageId(direccion) {
+  const dominio = domainToASCII(String(direccion).split('@')[1] || '');
+  return /\.test\.?$/.test(dominio) ? dominio : 'example.test';
+}
 
 function cabeceraDireccion(persona) {
   if (!persona.nombre) return persona.direccion;
@@ -733,12 +737,23 @@ function escenariosReglas() {
       texto: 'Su extracto de noviembre ya está disponible en la banca en línea ficticia.\n',
       esperado: { regla: 'banco', tags: ['banco'], notificaciones: [], acciones: [] },
     },
+    // #715: con la marca en el último trozo del dominio (sin TLD, o haciendo de TLD) también hay alerta.
+    suplantacion('REGLA-PHISHING-11', 'Marca como único trozo del dominio, sin TLD (avisos@bancoficticio) y nombre neutro',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@bancoficticio' }, 'Aviso de su cuenta'),
+    suplantacion('REGLA-PHISHING-12', 'Punycode en ASCII sin TLD (xn--bncoficticio-cbb, báncoficticio) en Outlook',
+      CUENTAS.outlook, { nombre: 'Servicio al cliente', direccion: 'avisos@xn--bncoficticio-cbb' }, 'Actualice sus datos'),
+    suplantacion('REGLA-PHISHING-13', 'Marca sin TLD en MAYÚSCULAS y con punto final en la cuenta m365',
+      CUENTAS.m365, { nombre: 'Servicio al cliente', direccion: 'AVISOS@BANCOFICTICIO.' }, 'Pago rechazado'),
+    suplantacion('REGLA-PHISHING-14', 'Homoglifo cirílico (а en lugar de a) sin TLD en Gmail',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@b\u0430ncoficticio' }, 'Movimiento inusual en su cuenta'),
   ];
 }
 
 // Correo que imita al banco de prueba: sospechoso-banco y la alerta (con el dominio en ASCII si no lo es), nunca banco.
+// 02 guarda el remitente en minúsculas: la alerta lo muestra así.
 function suplantacion(id, descripcion, cuenta, de, asunto) {
-  const ascii = esAscii(de.direccion) ? de.direccion : `${de.direccion} (en ASCII: ${domainToASCII(de.direccion.split('@')[1])})`;
+  const dir = de.direccion.toLowerCase();
+  const ascii = esAscii(dir) ? dir : `${dir} (en ASCII: ${domainToASCII(dir.split('@')[1])})`;
   return {
     id,
     descripcion: `Suplantación (#691): ${descripcion}: sospechoso-banco y alerta, nunca banco.`,
