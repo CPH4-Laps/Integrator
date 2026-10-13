@@ -263,11 +263,12 @@ const pasos = {
       if (fila.status !== estadoTras09 || (a.esperado.motivos && fila.status_reason !== a.esperado.motivos[0]) || fila.sha256 !== a.sha256) {
         difs.push(`${caso.id}: ${JSON.stringify(fila)}`);
       }
-      // 08 solo guarda lo que queda pending; 09 vacía los infectados y conserva limpios y no escaneables.
+      // 08 solo guarda lo que queda pending (también el pixel, #291); 09 vacía los infectados y las inline filtradas y
+      // conserva limpios y no escaneables.
       const conBinario = ['PDF-LIMPIO', 'ZIP-CIFRADO', 'PDF-CIFRADO'].includes(caso.id);
       if ((fila.storage_path !== null) !== conBinario) difs.push(`${caso.id}: storage_path ${fila.storage_path}`);
     }
-    ok(difs.length === 0, 'estado, motivo y sha256 de cada adjunto; binario guardado solo en el PDF limpio y los cifrados (los EICAR ya sin storage_path)', difs.join('\n'));
+    ok(difs.length === 0, 'estado, motivo y sha256 de cada adjunto; binario guardado solo en el PDF limpio y los cifrados (los EICAR y el pixel ya sin storage_path)', difs.join('\n'));
     log(`      ${adj.map((x) => `${x.filename}: ${x.status}${x.status_reason ? `/${x.status_reason}` : ''}${x.av_signature ? ` (${x.av_signature})` : ''}`).join(', ')}`);
 
     const eicar = CASOS.filter((c) => c.id.startsWith('EICAR')).map((c) => c.adjuntos[0].sha256);
@@ -286,7 +287,7 @@ const pasos = {
       'el reenvio que 03 encola para el correo con EICAR (regla reenvio-ejemplo) queda en error: bloqueado por antivirus', JSON.stringify(reenvio));
 
     const peticiones = await peticionesAv();
-    ok(peticiones.length === 5, `09 envia al antivirus solo los 5 que 08 deja pending (PDF limpio, 2 EICAR y 2 cifrados): ${peticiones.map((p) => p.veredicto).join(', ')}`,
+    ok(peticiones.length === 6, `09 envia al antivirus solo los 6 que 08 deja pending (PDF limpio, 2 EICAR, 2 cifrados y el pixel, #291): ${peticiones.map((p) => p.veredicto).join(', ')}`,
       peticiones.length);
     const ej08 = await ejecuciones(ID.w08);
     E.ej08 = ej08;
@@ -325,9 +326,9 @@ const pasos = {
     mostrarResumen(resumen);
     const fallan = resumen.filter((x) => x.resultado === 'Falla').map((x) => x.caso).sort();
     const total = resumen.find((x) => x.caso === 'TOTAL');
-    ok(!r.error && JSON.stringify(fallan) === JSON.stringify(['EICAR', 'EICAR-ZIP', 'PDF-CIFRADO', 'PDF-LIMPIO', 'TOTAL', 'ZIP-CIFRADO'])
+    ok(!r.error && JSON.stringify(fallan) === JSON.stringify(['EICAR', 'EICAR-ZIP', 'PDF-CIFRADO', 'PDF-LIMPIO', 'PIXEL', 'TOTAL', 'ZIP-CIFRADO'])
       && /siguen pending/.test(total?.detalle ?? ''),
-    '91 no falla: Falla en los 5 que dependen de 09 y en el TOTAL, con el aviso de pending; Pasa en pixel, grande y MZ (los decide 08)', r.error || JSON.stringify(fallan));
+    '91 no falla: Falla en los 6 que dependen de 09 (tambien el pixel, #291) y en el TOTAL, con el aviso de pending; Pasa en grande y MZ (los decide 08)', r.error || JSON.stringify(fallan));
   },
 
   async vuelveAntivirus() {

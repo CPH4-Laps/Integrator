@@ -75,12 +75,17 @@ async function accion(emailId, { tipo = 'forward', minutos = 0, estado = 'pendin
     VALUES ('gmail', '${CUENTA}', ${emailId}, '${tipo}', '${payload}', 'manual', '${estado}', ${intentos},
             now() - interval '${minutos} minutes', now() - interval '${minutos} minutes') RETURNING id;`));
 }
-// Como 08: una llamada por adjunto, con las partes que anuncia el correo.
+// Como 08: una llamada por adjunto, con las partes que anuncia el correo. Un "skipped" es una inline filtrada que 09 ya
+// dio por limpia (#291): sin av_scanned_at no contaría como apta para reenviar.
 const sha = (n) => crypto.createHash('sha256').update(`estricto-${n}`).digest('hex');
 async function registrar(emailId, partes, parte, status = 'pending', extra = {}) {
   const fila = { part_index: parte, filename: `adjunto-${parte}.pdf`, declared_mime: 'application/pdf', size_bytes: 100,
     sha256: sha(`${emailId}-${parte}`), status, reason: status === 'skipped' ? 'tracking_pixel' : null, ...extra };
-  return valor(`SELECT mail.register_attachments('${JSON.stringify({ email_id: emailId, parts: partes, attachments: [fila] })}'::jsonb);`, 'mail_app');
+  const r = await valor(`SELECT mail.register_attachments('${JSON.stringify({ email_id: emailId, parts: partes, attachments: [fila] })}'::jsonb);`, 'mail_app');
+  if (status === 'skipped') {
+    await valor(`UPDATE mail.attachments SET av_engine = 'prueba', av_scanned_at = now() WHERE email_id = ${emailId} AND part_index = ${parte};`);
+  }
+  return r;
 }
 // Como 09: veredicto limpio para todos los pending del correo.
 async function limpiar09(emailId) {

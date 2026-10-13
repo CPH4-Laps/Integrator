@@ -250,6 +250,101 @@ async function main() {
       'mail.finish_scan(jsonb)']) f;`) === 'f', 'PUBLIC no puede ejecutar ninguna función nueva (001 y 004)');
   esperaError('mail_reader no lee mail.av_service', 'SELECT * FROM mail.av_service;', 'mail_reader', /permission denied/);
 
+  console.log('\n## Inline filtradas: antivirus antes de reenviar (#291, migración 007)');
+  const correoFwd = (mid, asunto) => valor(`SELECT mail.upsert_email('${JSON.stringify({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: mid,
+      subject: asunto, from_addr: 'boletin@tienda.example.test', has_attachments: true, received_at: '2026-10-02T10:00:00Z' })}');
+    SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id(mid)},
+      'actions', '[{"action":"forward","payload":{"to":["contabilidad@example.test"]},"rule":"prueba"}]'::jsonb));`, 'mail_app');
+  const fwd = (mid) => valor(`SELECT id FROM mail.actions WHERE email_id = ${id(mid)} AND action = 'forward';`);
+  // Lo que reclamaría 04 con el modo estricto apagado y encendido, sin reclamarlo de verdad (ROLLBACK).
+  const reclamables = (estricto) => valor(`BEGIN;
+    ${estricto ? "INSERT INTO mail.settings (key, value) VALUES ('attachments_pipeline', 'on') ON CONFLICT (key) DO UPDATE SET value = 'on';"
+    : "DELETE FROM mail.settings WHERE key = 'attachments_pipeline';"}
+    SET LOCAL ROLE mail_app;
+    SELECT coalesce(string_agg(c.id::text, ',' ORDER BY c.id), '') FROM mail.claim_actions(100) c;
+    ROLLBACK;`).split(',');
+  const sale = (mid) => [false, true].map((estricto) => reclamables(estricto).includes(fwd(mid))).join();
+  const aScanning = (mid, parte) => valor(`UPDATE mail.attachments SET status = 'scanning' WHERE id = ${adj(mid, parte)};`);
+  const estadoFila = (mid, parte) => valor(`SELECT status || '/' || coalesce(status_reason, '') || ' av=' || (av_scanned_at IS NOT NULL) || ' motor=' || (av_engine IS NOT NULL)
+    || ' binario=' || (storage_path IS NOT NULL) FROM mail.attachments WHERE id = ${adj(mid, parte)};`);
+  const reutiliza = (mid, parte) => valor(`SELECT mail.reuse_clean_scan(${adj(mid, parte)});`, 'mail_app');
+  const neutraliza = (mid, parte) => valor(`SELECT mail.attachment_neutralized(${adj(mid, parte)});`, 'mail_app');
+  const inl = (parte, letra, reason) => ({ part_index: parte, filename: `inline-${parte}.png`, declared_mime: 'image/png', detected_mime: 'image/png',
+    is_inline: true, size_bytes: 100, sha256: sha(letra), storage_path: `adjuntos/${sha(letra)}`, reason });
+  const normal = (parte, letra) => ({ part_index: parte, filename: `logo-${parte}.png`, declared_mime: 'image/png', size_bytes: 100,
+    sha256: sha(letra), storage_path: `adjuntos/${sha(letra)}` });
+  const LIMPIO = { status: 'clean', av_engine: 'ClamAV 1.5.4/fake' };
+
+  correoFwd('mig-8', 'Boletin fake con pixel e icono');
+  valor(reg('mig-8', [inl(0, '1', 'tracking_pixel'), inl(1, '2', 'icon')]), 'mail_app');
+  ok(estadoFila('mig-8', 0) === 'pending/tracking_pixel av=false motor=false binario=true', 'el píxel se registra pending con su motivo y su binario', estadoFila('mig-8', 0));
+  ok(sale('mig-8') === 'false,false' && seguro('mig-8') === 'f',
+    'forward con inline filtradas sin escanear: no se reclama (modo estricto apagado y encendido) y attachments_safe -> false', sale('mig-8'));
+  aScanning('mig-8', 0);
+  valor(fin('mig-8', 0, LIMPIO), 'mail_app');
+  ok(estadoFila('mig-8', 0) === 'skipped/tracking_pixel av=true motor=true binario=true', 'escaneado limpio -> skipped/tracking_pixel con av_scanned_at y av_engine, no clean', estadoFila('mig-8', 0));
+  aScanning('mig-8', 1);
+  valor(fin('mig-8', 1, { status: 'pending', error: 'reintento fake' }), 'mail_app');
+  ok(estadoFila('mig-8', 1) === 'pending/icon av=false motor=false binario=true', 'un reintento (scanning -> pending) conserva el motivo icon', estadoFila('mig-8', 1));
+  aScanning('mig-8', 1);
+  valor(fin('mig-8', 1, LIMPIO), 'mail_app');
+  ok(estadoFila('mig-8', 1) === 'skipped/icon av=true motor=true binario=true', 'y el siguiente escaneo limpio lo deja skipped/icon', estadoFila('mig-8', 1));
+  ok(sale('mig-8') === 'true,true' && seguro('mig-8') === 't', 'con veredicto limpio: el forward se reclama (apagado y encendido) y attachments_safe -> true', sale('mig-8'));
+  esperaError('una inline ya skipped no vuelve a clean', fin('mig-8', 0, LIMPIO), 'mail_app', /transición skipped -> clean no permitida/);
+  ok(neutraliza('mig-8', 0) === 't' && estadoFila('mig-8', 0).endsWith('binario=false'), 'attachment_neutralized anota el binario vaciado de una inline filtrada ya escaneada (D8)');
+
+  correoFwd('mig-9', 'Boletin fake con pixel infectado');
+  valor(reg('mig-9', [inl(0, '3', 'tracking_pixel')]), 'mail_app');
+  aScanning('mig-9', 0);
+  valor(fin('mig-9', 0, { status: 'infected', av_engine: 'ClamAV 1.5.4/fake', av_signature: 'Firma.Fake.Inline' }), 'mail_app');
+  ok(estadoFila('mig-9', 0).startsWith('infected/') && valor(accion('mig-9')) === 'error | bloqueado por antivirus'
+    && valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${id('mig-9')};`) === '1',
+    'inline filtrada infectada: infected, alerta antivirus y forward bloqueado, como cualquier adjunto', `${estadoFila('mig-9', 0)} | ${valor(accion('mig-9'))}`);
+
+  correoFwd('mig-10', 'Logo repetido fake');
+  valor(reg('mig-10', [normal(0, '4'), inl(1, '4', 'repeated_logo'), normal(2, '4')]), 'mail_app');
+  aScanning('mig-10', 0);
+  valor(fin('mig-10', 0, LIMPIO), 'mail_app');
+  aScanning('mig-10', 1);
+  aScanning('mig-10', 2);
+  ok(reutiliza('mig-10', 1) === 't' && estadoFila('mig-10', 1) === 'skipped/repeated_logo av=true motor=true binario=true'
+    && valor(`SELECT count(DISTINCT av_scanned_at) FROM mail.attachments WHERE email_id = ${id('mig-10')} AND part_index IN (0, 1);`) === '1',
+    'logo repetido con un escaneo limpio < 24 h: skipped/repeated_logo con av_scanned_at copiado, no clean/dedupe_24h', estadoFila('mig-10', 1));
+  ok(reutiliza('mig-10', 2) === 't' && estadoFila('mig-10', 2) === 'clean/dedupe_24h av=true motor=true binario=true',
+    'un adjunto no filtrado con el mismo sha256: clean/dedupe_24h, como antes', estadoFila('mig-10', 2));
+
+  correoFwd('mig-11', 'Pixel antiguo fake');
+  valor(reg('mig-11', [{ ...inl(0, '5', 'tracking_pixel'), storage_path: null, status: 'skipped' }]), 'mail_app');
+  ok(sale('mig-11') === 'false,false' && seguro('mig-11') === 'f',
+    'skipped sin av_scanned_at (como lo dejaba 08 antes de #291): el forward no se reclama (apagado y encendido) y attachments_safe -> false', sale('mig-11'));
+  ok(valor(`SELECT count(*) FROM mail.attachments a JOIN mail.actions x ON x.email_id = a.email_id AND x.action = 'forward' AND x.status IN ('pending', 'running')
+      WHERE a.status = 'skipped' AND a.av_scanned_at IS NULL AND x.id IN (SELECT c.id FROM mail.claim_actions(100) c);`, 'mail_app') === '0',
+    'la consulta de CP-48-10 ampliada (forward reclamado con un skipped sin av_scanned_at) no devuelve filas');
+  valor(`UPDATE mail.actions SET status = 'pending', attempts = 0 WHERE status = 'running';`);
+  ok(neutraliza('mig-11', 0) === 'f', 'attachment_neutralized no toca un skipped sin veredicto');
+  valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"fake.gmail@example.test","message_id":"mig-12","subject":"Mismo pixel fake","from_addr":"boletin@tienda.example.test","has_attachments":true,"received_at":"2026-10-02T11:00:00Z"}');`, 'mail_app');
+  valor(reg('mig-12', [normal(0, '5')]), 'mail_app');
+  aScanning('mig-12', 0);
+  ok(reutiliza('mig-12', 0) === 'f' && estadoFila('mig-12', 0).startsWith('scanning/'), 'un skipped sin av_scanned_at no sirve de origen para reutilizar el veredicto', estadoFila('mig-12', 0));
+  valor(fin('mig-12', 0, LIMPIO), 'mail_app');
+
+  correoFwd('mig-13', 'ZIP fake');
+  valor(reg('mig-13', [{ ...normal(0, '6'), filename: 'paquete.zip', declared_mime: 'application/zip' }]), 'mail_app');
+  aScanning('mig-13', 0);
+  valor(fin('mig-13', 0, LIMPIO), 'mail_app');
+  valor(`UPDATE mail.attachments SET status = 'extracting' WHERE id = ${adj('mig-13', 0)};`);
+  valor(fin('mig-13', 0, { status: 'skipped', reason: 'archive' }), 'mail_app');
+  ok(estadoFila('mig-13', 0) === 'skipped/archive av=true motor=true binario=true' && sale('mig-13') === 'true,true',
+    'skipped de la extracción (archive), que ya pasó el antivirus: el forward se reclama como antes (apagado y encendido)', `${estadoFila('mig-13', 0)} ${sale('mig-13')}`);
+  ok(neutraliza('mig-13', 0) === 'f', 'attachment_neutralized no vacía un skipped de la extracción');
+
+  const FUNCIONES_007 = `ARRAY['mail.inline_filter_reason(text)', 'mail.attachment_forwardable(text,timestamptz)', 'mail.finish_attachment(jsonb)',
+    'mail.reuse_clean_scan(bigint)', 'mail.attachment_neutralized(bigint)', 'mail.attachments_safe(bigint)', 'mail.claim_actions(int)']`;
+  ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) || ' ' || bool_or(has_function_privilege('mail_reader', f, 'EXECUTE'))
+      || ' ' || bool_and(has_function_privilege('mail_app', f, 'EXECUTE')) FROM unnest(${FUNCIONES_007}) f;`) === 'false false true',
+    'funciones de la 007: las ejecuta mail_app; ni PUBLIC ni mail_reader');
+  valor(`DELETE FROM mail.actions WHERE email_id IN (${['mig-8', 'mig-10', 'mig-11', 'mig-13'].map(id).join(', ')});`);
+
   console.log('\n## mail_reader lee mail.batch_runs (012, #366)');
   // Lote de 13 terminado con datos fake, escrito como lo hace 13 con mail_app.
   const STATS = { '08': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0 }, '09': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0, clean: 2, infected: 1 } };
@@ -302,9 +397,46 @@ async function main() {
   NOMBRE = `mailhub-prueba-mig-${crypto.randomBytes(4).toString('hex')}`;
   arrancar();
   const copiasNueva = path.join(TMP, 'backups-nueva');
-  r = migrate('-BackupDir', copiasNueva);
+  const anteriores = path.join(TMP, 'antes-de-007');
+  fs.mkdirSync(anteriores);
+  for (const m of MIGRACIONES.filter((m) => m < '007')) fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', `${m}.sql`), path.join(anteriores, `${m}.sql`));
+  r = migrate('-MigrationsDir', anteriores, '-BackupDir', copiasNueva);
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && !/Copia de seguridad/.test(r.out) && !fs.existsSync(copiasNueva),
     'aplica 001-adjuntos sin copia de seguridad (bandeja vacía)', r.out);
+
+  console.log('\n## La 007 con inline skipped sin veredicto ya existentes (#291)');
+  const correo007 = (mid, acciones) => valor(`SELECT mail.upsert_email('${JSON.stringify({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: mid,
+      subject: `Boletin fake ${mid}`, from_addr: 'boletin@tienda.example.test', has_attachments: true, received_at: '2026-10-03T10:00:00Z' })}');
+    SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id(mid)}, 'actions', '${JSON.stringify(acciones)}'::jsonb));`, 'mail_app');
+  const FWD = { action: 'forward', payload: { to: ['contabilidad@example.test'] }, rule: 'prueba' };
+  const viejo = (parte, letra) => ({ part_index: parte, filename: 'pixel.gif', is_inline: true, size_bytes: 43, sha256: sha(letra), status: 'skipped', reason: 'tracking_pixel' });
+  correo007('mig-20', [FWD, { action: 'mark_read', rule: 'prueba' }]);
+  valor(reg('mig-20', [viejo(0, '1'), { ...viejo(1, '2'), reason: 'icon' }]), 'mail_app');
+  correo007('mig-21', [FWD]);
+  valor(reg('mig-21', [viejo(0, '3')]), 'mail_app');
+  valor(`UPDATE mail.actions SET status = 'error', attempts = 1, last_error = 'fallo fake del proveedor' WHERE email_id = ${id('mig-21')};`);
+  correo007('mig-22', [FWD]);
+  valor(reg('mig-22', [viejo(0, '4')]), 'mail_app');
+  valor(`UPDATE mail.actions SET status = 'error', attempts = 99, last_error = 'bloqueado por antivirus' WHERE email_id = ${id('mig-22')};`);
+  correo007('mig-23', [FWD]);
+  valor(reg('mig-23', [{ part_index: 0, filename: 'paquete.zip', size_bytes: 100, sha256: sha('5'), storage_path: `adjuntos/${sha('5')}` }]), 'mail_app');
+  valor(`UPDATE mail.attachments SET status = 'scanning' WHERE id = ${adj('mig-23', 0)};`);
+  valor(fin('mig-23', 0, { status: 'clean', av_engine: 'ClamAV 1.5.4/fake' }), 'mail_app');
+  valor(`UPDATE mail.attachments SET status = 'extracting' WHERE id = ${adj('mig-23', 0)};`);
+  valor(fin('mig-23', 0, { status: 'skipped', reason: 'archive' }), 'mail_app');
+  const estado007 = () => valor(`SELECT string_agg(e.message_id || ':' || x.action || '=' || x.status || '/' || x.attempts || '/' || coalesce(x.last_error, ''), ' ; '
+      ORDER BY e.message_id, x.action) FROM mail.actions x JOIN mail.emails e ON e.id = x.email_id WHERE e.message_id LIKE 'mig-2%';`);
+  const alertas007 = () => valor("SELECT count(*) || ' ' || coalesce(string_agg(DISTINCT e.message_id, ',' ORDER BY e.message_id), '') FROM mail.notifications n JOIN mail.emails e ON e.id = n.email_id WHERE n.message LIKE '%se descartaron sin pasar por el antivirus%';");
+  r = migrate('-NoBackup');
+  ok(r.status === 0 && /Aplicada 007-/.test(r.out), 'aplica la 007 sobre una base con inline skipped sin veredicto', r.out);
+  const BLOQUEO_007 = 'bloqueado: adjuntos inline sin escanear';
+  const tras007 = estado007();
+  ok(tras007 === [`mig-20:forward=error/99/${BLOQUEO_007}`, 'mig-20:mark_read=pending/0/', `mig-21:forward=error/99/${BLOQUEO_007}`,
+    'mig-22:forward=error/99/bloqueado por antivirus', 'mig-23:forward=pending/0/'].join(' ; '),
+    'los forward pendientes (o en error reintentable) de esos correos pasan a error (fail-closed); el ya bloqueado, el mark_read y el del skipped de la extracción no cambian', tras007);
+  ok(alertas007() === '2 mig-20,mig-21', 'una alerta antivirus por correo bloqueado que explica que hay adjuntos sin escanear', alertas007());
+  valor(fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', MIGRACIONES.find((m) => m.startsWith('007-')) + '.sql'), 'utf8'));
+  ok(estado007() === tras007 && alertas007() === '2 mig-20,mig-21', 'la 007 es idempotente: aplicarla otra vez no cambia nada ni repite alertas');
   ok(valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;") === MIGRACIONES.join(','), 'quedan registradas en mail.schema_migrations');
 }
 
