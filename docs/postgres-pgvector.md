@@ -132,5 +132,9 @@ aplicación en una base nueva y en una existente (mismo esquema), la negativa co
 de #84 con trozos fake (columnas, índices y planes, acentos, duplicados, permisos y trigger), la copia y restauración
 con `backup.ps1` y `restore.ps1`, y el borrado en cascada. Tarda menos de un minuto.
 
-`node tests/sql/probar-migraciones.js`, `probar-extracciones.js` y `probar-alertas-05.js` usan la imagen del servicio
-`postgres` (`tests/sql/imagen-postgres.js`, que la construye si falta), porque aplican todas las migraciones.
+`node tests/sql/probar-migraciones.js`, `probar-extracciones.js` y `probar-alertas-05.js` aplican todas las
+migraciones, así que necesitan la imagen del servicio `postgres`. Con el entorno de pruebas único activo
+(`ENTORNO-UNICO-ACTIVO.txt`), cada una usa una base propia del Postgres compartido de `mailhub-pruebas`, que arranca
+con esa imagen; sin él, o con `--efimero`, un Postgres propio en tmpfs con la misma imagen
+(`tests/sql/imagen-postgres.js`, que la construye si falta). `probar-migraciones.js` usa una segunda base propia para
+la «Instalación nueva».
