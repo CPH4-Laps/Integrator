@@ -522,6 +522,62 @@ async function limpiarHuerfanas({ edadMinMs = 10 * 60000, log = () => {} } = {})
 // ---------------------------------------------------------------------------------------------------------------
 const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').then((r)=>r.status===404?fetch(u):r)"
   + '.then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))';
+const ID_WORKFLOW = /^[A-Za-z0-9]{16}$/;
+// Publica los ids de publicar.json en una transacción con el rol de n8n del contenedor, igual que n8n publish:workflow
+// (WorkflowRepository.publishVersion de n8n 2.42.6: existe, no está archivado, su versión actual está en workflow_history
+// y queda active = true y activeVersionId = versionId), sin arrancar la CLI una vez por id. Si falta alguno, no publica
+// ninguno. tests/lib/probar-importar-n8n.js compara el resultado con publish:workflow: repítela al cambiar N8N_VERSION.
+// (--activeState=fromJson de import:workflow no sirve: exige modo cola, con Redis, y activa los triggers.)
+const PUBLICAR_JS = `'use strict';
+const { Client } = require(require.resolve('pg', { paths: ['/usr/local/lib/node_modules/n8n'] }));
+const ids = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+const e = process.env;
+const c = new Client({ host: e.DB_POSTGRESDB_HOST, port: Number(e.DB_POSTGRESDB_PORT), database: e.DB_POSTGRESDB_DATABASE,
+  user: e.DB_POSTGRESDB_USER, password: e.DB_POSTGRESDB_PASSWORD });
+(async () => {
+  await c.connect();
+  try {
+    await c.query('BEGIN');
+    const r = await c.query(\`UPDATE workflow_entity w SET active = true, "activeVersionId" = w."versionId"
+      WHERE w.id = ANY($1) AND NOT w."isArchived"
+        AND EXISTS (SELECT 1 FROM workflow_history h WHERE h."workflowId" = w.id AND h."versionId" = w."versionId") RETURNING w.id\`, [ids]);
+    const faltan = ids.filter((id) => !r.rows.some((x) => x.id === id));
+    if (faltan.length) throw new Error('no se pueden publicar (no existen, archivados o sin su version en workflow_history): ' + faltan.join(', '));
+    await c.query('COMMIT');
+    console.log('Publicados ' + ids.length + ' workflows: ' + ids.join(', '));
+  } catch (err) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    await c.end();
+  }
+})().catch((err) => { console.error('publicar: ' + err.message); process.exit(1); });
+`;
+
+// Lee y valida los workflows de arrancarN8n antes de tomar turno: archivos de workflows/ (solo el nombre) u objetos,
+// ids de 16 alfanuméricos sin repetir, y cada id de "publicar" entre ellos.
+function prepararWorkflows(workflows = [], publicar = []) {
+  const lista = workflows.map((wf) => {
+    if (typeof wf !== 'string') return { origen: wf?.id || '(objeto sin id)', archivo: null, json: wf };
+    const ruta = path.join(RAIZ, 'workflows', wf);
+    if (path.basename(wf) !== wf || !fs.existsSync(ruta)) throw new Error(`arrancarN8n: no existe workflows/${wf}`);
+    try {
+      return { origen: wf, archivo: wf, json: JSON.parse(fs.readFileSync(ruta, 'utf8').replace(/^\uFEFF/, '')) };
+    } catch (e) {
+      throw new Error(`arrancarN8n: workflows/${wf} no es un JSON valido (${e.message})`);
+    }
+  });
+  const ids = new Set();
+  for (const w of lista) {
+    const id = w.json?.id;
+    if (!ID_WORKFLOW.test(String(id ?? ''))) throw new Error(`arrancarN8n: ${w.origen} tiene el id "${id}", que no son 16 caracteres alfanumericos`);
+    if (ids.has(id)) throw new Error(`arrancarN8n: el id ${id} esta repetido en los workflows a importar`);
+    ids.add(id);
+  }
+  const ajenos = publicar.filter((id) => !ids.has(id));
+  if (ajenos.length) throw new Error(`arrancarN8n: publicar pide ${ajenos.join(', ')}, que no esta entre los workflows a importar`);
+  return lista;
+}
 
 /**
  * Arranca un n8n para una base de prueba, tras esperar turno (máximo 3 en la máquina). Unido a mailhub-pruebas-net
@@ -529,11 +585,15 @@ const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').the
  * tests/lib/stack-prueba.js), sin puertos publicados, con workflows/ de la rama actual en /import/workflows.
  * n8n guarda lo suyo con <base>_n8n (dueño de la base, sin superusuario) y las credenciales fijas
  * mailhubPgApp0001 y mailhubPgRead001 usan <base>_app y <base>_reader (miembros de mail_app y mail_reader).
- * opciones: base (obligatoria: el objeto de crearBase), workflows (archivos a importar), publicar (ids), servicios (por defecto ['postgres']),
- * credenciales (true), env (variables extra), memoria ('1536m'), red, agente, log.
- * Devuelve { contenedor, base, exec(), copiar(), importarWorkflow(), publicar(), ejecutarWorkflow(), parar() }. Llama a parar() en
- * un finally: borra el contenedor con docker rm -f -v (también sus volúmenes anónimos) y libera el turno.
- * publicar(ids) (y la opción publicar) usa "n8n publish:workflow" y espera a que n8n los tenga publicados de verdad
+ * opciones: base (obligatoria: el objeto de crearBase), workflows (archivos de workflows/ u objetos), publicar (ids), servicios
+ * (por defecto ['postgres']), credenciales (true), importacion, env (variables extra), memoria ('1536m'), red, agente, log.
+ * importacion 'bloque' (por defecto, #556): un solo docker exec con un import:credentials, un import:workflow --separate
+ * (que deja todos sin publicar) y PUBLICAR_JS para los de "publicar". 'uno-a-uno' (o PRUEBAS_N8N_IMPORTAR_UNO_A_UNO=1):
+ * una invocación de la CLI por archivo y publicar() para los de "publicar", como antes.
+ * Devuelve { contenedor, base, msListo, importacion: { modo, execs, cli, ms }, exec(), copiar(), importarWorkflow(), publicar(),
+ * ejecutarWorkflow(), parar() }. Llama a parar() en un finally: borra el contenedor con docker rm -f -v (también sus
+ * volúmenes anónimos) y libera el turno.
+ * publicar(ids) usa "n8n publish:workflow" y espera a que n8n los tenga publicados de verdad
  * (tests/lib/publicacion-n8n.js): justo después de la CLI, el nodo Execute Workflow aún no puede llamarlos (#656).
  */
 async function arrancarN8n(opciones = {}) {
@@ -541,6 +601,10 @@ async function arrancarN8n(opciones = {}) {
   const roles = opciones.base?.roles;
   if (!roles) throw new Error('arrancarN8n necesita el objeto que devuelve crearBase (con sus roles), no solo el nombre de la base');
   const log = opciones.log || (() => {});
+  const idsPublicar = opciones.publicar || [];
+  const workflows = prepararWorkflows(opciones.workflows || [], idsPublicar);
+  const modo = opciones.importacion || (process.env.PRUEBAS_N8N_IMPORTAR_UNO_A_UNO === '1' ? 'uno-a-uno' : 'bloque');
+  if (!['bloque', 'uno-a-uno'].includes(modo)) throw new Error(`arrancarN8n: importacion "${modo}" no existe (bloque o uno-a-uno)`);
   await asegurarEntorno({ servicios: opciones.servicios || ['postgres'], log, semilla: opciones.semilla });
   await limpiarHuerfanas({ log }).catch(() => {});
   const turno = await turnos.tomarTurno({ agente: opciones.agente, comando: `n8n de prueba ${base}`,
@@ -561,6 +625,7 @@ async function arrancarN8n(opciones = {}) {
   const copiar = (local, remoto) => docker(['cp', local, `${nombre}:${remoto}`]);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-n8n-prueba-'));
   let msListo = null;
+  let importacion = null;
   const importarWorkflow = async (wf) => {
     let remoto = `/import/workflows/${wf}`;
     if (typeof wf !== 'string') {
@@ -617,19 +682,54 @@ async function arrancarN8n(opciones = {}) {
     }
     msListo = Date.now() - t;
     await docker(['exec', '-u', 'root', nombre, 'chown', 'node:node', '/home/node/.n8n-files']);
-    if (opciones.credenciales !== false) {
-      const local = path.join(tmp, 'credenciales.json');
-      fs.writeFileSync(local, JSON.stringify(CREDENCIALES.map((c) => ({ id: c.id, name: c.name, type: 'postgres',
-        data: { host: 'postgres', port: 5432, database: base, user: roles[c.rol].usuario, password: roles[c.rol].clave, ssl: 'disable' } }))));
-      await copiar(local, '/tmp/credenciales-prueba.json');
-      fs.rmSync(local, { force: true });
-      const r = await exec(['n8n', 'import:credentials', '--input=/tmp/credenciales-prueba.json'], { tiempo: 120000 });
-      await exec(['rm', '-f', '/tmp/credenciales-prueba.json']);
-      if (r.status !== 0) throw new Error(`import:credentials: ${r.err || r.out}`);
+    const tImportar = Date.now();
+    const credenciales = opciones.credenciales === false ? null : CREDENCIALES.map((c) => ({ id: c.id, name: c.name, type: 'postgres',
+      data: { host: 'postgres', port: 5432, database: base, user: roles[c.rol].usuario, password: roles[c.rol].clave, ssl: 'disable' } }));
+    if (modo === 'bloque') {
+      const carpeta = `mailhub-importar-${crypto.randomBytes(4).toString('hex')}`;
+      const local = path.join(tmp, carpeta);
+      const remoto = `/tmp/${carpeta}`;
+      const pasos = [];
+      fs.mkdirSync(path.join(local, 'workflows'), { recursive: true });
+      if (credenciales) {
+        fs.writeFileSync(path.join(local, 'credenciales.json'), JSON.stringify(credenciales));
+        pasos.push(`n8n import:credentials --input=${remoto}/credenciales.json`);
+      }
+      workflows.forEach((w, i) => fs.writeFileSync(path.join(local, 'workflows', `${String(i + 1).padStart(2, '0')}-${w.json.id}.json`),
+        JSON.stringify(w.json)));
+      if (workflows.length) pasos.push(`n8n import:workflow --separate --input=${remoto}/workflows`);
+      if (idsPublicar.length) {
+        fs.writeFileSync(path.join(local, 'publicar.js'), PUBLICAR_JS);
+        fs.writeFileSync(path.join(local, 'publicar.json'), JSON.stringify(idsPublicar));
+        pasos.push(`node ${remoto}/publicar.js ${remoto}/publicar.json`);
+      }
+      if (pasos.length) {
+        const cp = await copiar(local, remoto);
+        fs.rmSync(local, { recursive: true, force: true });
+        if (cp.status !== 0) throw new Error(`docker cp de los workflows y credenciales: ${cp.err}`);
+        const r = await exec(['sh', '-c', pasos.join(' && ')], { tiempo: 300000 });
+        await docker(['exec', '-u', 'root', nombre, 'rm', '-rf', remoto]);
+        if (r.status !== 0) throw new Error(`importar en bloque: ${(r.err || r.out).trim().slice(-1500)}`);
+      }
+      importacion = { modo, execs: pasos.length ? 1 : 0, cli: pasos.filter((p) => p.startsWith('n8n ')).length };
+    } else {
+      if (credenciales) {
+        const local = path.join(tmp, 'credenciales.json');
+        fs.writeFileSync(local, JSON.stringify(credenciales));
+        await copiar(local, '/tmp/credenciales-prueba.json');
+        fs.rmSync(local, { force: true });
+        const r = await exec(['n8n', 'import:credentials', '--input=/tmp/credenciales-prueba.json'], { tiempo: 120000 });
+        await exec(['rm', '-f', '/tmp/credenciales-prueba.json']);
+        if (r.status !== 0) throw new Error(`import:credentials: ${r.err || r.out}`);
+      }
+      for (const w of workflows) await importarWorkflow(w.archivo || w.json);
+      await publicar(idsPublicar);
+      const n = (credenciales ? 1 : 0) + workflows.length + idsPublicar.length;
+      importacion = { modo, execs: n, cli: n };
     }
-    for (const wf of opciones.workflows || []) await importarWorkflow(wf);
-    await publicar(opciones.publicar);
+    importacion.ms = Date.now() - tImportar;
     log(`n8n de prueba ${nombre} listo en ${((Date.now() - t) / 1000).toFixed(1)} s, respondio en ${(msListo / 1000).toFixed(1)} s`
+      + ` e importo en ${(importacion.ms / 1000).toFixed(1)} s (${modo}, ${importacion.cli} arranques de la CLI)`
       + ` (${path.basename(turno.archivo)}${turno.heredado ? ' heredado' : ''})`);
   } catch (e) {
     await parar();
@@ -637,7 +737,8 @@ async function arrancarN8n(opciones = {}) {
     throw e;
   }
   return {
-    contenedor: nombre, base, turno: path.basename(turno.archivo), msListo, exec, copiar, importarWorkflow, publicar, ejecutarWorkflow,
+    contenedor: nombre, base, turno: path.basename(turno.archivo), msListo, importacion, exec, copiar, importarWorkflow, publicar,
+    ejecutarWorkflow,
     parar: async () => { const ok = await parar(); fs.rmSync(tmp, { recursive: true, force: true }); return ok; },
   };
 }
