@@ -1,0 +1,53 @@
+param([string]$Enmascarador, [string]$Etiqueta)
+# Casos independientes de QA para #288 (PR #402). Solo valores fake. Archivo ASCII: los no ASCII se construyen con [char].
+. $Enmascarador
+$e = [char]0xE9; $nt = [char]0xF1; $Nmay = [char]0xD1; $nbsp = [char]0xA0
+$O = '[SECRETO-OCULTO]'
+$casos = @(
+  # tipo, nombre, entrada, secretos que NO deben quedar, textos que SI deben quedar
+  @('P', 'fila 1 JSON escapado password', '{"a":"{\"password\":\"Fake24\"}"}', @('Fake24'), @('\"password\":\"', '\"}"}')),
+  @('P', 'fila 2 client_secret con user', '"{\"client_secret\":\"Fake25\",\"user\":\"u\"}"', @('Fake25'), @('\"user\":\"u\"')),
+  @('P', 'fila 3 authorization Basic', '{"h":"{\"authorization\":\"Basic RmFrZTI2\"}"}', @('RmFrZTI2'), @('\"}"}')),
+  @('P', 'fila 4 x-n8n-api-key', '{"h":"{\"x-n8n-api-key\":\"Fake27abc\"}"}', @('Fake27abc'), @('\"}"}')),
+  @('P', "fila 6 PGPASSWORD con comilla junto a letra no ASCII", "PGPASSWORD=X$($e)'Fake psql", @("'Fake", "X$e"), @('psql')),
+  @('P', 'doble escape password', '{"a":"{\\\"password\\\":\\\"QaFake01\\\"}"}', @('QaFake01'), @('\\\"}"}')),
+  @('P', 'doble escape Authorization Bearer', '{\\\"Authorization\\\":\\\"Bearer qa.fake.02\\\"}', @('qa.fake.02'), @('\\\"}')),
+  @('P', 'dos secretos y un campo normal en la misma linea', '{\"password\":\"QaA1\",\"access_token\":\"QaB2\",\"user\":\"bob\"}', @('QaA1', 'QaB2'), @('\"user\":\"bob\"')),
+  @('P', 'jsonBody realista con espacios', '"jsonBody": "{\"client_secret\": \"QaFake03\", \"grant_type\": \"client_credentials\"}"', @('QaFake03'), @('\"grant_type\": \"client_credentials\"')),
+  @('P', 'comilla escapada dentro del valor', '{\"password\":\"ab\\\"QaFake04\"}', @('QaFake04', 'ab'), @('\"}')),
+  @('P', 'valor escapado sin cierre hasta fin de linea', ('{\"api_key\":\"QaFake05 resto' + "`n" + 'linea2 visible'), @('QaFake05'), @('linea2 visible')),
+  @('P', 'contrasena escapada con enie', ('{\"contrase' + $nt + 'a\":\"QaFake06\"}'), @('QaFake06'), @()),
+  @('P', 'token sin comillas con enie y comilla interior', ("token=$($Nmay)u'$($nt)oz123 siguiente"), @("oz123"), @('siguiente')),
+  @('N', 'JSON escapado sin secretos', '{\"user\":\"u\",\"note\":\"hola mundo\",\"n\":3}', @(), @('\"user\":\"u\",\"note\":\"hola mundo\",\"n\":3')),
+  @('N', 'prosa con password sin separador', '{\"title\":\"password reset por correo\"}', @(), @('password reset por correo')),
+  @('N', 'clave parecida que no es secreta', '{\"passwords_count\":\"7\",\"tokenizer\":\"bpe\"}', @(), @('\"tokenizer\":\"bpe\"')),
+  @('L', 'fila 5 espacio no separable en URI (limite documentado)', "postgres://u:Fa$($nbsp)ke7@h/db", @(), @())
+)
+$f = 0; $n = 0
+foreach ($c in $casos) {
+  $n++
+  $r = Hide-Sensitive $c[2]
+  $fugas = @($c[3] | Where-Object { $r.Contains($_) })
+  $faltan = @($c[4] | Where-Object { -not $r.Contains($_) })
+  $ok = switch ($c[0]) {
+    'P' { $r.Contains($O) -and $fugas.Count -eq 0 -and $faltan.Count -eq 0 }
+    'N' { $r -eq $c[2] }
+    'L' { $true }
+  }
+  if (-not $ok) { $f++ }
+  $marca = if ($ok) { 'ok   ' } else { 'FALLO' }
+  Write-Output ('{0} [{1}] {2}' -f $marca, $c[0], $c[1])
+  Write-Output ('        salida: {0}' -f ($r -replace "`n", '\n'))
+  if ($fugas.Count) { Write-Output ('        fuga: {0}' -f ($fugas -join ', ')) }
+  if ($faltan.Count) { Write-Output ('        falta: {0}' -f ($faltan -join ', ')) }
+}
+# Patologicas: 20 000 caracteres, por debajo de 1 s
+foreach ($p in @(@('\\\"a repetido', ('\\\"a' * 5000)), @('\"password\":\\\" repetido', ('\"password\":\\\"' * 1300)), @('authorization\":\" repetido', ('authorization\":\"' * 1200)))) {
+  $n++
+  $sw = [Diagnostics.Stopwatch]::StartNew(); $null = Hide-Sensitive $p[1]; $sw.Stop()
+  $ok = $sw.ElapsedMilliseconds -lt 1000
+  if (-not $ok) { $f++ }
+  Write-Output ('{0} [R] {1} ({2} car.) {3} ms' -f $(if ($ok) { 'ok   ' } else { 'FALLO' }), $p[0], $p[1].Length, $sw.ElapsedMilliseconds)
+}
+Write-Output ''
+Write-Output ('{0}: {1} casos, {2} fallos' -f $Etiqueta, $n, $f)

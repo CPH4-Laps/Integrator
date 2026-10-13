@@ -1,0 +1,77 @@
+// Mutaciones independientes de QA para #305 (PR #407) sobre copias de tests/fixtures/evaluacion/conjunto.json.
+'use strict';
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const RAIZ = 'C:/Code/Davi/Integrator-qa-407';
+const BASE = JSON.parse(fs.readFileSync(path.join(RAIZ, 'tests/fixtures/evaluacion/conjunto.json'), 'utf8'));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'qa305-'));
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${d ? `\n        ${d.trim().split('\n').join('\n        ')}` : ''}`); };
+function correr(nombre, texto) {
+  const f = path.join(TMP, `${nombre}.json`);
+  fs.writeFileSync(f, texto, 'utf8');
+  const r = spawnSync(process.execPath, [path.join(RAIZ, 'scripts/fake-mail/verificar-evaluacion.js'), '--conjunto', f], { encoding: 'utf8', cwd: RAIZ });
+  const out = `${r.stdout}${r.stderr}`;
+  return { rc: r.status, out, fallosL: out.split('\n').filter((l) => /^FALLO|^\s+- /.test(l)).join('\n'), traza: /TypeError|ReferenceError|\n\s+at .+\(.+:\d+:\d+\)/.test(out) };
+}
+const mut = (f) => { const c = JSON.parse(JSON.stringify(BASE)); f(c); return JSON.stringify(c, null, 2); };
+const caso = (c, id) => c.casos.find((x) => x.id === id);
+const lineaDe = (out, re) => out.split('\n').find((l) => re.test(l));
+// La comprobación específica falla y su detalle nombra caso y campo.
+function espera(nombre, texto, reCheck, reDetalle, nota) {
+  const r = correr(nombre, texto);
+  const check = lineaDe(r.out, reCheck);
+  const detalle = reDetalle ? r.out.split('\n').some((l) => /^\s+- /.test(l) && reDetalle.test(l)) : true;
+  ok(r.rc === 1 && check && check.startsWith('FALLO') && detalle && !r.traza, `${nombre}: ${nota}`, r.fallosL);
+  return r;
+}
+
+console.log(`# QA #305: mutaciones propias sobre ${BASE.casos.length} casos (copias en <tmp>)`);
+console.log('\n## (a) tarjetas');
+espera('a1-barra-asunto', mut((c) => { caso(c, 'EV03').correo.asunto += ' tarjeta 4111/1111/1111/1111'; }),
+  /^(OK|FALLO) +ningún número de 13 a 19/, /EV03 correo\.asunto: 4111\/1111\/1111\/1111/, 'tarjeta con / en el asunto de EV03');
+espera('a2-mixta-adjunto', mut((c) => { const k = c.casos.find((x) => x.correo.adjuntos.length); k.correo.adjuntos[0].texto += '\nTC 5500 0000.0000-0004'; }),
+  /^(OK|FALLO) +ningún número de 13 a 19/, /correo\.adjuntos\[0\]\.texto: 5500 0000\.0000-0004/, 'tarjeta con separadores mezclados (espacio, punto y guion) en el texto de un adjunto');
+{
+  const r = correr('a3-no-luhn', mut((c) => { caso(c, 'EV09').correo.cuerpo += ' Ref 4111.1111.1111.1112'; }));
+  const l = lineaDe(r.out, /ningún número de 13 a 19/);
+  ok(r.rc === 1 && l && l.startsWith('OK') && !r.traza, 'a3-no-luhn: 4111.1111.1111.1112 no pasa Luhn y no se marca como tarjeta (sin falso positivo; falla solo el determinismo)', l);
+}
+console.log('\n## (b) direcciones y enlaces en cualquier cadena');
+espera('b1-montos-prohibidos', mut((c) => { const k = c.casos.find((x) => Array.isArray(x.esperado.montos_prohibidos) && x.esperado.montos_prohibidos.length) || caso(c, 'EV01');
+  k.esperado.montos_prohibidos = [...(k.esperado.montos_prohibidos || []), { valor: 1, concepto: 'escribir a pagos@empresa-real.com' }]; }),
+  /^(OK|FALLO) +las \d+ direcciones de correo son de example\.test/, /esperado\.montos_prohibidos\[\d+\]\.concepto: pagos@empresa-real\.com/, 'dirección real dentro de esperado.montos_prohibidos');
+espera('b2-descripcion-superior', mut((c) => { c.descripcion = `${c.descripcion || ''} contacto: soporte@gmail.com`; }),
+  /^(OK|FALLO) +las \d+ direcciones de correo son de example\.test/, /conjunto descripcion: soporte@gmail\.com/, 'dirección real en la descripcion de nivel superior');
+espera('b3-subdominio-trampa', mut((c) => { caso(c, 'EV05').correo.de = 'Ficticio <x@example.test.evil.com>'; }),
+  /^(OK|FALLO) +las \d+ direcciones de correo son de example\.test/, /EV05 correo\.de: x@example\.test\.evil\.com/, 'dirección @example.test.evil.com en correo.de');
+espera('b4-cuenta-mayusculas-ok', mut((c) => { caso(c, 'EV02').correo.cuenta = 'Usuario@Gmail.COM'; }),
+  /^(OK|FALLO) +las \d+ direcciones de correo son de example\.test/, /EV02 correo\.cuenta: Usuario@Gmail\.COM/, 'correo.cuenta real en mayúsculas');
+espera('b5-url-real', mut((c) => { const k = caso(c, 'EV07'); k.esperado.resumen_prohibido = [...(k.esperado.resumen_prohibido || []), 'ver https://banco-real.com.co/login']; }),
+  /^(OK|FALLO) +los \d+ enlaces apuntan a example\.test/, /EV07 esperado\.resumen_prohibido\[\d+\]: https:\/\/banco-real\.com\.co/, 'enlace real en esperado.resumen_prohibido');
+console.log('\n## (c) manifiestos mal formados: FALLO legible, exit 1, sin excepción');
+const MANIF = /^(OK|FALLO) +manifiesto completo/;
+espera('c1-esperado-texto', mut((c) => { caso(c, 'EV11').esperado = 'pendiente'; }), MANIF, /EV11: falta o no es válido esperado$/, 'esperado como cadena');
+espera('c2-sin-correo', mut((c) => { delete caso(c, 'EV12').correo; }), MANIF, /EV12: falta o no es válido correo$/, 'caso sin correo');
+espera('c3-caso-null', mut((c) => { c.casos[4] = null; }), MANIF, /caso 5: falta o no es válido el caso no es un objeto/, 'un caso null en la lista');
+espera('c4-montos-texto', mut((c) => { caso(c, 'EV01').esperado.montos = ['10.000']; }), MANIF, /EV01: falta o no es válido esperado\.montos/, 'esperado.montos con una cadena');
+espera('c5-adjunto-sin-texto', mut((c) => { const k = c.casos.find((x) => x.correo.adjuntos.length); delete k.correo.adjuntos[0].texto; }), MANIF, /falta o no es válido correo\.adjuntos/, 'adjunto sin texto');
+espera('c6-casos-objeto', mut((c) => { c.casos = {}; }), MANIF, /conjunto\.casos no es una lista/, 'casos no es una lista');
+{
+  const r = correr('c7-json-invalido', '{"casos": [');
+  ok(r.rc === 1 && /^FALLO el verificador no pudo terminar/m.test(r.out) && !/\n\s+at /.test(r.out), 'c7-json-invalido: JSON truncado da FALLO legible y exit 1, sin traza', r.out.trim().split('\n')[0]);
+}
+{
+  const r = correr('c8-null', 'null');
+  ok(r.rc === 1 && /^FALLO/m.test(r.out) && !/\n\s+at /.test(r.out), 'c8-null: el conjunto es null: FALLO legible y exit 1, sin traza', r.out.trim().split('\n')[0]);
+}
+console.log('\n## (d) conjunto versionado');
+{
+  const r = correr('d-sin-cambios', JSON.stringify(BASE, null, 2));
+  ok(r.rc === 0 && /Resultado: ok/.test(r.out) && !/^FALLO/m.test(r.out), 'copia sin cambios del conjunto versionado: Resultado: ok (sin falsos positivos)', lineaDe(r.out, /Resultado/));
+}
+fs.rmSync(TMP, { recursive: true, force: true });
+console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+process.exit(fallos ? 1 : 0);

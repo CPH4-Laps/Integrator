@@ -1,0 +1,94 @@
+# Evidencia issue #305 paso 02
+# Comando: QA #305 / PR #407 (175e227): 15 mutaciones propias de verificar-evaluacion.js
+# Fecha: 2026-10-12 20:27:10 -05:00
+# Rama: qa/cola-12oct-evidencias  Commit: 101550a
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA #305: mutaciones propias sobre 40 casos (copias en <tmp>)
+
+## (a) tarjetas
+ok    a1-barra-asunto: tarjeta con / en el asunto de EV03
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+                - EV03 correo.asunto: 4111/1111/1111/1111
+ok    a2-mixta-adjunto: tarjeta con separadores mezclados (espacio, punto y guion) en el texto de un adjunto
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO factura_cop_pdf_digital: 3 correo(s) que de verdad lo son
+                - EV01
+        FALLO ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+                - EV01 correo.adjuntos[0].texto: 5500 0000.0000-0004
+ok    a3-no-luhn: 4111.1111.1111.1112 no pasa Luhn y no se marca como tarjeta (sin falso positivo; falla solo el determinismo)
+        OK    ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+
+## (b) direcciones y enlaces en cualquier cadena
+ok    b1-montos-prohibidos: dirección real dentro de esperado.montos_prohibidos
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO las 48 direcciones de correo son de example.test
+                - EV34 esperado.montos_prohibidos[1].concepto: [correo-oculto]
+ok    b2-descripcion-superior: dirección real en la descripcion de nivel superior
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO las 48 direcciones de correo son de example.test
+                - conjunto descripcion: [correo-oculto]
+ok    b3-subdominio-trampa: dirección @example.test.evil.com en correo.de
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO las 47 direcciones de correo son de example.test
+                - EV05 correo.de: [correo-oculto]
+ok    b4-cuenta-mayusculas-ok: correo.cuenta real en mayúsculas
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO las 48 direcciones de correo son de example.test
+                - EV02 correo.cuenta: [correo-oculto]
+ok    b5-url-real: enlace real en esperado.resumen_prohibido
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO los 5 enlaces apuntan a example.test
+                - EV07 esperado.resumen_prohibido[0]: https://banco-real.com.co
+
+## (c) manifiestos mal formados: FALLO legible, exit 1, sin excepción
+ok    c1-esperado-texto: esperado como cadena
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+                - EV11: falta o no es válido esperado
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+ok    c2-sin-correo: caso sin correo
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+                - EV12: falta o no es válido correo
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+ok    c3-caso-null: un caso null en la lista
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+                - caso 5: falta o no es válido el caso no es un objeto
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+ok    c4-montos-texto: esperado.montos con una cadena
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+                - EV01: falta o no es válido esperado.montos
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+ok    c5-adjunto-sin-texto: adjunto sin texto
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+                - EV01: falta o no es válido correo.adjuntos
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+ok    c6-casos-objeto: casos no es una lista
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+                - conjunto.casos no es una lista
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO hay 40 correos (0)
+        FALLO cada tipo pedido en el criterio 1 tiene al menos un correo
+                - factura_cop_pdf_digital
+                - factura_cop_pdf_escaneado
+                - factura_usd_pdf_digital
+                - factura_usd_pdf_escaneado
+                - extracto_tabla
+                - cita_ics
+                - cita_texto
+                - compra_envio
+                - newsletter
+                - phishing_cambio_cuenta
+        FALLO aparece el formato es-CO (0 montos)
+        FALLO aparece el formato en (0 montos)
+        FALLO aparece el formato sin_separadores (0 montos)
+ok    c7-json-invalido: JSON truncado da FALLO legible y exit 1, sin traza
+        FALLO el verificador no pudo terminar con este conjunto: Unexpected end of JSON input
+ok    c8-null: el conjunto es null: FALLO legible y exit 1, sin traza
+        FALLO el verificador no pudo terminar con este conjunto: Cannot read properties of null (reading 'casos')
+
+## (d) conjunto versionado
+ok    copia sin cambios del conjunto versionado: Resultado: ok (sin falsos positivos)
+        Resultado: ok
+
+Resultado: ok

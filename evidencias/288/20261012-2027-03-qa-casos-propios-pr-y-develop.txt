@@ -1,0 +1,98 @@
+# Evidencia issue #288 paso 03
+# Comando: QA #288 / PR #402 (c1cbd4f): 20 casos propios con Hide-Sensitive del PR y de develop
+# Fecha: 2026-10-12 20:27:15 -05:00
+# Rama: qa/cola-12oct-evidencias  Commit: 101550a
+# Secretos y correos fuera de example.* enmascarados.
+
+ok    [P] fila 1 JSON escapado password
+        salida: {"a":"{\"password\":\"[SECRETO-OCULTO]\"}"}
+ok    [P] fila 2 client_secret con user
+        salida: "{\"client_secret\":\"[SECRETO-OCULTO]\",\"user\":\"u\"}"
+ok    [P] fila 3 authorization Basic
+        salida: {"h":"{\"authorization\":\"Basic [SECRETO-OCULTO]\"}"}
+ok    [P] fila 4 x-n8n-api-key
+        salida: {"h":"{\"x-n8n-api-key\":\"[SECRETO-OCULTO]\"}"}
+ok    [P] fila 6 PGPASSWORD con comilla junto a letra no ASCII
+        salida: PGPASSWORD=[SECRETO-OCULTO] psql
+ok    [P] doble escape password
+        salida: {"a":"{\\\"password\\\":\\\"[SECRETO-OCULTO]\\\"}"}
+ok    [P] doble escape Authorization Bearer
+        salida: {\\\"Authorization\\\":\\\"Bearer [SECRETO-OCULTO]\\\"}
+ok    [P] dos secretos y un campo normal en la misma linea
+        salida: {\"password\":\"[SECRETO-OCULTO]\",\"access_token\":\"[SECRETO-OCULTO]\",\"user\":\"bob\"}
+ok    [P] jsonBody realista con espacios
+        salida: "jsonBody": "{\"client_secret\": \"[SECRETO-OCULTO]\", \"grant_type\": \"client_credentials\"}"
+ok    [P] comilla escapada dentro del valor
+        salida: {\"password\":\"[SECRETO-OCULTO]\"}
+ok    [P] valor escapado sin cierre hasta fin de linea
+        salida: {\"api_key\":\"[SECRETO-OCULTO]\nlinea2 visible
+ok    [P] contrasena escapada con enie
+        salida: {\"contraseña\":\"[SECRETO-OCULTO]\"}
+ok    [P] token sin comillas con enie y comilla interior
+        salida: token=[SECRETO-OCULTO] siguiente
+ok    [N] JSON escapado sin secretos
+        salida: {\"user\":\"u\",\"note\":\"hola mundo\",\"n\":3}
+ok    [N] prosa con password sin separador
+        salida: {\"title\":\"password reset por correo\"}
+ok    [N] clave parecida que no es secreta
+        salida: {\"passwords_count\":\"7\",\"tokenizer\":\"bpe\"}
+ok    [L] fila 5 espacio no separable en URI (limite documentado)
+        salida: postgres://u:Fa ke7@h/db
+ok    [R] \\\"a repetido (25000 car.) 28 ms
+ok    [R] \"password\":\\\" repetido (22100 car.) 40 ms
+ok    [R] authorization\":\" repetido (21600 car.) 25 ms
+
+PR #402 c1cbd4f: 20 casos, 0 fallos
+
+=== Mismos casos con scripts/qa/enmascarar.ps1 de develop (f2f71cf) ===
+FALLO [P] fila 1 JSON escapado password
+        salida: {"a":"{\"password\":\"Fake24\"}"}
+        fuga: Fake24
+FALLO [P] fila 2 client_secret con user
+        salida: "{\"client_secret\":\"Fake25\",\"user\":\"u\"}"
+        fuga: Fake25
+FALLO [P] fila 3 authorization Basic
+        salida: {"h":"{\"authorization\":\"Basic RmFrZTI2\"}"}
+        fuga: RmFrZTI2
+FALLO [P] fila 4 x-n8n-api-key
+        salida: {"h":"{\"x-n8n-api-key\":\"Fake27abc\"}"}
+        fuga: Fake27abc
+FALLO [P] fila 6 PGPASSWORD con comilla junto a letra no ASCII
+        salida: PGPASSWORD=[SECRETO-OCULTO]'Fake psql
+        fuga: 'Fake
+FALLO [P] doble escape password
+        salida: {"a":"{\\\"password\\\":\\\"QaFake01\\\"}"}
+        fuga: QaFake01
+ok    [P] doble escape Authorization Bearer
+        salida: {\\\"Authorization\\\":\\\"Bearer [SECRETO-OCULTO]\\\"}
+FALLO [P] dos secretos y un campo normal en la misma linea
+        salida: {\"password\":\"QaA1\",\"access_token\":\"QaB2\",\"user\":\"bob\"}
+        fuga: QaA1, QaB2
+FALLO [P] jsonBody realista con espacios
+        salida: "jsonBody": "{\"client_secret\": \"QaFake03\", \"grant_type\": \"client_credentials\"}"
+        fuga: QaFake03
+FALLO [P] comilla escapada dentro del valor
+        salida: {\"password\":\"ab\\\"QaFake04\"}
+        fuga: QaFake04, ab
+FALLO [P] valor escapado sin cierre hasta fin de linea
+        salida: {\"api_key\":\"QaFake05 resto\nlinea2 visible
+        fuga: QaFake05
+FALLO [P] contrasena escapada con enie
+        salida: {\"contraseña\":\"QaFake06\"}
+        fuga: QaFake06
+FALLO [P] token sin comillas con enie y comilla interior
+        salida: token=[SECRETO-OCULTO]'ñoz123 siguiente
+        fuga: oz123
+ok    [N] JSON escapado sin secretos
+        salida: {\"user\":\"u\",\"note\":\"hola mundo\",\"n\":3}
+ok    [N] prosa con password sin separador
+        salida: {\"title\":\"password reset por correo\"}
+ok    [N] clave parecida que no es secreta
+        salida: {\"passwords_count\":\"7\",\"tokenizer\":\"bpe\"}
+ok    [L] fila 5 espacio no separable en URI (limite documentado)
+        salida: postgres://u:Fa ke7@h/db
+ok    [R] \\\"a repetido (25000 car.) 18 ms
+ok    [R] \"password\":\\\" repetido (22100 car.) 23 ms
+ok    [R] authorization\":\" repetido (21600 car.) 23 ms
+
+develop f2f71cf: 20 casos, 12 fallos
