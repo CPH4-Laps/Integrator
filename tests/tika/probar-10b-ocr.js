@@ -395,8 +395,10 @@ const pasos = {
       '26 paginas a glm-ocr y en cada una solo glm-ocr estaba cargado', `${chats.length} peticiones; ${[...new Set(chats.flatMap((x) => x.cargados_antes))].join(',')}`);
     ok(chats.every((x) => x.model === 'glm-ocr' && x.stream === false && x.think === undefined && x.options?.temperature === 0 && x.prompt === 'Text Recognition:' && x.imagenes === 1),
       'cada peticion: glm-ocr, sin stream, temperature 0, prompt fijo «Text Recognition:» y una imagen');
-    ok(chats.every((x) => JSON.stringify(x.options?.stop) === JSON.stringify(['```', '<|user|>'])),
-      'cada peticion lleva stop ["```", "<|user|>"] (sin parada glm-ocr repite el texto hasta num_predict)', JSON.stringify(chats[0]?.options?.stop));
+    ok(chats.every((x) => JSON.stringify(x.options?.stop) === JSON.stringify(['```', '<|user|>', 'Text Recognition:'])),
+      'cada peticion lleva stop ["```", "<|user|>", "Text Recognition:"] (sin parada glm-ocr repite el texto hasta num_predict, #602)', JSON.stringify(chats[0]?.options?.stop));
+    ok(chats.every((x) => x.options?.num_predict >= 256 && x.options?.num_predict <= 2048),
+      'num_predict segun el tamano de la pagina, entre 256 y 2048 (#602)', [...new Set(chats.map((x) => x.options?.num_predict))].join(' '));
     ok(chats.slice(0, -1).every((x) => x.keep_alive === '30s') && chats.at(-1)?.keep_alive === 0, 'keep_alive 30s y 0 en la ultima pagina del lote',
       [...new Set(chats.map((x) => JSON.stringify(x.keep_alive)))].join(' '));
     const pausas = chats.slice(1).map((x, i) => x.t - chats[i].fin);

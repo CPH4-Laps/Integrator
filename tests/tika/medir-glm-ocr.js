@@ -151,7 +151,8 @@ async function dentro() {
       }
       const fila = {
         variante: v, id: e.id, pagina: k + 1, ms, releida, done_reason: r.done_reason, eval_count: r.eval_count, prompt_eval_count: r.prompt_eval_count,
-        tps: r.eval_duration ? +(r.eval_count / (r.eval_duration / 1e9)).toFixed(1) : null, load_ms: r.load_duration ? Math.round(r.load_duration / 1e6) : null,
+        // Con la petición entera (imagen incluida): eval_duration de este Ollama no sirve para medir la generación.
+        tokens_s: r.eval_count && ms ? +(r.eval_count / (ms / 1000)).toFixed(1) : null, load_ms: r.load_duration ? Math.round(r.load_duration / 1e6) : null,
         opciones: cuerpo.options, crudo: r.message?.content ?? null, error: r.error ?? null,
         cierre, cer_crudo: cer(r.message?.content, e.verdad?.texto), cer_guardado: cierre ? cer(cierre.extracted_text, e.verdad?.texto) : null,
       };
