@@ -1,0 +1,78 @@
+# #656, criterio de cierre: arnes de QA con --alternar y 20 vueltas, sobre la rama fix/656-carrera-publicar-03-90 (base f012384 + 79ca3c8).
+# Arnes: evidencias/656/20261013-1431-07-qa-arnes-alternar-con-espera.js.txt, copia del de QA (evidencias/367/20261013-1018-13-qa-arnes-repetir-90.js.txt)
+# cuya unica diferencia es esperar con tests/lib/publicacion-n8n.js tras publish:workflow de 02 y 03 en las vueltas que reimportan.
+# Entorno compartido mailhub-pruebas, con turno, secuencial; solo cuentas demo.*@example.test.
+# Comando, desde la raiz del repo:
+#   .\scripts\turno-prueba.ps1 -Agente desarrollador-mailhub-656 -- node evidencias\656\20261013-1431-07-qa-arnes-alternar-con-espera.js.txt 20 --alternar
+# Resultado: 20 de 20 sin error (10 con reimportacion y 10 sin ella); en las 20 vueltas habia fila en workflow_published_version
+# para 02 y 03 antes de ejecutar 90; la espera tras publicar tardo entre 1,0 y 8,4 s.
+turno: slot-2.txt tras 0.0 s
+[19:32:17] base t_dev_656_90_c6075b1d creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.9 s
+[19:33:09] n8n de prueba mailhub-pruebas-n8n-f7305c29 listo en 51.3 s, respondio en 11.0 s (slot-2.txt heredado)
+   vuelta 1 (reimporta, publica y espera 3.8 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":1,"reimporta":true,"esperaS":"3.8","exit":0,"s":"9.1","stdout":11392,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 2 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":2,"reimporta":false,"esperaS":null,"exit":0,"s":"9.3","stdout":11393,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 3 (reimporta, publica y espera 1.0 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":3,"reimporta":true,"esperaS":"1.0","exit":0,"s":"8.0","stdout":11394,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 4 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":4,"reimporta":false,"esperaS":null,"exit":0,"s":"8.4","stdout":11395,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 5 (reimporta, publica y espera 5.0 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":5,"reimporta":true,"esperaS":"5.0","exit":0,"s":"8.6","stdout":11395,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 6 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":6,"reimporta":false,"esperaS":null,"exit":0,"s":"7.1","stdout":11395,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 7 (reimporta, publica y espera 6.5 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":7,"reimporta":true,"esperaS":"6.5","exit":0,"s":"7.2","stdout":11395,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 8 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":8,"reimporta":false,"esperaS":null,"exit":0,"s":"6.8","stdout":11395,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 9 (reimporta, publica y espera 2.1 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":9,"reimporta":true,"esperaS":"2.1","exit":0,"s":"6.6","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 10 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":10,"reimporta":false,"esperaS":null,"exit":0,"s":"6.8","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 11 (reimporta, publica y espera 2.9 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":11,"reimporta":true,"esperaS":"2.9","exit":0,"s":"6.9","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 12 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":12,"reimporta":false,"esperaS":null,"exit":0,"s":"7.0","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 13 (reimporta, publica y espera 2.9 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":13,"reimporta":true,"esperaS":"2.9","exit":0,"s":"8.0","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 14 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":14,"reimporta":false,"esperaS":null,"exit":0,"s":"7.4","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 15 (reimporta, publica y espera 8.4 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":15,"reimporta":true,"esperaS":"8.4","exit":0,"s":"6.1","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 16 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":16,"reimporta":false,"esperaS":null,"exit":0,"s":"6.5","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 17 (reimporta, publica y espera 4.6 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":17,"reimporta":true,"esperaS":"4.6","exit":0,"s":"6.7","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 18 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":18,"reimporta":false,"esperaS":null,"exit":0,"s":"6.4","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 19 (reimporta, publica y espera 4.6 s): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":19,"reimporta":true,"esperaS":"4.6","exit":0,"s":"6.7","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 20 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active":true,"tiene_active_version":true,"active_es_la_actual":true}]
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":20,"reimporta":false,"esperaS":null,"exit":0,"s":"6.5","stdout":11397,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   con reimportacion: 10 vueltas, 0 con error; sin reimportacion: 10 vueltas, 0 con error
+ok     90 ejecutado 20 veces: 20 sin error, 0 con error
+[19:41:54] n8n de prueba parado: true
+[19:41:54] base borrada: true
+
+Resultado: ok
+turno: slot-2.txt liberado (582.6 s)
