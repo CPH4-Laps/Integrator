@@ -1,0 +1,25 @@
+# Otros vectores cuadraticos del nodo anterior (cierres que faltan), antes (22bd3dc) y ahora
+| Vector | n | Tamaño | Antes | Ahora |
+| --- | --- | --- | --- | --- |
+| <a  sin > | 20000 | 59 KiB | 1.7 s | 31 ms |
+| <a  sin > | 40000 | 117 KiB | 8.2 s | 40 ms |
+| <a " sin cierre de comillas | 20000 | 78 KiB | 3.1 s | 43 ms |
+| <a " sin cierre de comillas | 40000 | 156 KiB | 13.2 s | 42 ms |
+| <!-- sin cierre | 20000 | 78 KiB | 709 ms | 41 ms |
+| <!-- sin cierre | 40000 | 156 KiB | 2.1 s | 16 ms |
+| <style sin > ni cierre | 20000 | 137 KiB | 29.5 s | 13 ms |
+| <style sin > ni cierre | 40000 | 273 KiB | 105.7 s | 69 ms |
+| <style> con @media sin { | 20000 | 137 KiB | 19.7 s | 4 ms |
+| <style> con @media sin { | 40000 | 273 KiB | 81.5 s | 14 ms |
+| <style> sin llaves (caracteres) | 50000 | 49 KiB | 2.1 s | 5 ms |
+| <style> sin llaves (caracteres) | 100000 | 98 KiB | 8.9 s | 1 ms |
+
+# htmlToText de Normalizar (fuera de #676, sin cambios en este PR; bug aparte)
+| Nodo | Vector | n | Tamano | Tiempo |
+| --- | --- | --- | --- | --- |
+| htmlToText de «Normalizar» | <a  sin > | 20000 | 59 KiB | 931 ms |
+| htmlToText de «Normalizar» | <a  sin > | 40000 | 117 KiB | 3.9 s |
+| htmlToText de «Normalizar» | <style sin cierre | 20000 | 137 KiB | 1.4 s |
+| htmlToText de «Normalizar» | <style sin cierre | 40000 | 273 KiB | 4.5 s |
+| htmlToText de «Normalizar» | <div> anidado | 20000 | 215 KiB | 5 ms |
+| htmlToText de «Normalizar» | <div> anidado | 40000 | 430 KiB | 13 ms |

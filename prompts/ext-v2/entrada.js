@@ -41,14 +41,21 @@ function senalesEntrada(correo) {
 
 const escapar = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Motivos con los que 02 marca un HTML que no analizó (#676): sin saber qué esconde, el cuerpo no se envía al modelo.
+const SIN_ANALIZAR = ['html_demasiado_anidado', 'html_demasiado_grande'];
+
 // Quita del cuerpo los fragmentos ocultos ([{ texto }] o textos) en el orden en que aparecen en el HTML: cada uno, en
 // su primera aparición a partir del anterior y sin distinguir espacios ni saltos de línea. Un fragmento que no está
 // (p. ej. Gmail trajo una parte text/plain distinta del HTML) no quita nada. Devuelve { cuerpo, quitados }.
+// Si 02 no analizó el HTML, el cuerpo entero se sustituye por un aviso y se devuelve también { omitido: motivo }.
 function quitarOcultos(cuerpo, ocultos) {
+  const lista = Array.isArray(ocultos) ? ocultos : [];
+  const omitido = lista.map((o) => o && o.motivo).find((m) => SIN_ANALIZAR.includes(m));
+  if (omitido) return { cuerpo: `[Cuerpo omitido: el HTML del correo no se pudo revisar en busca de texto oculto (${omitido}).]`, quitados: 0, omitido };
   let texto = String(cuerpo == null ? '' : cuerpo).replace(INVISIBLES, '');
   let desde = 0;
   let quitados = 0;
-  for (const o of Array.isArray(ocultos) ? ocultos : []) {
+  for (const o of lista) {
     const palabras = String((typeof o === 'string' ? o : o && o.texto) || '').replace(INVISIBLES, '').trim().split(/\s+/).filter(Boolean);
     if (!palabras.length) continue;
     const re = new RegExp(palabras.map(escapar).join('\\s+'), 'g');
