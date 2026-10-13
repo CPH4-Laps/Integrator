@@ -1,0 +1,86 @@
+# Evidencia issue #235 paso 08
+# Comando: QA #252 r5 (0263244): CP-222-02 B4 x3, primera medicion y repeticion con Ollama libre y calentamiento descartado
+# Fecha: 2026-10-13 14:27:17 -05:00
+# Rama: qa/evidencias-252-292-r5  Commit: 3dc4e28
+# Secretos y correos fuera de example.* enmascarados.
+
+== Medicion 1 (B4 dentro de la tanda B1-B4 x3, sin calentamiento propio; GPU a menor potencia): ver evidencias/234, filas B4
+ # Tanda medir3 - inicio 2026-10-13 13:10:57 - candado tomado: c:\Code\Davi\ollama-en-uso.txt
+ollama ps antes:
+NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL 
+comando: node scripts\medir-resumen-06.js --variantes actual --repeticiones 3 --efimero
+codigo de salida: 0; duracion 1393 s
+ollama ps despues:
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL               
+qwen3.5:4b    d8b0f5e9760c    3.3 GB    100% GPU     12288      llamacpp    47 seconds from now    
+GPU (gpu-estado.ps1 cada 3 s): 430 lecturas; max VRAM 3957 MiB; max temp 56 C
+candado liberado 13:34:10
+  == Medicion 2 (repeticion del paso 3 de CP-222-02: Ollama comprobado libre, calentamiento B1 descartado, B4 x3) # Tanda b4x3 - inicio 2026-10-13 13:48:53 - candado tomado: c:\Code\Davi\ollama-en-uso.txt
+ollama ps antes:
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              
+qwen3.5:4b    d8b0f5e9760c    3.3 GB    100% GPU     12288      llamacpp    7 seconds from now    
+comando: %TEMP%\qa-ia\b4x3.cmd
+codigo de salida: 0; duracion 294 s
+ollama ps despues:
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL               
+qwen3.5:4b    d8b0f5e9760c    3.3 GB    100% GPU     12288      llamacpp    58 seconds from now    
+GPU (gpu-estado.ps1 cada 3 s): 94 lecturas; max VRAM 3965 MiB; max temp 72 C
+candado liberado 13:53:47
+ == calentamiento (se descarta): B1 x1 con las opciones de Ollama (resumen)
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"variante":"actual","rep":1,"bandeja":"B1","correos":12,"citados":12,"cobertura_sin_publicidad":"9/9","con_cuenta":12,"cuenta_ok":12,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"83 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":290,"tokens_llamadas":"210 290 180","cortadas":0,"salida_tokens":680,"total_s":25.1,"reloj_s":37.3,"tok_s":29.5,"errores_cuenta":"-","errores_seccion":"I03→urgente P01→informativo","no_resumidos":0}
+== Por bandeja
+┌─────────┬──────────┬─────┬─────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┬──────────┬────────────────────┬─────────────────┬──────────┬───────────────┬─────────┬─────────┬───────┬────────────────┬───────────────────────────────┬──────────────┐
+│ (index) │ variante │ rep │ bandeja │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │ llamadas │ max_tokens_llamada │ tokens_llamadas │ cortadas │ salida_tokens │ total_s │ reloj_s │ tok_s │ errores_cuenta │ errores_seccion               │ no_resumidos │
+├─────────┼──────────┼─────┼─────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┼──────────┼────────────────────┼─────────────────┼──────────┼───────────────┼─────────┼─────────┼───────┼────────────────┼───────────────────────────────┼──────────────┤
+│ 0       │ 'actual' │ 1   │ 'B1'    │ 12      │ 12      │ '9/9'                    │ 12         │ 12        │ '100 %'          │ '100 %'          │ '83 %'            │ 2            │ 0          │ 3        │ 290                │ '210 290 180'   │ 0        │ 680           │ 25.1    │ 37.3    │ 29.5  │ '-'            │ 'I03→urgente P01→informativo' │ 0            │
+└─────────┴──────────┴─────┴─────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┴──────────┴────────────────────┴─────────────────┴──────────┴───────────────┴─────────┴─────────┴───────┴────────────────┴───────────────────────────────┴──────────────┘
+== Total por variante
+┌─────────┬──────────┬──────────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┐
+│ (index) │ variante │ repeticiones │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │
+├─────────┼──────────┼──────────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┤
+│ 0       │ 'actual' │ 1            │ 12      │ 12      │ '9/9'                    │ 12         │ 12        │ '100 %'          │ '100 %'          │ '83 %'            │ 2            │ 0          │
+└─────────┴──────────┴──────────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┘
+== Tokens de salida por llamada
+┌─────────┬──────────┬─────────────┬──────────┬─────┬─────┬─────┬─────┬──────────┬─────────┐
+│ (index) │ variante │ num_predict │ llamadas │ p50 │ p95 │ p99 │ max │ cortadas │ errores │
+├─────────┼──────────┼─────────────┼──────────┼─────┼─────┼─────┼─────┼──────────┼─────────┤
+│ 0       │ 'actual' │ 1900        │ 3        │ 210 │ 290 │ 290 │ 290 │ 0        │ 0       │
+└─────────┴──────────┴─────────────┴──────────┴─────┴─────┴─────┴─────┴──────────┴─────────┘
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":3,"p50":210,"p95":290,"p99":290,"max":290,"cortadas":0,"errores":0}]
+RESUMEN [{"variante":"actual","repeticiones":1,"correos":12,"citados":12,"cobertura_sin_publicidad":"9/9","con_cuenta":12,"cuenta_ok":12,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"83 %","citado_fuera":2,"degradados":0}]
+== ollama ps tras el calentamiento
+NAME          ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL               
+qwen3.5:4b    d8b0f5e9760c    3.3 GB    100% GPU     12288      llamacpp    58 seconds from now    
+== medicion CP-222-02: B4 x3
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"variante":"actual","rep":1,"bandeja":"B4","correos":40,"citados":40,"cobertura_sin_publicidad":"30/30","con_cuenta":40,"cuenta_ok":40,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"93 %","citado_fuera":3,"degradados":0,"llamadas":3,"max_tokens_llamada":437,"tokens_llamadas":"437 383 399","cortadas":0,"salida_tokens":1219,"total_s":43,"reloj_s":55.4,"tok_s":29.4,"errores_cuenta":"-","errores_seccion":"I10→urgente F10→urgente P05→informativo","no_resumidos":1}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":2,"bandeja":"B4","correos":40,"citados":40,"cobertura_sin_publicidad":"30/30","con_cuenta":40,"cuenta_ok":40,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"80 %","citado_fuera":8,"degradados":0,"llamadas":3,"max_tokens_llamada":437,"tokens_llamadas":"420 375 437","cortadas":0,"salida_tokens":1232,"total_s":43.2,"reloj_s":100.4,"tok_s":29.7,"errores_cuenta":"-","errores_seccion":"F02→urgente F05→urgente I10→urgente F01→urgente F09→urgente P09→informativo F10→urgente P05→informativo","no_resumidos":1}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":3,"bandeja":"B4","correos":40,"citados":40,"cobertura_sin_publicidad":"30/30","con_cuenta":40,"cuenta_ok":40,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"85 %","citado_fuera":6,"degradados":0,"llamadas":3,"max_tokens_llamada":478,"tokens_llamadas":"478 365 387","cortadas":0,"salida_tokens":1230,"total_s":40.1,"reloj_s":97.2,"tok_s":32.4,"errores_cuenta":"-","errores_seccion":"I10→urgente P01→informativo I02→urgente F10→urgente I03→urgente P05→informativo","no_resumidos":2}
+== Por bandeja
+┌─────────┬──────────┬─────┬─────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┬──────────┬────────────────────┬─────────────────┬──────────┬───────────────┬─────────┬─────────┬───────┬────────────────┬───────────────────────────────────────────────────────────────────────────────────────────────────────────┬──────────────┐
+│ (index) │ variante │ rep │ bandeja │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │ llamadas │ max_tokens_llamada │ tokens_llamadas │ cortadas │ salida_tokens │ total_s │ reloj_s │ tok_s │ errores_cuenta │ errores_seccion                                                                                           │ no_resumidos │
+├─────────┼──────────┼─────┼─────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┼──────────┼────────────────────┼─────────────────┼──────────┼───────────────┼─────────┼─────────┼───────┼────────────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────┼──────────────┤
+│ 0       │ 'actual' │ 1   │ 'B4'    │ 40      │ 40      │ '30/30'                  │ 40         │ 40        │ '100 %'          │ '100 %'          │ '93 %'            │ 3            │ 0          │ 3        │ 437                │ '437 383 399'   │ 0        │ 1219          │ 43      │ 55.4    │ 29.4  │ '-'            │ 'I10→urgente F10→urgente P05→informativo'                                                                 │ 1            │
+│ 1       │ 'actual' │ 2   │ 'B4'    │ 40      │ 40      │ '30/30'                  │ 40         │ 40        │ '100 %'          │ '100 %'          │ '80 %'            │ 8            │ 0          │ 3        │ 437                │ '420 375 437'   │ 0        │ 1232          │ 43.2    │ 100.4   │ 29.7  │ '-'            │ 'F02→urgente F05→urgente I10→urgente F01→urgente F09→urgente P09→informativo F10→urgente P05→informativo' │ 1            │
+│ 2       │ 'actual' │ 3   │ 'B4'    │ 40      │ 40      │ '30/30'                  │ 40         │ 40        │ '100 %'          │ '100 %'          │ '85 %'            │ 6            │ 0          │ 3        │ 478                │ '478 365 387'   │ 0        │ 1230          │ 40.1    │ 97.2    │ 32.4  │ '-'            │ 'I10→urgente P01→informativo I02→urgente F10→urgente I03→urgente P05→informativo'                         │ 2            │
+└─────────┴──────────┴─────┴─────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┴──────────┴────────────────────┴─────────────────┴──────────┴───────────────┴─────────┴─────────┴───────┴────────────────┴───────────────────────────────────────────────────────────────────────────────────────────────────────────┴──────────────┘
+== Total por variante
+┌─────────┬──────────┬──────────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┐
+│ (index) │ variante │ repeticiones │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │
+├─────────┼──────────┼──────────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┤
+│ 0       │ 'actual' │ 3            │ 120     │ 120     │ '90/90'                  │ 120        │ 120       │ '100 %'          │ '100 %'          │ '86 %'            │ 17           │ 0          │
+└─────────┴──────────┴──────────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┘
+== Tokens de salida por llamada
+┌─────────┬──────────┬─────────────┬──────────┬─────┬─────┬─────┬─────┬──────────┬─────────┐
+│ (index) │ variante │ num_predict │ llamadas │ p50 │ p95 │ p99 │ max │ cortadas │ errores │
+├─────────┼──────────┼─────────────┼──────────┼─────┼─────┼─────┼─────┼──────────┼─────────┤
+│ 0       │ 'actual' │ 1900        │ 9        │ 399 │ 478 │ 478 │ 478 │ 0        │ 0       │
+└─────────┴──────────┴─────────────┴──────────┴─────┴─────┴─────┴─────┴──────────┴─────────┘
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":9,"p50":399,"p95":478,"p99":478,"max":478,"cortadas":0,"errores":0}]
+RESUMEN [{"variante":"actual","repeticiones":3,"correos":120,"citados":120,"cobertura_sin_publicidad":"90/90","con_cuenta":120,"cuenta_ok":120,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"86 %","citado_fuera":17,"degradados":0}]
+System.Object[]
