@@ -1,0 +1,36 @@
+# Evidencia issue #334 paso 04
+# Comando: node scripts/probar-asistente-06.js --solo chat --pausa-ms 8000
+# Fecha: 2026-10-12 22:00:33 -05:00
+# Rama: qa/334-evidencias  Commit: 5cadf4e
+# Secretos y correos fuera de example.* enmascarados.
+
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"2m"}
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+== Chat con herramientas (nodo "Ollama (chat)"): "¿Qué correos tengo en la cuenta fake.gmail@example.test?"
+Modo suave: pausa 8 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+┌─────────┬───────────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┬────────────────┐
+│ (index) │ llamada       │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │ thinking_chars │
+├─────────┼───────────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┼────────────────┤
+│ 0       │ 'chat paso 1' │ 7.17    │ 873           │ 740.9        │ 45            │ 27.63      │ 10.03   │ 0              │
+│ 1       │ 'chat paso 2' │ 0       │ 1505          │ 1521.9       │ 164           │ 27.8       │ 6.91    │ 0              │
+└─────────┴───────────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┴────────────────┘
+-- herramientas llamadas: buscar_correos({"account":"fake.gmail@example.test","limit":50})
+-- respuesta final:
+En la cuenta **fake.gmail@example.test** tienes **5 correos**, todos no leídos. Aquí están los más recientes:
+
+*   **Factura FAC-001 vence el 15/10/2026** de *Proveedor Fake SAS* (recibido hoy).
+*   **Boletín semanal de tecnología** de *Noticias Fake* (recibido hace unas horas).
+*   **40 % de descuento solo hoy** de *Tienda Fake* (recibido hace unas horas).
+*   **Tu factura de energía de septiembre** de *Energía Fake ESP* (recibida ayer).
+*   **Tienes 3 notificaciones nuevas** de *Red Social Fake* (recibida ayer).
+--
+OK    el modelo llama a buscar_correos
+OK    filtra por la cuenta fake.gmail@example.test
+OK    responde con correos de esa cuenta
+OK    sin razonamiento en ningún paso (think:false)
+┌─────────┬──────────────┬─────────┬─────────┬──────────┐
+│ (index) │ modelo       │ gb_vram │ gpu     │ contexto │
+├─────────┼──────────────┼─────────┼─────────┼──────────┤
+│ 0       │ 'qwen3.5:4b' │ 3       │ '100 %' │ 8192     │
+└─────────┴──────────────┴─────────┴─────────┴──────────┘
+OK    ollama ps: qwen3.5:4b al 100 % GPU
