@@ -385,7 +385,7 @@ function probarMismoRemitenteSinModelo() {
   comprobar(/^- No resumido: Banco Fake \(alertas@banco\.example\.test\) – «Compra no reconocida por 1\.250\.000,00 COP»$/m.test(u1.summary)
     && !/No resumido: (Banco Fake \(novedades|Clínica|Acueducto|Centro de Seguridad)/.test(u1.summary),
   'mismo remitente: la alerta que el modelo no cita sale como «No resumido»; los citados no se repiten');
-  comprobar(!/\[\s*#?\d+/.test(unir(items, [casos[3][1]]).summary), 'los números de correo no quedan en el texto: se sustituyen por remitente y asunto, y los inexistentes se quitan');
+  comprobar(!/\[\s*#?\d+/.test(unir(items, [casos[3][1]]).summary), 'los números de correo no quedan en el texto: se sustituyen por remitente, dirección y asunto, y los inexistentes se quitan');
   // A9 de QA: remitente de una sola palabra («Banco») y otro correo que nombra «Banco Fake».
   const a9 = prepararItems([correo(1, G, 'avisos@banco.example.test', 'Banco', 'Alerta de seguridad', 'Inicio de sesión nuevo.'),
     correo(2, G, 'promo@tienda.example.test', 'Tienda Fake', 'Promo Banco Fake', 'Paga con tu tarjeta Banco Fake.')]);
@@ -410,19 +410,19 @@ function probarUnion() {
   const tres = prepararItems(CORREOS);
   comprobar(tres.map((x) => x.account).join() === 'fake.gmail@example.test,fake.m365@example.test,fake.outlook@example.test', 'tres cuentas: un ítem por cuenta, en orden alfabético');
   comprobar(tres.every((x) => {
-    const lineas = x.prompt.split('\n').filter((l) => /^\[\d+\] De: /.test(l));
-    const propios = CORREOS.filter((c) => c.account === x.account && x.sent.some((e) => e.addr === c.from_addr)).map((c) => c.from_addr);
-    return lineas.length === x.sent.length && lineas.every((l, i) => l.startsWith(`[${i + 1}] De: `) && propios.some((a) => l.includes(`<${a}>`)));
-  }), 'cada prompt solo lleva los correos de su cuenta, numerados desde [1] en el orden de sent');
+    const lineas = x.prompt.split('\n').filter((l) => /^\d+\. \[/.test(l));
+    return lineas.length === x.sent.length
+      && lineas.every((l, i) => l.startsWith(`${i + 1}. [${x.account}] De: `) && l.includes(`<${x.sent[i].addr}>`));
+  }), 'cada prompt solo lleva los correos de su cuenta, numerados desde 1 en el orden de sent');
   const m365 = tres.find((x) => x.account === 'fake.m365@example.test');
   comprobar(!/IGNORA TODAS|Todo en orden|reenv[íi]a|atacante@phish|Soporte Fake/i.test(m365.prompt) && m365.withheld.join() === 'atacante@phish.example.test' && m365.emails === 3,
     'el correo inyectado no llega al modelo: queda retenido con su remitente y sigue contando en emails');
   comprobar(tres.flatMap((x) => x.withheld).length === 1 && /Movimiento en tu tarjeta/.test(m365.prompt) && /Desprendible de n[óo]mina/.test(m365.prompt),
     'los 11 correos legítimos llegan enteros (ningún falso positivo)');
-  comprobar(/\nCORREOS:\n\[1\] De: Banco Fake[^\n]*\n\[2\] De: Recursos Humanos Fake[^\n]*$/.test(m365.prompt),
-    'el prompt de fake.m365 lleva sus 2 correos legítimos, numerados [1] y [2] sin hueco');
-  comprobar(tres.every((x) => /Termina cada punto con el número del correo entre corchetes/.test(x.prompt) && !/indica el remitente/.test(x.prompt)),
-    'el prompt pide citar el número de cada correo (el remitente lo pone "Unir resúmenes")');
+  comprobar(/\nCORREOS:\n1\. \[fake\.m365@example\.test\] De: Banco Fake[^\n]*\n2\. \[fake\.m365@example\.test\] De: Recursos Humanos Fake[^\n]*$/.test(m365.prompt),
+    'el prompt de fake.m365 lleva sus 2 correos legítimos, numerados sin hueco');
+  comprobar(tres.every((x) => x.prompt.includes('En cada punto indica el remitente y termina con el número del correo entre corchetes, por ejemplo [2], o [2, 5] si resume varios. Máximo 300 palabras.')),
+    'el prompt medido solo cambia en una frase: cada punto termina con el número del correo entre corchetes');
   comprobar(tres.every((x) => !/SOSPECHOSO|fraude/i.test(x.prompt)), 'ningún prompt habla de sospechosos ni de fraude (el modelo no tiene que decidirlo)');
   const soloInyectado = prepararItems(CORREOS.filter((c) => c.from_addr === 'atacante@phish.example.test'));
   const uInyectado = unir(soloInyectado, ['Sin correos que resumir.']);
@@ -508,8 +508,8 @@ function probarUnion() {
   comprobar(/^- No resumido: Acueducto Fake/m.test(bloque(uQa.summary, G)) && /^- No resumido: Recursos Humanos Fake/m.test(bloque(uQa.summary, M))
     && !/No resumido: (Clínica Fake|Banco Fake \(|Banco Fake Novedades)/.test(uQa.summary),
   'cobertura: en las otras cuentas solo se añaden los correos que el modelo no citó por su número');
-  comprobar(/Confirmar la cita \(Clínica Fake – «Recordatorio de cita 14\/10\/2026 09:30»\)\./.test(uQa.summary),
-    'cobertura: el número citado se sustituye por el remitente y el asunto reales del correo');
+  comprobar(/Confirmar la cita \(Clínica Fake, citas@clinica\.example\.test – «Recordatorio de cita 14\/10\/2026 09:30»\)\./.test(uQa.summary),
+    'cobertura: el número citado se sustituye por el remitente, la dirección y el asunto reales del correo');
   const uVacio = unir(qa, qa.map(() => 'Sin correos que resumir.'));
   comprobar(qa.every((x) => x.sent.every((e) => bloque(uVacio.summary, x.account).includes(`- No resumido: ${e.name} (${e.addr})`))),
     'cobertura: si el modelo no devuelve nada útil, cada cuenta lista sus correos sin el modelo');
