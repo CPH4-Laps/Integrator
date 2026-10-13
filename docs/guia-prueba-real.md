@@ -1,6 +1,6 @@
 # Guía de la prueba final con cuentas reales
 
-Hasta ahora todo mailhub se ha desarrollado y probado con datos fake (`example.test`). Esta guía es para la **única prueba con correo y OAuth reales**, la que ejecuta el usuario ([#21](https://github.com/CPH4-Laps/Integrator/issues/21)). Describe lo que hay en `develop`. Lo que todavía está en un PR abierto, o no existe, va marcado como **[PR abierto]** o **[no existe aún]**.
+Hasta ahora todo mailhub se ha desarrollado y probado con datos fake (`example.test`). Esta guía es para la **única prueba con correo y OAuth reales**, la que ejecuta el usuario ([#21](https://github.com/CPH4-Laps/Integrator/issues/21)). Describe lo que hay en `develop` en el commit `a7403b4` (12-oct-2026). Lo que todavía está en un PR abierto, o no existe, va marcado como **[PR abierto]** o **[no existe aún]**.
 
 Antes de empezar, ten en cuenta tres cosas:
 
@@ -85,7 +85,7 @@ En una instalación nueva no hay nada que copiar: haz la primera copia después 
 
 - Guarda la base completa (bandeja y datos de n8n: workflows y credenciales cifradas) en `backups\mailhub-<fecha>.sql`, en UTF-8 sin BOM, y comprueba el `sha256` en los dos lados. Con `-Path backups\<nombre>.dump` usa el formato comprimido.
 - **Guarda también una copia de `.env` fuera del equipo.** Sin `N8N_ENCRYPTION_KEY`, las credenciales de la copia no se pueden descifrar.
-- **No redirijas su salida a un log** (`> log.txt`, `*> log.txt`): con la salida redirigida, `backup.ps1` y `restore.ps1` abortan sin hacer nada ([#229](https://github.com/CPH4-Laps/Integrator/issues/229), abierto).
+- Puedes guardar su salida en un log (`*> log.txt`, `Tee-Object`): desde [#229](https://github.com/CPH4-Laps/Integrator/issues/229), `backup.ps1` y `restore.ps1` funcionan igual con la salida redirigida.
 - No uses `pg_dump ... > archivo` en PowerShell 5.1: escribe UTF-16 y estropea los acentos (#165).
 - `backups/` está en `.gitignore`.
 - La copia **no incluye** el volumen `mail_files`, donde están los adjuntos guardados (sección 5.5).
@@ -97,14 +97,24 @@ En una instalación nueva no hay nada que copiar: haz la primera copia después 
 ### 2.1 Orden de arranque
 
 ```powershell
-# 1. Stack base, migraciones, credenciales internas y workflows. -WithAI levanta Ollama y descarga OLLAMA_MODEL.
-.\scripts\bootstrap.ps1 -WithAI          # sin GPU: .\scripts\bootstrap.ps1
-
-# 2. Antivirus y Tika
+# 1. Antivirus y Tika primero (levanta también postgres y n8n). Espera a que freshclam, clamd,
+#    clamav-rest y tika estén en healthy: el bootstrap solo publica 10 y 13 si Tika y clamav-rest responden.
 docker compose --profile av --profile tika up -d
+docker compose --profile av --profile tika ps
+
+# 2. Migraciones, credenciales internas y workflows. -WithAI levanta Ollama y descarga OLLAMA_MODEL.
+.\scripts\bootstrap.ps1 -WithAI          # sin GPU: .\scripts\bootstrap.ps1
 
 # 3. Token MCP para Cursor (variable de usuario MAILHUB_MCP_TOKEN). Reinicia Cursor después.
 .\scripts\set-mcp-token.ps1
+```
+
+Si levantas `av` o `tika` después del bootstrap, o aún no respondían, el bootstrap deja `10` y `13` **sin publicar** con un aviso y sigue. Para publicarlos cuando ya respondan:
+
+```powershell
+.\scripts\publicar-extraccion.ps1      # 10, si Tika responde
+.\scripts\publicar-orquestador.ps1     # 13, si clamav-rest responde
+docker compose restart n8n
 ```
 
 Lo que hace `bootstrap.ps1`, en este orden:
@@ -114,8 +124,9 @@ Lo que hace `bootstrap.ps1`, en este orden:
 3. Ejecuta `scripts/migrate.ps1`: aplica las migraciones pendientes. Si la bandeja ya tiene correos, antes hace una copia en `backups\mailhub-<fecha>-antes-de-<migración>.sql`.
 4. Crea las credenciales internas: Postgres `mail_app` y `mail_reader`, Bearer del MCP y Ollama. **No crea las de Gmail ni Outlook.**
 5. Importa todos los workflows de `workflows/` y publica `02`, `03`, `05`, `08` y `09`.
-6. Activa el modo estricto de reenvío si el pipeline de adjuntos está completo (`modo-estricto.ps1 -Activar -SiProcede`) y reinicia n8n.
-7. Con `-WithAI`, descarga el modelo (`qwen3.5:4b` por defecto, unos 3,3 GB).
+6. Activa el modo estricto de reenvío si el pipeline de adjuntos está completo (`modo-estricto.ps1 -Activar -SiProcede`).
+7. Publica `10` si Tika responde (`publicar-extraccion.ps1`) y `13` si `clamav-rest` responde (`publicar-orquestador.ps1`). Si el servicio está arrancando, cada uno reintenta hasta 60 s. Si no responde, lo deja sin publicar con un aviso y sigue; nunca despublica. Después reinicia n8n.
+8. Con `-WithAI`, descarga el modelo (`qwen3.5:4b` por defecto, unos 3,3 GB).
 
 > **Reimportar pisa tus cambios.** Volver a ejecutar `bootstrap.ps1` sobrescribe los workflows editados en la UI, incluidas las cuentas que configures en `01` y `04`. Después de conectar las cuentas, exporta antes esos workflows o usa `.\scripts\bootstrap.ps1 -SkipWorkflows`, que solo actualiza las credenciales internas.
 
@@ -137,7 +148,7 @@ aplicada   005-modo-estricto-reenvios
 aplicada   006-extraccion-tika
 ```
 
-No hay `003`: es la de pgvector, de la Fase 4, que no existe aún. La `007` y la `008` llegan con los PR [#306](https://github.com/CPH4-Laps/Integrator/pull/306) y [#310](https://github.com/CPH4-Laps/Integrator/pull/310) (sección 7). Para aplicar las pendientes: `.\scripts\migrate.ps1`. Cada una se aplica en una transacción: si falla, no queda nada a medias.
+Las demás están en PR abiertos, **pendientes de fusionar** (sección 7): `003` (pgvector, [#406](https://github.com/CPH4-Laps/Integrator/pull/406)), `007` y `008` ([#306](https://github.com/CPH4-Laps/Integrator/pull/306) y [#310](https://github.com/CPH4-Laps/Integrator/pull/310)), `009` ([#363](https://github.com/CPH4-Laps/Integrator/pull/363)), `010` y `011` ([#361](https://github.com/CPH4-Laps/Integrator/pull/361) y [#376](https://github.com/CPH4-Laps/Integrator/pull/376)) y `012` ([#409](https://github.com/CPH4-Laps/Integrator/pull/409)). Si alguna se fusiona antes de la prueba, `-List` la mostrará como pendiente. Para aplicar las pendientes: `.\scripts\migrate.ps1`. Cada una se aplica en una transacción: si falla, no queda nada a medias.
 
 ### 2.3 Comprobaciones de salud
 
@@ -146,6 +157,8 @@ No hay `003`: es la de pgvector, de la Fase 4, que no existe aún. La `007` y la
 | `Invoke-WebRequest http://localhost:5678/healthz -UseBasicParsing` | `200` y `{"status":"ok"}` | Consola |
 | `docker compose --profile ai --profile av --profile tika ps` | `postgres` en `healthy`; `n8n` en `Up`; `freshclam`, `clamd`, `clamav-rest` y `tika` en `healthy`; `ollama` en `Up` | Consola. La primera vez, ClamAV tarda unos 40 s en estar sano. |
 | `.\scripts\modo-estricto.ps1` (sin parámetros solo consulta) | `Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)` | Consola. Si dice `off`, `-Activar` explica qué falta. |
+| `docker compose exec -T n8n n8n list:workflow --active=true` | Además de `02`, `03`, `05`, `08` y `09`, aparecen `10 Extraer contenido de adjuntos` y `13 Orquestador de lotes` | Consola. Si faltan, sección 2.1. |
+| Opcional, antes de conectar cuentas: `.\scripts\fake-mail\fixtures-91.ps1` y después `docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhPruebaAdjunt91` | `91 Prueba de adjuntos` inyecta 8 casos fake en la cuenta desactivada `fake.adjuntos@example.test` y termina con un resumen Pasa/Falla por caso | Consola. Necesita el perfil `av`. Llama a `09`, que en el stack real también escanea los adjuntos `pending` que haya. Limpieza en [tests/fixtures/README.md](../tests/fixtures/README.md#workflow-91-prueba-de-adjuntos). |
 | Workflow **`90 Prueba sin cuentas`** > *Execute workflow* | Inserta 4 correos de ejemplo en `demo.*@example.test`, aplica las reglas y desactiva esas cuentas | Consulta 2.4 |
 | `docker compose exec ollama nvidia-smi` | Aparece la GPU (por ejemplo, la RTX 4050 Laptop) con su VRAM | Consola |
 | Tras una pregunta al chat del `06`: `docker compose exec ollama ollama ps` | `qwen3.5:4b` con `PROCESSOR` = `100% GPU` | Consola |
@@ -153,7 +166,7 @@ No hay `003`: es la de pgvector, de la Fase 4, que no existe aún. La `007` y la
 
 ### 2.4 Cómo ejecutar las consultas SQL (solo lectura)
 
-Todas las consultas de esta guía se ejecutan con el rol **`mail_reader`**, que solo puede leer. Su única escritura posible es encolar borradores con `mail.request_draft`, y estas consultas no la usan.
+Todas las consultas de esta guía, salvo E-2 y B-1 (que lo indican), se ejecutan con el rol **`mail_reader`**, que solo puede leer. Su única escritura posible es encolar borradores con `mail.request_draft`, y estas consultas no la usan.
 
 ```powershell
 docker compose exec -T postgres psql -U mail_reader -d n8n -c "SELECT * FROM mail.list_accounts();"
@@ -163,7 +176,7 @@ docker compose exec postgres psql -U mail_reader -d n8n
 
 (`n8n` es el valor por defecto de `POSTGRES_DB`; cámbialo si lo modificaste en `.env`.)
 
-`mail_reader` **no** puede leer `mail.settings`, `mail.attachment_parts`, `mail.av_service` ni las columnas `storage_path`, `sha256`, `extracted_text` y `av_scanned_at` de `mail.attachments`. Es intencionado: el modo estricto se consulta con `modo-estricto.ps1` y el texto extraído, como se explica en la sección 4.5.
+`mail_reader` **no** puede leer `mail.settings`, `mail.attachment_parts`, `mail.av_service`, `mail.batch_runs` (sección 4.4) ni las columnas `storage_path`, `sha256`, `extracted_text` y `av_scanned_at` de `mail.attachments`. Es intencionado: el modo estricto se consulta con `modo-estricto.ps1` y el texto extraído, como se explica en la sección 4.5.
 
 Resultado del workflow 90 (comprobado con el stack local):
 
@@ -328,23 +341,23 @@ SELECT a.id FROM mail.actions a
 
 Cómo se retiene un reenvío en `develop`:
 
-- **Con adjuntos registrados** (migración 004): `04` no toma el `forward` mientras algún adjunto del correo no esté en `clean`, `extracting`, `extracted` o `skipped`. Si alguno queda `infected` o `unscannable`, pasa a `error: bloqueado por antivirus`. Esta espera **no caduca**: el reenvío sale cuando ejecutas `09` (sección 4.4).
+- **Con adjuntos registrados** (migración 004): `04` no toma el `forward` mientras algún adjunto del correo no esté en `clean`, `extracting`, `extracted` o `skipped`. Si alguno queda `infected` o `unscannable`, pasa a `error: bloqueado por antivirus`. Esta espera **no caduca**: el reenvío sale cuando `09` deja los adjuntos en `clean`, en el siguiente lote de `13` o al ejecutarlo a mano (sección 4.4). **[PR abierto]** [#361](https://github.com/CPH4-Laps/Integrator/pull/361) ([#335](https://github.com/CPH4-Laps/Integrator/issues/335)) añade una alerta cada hora con los reenvíos retenidos más de 1 hora; en `develop` no hay aviso: revísalo con F-1.
 - **Con el modo estricto activo** (migración 005): tampoco sale el `forward` de un correo cuyos adjuntos aún no registró `08`. A los 60 minutos (`attachments_pipeline_timeout_min`) pasa a `error: bloqueado: adjuntos sin procesar (modo estricto)`, con la alerta `adjuntos_sin_procesar`.
-- La política M365 está en `03` (nodo `Construir acciones`): para cuentas con `kind = 'm365'` no se encola ningún `forward`. `04` no la repite. Por eso es importante que el `kind` sea correcto (sección 3.3).
+- La política M365 está en `03` (nodo `Construir acciones`): para cuentas con `kind = 'm365'` no se encola ningún `forward`. En `develop`, `04` no la repite. Por eso es importante que el `kind` sea correcto (sección 3.3). **[PR abierto]** [#363](https://github.com/CPH4-Laps/Integrator/pull/363) ([#333](https://github.com/CPH4-Laps/Integrator/issues/333)) la aplica también en la base, en `02` y en `04` (migración 009).
 
 ### 4.4 Adjuntos: guardado, antivirus, modo estricto y retención
 
-En `develop`, `02` llama a `08 Guardar adjuntos` con cada correo nuevo que trae binarios. **`09 Antivirus de adjuntos` se ejecuta a mano**: abre `09` y pulsa *Execute workflow* sobre `Ejecutar ahora`. El orquestador que lo llamaría cada 15 minutos (`13`) es el PR [#283](https://github.com/CPH4-Laps/Integrator/pull/283) **[PR abierto]**.
+En `develop`, `02` llama a `08 Guardar adjuntos` con cada correo nuevo que trae binarios. Si está publicado (sección 2.1), **`13 Orquestador de lotes` ejecuta cada 15 minutos `09 Antivirus de adjuntos`** (rondas de 50 adjuntos, hasta 200 por lote) **y después `10`** (hasta 50 documentos), con un presupuesto de 12 minutos; lo pendiente queda para el siguiente lote. También puedes lanzar `09` a mano: ábrelo y pulsa *Execute workflow* sobre `Ejecutar ahora`.
 
 | Paso | Resultado esperado | Dónde mirarlo |
 | --- | --- | --- |
 | Recibir un correo con un PDF | Una fila en `mail.attachments` con `status = pending`, `detected_mime = application/pdf` y el tamaño real | A-1, A-2 |
-| Ejecutar `09` | El PDF pasa a `clean` | A-1, A-2 |
+| Esperar al siguiente lote de `13` (hasta 15 min) o ejecutar `09` a mano | El PDF pasa a `clean` (y, con Tika, a `extracted`: sección 4.5) | A-1, A-2, B-1 |
 | Correo con un ejecutable, un script, HTML o SVG, o un archivo con la extensión cambiada | `blocked` (`blocked_type` o `mime_mismatch`) con alerta `antivirus`; no se guarda en disco | A-2, A-3 |
 | Correo con un adjunto de más de 25 MiB, o con más de 20 adjuntos | `unscannable` (`too_large` o `limits_exceeded`) con alerta, ya desde `08`; **nunca `clean`** | A-2, A-3 |
-| Correo con un ZIP o PDF cifrado, y ejecutar `09` | `unscannable` / `encrypted` con alerta; **nunca `clean`** | A-2, A-3 |
+| Correo con un ZIP o PDF cifrado, tras pasar `09` | `unscannable` / `encrypted` con alerta; **nunca `clean`** | A-2, A-3 |
 | Píxel de seguimiento, icono o logo repetido inline | `skipped` (con su motivo), sin escanear en `develop` | A-2. Ver el riesgo de #291 en la sección 5.1. |
-| Antivirus parado (`docker compose --profile av stop clamav-rest`) y ejecutar `09` | No reserva nada ni gasta intentos; alerta `antivirus_no_disponible` como mucho una vez por hora. Vuelve a levantarlo con `docker compose --profile av up -d`. | A-3 |
+| Antivirus parado (`docker compose --profile av stop clamav-rest`) y esperar al lote de `13` o ejecutar `09` | No reserva nada ni gasta intentos; alerta `antivirus_no_disponible` como mucho una vez por hora. Vuelve a levantarlo con `docker compose --profile av up -d`. | A-3 |
 | Modo estricto | `on` tras el bootstrap | `.\scripts\modo-estricto.ps1` |
 | Comprobar que los binarios se guardan con el `sha256` como nombre | Archivos con nombre hexadecimal de 64 caracteres, nunca el nombre original | `docker compose exec n8n ls -la /home/node/.n8n-files` |
 
@@ -363,24 +376,32 @@ SELECT rule, left(message, 80) AS mensaje, created_at FROM mail.notifications
  ORDER BY id DESC LIMIT 20;
 ```
 
+`mail_reader` no puede leer `mail.batch_runs` ([#366](https://github.com/CPH4-Laps/Integrator/issues/366); **[PR abierto]** [#409](https://github.com/CPH4-Laps/Integrator/pull/409), migración 012). Para ver el último lote de `13`, usa el superusuario, también con un `SELECT` de solo lectura:
+
+```powershell
+# B-1: último lote del orquestador (por fase: rondas, adjuntos pedidos, motivo de parada y pendientes)
+docker compose exec -T postgres psql -U n8n -d n8n -c "SELECT last_started, last_finished, last_stats FROM mail.batch_runs WHERE name = 'orquestador_lotes';"
+```
+
 Topes de `08`: 25 MiB por archivo, 20 adjuntos por correo (el 21 da `limits_exceeded`) y 50 MiB por correo. El nombre del archivo es un dato no confiable: solo se muestra.
 
 **Retención:**
 
 - **De reenvíos:** sí existe (sección 4.3).
-- **De adjuntos [no existe aún]:** la limpieza de binarios vencidos (`14`, [#68](https://github.com/CPH4-Laps/Integrator/issues/68), [#69](https://github.com/CPH4-Laps/Integrator/issues/69)) y el aviso de reenvíos retenidos más de 1 hora ([#70](https://github.com/CPH4-Laps/Integrator/issues/70)) no tienen PR. Hoy los binarios de `mail_files` **se conservan indefinidamente**, salvo los `infected`, que `09` sobrescribe con 0 bytes.
+- **De adjuntos [PR abierto]:** la limpieza diaria de binarios vencidos (`14`, [#68](https://github.com/CPH4-Laps/Integrator/issues/68) y [#69](https://github.com/CPH4-Laps/Integrator/issues/69)) es el PR [#376](https://github.com/CPH4-Laps/Integrator/pull/376), y el aviso de reenvíos retenidos más de 1 hora ([#335](https://github.com/CPH4-Laps/Integrator/issues/335), que absorbe [#70](https://github.com/CPH4-Laps/Integrator/issues/70)) es el PR [#361](https://github.com/CPH4-Laps/Integrator/pull/361). Ninguno está en `develop`: hoy los binarios de `mail_files` **se conservan indefinidamente**, salvo los `infected`, que `09` sobrescribe con 0 bytes.
 - **De ejecuciones de n8n:** las fallidas se borran a los 7 días (`EXECUTIONS_DATA_MAX_AGE=168`) y las correctas no se guardan.
 
 ### 4.5 Extracción de texto (Tika)
 
-`10 Extraer contenido de adjuntos` **se ejecuta a mano** (*Execute workflow* sobre `Ejecutar ahora`) y solo toma adjuntos en `clean`. Necesita el perfil `tika`.
+`10 Extraer contenido de adjuntos` solo toma adjuntos en `clean` y necesita el perfil `tika`. Si `13` y `10` están publicados (sección 2.1), `13` lo ejecuta en cada lote, después de `09`. También se puede ejecutar a mano (*Execute workflow* sobre `Ejecutar ahora`).
 
 | Paso | Resultado esperado | Dónde mirarlo |
 | --- | --- | --- |
-| Con el PDF en `clean`, ejecutar `10` | `extracted` con `extraction_method = tika` y `pages` | E-1 |
+| Con el PDF en `clean`, esperar al lote de `13` o ejecutar `10` | `extracted` con `extraction_method = tika` y `pages` | E-1 |
 | DOCX o XLSX | `extracted` por Tika; las tablas salen en Markdown | E-1, E-2 |
 | Invitación de calendario (ICS) | `extracted` con `extraction_method = ics`; fechas en `America/Bogota` | E-1, E-2 |
 | PDF escaneado o imagen | Se queda en `clean` / `pending_ocr`. El OCR es de la Fase 3 **[no existe aún]**. | E-1 |
+| PDF dañado que Tika no puede abrir, o que declara 0 páginas | `skipped` / `no_extraible`, sin texto y con el motivo en `last_error`; no va al OCR ni crea alertas ([#341](https://github.com/CPH4-Laps/Integrator/issues/341)) | E-1 |
 | ZIP / vacío / texto plano | `skipped` / `archive`, `empty` o `unsupported` | E-1 |
 | Tika parado y ejecutar `10` | No reserva nada; alerta `tika_no_disponible` como mucho una vez al día | A-3 |
 
@@ -399,7 +420,7 @@ SELECT status, status_reason, extraction_method, count(*) AS adjuntos, sum(pages
 docker compose exec -T postgres psql -U n8n -d n8n -c "SELECT id, extraction_method, left(extracted_text, 300) AS texto FROM mail.attachments WHERE status = 'extracted' ORDER BY id DESC LIMIT 3;"
 ```
 
-**[No existe aún]:** la extracción estructurada con IA (`11`, [#77](https://github.com/CPH4-Laps/Integrator/issues/77)), el OCR y la visión ([#75](https://github.com/CPH4-Laps/Integrator/issues/75), [#76](https://github.com/CPH4-Laps/Integrator/issues/76)) y la búsqueda semántica (Fase 4, [#82](https://github.com/CPH4-Laps/Integrator/issues/82)). La tabla `mail.extractions` existe (migración 002), pero nada la rellena todavía. Los puntos de #21 sobre la extracción de una factura con montos y sobre la búsqueda semántica todavía no se pueden probar.
+**[PR abierto]:** la extracción estructurada con IA (`11`, [#77](https://github.com/CPH4-Laps/Integrator/issues/77); PR [#393](https://github.com/CPH4-Laps/Integrator/pull/393) y su validación, [#434](https://github.com/CPH4-Laps/Integrator/pull/434)) y la base de la búsqueda semántica (imagen con pgvector y migración 003; PR [#381](https://github.com/CPH4-Laps/Integrator/pull/381) y [#406](https://github.com/CPH4-Laps/Integrator/pull/406)). **[No existe aún]:** el OCR y la visión ([#75](https://github.com/CPH4-Laps/Integrator/issues/75), [#76](https://github.com/CPH4-Laps/Integrator/issues/76)) y los embeddings y la búsqueda semántica en el MCP (resto de la Fase 4, [#82](https://github.com/CPH4-Laps/Integrator/issues/82)). La tabla `mail.extractions` existe (migración 002), pero en `develop` nada la rellena todavía. Los puntos de #21 sobre la extracción de una factura con montos y sobre la búsqueda semántica todavía no se pueden probar.
 
 ### 4.6 Resumen y chat con IA local (`06`)
 
@@ -444,7 +465,7 @@ URL: `http://localhost:5678/mcp/mailhub`, con la cabecera `Authorization: Bearer
 | `listar_cuentas` | Tus cuentas, con tipo, estado y número de correos (igual que I-1) | Cursor |
 | `buscar_correos` con texto, cuenta o fechas | Como mucho 50 correos, del más reciente al más antiguo | Cursor |
 | `leer_correo` con un id | Correo completo en texto plano | Cursor |
-| `alertas_recientes` | Las alertas de las reglas con correo asociado | Cursor; R-2 |
+| `alertas_recientes` | Las últimas 50 alertas, incluidas las del sistema sin correo asociado (con `email_id` y `account` vacíos) | Cursor; R-2 y A-3 |
 | `ultimo_resumen` | El último resumen de `mail.digests` | Cursor; D-1 |
 | `crear_borrador_respuesta` en un correo tuyo | Devuelve `action_id`; en 1 minuto, `estado_accion` da `done` y el **borrador** aparece en *Borradores* del buzón, **sin enviarse** | Cursor, M-1, buzón |
 | `crear_borrador_nuevo` con `account` y `to` | Igual; `to` de prueba: otra cuenta tuya | M-1, buzón |
@@ -460,7 +481,7 @@ SELECT id, account, action, status, attempts, left(last_error, 60) AS error, cre
 SELECT count(*) AS acciones_mcp_no_borrador FROM mail.actions WHERE source = 'mcp' AND action NOT IN ('draft_reply', 'draft_new');
 ```
 
-`alertas_recientes` no muestra las alertas sin correo asociado (`antivirus_no_disponible`, `antivirus_firmas_desactualizadas` y `tika_no_disponible`; [#199](https://github.com/CPH4-Laps/Integrator/issues/199), abierto): usa A-3. El MCP tampoco expone adjuntos ni texto extraído.
+Desde [#199](https://github.com/CPH4-Laps/Integrator/issues/199), `alertas_recientes` también muestra las alertas sin correo asociado (`antivirus_no_disponible`, `antivirus_firmas_desactualizadas` y `tika_no_disponible`), con `email_id` y `account` vacíos. El MCP no expone adjuntos ni texto extraído.
 
 ---
 
@@ -479,7 +500,7 @@ SELECT count(*) AS acciones_mcp_no_borrador FROM mail.actions WHERE source = 'mc
 
 - Gmail reenvía como texto plano sin adjuntos; Outlook, con adjuntos.
 - Del cuerpo solo se guarda el texto plano, hasta 20 000 caracteres. El texto oculto del HTML (`display:none`) también llega a `body_text` ([#156](https://github.com/CPH4-Laps/Integrator/issues/156)): trata el contenido como no confiable en el chat y en el MCP.
-- Las ejecuciones guardadas (las fallidas siempre) conservan los binarios de sus correos en `n8n_data` hasta que se borran a los 7 días. Está pendiente comprobar que se borran los de las no guardadas ([#143](https://github.com/CPH4-Laps/Integrator/issues/143)).
+- Las ejecuciones guardadas (las fallidas siempre) conservan los binarios de sus correos en `n8n_data` hasta que n8n las purga, unas 169 horas después. Los de las correctas, que no se guardan, se borran en el siguiente ciclo de purga, cada 15 minutos (comprobado en [#143](https://github.com/CPH4-Laps/Integrator/issues/143); detalle en el README, apartado «Binarios de las ejecuciones»).
 - Secreto de Azure caducado: todas las cuentas Microsoft dejan de sincronizar. Crea otro y pégalo en cada credencial.
 - Si cambias la contraseña de Google o revocas el acceso, pulsa **Reconnect** en la credencial.
 
@@ -488,7 +509,7 @@ SELECT count(*) AS acciones_mcp_no_borrador FROM mail.actions WHERE source = 'mc
 `scripts/qa/evidencia.ps1` enmascara con `Hide-Sensitive` (`scripts/qa/enmascarar.ps1`) los secretos y las direcciones de correo que no son de dominios de ejemplo. Es una red de seguridad, no una garantía:
 
 - **No oculta** nombres, asuntos, cuerpos, importes ni nombres de adjuntos.
-- Tiene huecos conocidos: claves dentro de JSON escapado y espacios no separables ([#288](https://github.com/CPH4-Laps/Integrator/issues/288), abierto).
+- Tiene huecos conocidos: claves dentro de JSON escapado y espacios no separables ([#288](https://github.com/CPH4-Laps/Integrator/issues/288), abierto; **[PR abierto]** [#402](https://github.com/CPH4-Laps/Integrator/pull/402)).
 - Escribe en `evidencias/<N>/`, dentro del repo.
 
 **Para esta prueba, no generes evidencias en el repo ni las subas.** Deja en #21 un comentario con el resultado de cada punto (ok / falla y por qué), sin datos reales. Si necesitas capturas, guárdalas fuera del repo.
@@ -518,7 +539,6 @@ Para volver al estado de la copia de la sección 1.4:
    - Restaura primero en una base temporal y solo si termina sin errores sustituye la actual; si falla, la base actual queda intacta.
    - Cierra antes cualquier cliente SQL conectado (puerto 5433).
    - Rechaza las copias UTF-16 (#165).
-   - No redirijas su salida (#229).
 3. Si el problema vino de una migración, `migrate.ps1` dejó una copia previa en `backups\mailhub-<fecha>-antes-de-<migración>.sql`: restaura esa.
 4. Comprueba la salud (sección 2.3) y `.\scripts\migrate.ps1 -List`.
 
@@ -560,23 +580,25 @@ Comprobación: `SELECT id, created_at FROM mail.digests WHERE summary LIKE '[Gem
 
 ## 7. Qué no está en develop
 
-**[PR abierto]**: en revisión, no fusionados en `develop` (12-oct-2026).
+**[PR abierto]**: en revisión y **pendientes de fusionar** en `develop` (`a7403b4`, 12-oct-2026). Solo los que cambian algo de esta prueba:
 
 | PR | Issue | Qué aporta | Efecto en la prueba |
 | --- | --- | --- | --- |
 | [#306](https://github.com/CPH4-Laps/Integrator/pull/306) | [#291](https://github.com/CPH4-Laps/Integrator/issues/291) | Escanear las inline filtradas antes de reenviar (migración 007) | Riesgo de la sección 5.1 |
 | [#310](https://github.com/CPH4-Laps/Integrator/pull/310) | [#127](https://github.com/CPH4-Laps/Integrator/issues/127) | Descargar de Graph las inline de Outlook con `hasAttachments: false` (migración 008, cambia `01`) | Riesgo de la sección 5.1; reimportar `01` pisa las cuentas |
-| [#283](https://github.com/CPH4-Laps/Integrator/pull/283) | [#65](https://github.com/CPH4-Laps/Integrator/issues/65) | Orquestador `13`: ejecuta `09` cada 15 minutos | Hoy `09` y `10` se ejecutan a mano |
+| [#363](https://github.com/CPH4-Laps/Integrator/pull/363) | [#333](https://github.com/CPH4-Laps/Integrator/issues/333) | La política M365 también en la base, en `02` y en `04` (migración 009) | Hoy solo la aplica `03` (sección 4.3) |
+| [#361](https://github.com/CPH4-Laps/Integrator/pull/361) | [#335](https://github.com/CPH4-Laps/Integrator/issues/335) | `14`: alerta cada hora de los reenvíos retenidos más de 1 hora (migración 010) | Hoy no hay aviso: F-1 |
+| [#376](https://github.com/CPH4-Laps/Integrator/pull/376) | [#68](https://github.com/CPH4-Laps/Integrator/issues/68) | `14`: vaciado diario de los binarios vencidos (migración 011; apilado sobre #361) | Hoy los binarios se conservan indefinidamente |
+| [#409](https://github.com/CPH4-Laps/Integrator/pull/409) | [#366](https://github.com/CPH4-Laps/Integrator/issues/366) | `mail_reader` puede leer `mail.batch_runs` (migración 012) | Hoy B-1 va con el superusuario |
 | [#252](https://github.com/CPH4-Laps/Integrator/pull/252) | [#222](https://github.com/CPH4-Laps/Integrator/issues/222) | Resumen diario con un apartado por cuenta | Hoy, resumen único |
 | [#292](https://github.com/CPH4-Laps/Integrator/pull/292) | [#282](https://github.com/CPH4-Laps/Integrator/issues/282) | `buscar_correos` del `06` hasta 25 correos | Hoy hasta 50: el chat puede cortar listas largas |
-| [#308](https://github.com/CPH4-Laps/Integrator/pull/308) | [#307](https://github.com/CPH4-Laps/Integrator/issues/307) | Limpieza de un volumen en una prueba automatizada | Ninguno |
+| [#402](https://github.com/CPH4-Laps/Integrator/pull/402) | [#288](https://github.com/CPH4-Laps/Integrator/issues/288) | `Hide-Sensitive` cubre JSON escapado y espacios no separables | Sección 5.3 |
+| [#393](https://github.com/CPH4-Laps/Integrator/pull/393), [#434](https://github.com/CPH4-Laps/Integrator/pull/434) | [#77](https://github.com/CPH4-Laps/Integrator/issues/77), [#78](https://github.com/CPH4-Laps/Integrator/issues/78) | Extracción estructurada con IA (`11`) y su validación | Hoy no se puede probar la extracción de una factura |
+| [#381](https://github.com/CPH4-Laps/Integrator/pull/381), [#406](https://github.com/CPH4-Laps/Integrator/pull/406) | [#83](https://github.com/CPH4-Laps/Integrator/issues/83), [#84](https://github.com/CPH4-Laps/Integrator/issues/84) | Imagen de Postgres con pgvector y migración 003 de trozos | Cambia la imagen de `postgres`; aún sin búsqueda semántica |
 
 **[No existe aún]**, sin PR:
 
-- Retención de adjuntos y aviso de reenvíos retenidos (`14`, #68–#70).
-- Extracción estructurada con IA (`11`, #77–#80), OCR y visión (#75, #76).
-- pgvector y búsqueda semántica (Fase 4, #82–#88) y grafo de entidades (Fase 5, #89–#92).
-- Workflow `91` de prueba de adjuntos (#53).
-- Alertas sin correo en el MCP (#199).
+- OCR y visión (#75, #76).
+- Embeddings, búsqueda híbrida y MCP semántico (resto de la Fase 4, #85–#88) y grafo de entidades (Fase 5, #89–#92).
 - Copias de seguridad cifradas (#253) y procesamiento nocturno de correo antiguo (#254).
 - Importación del histórico de correo.
