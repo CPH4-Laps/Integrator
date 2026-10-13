@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
+const IMAGEN = require('./imagen-postgres')();
 const NOMBRE = `mailhub-prueba-ext-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-ext-'));
 let fallos = 0;
@@ -77,7 +77,7 @@ function arrancar() {
 }
 
 const correo = (mid, cuenta, asunto, extra = {}) => `SELECT mail.upsert_email('${JSON.stringify({
-  provider: cuenta.includes('gmail') ? 'gmail' : 'outlook', account: cuenta, message_id: mid, subject: asunto,
+  provider: cuenta.includes('gmail') ? 'gmail' : 'outlook', account: cuenta, account_kind: 'personal', message_id: mid, subject: asunto,
   from_addr: 'facturacion@proveedor.example.test', received_at: '2026-10-01T10:00:00Z', ...extra })}');`;
 const SEMILLA = [
   correo('ext-a', 'fake.gmail@example.test', 'Factura FAC-001'),

@@ -412,7 +412,7 @@ async function main() {
     'y los permisos son los mismos (idempotente), con una sola fila en mail.schema_migrations');
 
   console.log('\n## Regresión de lo existente');
-  valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"demo.gmail@example.test","message_id":"mig-6","subject":"Demo","from_addr":"demo@proveedor.example.test","received_at":"2026-10-01T15:00:00Z"}');
+  valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"demo.gmail@example.test","account_kind":"personal","message_id":"mig-6","subject":"Demo","from_addr":"demo@proveedor.example.test","received_at":"2026-10-01T15:00:00Z"}');
          SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id('mig-6')}, 'tags', '["factura"]'::jsonb));`, 'mail_app');
   ok(valor("SELECT count(*) FROM mail.claim_actions(20);", 'mail_app') === '1', 'claim_actions sigue igual (solo el mark_read; los forward bloqueados no salen)');
   ok(valor(`SELECT subject FROM mail.search_emails('{"q":"Demo"}');`, 'mail_reader') === 'Demo', 'search_emails (mail_reader) sigue funcionando');

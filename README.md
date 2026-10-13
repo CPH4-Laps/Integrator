@@ -132,7 +132,7 @@ Cada cuenta aparece en **dos** workflows:
 
 | Workflow | Qué añadir |
 | --- | --- |
-| `01 Ingesta de correo` | Copia una fila (trigger + `Cuenta: ...`), elige la credencial en el trigger y pon la dirección real en `_account`. Para cuentas de empresa, `_account_kind = m365`. |
+| `01 Ingesta de correo` | Copia una fila (trigger + `Cuenta: ...`), elige la credencial en el trigger y pon la dirección real en `_account`. `_account_kind` es obligatorio: `personal` o, para cuentas de empresa, `m365` (sin él, `02` falla y no guarda nada). |
 | `04 Ejecutor de acciones` | En el Switch `Por cuenta`, añade una salida con la dirección exacta. Copia un nodo `HTTP: ...` del mismo proveedor, elige la credencial y conéctalo a `Resultado`. |
 
 Las filas de ejemplo (`tu.cuenta@gmail.com`, `tu@outlook.com`, `tu@empresa.com`) se renombran o se borran. Tras editar un workflow publicado, vuelve a pulsar *Publish*.
@@ -158,7 +158,7 @@ El Switch `Clasificar` tiene una salida por regla y **gana la primera que coinci
 | `add_labels_gmail` | **IDs** de etiqueta de Gmail: `IMPORTANT`, `STARRED` o `Label_...` para etiquetas propias. |
 | `add_labels_outlook` | Nombres de categoría de Outlook. Si no existen en tu lista de categorías, se asignan igualmente, sin color. |
 | `mark_read` / `archive` | Marcar como leído / archivar en el buzón de origen. |
-| `forward_to` | Reenviar a esas direcciones. **Nunca se aplica a cuentas `m365`.** |
+| `forward_to` | Reenviar a esas direcciones. Solo en cuentas `personal`: **nunca en cuentas `m365`**, y la base y `04` también lo impiden (migración 009, `docs/setup-oauth.md`, 2.3). |
 
 Para obtener el ID de una etiqueta propia de Gmail, añade temporalmente un nodo *Gmail > Label > Get Many* con la credencial de la cuenta y ejecútalo.
 
@@ -419,6 +419,7 @@ Las pruebas que no evalúan el modelo usarán un doble de Ollama, que llega con 
 | Postgres con pgvector | `.\scripts\pasar-a-pgvector.ps1` pasa un stack existente a la imagen con pgvector sobre el mismo volumen. Antes para n8n, cuenta las filas y guarda en `backups\` un `pg_dumpall` del cluster y la copia de `backup.ps1`; después comprueba filas y extensión. `-VueltaAtras` vuelve a `postgres:17-alpine` si la base aún no tiene la extensión `vector`. Detalles y vuelta atrás tras la migración 003 en [docs/postgres-pgvector.md](docs/postgres-pgvector.md) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
 | Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08 |
+| Tipo de cuenta (política M365) | `.\scripts\tipo-cuenta.ps1` lista las cuentas y su tipo. `-Cuenta <dirección> -Tipo m365` la sube a `m365` (cancela sus reenvíos pendientes con una alerta). `-Tipo personal -Confirmar` la rebaja como superusuario: `mail_app` no puede. Ver `docs/setup-oauth.md`, 2.3 |
 | Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md). Y falla si una evidencia `evidencias/**/*.txt` no está en UTF-8 sin BOM o tiene acentos rotos (`├│`, `Ã³`) |
 | Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
 
@@ -452,7 +453,7 @@ tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en p
 tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
 tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 workflows/                 Workflows de n8n (se importan con el bootstrap)
-scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, set-mcp-token, validate-workflows, turno-prueba
+scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
 tests/sql/                 Pruebas en un Postgres efímero: migraciones, copia/restauración y aviso de reenvíos retenidos (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
