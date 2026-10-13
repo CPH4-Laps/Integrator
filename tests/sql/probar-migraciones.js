@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
+const IMAGEN = require('./imagen-postgres')();
 let NOMBRE = `mailhub-prueba-mig-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-mig-'));
 let fallos = 0;
@@ -67,6 +67,18 @@ function carrera(sql) {
     p.stdin.end(conRol(sql, 'mail_app'));
   });
   return Promise.all([uno(), uno()]);
+}
+
+// docker rm -f sin -v deja el volumen anónimo de /var/lib/postgresql/data (#284): se anotan los volúmenes del
+// contenedor, se borra con -v y se quita lo que quede (si el autoborrado de --rm gana la carrera).
+const retirados = [];
+function retirar(nombre) {
+  const montajes = (docker(['inspect', '-f', '{{range .Mounts}}{{.Type}}={{.Name}} {{end}}', nombre]).stdout || '').trim().split(/\s+/);
+  const vols = montajes.filter((m) => m.startsWith('volume=')).map((m) => m.slice('volume='.length)).filter(Boolean);
+  docker(['rm', '-f', '-v', nombre]);
+  for (const v of vols) if (docker(['volume', 'inspect', v]).status === 0) docker(['volume', 'rm', '-f', v]);
+  retirados.push({ nombre, vols, quedan: [...(docker(['ps', '-aq', '--filter', `name=^${nombre}$`]).stdout || '').trim().split(/\s+/).filter(Boolean),
+    ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0)] });
 }
 
 function arrancar() {
@@ -229,7 +241,6 @@ async function main() {
   esperaError('mail_reader no puede SELECT *', 'SELECT * FROM mail.attachments;', 'mail_reader', /permission denied/);
   ok(valor("SELECT count(*) FROM (SELECT id, email_id, filename, detected_mime, size_bytes, is_inline, status, status_reason, av_signature, pages, extraction_method, created_at FROM mail.attachments) t;", 'mail_reader') === '7',
     'mail_reader sí lee los metadatos (7 adjuntos)');
-  esperaError('mail_reader no lee mail.batch_runs', 'SELECT * FROM mail.batch_runs;', 'mail_reader', /permission denied/);
   esperaError('mail_reader no ejecuta finish_attachment', `SELECT mail.finish_attachment('{"id": 1, "status": "clean"}');`, 'mail_reader', /permission denied for function/);
   esperaError('mail_app no lee mail.schema_migrations', 'SELECT * FROM mail.schema_migrations;', 'mail_app', /permission denied/);
   ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) FROM unnest(ARRAY['mail.try_lease(text,int)',
@@ -238,6 +249,167 @@ async function main() {
       'mail.attachment_neutralized(bigint)', 'mail.av_outage_alert()', 'mail.av_wait_state()', 'mail.av_report(jsonb)',
       'mail.finish_scan(jsonb)']) f;`) === 'f', 'PUBLIC no puede ejecutar ninguna función nueva (001 y 004)');
   esperaError('mail_reader no lee mail.av_service', 'SELECT * FROM mail.av_service;', 'mail_reader', /permission denied/);
+
+  console.log('\n## Inline filtradas: antivirus antes de reenviar (#291, migración 007)');
+  const correoFwd = (mid, asunto) => valor(`SELECT mail.upsert_email('${JSON.stringify({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: mid,
+      subject: asunto, from_addr: 'boletin@tienda.example.test', has_attachments: true, received_at: '2026-10-02T10:00:00Z' })}');
+    SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id(mid)},
+      'actions', '[{"action":"forward","payload":{"to":["contabilidad@example.test"]},"rule":"prueba"}]'::jsonb));`, 'mail_app');
+  const fwd = (mid) => valor(`SELECT id FROM mail.actions WHERE email_id = ${id(mid)} AND action = 'forward';`);
+  // Lo que reclamaría 04 con el modo estricto apagado y encendido, sin reclamarlo de verdad (ROLLBACK).
+  const reclamables = (estricto) => valor(`BEGIN;
+    ${estricto ? "INSERT INTO mail.settings (key, value) VALUES ('attachments_pipeline', 'on') ON CONFLICT (key) DO UPDATE SET value = 'on';"
+    : "DELETE FROM mail.settings WHERE key = 'attachments_pipeline';"}
+    SET LOCAL ROLE mail_app;
+    SELECT coalesce(string_agg(c.id::text, ',' ORDER BY c.id), '') FROM mail.claim_actions(100) c;
+    ROLLBACK;`).split(',');
+  const sale = (mid) => [false, true].map((estricto) => reclamables(estricto).includes(fwd(mid))).join();
+  const aScanning = (mid, parte) => valor(`UPDATE mail.attachments SET status = 'scanning' WHERE id = ${adj(mid, parte)};`);
+  const estadoFila = (mid, parte) => valor(`SELECT status || '/' || coalesce(status_reason, '') || ' av=' || (av_scanned_at IS NOT NULL) || ' motor=' || (av_engine IS NOT NULL)
+    || ' binario=' || (storage_path IS NOT NULL) FROM mail.attachments WHERE id = ${adj(mid, parte)};`);
+  const reutiliza = (mid, parte) => valor(`SELECT mail.reuse_clean_scan(${adj(mid, parte)});`, 'mail_app');
+  const neutraliza = (mid, parte) => valor(`SELECT mail.attachment_neutralized(${adj(mid, parte)});`, 'mail_app');
+  const inl = (parte, letra, reason) => ({ part_index: parte, filename: `inline-${parte}.png`, declared_mime: 'image/png', detected_mime: 'image/png',
+    is_inline: true, size_bytes: 100, sha256: sha(letra), storage_path: `adjuntos/${sha(letra)}`, reason });
+  const normal = (parte, letra) => ({ part_index: parte, filename: `logo-${parte}.png`, declared_mime: 'image/png', size_bytes: 100,
+    sha256: sha(letra), storage_path: `adjuntos/${sha(letra)}` });
+  const LIMPIO = { status: 'clean', av_engine: 'ClamAV 1.5.4/fake' };
+
+  correoFwd('mig-8', 'Boletin fake con pixel e icono');
+  valor(reg('mig-8', [inl(0, '1', 'tracking_pixel'), inl(1, '2', 'icon')]), 'mail_app');
+  ok(estadoFila('mig-8', 0) === 'pending/tracking_pixel av=false motor=false binario=true', 'el píxel se registra pending con su motivo y su binario', estadoFila('mig-8', 0));
+  ok(sale('mig-8') === 'false,false' && seguro('mig-8') === 'f',
+    'forward con inline filtradas sin escanear: no se reclama (modo estricto apagado y encendido) y attachments_safe -> false', sale('mig-8'));
+  aScanning('mig-8', 0);
+  valor(fin('mig-8', 0, LIMPIO), 'mail_app');
+  ok(estadoFila('mig-8', 0) === 'skipped/tracking_pixel av=true motor=true binario=true', 'escaneado limpio -> skipped/tracking_pixel con av_scanned_at y av_engine, no clean', estadoFila('mig-8', 0));
+  aScanning('mig-8', 1);
+  valor(fin('mig-8', 1, { status: 'pending', error: 'reintento fake' }), 'mail_app');
+  ok(estadoFila('mig-8', 1) === 'pending/icon av=false motor=false binario=true', 'un reintento (scanning -> pending) conserva el motivo icon', estadoFila('mig-8', 1));
+  aScanning('mig-8', 1);
+  valor(fin('mig-8', 1, LIMPIO), 'mail_app');
+  ok(estadoFila('mig-8', 1) === 'skipped/icon av=true motor=true binario=true', 'y el siguiente escaneo limpio lo deja skipped/icon', estadoFila('mig-8', 1));
+  ok(sale('mig-8') === 'true,true' && seguro('mig-8') === 't', 'con veredicto limpio: el forward se reclama (apagado y encendido) y attachments_safe -> true', sale('mig-8'));
+  esperaError('una inline ya skipped no vuelve a clean', fin('mig-8', 0, LIMPIO), 'mail_app', /transición skipped -> clean no permitida/);
+  ok(neutraliza('mig-8', 0) === 't' && estadoFila('mig-8', 0).endsWith('binario=false'), 'attachment_neutralized anota el binario vaciado de una inline filtrada ya escaneada (D8)');
+
+  correoFwd('mig-9', 'Boletin fake con pixel infectado');
+  valor(reg('mig-9', [inl(0, '3', 'tracking_pixel')]), 'mail_app');
+  aScanning('mig-9', 0);
+  valor(fin('mig-9', 0, { status: 'infected', av_engine: 'ClamAV 1.5.4/fake', av_signature: 'Firma.Fake.Inline' }), 'mail_app');
+  ok(estadoFila('mig-9', 0).startsWith('infected/') && valor(accion('mig-9')) === 'error | bloqueado por antivirus'
+    && valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus' AND email_id = ${id('mig-9')};`) === '1',
+    'inline filtrada infectada: infected, alerta antivirus y forward bloqueado, como cualquier adjunto', `${estadoFila('mig-9', 0)} | ${valor(accion('mig-9'))}`);
+
+  correoFwd('mig-10', 'Logo repetido fake');
+  valor(reg('mig-10', [normal(0, '4'), inl(1, '4', 'repeated_logo'), normal(2, '4')]), 'mail_app');
+  aScanning('mig-10', 0);
+  valor(fin('mig-10', 0, LIMPIO), 'mail_app');
+  aScanning('mig-10', 1);
+  aScanning('mig-10', 2);
+  ok(reutiliza('mig-10', 1) === 't' && estadoFila('mig-10', 1) === 'skipped/repeated_logo av=true motor=true binario=true'
+    && valor(`SELECT count(DISTINCT av_scanned_at) FROM mail.attachments WHERE email_id = ${id('mig-10')} AND part_index IN (0, 1);`) === '1',
+    'logo repetido con un escaneo limpio < 24 h: skipped/repeated_logo con av_scanned_at copiado, no clean/dedupe_24h', estadoFila('mig-10', 1));
+  ok(reutiliza('mig-10', 2) === 't' && estadoFila('mig-10', 2) === 'clean/dedupe_24h av=true motor=true binario=true',
+    'un adjunto no filtrado con el mismo sha256: clean/dedupe_24h, como antes', estadoFila('mig-10', 2));
+
+  correoFwd('mig-11', 'Pixel antiguo fake');
+  valor(reg('mig-11', [{ ...inl(0, '5', 'tracking_pixel'), storage_path: null, status: 'skipped' }]), 'mail_app');
+  ok(sale('mig-11') === 'false,false' && seguro('mig-11') === 'f',
+    'skipped sin av_scanned_at (como lo dejaba 08 antes de #291): el forward no se reclama (apagado y encendido) y attachments_safe -> false', sale('mig-11'));
+  ok(valor(`SELECT count(*) FROM mail.attachments a JOIN mail.actions x ON x.email_id = a.email_id AND x.action = 'forward' AND x.status IN ('pending', 'running')
+      WHERE a.status = 'skipped' AND a.av_scanned_at IS NULL AND x.id IN (SELECT c.id FROM mail.claim_actions(100) c);`, 'mail_app') === '0',
+    'la consulta de CP-48-10 ampliada (forward reclamado con un skipped sin av_scanned_at) no devuelve filas');
+  valor(`UPDATE mail.actions SET status = 'pending', attempts = 0 WHERE status = 'running';`);
+  ok(neutraliza('mig-11', 0) === 'f', 'attachment_neutralized no toca un skipped sin veredicto');
+  valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"fake.gmail@example.test","message_id":"mig-12","subject":"Mismo pixel fake","from_addr":"boletin@tienda.example.test","has_attachments":true,"received_at":"2026-10-02T11:00:00Z"}');`, 'mail_app');
+  valor(reg('mig-12', [normal(0, '5')]), 'mail_app');
+  aScanning('mig-12', 0);
+  ok(reutiliza('mig-12', 0) === 'f' && estadoFila('mig-12', 0).startsWith('scanning/'), 'un skipped sin av_scanned_at no sirve de origen para reutilizar el veredicto', estadoFila('mig-12', 0));
+  valor(fin('mig-12', 0, LIMPIO), 'mail_app');
+
+  correoFwd('mig-13', 'ZIP fake');
+  valor(reg('mig-13', [{ ...normal(0, '6'), filename: 'paquete.zip', declared_mime: 'application/zip' }]), 'mail_app');
+  aScanning('mig-13', 0);
+  valor(fin('mig-13', 0, LIMPIO), 'mail_app');
+  valor(`UPDATE mail.attachments SET status = 'extracting' WHERE id = ${adj('mig-13', 0)};`);
+  valor(fin('mig-13', 0, { status: 'skipped', reason: 'archive' }), 'mail_app');
+  ok(estadoFila('mig-13', 0) === 'skipped/archive av=true motor=true binario=true' && sale('mig-13') === 'true,true',
+    'skipped de la extracción (archive), que ya pasó el antivirus: el forward se reclama como antes (apagado y encendido)', `${estadoFila('mig-13', 0)} ${sale('mig-13')}`);
+  ok(neutraliza('mig-13', 0) === 'f', 'attachment_neutralized no vacía un skipped de la extracción');
+
+  const FUNCIONES_007 = `ARRAY['mail.inline_filter_reason(text)', 'mail.attachment_forwardable(text,timestamptz)', 'mail.finish_attachment(jsonb)',
+    'mail.reuse_clean_scan(bigint)', 'mail.attachment_neutralized(bigint)', 'mail.attachments_safe(bigint)', 'mail.claim_actions(int)']`;
+  ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) || ' ' || bool_or(has_function_privilege('mail_reader', f, 'EXECUTE'))
+      || ' ' || bool_and(has_function_privilege('mail_app', f, 'EXECUTE')) FROM unnest(${FUNCIONES_007}) f;`) === 'false false true',
+    'funciones de la 007: las ejecuta mail_app; ni PUBLIC ni mail_reader');
+  valor(`DELETE FROM mail.actions WHERE email_id IN (${['mig-8', 'mig-10', 'mig-11', 'mig-13'].map(id).join(', ')});`);
+
+  console.log('\n## Inline de Outlook que Graph no devolvió (#127, migración 008)');
+  const correoSoloInline = (mid) => valor(`SELECT mail.upsert_email('${JSON.stringify({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: mid,
+      subject: `Solo inline fake ${mid}`, from_addr: 'boletin@tienda.example.test', has_attachments: false, received_at: '2026-10-04T10:00:00Z' })}');
+    SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id(mid)},
+      'actions', '[{"action":"forward","payload":{"to":["contabilidad@example.test"]},"rule":"prueba"}]'::jsonb));`, 'mail_app');
+  const anunciar = (mid, faltan, partes = 0) => `SELECT mail.register_attachments(jsonb_build_object('email_id', ${id(mid)}, 'parts', ${partes},
+    'inline_missing', ${faltan}, 'attachments', '[]'::jsonb));`;
+  const alertasInline = (mid) => valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'inline_sin_obtener' AND email_id = ${id(mid)};`);
+  const faltan = (mid) => valor(`SELECT inline_missing FROM mail.attachment_parts WHERE email_id = ${id(mid)};`);
+  correoSoloInline('mig-30');
+  correoSoloInline('mig-31');
+  ok(sale('mig-30') === 'true,true', 'antes de anunciar nada, el forward de un correo sin adjuntos se reclama (apagado y encendido)', sale('mig-30'));
+  valor(anunciar('mig-30', 2), 'mail_app');
+  ok(faltan('mig-30') === '2' && alertasInline('mig-30') === '1' && sale('mig-30') === 'false,false' && seguro('mig-30') === 'f',
+    'con 2 inline sin obtener: una alerta inline_sin_obtener, el forward no se reclama (apagado y encendido) y attachments_safe -> false', `${faltan('mig-30')} ${alertasInline('mig-30')} ${sale('mig-30')}`);
+  ok(/Reenvío RETENIDO: "Solo inline fake mig-30" tiene 2 imagen\(es\) inline que no se pudieron obtener de Outlook/.test(
+    valor(`SELECT message FROM mail.notifications WHERE rule = 'inline_sin_obtener' AND email_id = ${id('mig-30')};`)), 'la alerta explica qué falta');
+  valor(anunciar('mig-30', 1), 'mail_app');
+  valor(anunciar('mig-30', 0), 'mail_app');
+  ok(faltan('mig-30') === '2' && alertasInline('mig-30') === '1' && sale('mig-30') === 'false,false',
+    'anunciar otra vez (1 o 0) no baja el número ni repite la alerta, y el forward sigue retenido', `${faltan('mig-30')} ${alertasInline('mig-30')}`);
+  valor(anunciar('mig-31', 0, 1), 'mail_app');
+  ok(faltan('mig-31') === '0' && alertasInline('mig-31') === '0', 'inline_missing 0: sin alerta', faltan('mig-31'));
+  esperaError('inline_missing fuera de rango falla', anunciar('mig-31', 101), 'mail_app', /inline_missing debe estar entre 0 y 100/);
+  correoSoloInline('mig-32');
+  rs = await carrera(`BEGIN;\n${anunciar('mig-32', 1)}\nSELECT pg_sleep(1);\nCOMMIT;\n`);
+  ok(alertasInline('mig-32') === '1', `dos anuncios simultáneos del mismo correo: una sola alerta (sesiones ${rs.map((r) => r.trim()).join(' y ')})`, alertasInline('mig-32'));
+  const FUNCIONES_008 = "ARRAY['mail.inline_missing(bigint)', 'mail.register_attachments(jsonb)', 'mail.attachments_safe(bigint)', 'mail.claim_actions(int)']";
+  ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) || ' ' || bool_or(has_function_privilege('mail_reader', f, 'EXECUTE'))
+      || ' ' || bool_and(has_function_privilege('mail_app', f, 'EXECUTE')) FROM unnest(${FUNCIONES_008}) f;`) === 'false false true',
+    'funciones de la 008: las ejecuta mail_app; ni PUBLIC ni mail_reader');
+  esperaError('mail_reader no lee mail.attachment_parts', 'SELECT inline_missing FROM mail.attachment_parts;', 'mail_reader', /permission denied/);
+  valor(`DELETE FROM mail.actions WHERE email_id IN (${['mig-30', 'mig-31', 'mig-32'].map(id).join(', ')});`);
+
+  console.log('\n## mail_reader lee mail.batch_runs (012, #366)');
+  // Lote de 13 terminado con datos fake, escrito como lo hace 13 con mail_app.
+  const STATS = { '08': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0 }, '09': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0, clean: 2, infected: 1 } };
+  ok(valor("SELECT mail.try_lease('orquestador_lotes', 20);", 'mail_app') === 't', 'mail_app toma el lease de orquestador_lotes');
+  valor(`UPDATE mail.batch_runs SET last_finished = now(), last_stats = '${JSON.stringify(STATS)}'::jsonb, lease_until = now()
+         WHERE name = 'orquestador_lotes';`, 'mail_app');
+  const README = fs.readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
+  const consulta = (/psql -U mail_reader -d n8n -c "(SELECT last_started, last_finished, last_stats FROM mail\.batch_runs WHERE name = 'orquestador_lotes';)"/.exec(README) || [])[1];
+  ok(Boolean(consulta), 'el README da la consulta de last_stats con el rol mail_reader');
+  const lote = psql(`SELECT json_agg(x) FROM (${(consulta || 'SELECT 1').replace(/;$/, '')}) x;`, 'mail_reader');
+  const fila = lote.status === 0 ? (JSON.parse(lote.out) || [])[0] : null;
+  const canonico = (v) => (v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${k}:${canonico(v[k])}`).join(',')}}` : JSON.stringify(v));
+  ok(fila && fila.last_started && fila.last_finished && canonico(fila.last_stats) === canonico(STATS),
+    'mail_reader ejecuta la consulta del README: last_started, last_finished y last_stats del lote', lote.err || lote.out);
+  const LEASE = "SELECT lease_until::text || ' ' || coalesce(last_finished::text, '') FROM mail.batch_runs WHERE name = 'orquestador_lotes';";
+  const leaseAntes = valor(LEASE);
+  esperaError('mail_reader no inserta en mail.batch_runs', "INSERT INTO mail.batch_runs (name) VALUES ('intruso');", 'mail_reader', /permission denied/);
+  esperaError('mail_reader no modifica mail.batch_runs', "UPDATE mail.batch_runs SET lease_until = now() + interval '1 day';", 'mail_reader', /permission denied/);
+  esperaError('mail_reader no borra de mail.batch_runs', 'DELETE FROM mail.batch_runs;', 'mail_reader', /permission denied/);
+  esperaError('mail_reader no toma el lease (try_lease)', "SELECT mail.try_lease('orquestador_lotes', 20);", 'mail_reader', /permission denied/);
+  ok(valor(LEASE) === leaseAntes && valor("SELECT count(*) FROM mail.batch_runs WHERE name = 'intruso';") === '0',
+    'el lease y last_finished no cambian y no hay filas nuevas', `${leaseAntes} -> ${valor(LEASE)}`);
+  const PERMISOS = `SELECT string_agg(grantee || ':' || privilege_type, ',' ORDER BY grantee, privilege_type)
+    FROM information_schema.role_table_grants WHERE table_schema = 'mail' AND table_name = 'batch_runs' AND grantee IN ('mail_app', 'mail_reader');`;
+  const permisos = valor(PERMISOS);
+  ok(permisos === 'mail_app:INSERT,mail_app:SELECT,mail_app:UPDATE,mail_reader:SELECT', `permisos sobre mail.batch_runs: ${permisos}`);
+  valor("DELETE FROM mail.schema_migrations WHERE version = '012-lector-batch-runs';");
+  r = migrate('-NoBackup');
+  ok(r.status === 0 && /Aplicada 012-lector-batch-runs/.test(r.out), 'la 012 aplicada por segunda vez con migrate.ps1 no falla', r.out);
+  ok(valor(PERMISOS) === permisos && valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '012-lector-batch-runs';") === '1',
+    'y los permisos son los mismos (idempotente), con una sola fila en mail.schema_migrations');
 
   console.log('\n## Regresión de lo existente');
   valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"demo.gmail@example.test","message_id":"mig-6","subject":"Demo","from_addr":"demo@proveedor.example.test","received_at":"2026-10-01T15:00:00Z"}');
@@ -255,20 +427,61 @@ async function main() {
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out), 'y se puede volver a migrar', r.out);
 
   console.log('\n## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)');
-  docker(['rm', '-f', NOMBRE]);
+  retirar(NOMBRE);
   NOMBRE = `mailhub-prueba-mig-${crypto.randomBytes(4).toString('hex')}`;
   arrancar();
   const copiasNueva = path.join(TMP, 'backups-nueva');
-  r = migrate('-BackupDir', copiasNueva);
+  const anteriores = path.join(TMP, 'antes-de-007');
+  fs.mkdirSync(anteriores);
+  for (const m of MIGRACIONES.filter((m) => m < '007')) fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', `${m}.sql`), path.join(anteriores, `${m}.sql`));
+  r = migrate('-MigrationsDir', anteriores, '-BackupDir', copiasNueva);
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && !/Copia de seguridad/.test(r.out) && !fs.existsSync(copiasNueva),
     'aplica 001-adjuntos sin copia de seguridad (bandeja vacía)', r.out);
+
+  console.log('\n## La 007 con inline skipped sin veredicto ya existentes (#291)');
+  const correo007 = (mid, acciones) => valor(`SELECT mail.upsert_email('${JSON.stringify({ provider: 'gmail', account: 'fake.gmail@example.test', message_id: mid,
+      subject: `Boletin fake ${mid}`, from_addr: 'boletin@tienda.example.test', has_attachments: true, received_at: '2026-10-03T10:00:00Z' })}');
+    SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id(mid)}, 'actions', '${JSON.stringify(acciones)}'::jsonb));`, 'mail_app');
+  const FWD = { action: 'forward', payload: { to: ['contabilidad@example.test'] }, rule: 'prueba' };
+  const viejo = (parte, letra) => ({ part_index: parte, filename: 'pixel.gif', is_inline: true, size_bytes: 43, sha256: sha(letra), status: 'skipped', reason: 'tracking_pixel' });
+  correo007('mig-20', [FWD, { action: 'mark_read', rule: 'prueba' }]);
+  valor(reg('mig-20', [viejo(0, '1'), { ...viejo(1, '2'), reason: 'icon' }]), 'mail_app');
+  correo007('mig-21', [FWD]);
+  valor(reg('mig-21', [viejo(0, '3')]), 'mail_app');
+  valor(`UPDATE mail.actions SET status = 'error', attempts = 1, last_error = 'fallo fake del proveedor' WHERE email_id = ${id('mig-21')};`);
+  correo007('mig-22', [FWD]);
+  valor(reg('mig-22', [viejo(0, '4')]), 'mail_app');
+  valor(`UPDATE mail.actions SET status = 'error', attempts = 99, last_error = 'bloqueado por antivirus' WHERE email_id = ${id('mig-22')};`);
+  correo007('mig-23', [FWD]);
+  valor(reg('mig-23', [{ part_index: 0, filename: 'paquete.zip', size_bytes: 100, sha256: sha('5'), storage_path: `adjuntos/${sha('5')}` }]), 'mail_app');
+  valor(`UPDATE mail.attachments SET status = 'scanning' WHERE id = ${adj('mig-23', 0)};`);
+  valor(fin('mig-23', 0, { status: 'clean', av_engine: 'ClamAV 1.5.4/fake' }), 'mail_app');
+  valor(`UPDATE mail.attachments SET status = 'extracting' WHERE id = ${adj('mig-23', 0)};`);
+  valor(fin('mig-23', 0, { status: 'skipped', reason: 'archive' }), 'mail_app');
+  const estado007 = () => valor(`SELECT string_agg(e.message_id || ':' || x.action || '=' || x.status || '/' || x.attempts || '/' || coalesce(x.last_error, ''), ' ; '
+      ORDER BY e.message_id, x.action) FROM mail.actions x JOIN mail.emails e ON e.id = x.email_id WHERE e.message_id LIKE 'mig-2%';`);
+  const alertas007 = () => valor("SELECT count(*) || ' ' || coalesce(string_agg(DISTINCT e.message_id, ',' ORDER BY e.message_id), '') FROM mail.notifications n JOIN mail.emails e ON e.id = n.email_id WHERE n.message LIKE '%se descartaron sin pasar por el antivirus%';");
+  r = migrate('-NoBackup');
+  ok(r.status === 0 && /Aplicada 007-/.test(r.out), 'aplica la 007 sobre una base con inline skipped sin veredicto', r.out);
+  const BLOQUEO_007 = 'bloqueado: adjuntos inline sin escanear';
+  const tras007 = estado007();
+  ok(tras007 === [`mig-20:forward=error/99/${BLOQUEO_007}`, 'mig-20:mark_read=pending/0/', `mig-21:forward=error/99/${BLOQUEO_007}`,
+    'mig-22:forward=error/99/bloqueado por antivirus', 'mig-23:forward=pending/0/'].join(' ; '),
+    'los forward pendientes (o en error reintentable) de esos correos pasan a error (fail-closed); el ya bloqueado, el mark_read y el del skipped de la extracción no cambian', tras007);
+  ok(alertas007() === '2 mig-20,mig-21', 'una alerta antivirus por correo bloqueado que explica que hay adjuntos sin escanear', alertas007());
+  valor(fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', MIGRACIONES.find((m) => m.startsWith('007-')) + '.sql'), 'utf8'));
+  ok(estado007() === tras007 && alertas007() === '2 mig-20,mig-21', 'la 007 es idempotente: aplicarla otra vez no cambia nada ni repite alertas');
   ok(valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;") === MIGRACIONES.join(','), 'quedan registradas en mail.schema_migrations');
 }
 
 main()
   .catch((error) => { fallos++; console.log(`FALLO ${error.message}`); })
   .finally(() => {
-    docker(['rm', '-f', NOMBRE]);
+    retirar(NOMBRE);
+    const quedan = retirados.flatMap((r) => r.quedan);
+    ok(quedan.length === 0 && retirados.every((r) => r.vols.length === 1),
+      `sin contenedores ni volúmenes de la prueba (${retirados.length} contenedores y ${retirados.flatMap((r) => r.vols).length} volúmenes anónimos borrados)`,
+      `quedan: ${quedan.join(', ')}; volúmenes: ${JSON.stringify(retirados)}`);
     fs.rmSync(TMP, { recursive: true, force: true });
     console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
     process.exitCode = fallos ? 1 : 0;

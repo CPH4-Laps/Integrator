@@ -1,0 +1,178 @@
+# Evidencia issue #396 paso 17
+# Comando: Fuente de los casos independientes de QA (qa433-rep.js)
+# Fecha: 2026-10-12 21:57:40 -05:00
+# Rama: qa/396-repeticion-evidencias  Commit: bd90eea
+# Secretos y correos fuera de example.* enmascarados.
+
+#!/usr/bin/env node
+// QA de #396 / PR #433, repeticion tras e789196: casos independientes de #459 (roles por base), n8n sin superusuario y
+// usuariosActivos (#463). Solo datos fake (example.test). Las claves aleatorias de los roles nunca se imprimen.
+// Uso: node qa433-rep.js <raiz-worktree> <salida.txt>
+'use strict';
+const { execFile, spawn, spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+const RAIZ = path.resolve(process.argv[2]);
+const SALIDA = process.argv[3];
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'));
+const T = require(path.join(RAIZ, 'tests', 'lib', 'turnos.js'));
+const ENTORNO_JS = path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js');
+
+let fallos = 0;
+const lineas = [];
+const secretos = [];
+const tapar = (s) => secretos.reduce((t, x) => t.split(x).join('<clave>'), String(s));
+const log = (t = '') => { const l = tapar(t).split(RAIZ).join('<repo>'); lineas.push(l); console.log(l); };
+const ok = (c, texto, detalle) => { if (!c) fallos++; log(`${c ? 'CUMPLE   ' : 'NO CUMPLE'} ${texto}${detalle !== undefined && detalle !== '' ? `: ${String(detalle).trim().replace(/\n/g, '\n           ')}` : ''}`); };
+const seg = (t) => ((Date.now() - t) / 1000).toFixed(1);
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const primera = (s) => String(s).trim().split('\n')[0];
+
+function ejecutar(cmd, args, { tiempo = 0 } = {}) {
+  return new Promise((resolver) => {
+    execFile(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: tiempo, windowsHide: true },
+      (error, stdout, stderr) => resolver({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: stderr || '' }));
+  });
+}
+const docker = (a, o) => ejecutar('docker', a, o);
+const su = (base, q) => docker(['exec', E.contenedor('postgres'), 'psql', '-X', '-At', '-U', 'prueba', '-d', base, '-c', q]);
+// Conexion por TCP desde otro contenedor de la red del entorno, con usuario y clave (como una prueba o su n8n).
+const porRed = (usuario, clave, base, q) => docker(['run', '--rm', '--network', E.RED, '--entrypoint', 'psql', E.imagenPostgres(), '-X', '-At',
+  `postgresql://${usuario}:[SECRETO-OCULTO]@postgres:5432/${base}`, '-c', q], { tiempo: 120000 });
+
+// Crea una base en un proceso hijo (concurrencia real) con pidDueno = este proceso; devuelve { base, roles }.
+const CREAR = `const E=require(${JSON.stringify(ENTORNO_JS)});(async()=>{const db=await E.crearBase('qa433 rep '+process.argv[1],{migraciones:[],pidDueno:Number(process.argv[2])});`
+  + 'console.log("DB "+JSON.stringify({base:db.base,roles:db.roles}))})().catch((e)=>{console.error(e.message);process.exit(1)})';
+async function crearEnHijos(etiquetas) {
+  const rs = await Promise.all(etiquetas.map((l) => ejecutar(process.execPath, ['-e', CREAR, l, String(process.pid)], { tiempo: 300000 })));
+  return rs.map((r) => {
+    const m = /^DB (.*)$/m.exec(r.out);
+    if (!m) return { error: primera(r.err || r.out) };
+    const d = JSON.parse(m[1]);
+    for (const v of Object.values(d.roles)) secretos.push(v.clave);
+    return d;
+  });
+}
+
+const casos = {
+  async roles() {
+    log('\n## QA-I2 (#459): dos pruebas concurrentes con roles propios por base');
+    const t = Date.now();
+    const [A, B] = await crearEnHijos(['a', 'b']);
+    ok(A.base && B.base && A.base !== B.base, `bases creadas a la vez en dos procesos: ${A.base} y ${B.base} (${seg(t)} s)`, A.error || B.error || '');
+    if (!A.base || !B.base) return;
+    try {
+      log(`           roles de A: ${Object.values(A.roles).map((r) => r.usuario).join(', ')}; de B: ${Object.values(B.roles).map((r) => r.usuario).join(', ')}`);
+      const insA = await porRed(A.roles.mail_app.usuario, A.roles.mail_app.clave, A.base,
+        "INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'qa-a@example.test', 'personal') RETURNING current_user || ' -> ' || address");
+      const insB = await porRed(B.roles.mail_app.usuario, B.roles.mail_app.clave, B.base,
+        "INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'qa-b@example.test', 'personal') RETURNING current_user || ' -> ' || address");
+      ok(insA.status === 0 && insB.status === 0, 'control: cada prueba escribe en SU base con su <base>_app por TCP y con clave', `${insA.out.trim() || primera(insA.err)} | ${insB.out.trim() || primera(insB.err)}`);
+      const leeA = await porRed(A.roles.mail_reader.usuario, A.roles.mail_reader.clave, A.base, 'SELECT current_user || \' lee \' || string_agg(address, \',\') FROM mail.accounts');
+      ok(leeA.status === 0 && /qa-a@example\.test$/.test(leeA.out.trim()), 'control: <A>_reader lee su base (solo qa-a)', leeA.out.trim() || primera(leeA.err));
+
+      for (const [k, r] of Object.entries(B.roles)) {
+        const x = await porRed(r.usuario, r.clave, A.base, 'SELECT count(*) FROM mail.accounts');
+        ok(x.status !== 0 && /permission denied for database/.test(x.err), `${r.usuario} (rol ${k} de B, con su clave) NO entra en la base de A`, x.status === 0 ? `ENTRA: ${x.out.trim()}` : primera(x.err));
+      }
+      const cruzada = await porRed(A.roles.mail_app.usuario, B.roles.mail_app.clave, A.base, 'SELECT 1');
+      ok(cruzada.status !== 0 && /password authentication failed/.test(cruzada.err), 'el usuario <A>_app con la clave de <B>_app no entra', primera(cruzada.err) || cruzada.out.trim());
+      for (const g of ['mail_app', 'mail_reader']) {
+        const x = await porRed(g, 'prueba-no-secreta-app', A.base, 'SELECT 1');
+        ok(x.status !== 0, `${g} (rol de grupo) no entra con la clave antigua del entorno`, primera(x.err) || x.out.trim());
+      }
+
+      const b = (c) => `CASE WHEN ${c} THEN 't' ELSE 'f' END`;
+      const atr = (await su('postgres', `SELECT string_agg(rolname || ':' || ${b('rolsuper')} || ${b('rolcreatedb')} || ${b('rolcreaterole')} || ${b('rolcanlogin')}, ' ' ORDER BY rolname) FROM pg_roles
+        WHERE rolname LIKE '${A.base}\\_%' OR rolname LIKE '${B.base}\\_%' OR rolname IN ('mail_app', 'mail_reader')`)).out.trim();
+      const malos = atr.split(' ').filter((x) => { const [n, f] = x.split(':'); return /^mail_/.test(n) ? f !== 'ffff' : f !== 'ffft'; });
+      ok(atr.split(' ').length === 8 && malos.length === 0, 'los 6 roles de A y B: sin superusuario, CREATEDB ni CREATEROLE y con login; mail_app y mail_reader sin login',
+        `${atr}  (super,createdb,createrole,login)${malos.length ? ` MAL: ${malos.join(' ')}` : ''}`);
+
+      const acl = (await su('postgres', `SELECT datname || ' dueño=' || pg_get_userbyid(datdba) || ' acl=' || datacl::text FROM pg_database WHERE datname IN ('${A.base}', '${B.base}') ORDER BY 1`)).out.trim();
+      const aclOk = [A, B].every((d) => {
+        const l = acl.split('\n').find((x) => x.startsWith(d.base + ' '));
+        const otros = (l.match(/t_[a-z0-9_]+?_(app|reader|n8n)/g) || []).filter((r) => !r.startsWith(d.base + '_'));
+        return l && l.includes(`dueño=${d.base}_n8n`) && !/[{,]=/.test(l) && !/mail_app=|mail_reader=/.test(l) && otros.length === 0;
+      });
+      ok(aclOk, 'ACL de cada base: dueño <base>_n8n, sin PUBLIC, sin mail_app/mail_reader y sin roles de la otra prueba', acl);
+
+      const drop = await porRed(B.roles.n8n.usuario, B.roles.n8n.clave, B.base, `DROP DATABASE ${A.base}`);
+      ok(drop.status !== 0 && /must be owner|permission denied/.test(drop.err), '<B>_n8n (dueño de B) no puede borrar la base de A', primera(drop.err) || drop.out.trim());
+      const crea = await porRed(B.roles.n8n.usuario, B.roles.n8n.clave, B.base, 'CREATE ROLE qa433_intruso LOGIN');
+      ok(crea.status !== 0 && /permission denied/.test(crea.err), '<B>_n8n no puede crear roles', primera(crea.err) || crea.out.trim());
+
+      const accesibles = await porRed(B.roles.mail_app.usuario, B.roles.mail_app.clave, B.base,
+        "SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database WHERE datallowconn AND has_database_privilege(current_user, oid, 'CONNECT')");
+      const lista = accesibles.out.trim().split(',').filter(Boolean);
+      const otrasT = lista.filter((d) => d.startsWith('t_') && d !== B.base);
+      log(`           bases a las que <B>_app puede conectarse: ${lista.join(', ')}`);
+      ok(!lista.includes(A.base), `<B>_app no tiene CONNECT en la base de A (${A.base})`);
+      if (otrasT.length) log(`           OBSERVACION: <B>_app puede conectarse a otras bases t_* abiertas a PUBLIC, creadas fuera de crearBase: ${otrasT.join(', ')}`);
+
+      const quedan = (await su(A.base, "SELECT string_agg(address, ',' ORDER BY address) FROM mail.accounts")).out.trim();
+      ok(quedan === 'qa-a@example.test', `los datos de A siguen intactos tras los intentos de B: ${quedan}`);
+    } finally {
+      await E.borrarBase(A.base).catch(() => {});
+      await E.borrarBase(B.base).catch(() => {});
+      const q = (await su('postgres', `SELECT (SELECT count(*) FROM pg_database WHERE datname IN ('${A.base}', '${B.base}')) || ' bases, '
+        || (SELECT count(*) FROM pg_roles WHERE rolname LIKE '${A.base}\\_%' OR rolname LIKE '${B.base}\\_%') || ' roles'`)).out.trim();
+      ok(q === '0 bases, 0 roles', 'borrarBase de las dos: no quedan bases ni roles', q);
+    }
+  },
+
+  async n8n() {
+    log('\n## QA-N1 (#459): el n8n de una prueba usa <base>_n8n, sin superusuario');
+    const t = Date.now();
+    const db = await E.crearBase('qa433 rep n8n', { migraciones: [] });
+    for (const v of Object.values(db.roles)) secretos.push(v.clave);
+    let n = null;
+    try {
+      n = await E.arrancarN8n({ base: db, agente: 'qa433-rep-n8n' });
+      ok(!!n.contenedor, `n8n de prueba listo en ${seg(t)} s (${n.contenedor})`);
+      const env = (await docker(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', n.contenedor])).out.split('\n');
+      const usuario = (env.find((l) => l.startsWith('DB_POSTGRESDB_USER=')) || '').split('=')[1];
+      ok(usuario === db.roles.n8n.usuario, `DB_POSTGRESDB_USER del contenedor = ${usuario} (el <base>_n8n de su base)`);
+      const act = (await su('postgres', `SELECT string_agg(DISTINCT a.usename || ':super=' || r.rolsuper, ',') FROM pg_stat_activity a JOIN pg_roles r ON r.rolname = a.usename WHERE a.datname = '${db.base}'`)).out.trim();
+      ok(act === `${db.roles.n8n.usuario}:super=false`, 'en pg_stat_activity de su base solo aparece <base>_n8n, sin superusuario', act);
+    } finally {
+      if (n) await n.parar().catch(() => {});
+      await E.borrarBase(db).catch(() => {});
+      const q = (await su('postgres', `SELECT count(*) FROM pg_database WHERE datname = '${db.base}'`)).out.trim();
+      const c = (await docker(['ps', '-a', '--filter', `label=mailhub.pruebas.base=${db.base}`, '--format', '{{.Names}}'])).out.trim();
+      ok(q === '0' && !c, 'al terminar no quedan su base ni su n8n', `bases=${q} n8n=[${c}]`);
+    }
+  },
+
+  async activos() {
+    log('\n## QA-U1 (#463): usuariosActivos (lo que espera recrear) ve las pruebas vivas de otros procesos');
+    const hijo = spawn(process.execPath, ['-e', `const E=require(${JSON.stringify(ENTORNO_JS)});E.crearBase('qa433 rep activo',{migraciones:[]}).then((db)=>{console.log('BASE '+db.base);setInterval(()=>{},1000)},(e)=>{console.log('ERROR '+e.message);process.exit(1)})`], { windowsHide: true });
+    let out = '';
+    hijo.stdout.on('data', (x) => { out += x; });
+    const t = Date.now();
+    while (!/BASE|ERROR/.test(out) && Date.now() - t < 120000) await dormir(500);
+    const base = (/BASE (t_\w+)/.exec(out) || [])[1];
+    try {
+      const a1 = await E.usuariosActivos();
+      ok(!!base && a1.includes(base), `con la prueba viva (PID ${hijo.pid}), usuariosActivos incluye su base ${base}`, a1.join(', ') || 'ninguno');
+      spawnSync('taskkill', ['/F', '/T', '/PID', String(hijo.pid)], { windowsHide: true });
+      await dormir(2000);
+      const a2 = await E.usuariosActivos();
+      ok(!T.pidVivo(hijo.pid) && !a2.includes(base), 'tras matar la prueba, su base ya no cuenta como activa (recrear no esperaria por ella)', a2.join(', ') || 'ninguno');
+    } finally {
+      if (base) await E.borrarBase(base).catch(() => {});
+    }
+  },
+};
+
+(async () => {
+  const t = Date.now();
+  log(`# QA #396 / PR #433: repeticion de #459 y #463 (${new Date().toISOString()}, commit ${spawnSync('git', ['-C', RAIZ, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim()})`);
+  for (const [n, f] of Object.entries(casos)) {
+    try { await f(); } catch (e) { ok(false, `caso ${n}`, e.stack || e); }
+  }
+  log(`\nResultado: ${fallos === 0 ? 'todo CUMPLE' : `${fallos} NO CUMPLE`} (${seg(t)} s)`);
+  if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
+  process.exit(fallos ? 1 : 0);
+})();

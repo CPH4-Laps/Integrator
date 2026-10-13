@@ -1,0 +1,19 @@
+# Evidencia issue #74 paso 05
+# Comando: docker run n8n:2.42.6 validar-binarios.mjs (solo las líneas EV*)
+# Fecha: 2026-10-12 13:47:48 -05:00
+# Rama: feat/74-conjunto-evaluacion-fake  Commit: cbb8c9c (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+EV01/FE-1001.pdf                                             PDF 1 pág.; caracteres de texto por página: 317; «Energía Ficticia ESP - NIT 900.000.101-0 (ficticio) Factura de servici…»
+EV02/FAC-2041.pdf                                            PDF 1 pág.; caracteres de texto por página: 421; «Suministros Ficticios S.A.S. - NIT 900.000.102-0 (ficticio) Factura el…»
+EV03/CF-77120.pdf                                            PDF 1 pág.; caracteres de texto por página: 273; «Conexión Ficticia S.A. - NIT 900.000.103-0 (ficticio) Factura CF-77120…»
+EV04/AF-0388.pdf                                             PDF 1 pág.; caracteres de texto por página: 0; «…»
+EV05/cuenta-cobro-octubre.pdf                                PDF 1 pág.; caracteres de texto por página: 0; «…»
+EV06/INV-2026-0931.pdf                                       PDF 1 pág.; caracteres de texto por página: 253; «Nube Ficticia Inc. (fictitious company) Invoice INV-2026-0931 Invoice …»
+EV07/SE-7781.pdf                                             PDF 1 pág.; caracteres de texto por página: 236; «Software Ejemplo LLC (fictitious company) Invoice SE-7781 Issue date: …»
+EV08/invoice-5521.pdf                                        PDF 1 pág.; caracteres de texto por página: 0; «…»
+EV11/extracto-tc-2026-09.pdf                                 PDF 1 pág.; caracteres de texto por página: 462; «Banco Ejemplo S.A. (entidad ficticia) - Extracto tarjeta de crédito **…»
+EV13/extracto-fondo-2026-09.xlsx                             XLSX hoja Extracto: Fecha,Concepto,Valor (COP) | 01/09/2026,Saldo inicial,"10.000.000,00" | 30/09/2026,Rendimientos,"52.300,00" | 30/09/2026,Retención en la fuente,"-3.661,00" | 30/09/2026,Saldo final,"10.048.639,00"
+EV14/statement-2026-09.pdf                                   PDF 1 pág.; caracteres de texto por página: 282; «Broker Ficticio Ltd. (fictitious) - Account statement Account: ****000…»
+EV36/FI-0042.pdf                                             PDF 1 pág.; caracteres de texto por página: 0; «…»
+62 archivos revisados en /repo/tests/fixtures/generados/adjuntos y /repo/tests/fixtures/generados/evaluacion; 0 error(es) inesperados.

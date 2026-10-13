@@ -1,0 +1,32 @@
+# Evidencia issue #235 paso 06
+# Comando: CP-222-02: B4 no verificable, anfitrion cargado
+# Fecha: 2026-10-12 21:44:19 -05:00
+# Rama: qa/222-evidencias  Commit: 97b369b
+# Secretos y correos fuera de example.* enmascarados.
+
+CP-222-02 (#235), B4 de 40 correos en 45 s o menos, PR #252 en a60a60f0fe99b8d0b0b6468eec7eee202393abcd: NO VERIFICABLE en esta ronda.
+No se midió: el anfitrión seguía cargado por stacks de prueba de otros agentes (dos n8n por encima del 100 % de CPU),
+como en la ronda anterior. Además el PR vuelve a desarrollo por CP-222-06, y el prompt de B4 no cambia.
+
+====================================================================================================
+Carga del anfitrión al terminar las tandas del modelo
+====================================================================================================
+Carga del anfitrion (docker stats --no-stream), 2026-10-12 21:43:27 hora local
+
+mailhub-n8n-1  CPU 0.42%  MEM 368.5MiB / 15.48GiB
+mailhub-ollama-1  CPU 0.07%  MEM 4.38GiB / 15.48GiB
+mailhub-postgres-1  CPU 0.24%  MEM 37.89MiB / 15.48GiB
+mailhub-prueba-10b-dc557a-n8n-1  CPU 117.27%  MEM 702.6MiB / 15.48GiB
+mailhub-prueba-10b-dc557a-ollama-falso  CPU 0.00%  MEM 12.53MiB / 256MiB
+mailhub-prueba-10b-dc557a-postgres-1  CPU 0.09%  MEM 74.62MiB / 15.48GiB
+mailhub-prueba-10b-dc557a-tika-1  CPU 0.21%  MEM 367.4MiB / 2.5GiB
+mailhub-pruebas-clamav-rest-1  CPU 0.00%  MEM 71.78MiB / 256MiB
+mailhub-pruebas-clamd-1  CPU 0.00%  MEM 590.1MiB / 2.5GiB
+mailhub-pruebas-freshclam-1  CPU 0.01%  MEM 2.668MiB / 1.5GiB
+mailhub-pruebas-n8n-105c52d4  CPU 141.00%  MEM 230.4MiB / 1.5GiB
+mailhub-pruebas-postgres-1  CPU 0.03%  MEM 48.25MiB / 1GiB
+mailhub-pruebas-tika-1  CPU 0.31%  MEM 184.4MiB / 2.5GiB
+mailhub-tika-1  CPU 0.27%  MEM 150.7MiB / 2.5GiB
+
+Candado de Ollama: libre
+Turnos: slot-1.txt, slot-2.txt, slot-3.txt

@@ -1,0 +1,52 @@
+Proyecto compose efimero mailhub-prueba-229-3a33e7f7 (postgres:17-alpine en tmpfs y n8n 2.42.6 dormido, sin red)
+Scripts: ..\Integrator\scripts
+
+## backup.ps1 con la salida redirigida
+      > EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-backup-84c0f7c20b44.sh to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-backup-84c0f7c20b44.sh Copying
+FALLO archivo: crea la copia
+      EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-backup-84c0f7c20b44.sh to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-backup-84c0f7c20b44.sh Copying
+FALLO archivo: el progreso de docker compose va al log y no es un error
+      > EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-backup-f75ca03132a3.sh to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-backup-f75ca03132a3.sh Copying
+FALLO tee: crea la copia
+      EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-backup-f75ca03132a3.sh to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-backup-f75ca03132a3.sh Copying
+FALLO tee: el progreso de docker compose va al log y no es un error
+      > EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-backup-b18abc113f17.sh to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-backup-b18abc113f17.sh Copying
+FALLO variable: crea la copia
+      EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-backup-b18abc113f17.sh to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-backup-b18abc113f17.sh Copying
+FALLO variable: el progreso de docker compose va al log y no es un error
+FALLO un error de verdad sigue abortando con la salida redirigida (copia existente)
+      EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-backup-33b5a2717db9.sh to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-backup-33b5a2717db9.sh Copying
+ok    no quedan temporales en /tmp del contenedor de Postgres
+
+## restore.ps1 con la salida redirigida (para y arranca el n8n efimero)
+      > EXCEPCION:  Container mailhub-prueba-229-3a33e7f7-n8n-1  Starting
+FALLO archivo: restaura
+      EXCEPCION:  Container mailhub-prueba-229-3a33e7f7-n8n-1  Starting
+FALLO archivo: el progreso de "compose stop/start n8n" va al log
+FALLO el correo fake borrado despues de la copia vuelve a estar
+ok    n8n vuelve a estar en marcha
+FALLO tee: restaura y n8n vuelve a estar en marcha
+      EXCEPCION:  Container mailhub-prueba-229-3a33e7f7-n8n-1  Starting
+FALLO una copia rota falla con el mensaje de psql en el log
+      EXCEPCION:  Container mailhub-prueba-229-3a33e7f7-n8n-1  Starting
+FALLO tras el fallo, la base sigue intacta y n8n en marcha
+ok    no quedan temporales en /tmp del contenedor de Postgres
+
+## migrate.ps1 con la salida redirigida (con correos: copia previa con backup.ps1)
+      > EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-mig-8108a355fc2f-0.sql to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-mig-8108a355fc2f-0.sql Copying
+FALLO archivo: aplica la migracion
+      EXCEPCION:  mailhub-prueba-229-3a33e7f7-postgres-1 copy %TEMP%\mailhub-mig-8108a355fc2f-0.sql to mailhub-prueba-229-3a33e7f7-postgres-1:/tmp/mailhub-mig-8108a355fc2f-0.sql Copying
+FALLO archivo: hace la copia previa
+FALLO no quedan temporales en /tmp del contenedor de Postgres
+
+## fake-mail/eicar.ps1 con la salida redirigida (los archivos se crean solo en el contenedor)
+      > EXCEPCION:  mailhub-prueba-229-3a33e7f7-n8n-1 copy %TEMP%\mailhub-eicar-c6be756995f8 to mailhub-prueba-229-3a33e7f7-n8n-1:/tmp/mailhub-eicar-c6be756995f8 Copying
+FALLO archivo: genera los archivos
+      EXCEPCION:  mailhub-prueba-229-3a33e7f7-n8n-1 copy %TEMP%\mailhub-eicar-c6be756995f8 to mailhub-prueba-229-3a33e7f7-n8n-1:/tmp/mailhub-eicar-c6be756995f8 Copying
+FALLO eicar.com y eicar.zip existen en el contenedor y no quedan temporales
+      /tmp:
+      ls: /home/node/.n8n-files/fixtures: No such file or directory
+ok    no quedan temporales mailhub-eicar-* en %TEMP%
+ok    sin contenedores, volumenes ni redes del proyecto (2 contenedores con docker rm -f -v, 0 volumenes)
+
+Resultado: 18 fallos

@@ -1,0 +1,17 @@
+# Evidencia issue #90 paso 02
+# Comando: node escanear.js (QA) origin/develop...41cdf10 (PR #403): archivos, BOM, secretos, direcciones, commits
+# Fecha: 2026-10-12 20:15:12 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: f2f71cf
+# Secretos y correos fuera de example.* enmascarados.
+
+Diff origin/develop...refs/qa/403: 3 archivos
+  A    docs/adr/001-grafo-entidades-en-postgres.md
+  M    docs/plan-adjuntos-ia.md
+  A    docs/spikes/90-grafo-entidades-poc.sql
+token conocido: 0
+client_secret con valor: 0
+mojibake: 0
+Co-authored-by Cursor: 0
+direcciones fuera de dominios de ejemplo en lineas anadidas: 0
+mencion a Cursor en mensajes de commit: no
+Resultado: ok

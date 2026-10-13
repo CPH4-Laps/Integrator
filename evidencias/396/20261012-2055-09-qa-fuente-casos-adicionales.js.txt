@@ -1,0 +1,265 @@
+#!/usr/bin/env node
+// QA de #396 / PR #433: casos adicionales. Solo datos fake (example.test). Se ejecuta con el turno del envoltorio.
+// Uso: node qa433-extra.js <raiz-worktree> <salida.txt> [--solo turnos|aislamiento|limpieza|arranque]
+'use strict';
+const { execFile, spawn, spawnSync } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const RAIZ = path.resolve(process.argv[2]);
+const SALIDA = process.argv[3];
+const SOLO = (() => { const i = process.argv.indexOf('--solo'); return i > 0 ? process.argv[i + 1].split(',') : null; })();
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'));
+const T = require(path.join(RAIZ, 'tests', 'lib', 'turnos.js'));
+const TURNOS_JS = path.join(RAIZ, 'tests', 'lib', 'turnos.js');
+const ENTORNO_JS = path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'qa433-'));
+
+let fallos = 0;
+const lineas = [];
+const log = (t = '') => { const l = String(t).split(TMP).join('<tmp>').split(RAIZ).join('<repo>'); lineas.push(l); console.log(l); };
+const ok = (c, texto, detalle) => { if (!c) fallos++; log(`${c ? 'CUMPLE   ' : 'NO CUMPLE'} ${texto}${detalle !== undefined && detalle !== '' ? `: ${String(detalle).trim().replace(/\n/g, '\n           ')}` : ''}`); };
+const seg = (t) => ((Date.now() - t) / 1000).toFixed(1);
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function ejecutar(cmd, args, { env, tiempo = 0, entrada } = {}) {
+  return new Promise((resolver) => {
+    const h = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: tiempo, windowsHide: true, env: env || process.env },
+      (error, stdout, stderr) => resolver({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: stderr || '' }));
+    if (entrada !== undefined) h.stdin.end(entrada);
+  });
+}
+const docker = (a, o) => ejecutar('docker', a, o);
+const sinTurno = (extra = {}) => { const env = { ...process.env, ...extra }; delete env.MAILHUB_TURNO; return env; };
+const pg = (base, q, u = 'prueba') => docker(['exec', E.contenedor('postgres'), 'psql', '-X', '-At', '-U', u, '-d', base, '-c', q]);
+
+const casos = {
+  // ------------------------------------------------------------------------------------------------------------
+  async turnos() {
+    log('\n## QA-T1: 8 procesos a la vez (6 con turnos.js y 2 con scripts/turno-prueba.ps1), 3 turnos');
+    const dir = path.join(TMP, 't1');
+    const reg = path.join(TMP, 't1.log');
+    const hijo = path.join(TMP, 'hijo.js');
+    fs.writeFileSync(hijo, "const fs=require('fs');fs.appendFileSync(process.argv[2],'i '+process.argv[3]+' '+Date.now()+'\\n');"
+      + "setTimeout(()=>{fs.appendFileSync(process.argv[2],'f '+process.argv[3]+' '+Date.now()+'\\n');process.exit(Number(process.argv[3])%2?3:0)},2000);\n");
+    const env = sinTurno({ MAILHUB_TURNOS_DIR: dir });
+    const t = Date.now();
+    const ps = Array.from({ length: 8 }, (_, i) => (i < 6
+      ? ejecutar(process.execPath, [TURNOS_JS, 'ejecutar', '--agente', `qa-p${i + 1}`, '--', process.execPath, hijo, reg, String(i + 1)], { env })
+      : ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'turno-prueba.ps1'), '-Agente', `qa-ps${i + 1}`,
+        '--', 'node', hijo, reg, String(i + 1)], { env })));
+    const rs = await Promise.all(ps);
+    const esperado = rs.map((_, i) => ((i + 1) % 2 ? 3 : 0));
+    ok(JSON.stringify(rs.map((r) => r.status)) === JSON.stringify(esperado), `los 8 terminan y devuelven el codigo de su comando (impares 3, pares 0) en ${seg(t)} s`, rs.map((r) => r.status).join(','));
+    const ev = fs.readFileSync(reg, 'utf8').trim().split('\n').map((l) => l.split(' ')).map(([k, n, ms]) => ({ k, n, ms: Number(ms) }))
+      .sort((a, b) => a.ms - b.ms || (a.k === 'f' ? -1 : 1));
+    let d = 0; let max = 0;
+    for (const e of ev) { d += e.k === 'i' ? 1 : -1; max = Math.max(max, d); }
+    ok(max <= 3 && ev.length === 16, `nunca mas de 3 dentro (maximo observado ${max}; ${ev.length / 2} ejecuciones)`);
+    ok(fs.readdirSync(dir).filter((f) => /^slot-/.test(f)).length === 0, 'al terminar no queda ningun candado (tambien con salida 3)', fs.readdirSync(dir).join(','));
+
+    log('\n## QA-T2: 3 candados huerfanos (PID muerto) y 6 procesos reclamando a la vez');
+    const dir2 = path.join(TMP, 't2');
+    fs.mkdirSync(dir2, { recursive: true });
+    const muerto = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+    for (let i = 1; i <= 3; i++) fs.writeFileSync(path.join(dir2, `slot-${i}.txt`), `agente: muerto-${i}\npid: ${muerto}\nhora: ${new Date().toISOString()}\nficha: f${i}\ncomando: x\n`);
+    const reg2 = path.join(TMP, 't2.log');
+    const env2 = sinTurno({ MAILHUB_TURNOS_DIR: dir2 });
+    const rs2 = await Promise.all(Array.from({ length: 6 }, (_, i) => ejecutar(process.execPath,
+      [TURNOS_JS, 'ejecutar', '--agente', `qa-r${i + 1}`, '--', process.execPath, hijo, reg2, String((i + 1) * 2)], { env: env2 })));
+    const ev2 = fs.readFileSync(reg2, 'utf8').trim().split('\n').map((l) => l.split(' ')).map(([k, n, ms]) => ({ k, n, ms: Number(ms) }))
+      .sort((a, b) => a.ms - b.ms || (a.k === 'f' ? -1 : 1));
+    d = 0; max = 0;
+    for (const e of ev2) { d += e.k === 'i' ? 1 : -1; max = Math.max(max, d); }
+    const reclamos = rs2.map((r) => (/reclamado a (muerto-\d)/.exec(r.err) || [])[1]).filter(Boolean);
+    ok(rs2.every((r) => r.status === 0) && max <= 3, `los 6 terminan; nunca mas de 3 dentro (maximo ${max})`, rs2.map((r) => r.status).join(','));
+    ok(reclamos.length === 3 && new Set(reclamos).size === 3, `cada huerfano se reclama una sola vez (${reclamos.sort().join(', ')})`);
+
+    log('\n## QA-T3: candados escritos a mano (texto libre y formato real de los agentes)');
+    const dir3 = path.join(TMP, 't3');
+    fs.mkdirSync(dir3, { recursive: true });
+    const dos = (n) => String(n).padStart(2, '0');
+    const local = (ms) => { const x = new Date(ms); return `${x.getFullYear()}-${dos(x.getMonth() + 1)}-${dos(x.getDate())} ${dos(x.getHours())}:${dos(x.getMinutes())}`; };
+    const viejo = new Date(Date.now() - 50 * 60000);
+    const casosT3 = [
+      ['sin PID, hora local reciente', `qa-mailhub (PR #376, probar-migraciones) desde ${local(Date.now() - 2 * 60000)}\n`, null, false],
+      ['sin PID, hora local de hace 44 min', `qa-mailhub probando #12 desde ${local(Date.now() - 44 * 60000)}\n`, null, false],
+      ['sin PID, hora reciente aunque el archivo tenga 50 min', `desarrollador-2 probar-09 desde ${local(Date.now() - 60000)}\n`, viejo, false],
+      ['sin PID, hora local de hace 46 min', `qa-mailhub probando #13 desde ${local(Date.now() - 46 * 60000)}\n`, null, true],
+      ['sin PID ni hora, archivo de hace 50 min', 'qa-mailhub ocupado con probar-10\n', viejo, true],
+      ['sin PID ni hora, archivo reciente', 'qa-mailhub ocupado con probar-10\n', null, false],
+      ['formato real clave: valor (hora con 7 decimales, PID vivo, sin ficha)', `agente: qa-mailhub\npid: ${process.pid}\nhora: ${new Date().toISOString().replace('Z', '1234Z')}\ncomando: pruebas de #376\n`, null, false],
+      ['formato real clave: valor con PID muerto', `agente: qa-mailhub\npid: ${muerto}\nhora: ${new Date().toISOString().replace('Z', '1234Z')}\ncomando: pruebas\n`, null, true],
+      ['texto libre "PID: n" vivo', `desarrollador-ia-4 PID: ${process.pid} desde ${local(Date.now())}\n`, null, false],
+      ['texto libre "pid=n" (no legible): reciente', `desarrollador-3 pid=${muerto} desde ${local(Date.now())}\n`, null, false],
+    ];
+    for (const [nombre, texto, mtime, esperado] of casosT3) {
+      const f = path.join(dir3, 'slot-1.txt');
+      fs.writeFileSync(f, texto);
+      if (mtime) fs.utimesSync(f, mtime, mtime);
+      const motivo = T.motivoHuerfano(T.leer(f), T.CADUCA_MS);
+      let tomado = null;
+      try { const tt = await T.tomarTurno({ dir: dir3, max: 1, agente: 'qa-reclama', esperaMaxMs: 2500 }); tomado = tt; } catch (e) { tomado = null; }
+      const reclamado = !!tomado;
+      ok(reclamado === esperado, `${nombre}: ${esperado ? 'se reclama' : 'no se reclama'}`, `motivo=${motivo || 'ninguno'}; pid leido=${T.leer(f)?.pid ?? '-'}`);
+      if (tomado) tomado.liberar();
+      fs.rmSync(f, { force: true });
+    }
+  },
+
+  // ------------------------------------------------------------------------------------------------------------
+  async arranque() {
+    log('\n## QA-A1: 3 procesos piden el entorno a la vez con todo sano');
+    const nombres = ['postgres', 'freshclam', 'clamd', 'clamav-rest', 'tika'].map(E.contenedor);
+    const huella = async () => (await docker(['inspect', '-f', '{{.Id}} {{.State.StartedAt}}', ...nombres])).out.trim();
+    const antes = await huella();
+    const codigo = `require(${JSON.stringify(ENTORNO_JS)}).asegurarEntorno().then((r)=>console.log(JSON.stringify({l:r.levantado,ms:r.ms})),(e)=>{console.error(e.message);process.exit(1)})`;
+    const rs = await Promise.all([1, 2, 3].map(() => ejecutar(process.execPath, ['-e', codigo])));
+    const res = rs.map((r) => { try { return JSON.parse(r.out.trim()); } catch { return null; } });
+    ok(res.every((x) => x && !x.l && x.ms < 5000), 'ninguno ejecuta docker compose up; cada uno resuelve con un docker inspect', JSON.stringify(res));
+    ok(antes === await huella(), 'ningun contenedor del entorno recreado ni reiniciado (mismo id y arranque)');
+  },
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Sin parar postgres/clamav/tika (otros agentes los usan): mismo camino de codigo con el servicio clamav-falso.
+  async recuperacion() {
+    log('\n## QA-R1: arranque concurrente y recuperacion con un servicio que nadie usa (clamav-falso, perfil dobles)');
+    const nombre = E.contenedor('clamav-falso');
+    const otros = ['postgres', 'freshclam', 'clamd', 'clamav-rest', 'tika'].map(E.contenedor);
+    const huellaOtros = async () => (await docker(['inspect', '-f', '{{.Id}} {{.State.StartedAt}}', ...otros])).out.trim();
+    const antesOtros = await huellaOtros();
+    const inicial = (await E.estadoContenedores([nombre]))[0];
+    log(`           estado inicial de ${nombre}: ${inicial.estado}`);
+    const codigo = `require(${JSON.stringify(ENTORNO_JS)}).asegurarEntorno({servicios:['dobles']}).then((r)=>console.log(JSON.stringify({l:r.levantado,ms:r.ms,s:r.estado.every((c)=>c.sano)})),(e)=>{console.error(e.message);process.exit(1)})`;
+    const pedir2 = async () => (await Promise.all([1, 2].map(() => ejecutar(process.execPath, ['-e', codigo], { tiempo: 600000 }))))
+      .map((r) => { try { return JSON.parse(r.out.trim().split('\n').pop()); } catch { return { error: r.err.trim() }; } });
+    let t = Date.now();
+    let res = await pedir2();
+    ok(res.every((x) => x.s) && res.filter((x) => x.l).length === (inicial.sano ? 0 : 1),
+      `${inicial.existe ? 'parado' : 'ausente'}: dos procesos a la vez; ${inicial.sano ? 'ninguno' : 'solo uno'} ejecuta compose up y los dos acaban sano (${seg(t)} s)`, JSON.stringify(res));
+    let r = await docker(['rm', '-f', nombre]);
+    t = Date.now();
+    res = await pedir2();
+    ok(r.status === 0 && res.every((x) => x.s) && res.filter((x) => x.l).length === 1, `docker rm -f: se recrea, una sola vez, y queda sano (${seg(t)} s)`, JSON.stringify(res));
+    r = await docker(['kill', nombre]);
+    await dormir(2000);
+    const tras = (await E.estadoContenedores([nombre]))[0];
+    t = Date.now();
+    const s = await E.asegurarEntorno({ servicios: ['dobles'] });
+    ok(r.status === 0 && s.levantado && s.estado.every((c) => c.sano), `docker kill (${tras.estado}): vuelve a estar sano en ${seg(t)} s`);
+    ok(antesOtros === await huellaOtros(), 'postgres, freshclam, clamd, clamav-rest y tika no se recrean ni se reinician');
+    if (!inicial.existe) {
+      const rm = await docker(['rm', '-f', nombre]);
+      log(`           ${nombre} retirado para dejar el entorno como estaba (no existia): ${rm.status === 0 ? 'ok' : rm.err}`);
+    }
+  },
+
+  // ------------------------------------------------------------------------------------------------------------
+  async aislamiento() {
+    log('\n## QA-I1: dos pruebas concurrentes: datos y roles');
+    const codigo = `const E=require(${JSON.stringify(ENTORNO_JS)});const L=process.argv[1];(async()=>{const db=await E.crearBase('qa433 aisl '+L,{migraciones:[]});`
+      + "await db.valor(\"INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'qa-\"+L+\"@example.test', 'personal')\",'mail_app');"
+      + 'console.log(JSON.stringify({base:db.base}))})().catch((e)=>{console.error(e.message);process.exit(1)})';
+    const rs = await Promise.all(['a', 'b'].map((l) => ejecutar(process.execPath, ['-e', codigo, l])));
+    const [A, B] = rs.map((r) => { try { return JSON.parse(r.out.trim().split('\n').pop()).base; } catch { return null; } });
+    ok(A && B && A !== B, `bases creadas a la vez: ${A} y ${B}`, rs.map((r) => r.err.trim()).join(' | '));
+    if (!A || !B) return;
+    try {
+      const va = (await pg(A, 'SELECT string_agg(address, \',\') FROM mail.accounts', 'mail_reader')).out.trim();
+      const vb = (await pg(B, 'SELECT string_agg(address, \',\') FROM mail.accounts', 'mail_reader')).out.trim();
+      ok(va === 'qa-a@example.test' && vb === 'qa-b@example.test', 'cada prueba ve solo sus datos en su base', `${A}: ${va} / ${B}: ${vb}`);
+
+      // Rol de una prueba desconocida (no de la aplicacion): no puede conectarse (REVOKE ... FROM PUBLIC).
+      const rolAjeno = `qa433_ajeno_${crypto.randomBytes(3).toString('hex')}`;
+      await pg('postgres', `CREATE ROLE ${rolAjeno} LOGIN PASSWORD 'qa-no-secreta'`);
+      const ajeno = await pg(A, 'SELECT 1', rolAjeno);
+      ok(ajeno.status !== 0 && /permission denied for database/.test(ajeno.err), `un rol ajeno no entra en ${A} (permiso por base)`, ajeno.err.trim().split('\n')[0]);
+      await pg('postgres', `DROP ROLE ${rolAjeno}`);
+
+      // La prueba B, con SUS credenciales (las que recibe en db.url y las que importa su n8n), por la red del entorno.
+      const imagen = E.imagenPostgres();
+      const deB = async (usuario, clave, base, q) => docker(['run', '--rm', '--network', E.RED, '--entrypoint', 'psql', imagen, '-X', '-At',
+        `postgresql://${usuario}:${clave}@postgres:5432/${base}`, '-c', q], { tiempo: 120000 });
+      const appB = await deB('mail_app', 'prueba-no-secreta-app', A, 'SELECT current_user || \' lee \' || string_agg(address, \',\') FROM mail.accounts');
+      ok(appB.status !== 0, `la credencial mail_app de la prueba B (db.url de ${B}) NO entra en la base de la prueba A (${A})`,
+        appB.status === 0 ? `entra: ${appB.out.trim()}` : appB.err.trim().split('\n')[0]);
+      const escribeB = await deB('mail_app', 'prueba-no-secreta-app', A, "INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'intruso-b@example.test', 'personal') RETURNING address");
+      ok(escribeB.status !== 0, `la prueba B no puede escribir en la base de A con mail_app`, escribeB.status === 0 ? `escribe: ${escribeB.out.trim()}` : escribeB.err.trim().split('\n')[0]);
+      const readerB = await deB('mail_reader', 'prueba-no-secreta-reader', A, 'SELECT count(*) FROM mail.accounts');
+      ok(readerB.status !== 0, 'la credencial mail_reader de la prueba B NO entra en la base de A', readerB.status === 0 ? `entra: count=${readerB.out.trim()}` : readerB.err.trim().split('\n')[0]);
+      // El n8n de cada prueba usa el superusuario del servidor para su propia base (entorno-compartido.js:381).
+      const suB = await deB('prueba', 'prueba-no-secreta', 'postgres', `SELECT rolsuper FROM pg_roles WHERE rolname = current_user`);
+      ok(suB.status !== 0 || suB.out.trim() !== 't', 'el usuario de base de datos del n8n de una prueba no es superusuario del servidor compartido',
+        `DB_POSTGRESDB_USER=prueba -> rolsuper=${suB.out.trim() || suB.err.trim()}`);
+      const quedan = (await pg(A, "SELECT string_agg(address, ',' ORDER BY address) FROM mail.accounts")).out.trim();
+      log(`           datos de ${A} tras los intentos de B: ${quedan}`);
+    } finally {
+      await E.borrarBase(A).catch(() => {});
+      await E.borrarBase(B).catch(() => {});
+      const q = (await pg('postgres', `SELECT count(*) FROM pg_database WHERE datname IN ('${A}', '${B}')`)).out.trim();
+      ok(q === '0', 'borrarBase de las dos: no quedan', q);
+    }
+  },
+
+  // ------------------------------------------------------------------------------------------------------------
+  async limpieza() {
+    log('\n## QA-L1: la prueba falla al arrancar su n8n (workflow inexistente) y muere sin borrar su base');
+    const volsAntes = new Set((await docker(['volume', 'ls', '-q'])).out.split('\n').filter(Boolean));
+    const hijo1 = `const E=require(${JSON.stringify(ENTORNO_JS)});(async()=>{const db=await E.crearBase('qa433 fallo',{migraciones:[]});console.log('BASE '+db.base);`
+      + "try{await E.arrancarN8n({base:db,workflows:['no-existe-qa433.json'],agente:'qa433-fallo'});console.log('N8N_OK')}catch(e){console.log('N8N_ERROR '+e.message.split('\\n')[0].slice(0,160))}"
+      + "throw new Error('fallo simulado sin finally');})()";
+    const t = Date.now();
+    const r1 = await ejecutar(process.execPath, ['-e', hijo1], { tiempo: 600000 });
+    const base1 = (/BASE (t_\w+)/.exec(r1.out) || [])[1];
+    ok(/N8N_ERROR import:workflow/.test(r1.out) && r1.status !== 0, `arrancarN8n lanza el error de import y la prueba termina con error (${seg(t)} s)`, `${r1.status} ${(/N8N_ERROR.*/.exec(r1.out) || [''])[0]}`);
+    const n8nTras1 = (await docker(['ps', '-a', '--filter', 'label=mailhub.pruebas.base=' + base1, '--format', '{{.Names}}'])).out.trim();
+    ok(!n8nTras1, 'su n8n se borra al fallar el arranque (parar en el catch)', n8nTras1);
+    const existe1 = (await pg('postgres', `SELECT count(*) FROM pg_database WHERE datname = '${base1}'`)).out.trim();
+    log(`           su base ${base1} queda huerfana (sin finally): existe=${existe1}`);
+
+    log('\n## QA-L2: kill -9 (taskkill /F) de una prueba con base y n8n en marcha');
+    const hijo2 = `const E=require(${JSON.stringify(ENTORNO_JS)});(async()=>{const db=await E.crearBase('qa433 kill',{migraciones:[]});`
+      + "const n=await E.arrancarN8n({base:db,agente:'qa433-kill'});console.log('LISTO '+db.base+' '+n.contenedor);setInterval(()=>{},1000);})().catch((e)=>{console.log('ERROR '+e.message);process.exit(1)})";
+    const h = spawn(process.execPath, ['-e', hijo2], { windowsHide: true });
+    let out2 = '';
+    h.stdout.on('data', (x) => { out2 += x; });
+    const t2 = Date.now();
+    while (!/LISTO|ERROR/.test(out2) && Date.now() - t2 < 400000) await dormir(1000);
+    const [, base2, n8n2] = /LISTO (t_\w+) (\S+)/.exec(out2) || [];
+    ok(!!n8n2, `prueba con base y n8n listos en ${seg(t2)} s (${base2}, ${n8n2})`, out2.trim());
+    const vols2 = (await docker(['inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', n8n2])).out.trim().split(' ').filter(Boolean);
+    spawnSync('taskkill', ['/F', '/T', '/PID', String(h.pid)], { windowsHide: true });
+    await dormir(3000);
+    ok(!T.pidVivo(h.pid), `proceso ${h.pid} matado sin limpiar (no corre ni finally ni el evento exit)`);
+    const sigueN8n = (await docker(['ps', '-a', '--filter', `name=^${n8n2}$`, '--format', '{{.Names}}'])).out.trim();
+    const sigueBase = (await pg('postgres', `SELECT count(*) FROM pg_database WHERE datname = '${base2}'`)).out.trim();
+    log(`           justo tras el kill: n8n ${sigueN8n ? 'sigue' : 'no esta'}, base existe=${sigueBase}`);
+    const rapido = await E.limpiarHuerfanas();
+    ok(!rapido.includes(base2) && !rapido.includes(n8n2), 'limpiar con el margen por defecto (10 min) no toca restos recientes de una prueba recien muerta', rapido.join(',') || 'nada');
+    const borrados = await E.limpiarHuerfanas({ edadMinMs: 0 });
+    ok([base1, base2, n8n2].every((x) => borrados.includes(x)), 'pasado el margen, limpiar recoge las dos bases huerfanas y el n8n del proceso muerto', borrados.join(', '));
+    const quedaN8n = (await docker(['ps', '-a', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}}'])).out.trim();
+    const quedaBase = (await pg('postgres', `SELECT count(*) FROM pg_database WHERE datname IN ('${base1}', '${base2}')`)).out.trim();
+    const volsQuedan = [];
+    for (const v of vols2) if ((await docker(['volume', 'inspect', v])).status === 0) volsQuedan.push(v);
+    const volsNuevos = (await docker(['volume', 'ls', '-q'])).out.split('\n').filter(Boolean).filter((v) => !volsAntes.has(v));
+    ok(!quedaN8n && quedaBase === '0' && volsQuedan.length === 0, `sin restos: 0 n8n de prueba, 0 bases, 0 volumenes anonimos del n8n (${vols2.length} tenia)`,
+      `n8n=[${quedaN8n}] bases=${quedaBase} vols=[${volsQuedan.join(',')}]`);
+    log(`           volumenes nuevos en la maquina durante el caso (de cualquier proyecto): ${volsNuevos.length ? volsNuevos.join(', ') : 'ninguno'}`);
+  },
+};
+
+(async () => {
+  const t = Date.now();
+  log(`# QA #396 / PR #433: casos adicionales (${new Date().toISOString()}, commit ${spawnSync('git', ['-C', RAIZ, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim()})`);
+  for (const [n, f] of Object.entries(casos)) {
+    if (SOLO && !SOLO.includes(n)) continue;
+    try { await f(); } catch (e) { ok(false, `caso ${n}`, e.stack || e); }
+  }
+  fs.rmSync(TMP, { recursive: true, force: true });
+  log(`\nResultado: ${fallos === 0 ? 'todo CUMPLE' : `${fallos} NO CUMPLE`} (${seg(t)} s)`);
+  if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
+  process.exit(fallos ? 1 : 0);
+})();

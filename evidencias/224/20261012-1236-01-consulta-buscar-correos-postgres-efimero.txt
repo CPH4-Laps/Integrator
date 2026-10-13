@@ -1,0 +1,47 @@
+# Evidencia issue #224 paso 01
+# Comando: #224 Consulta del nodo buscar_correos como mail_reader (Postgres efimero, 60 correos fake)
+# Fecha: 2026-10-12 12:36:42 -05:00
+# Rama: fix/224-recuento-buscar-correos  Commit: 2ebabd7 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+## Los filtros de total_coincidencias son los de mail.search_emails
+ok    el WHERE del recuento coincide con el de sql/init.sql (si cambia la función, esta prueba avisa)
+
+Postgres efímero postgres:17-alpine (mailhub-prueba-buscar-e38fa200, --network none) con sql/init.sql
+Datos fake: 60 correos en 3 cuentas
+
+## Consulta del nodo como mail_reader
+ok    22 no leídos en fake.gmail, limit 15 (el caso de #224): total_coincidencias 22, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok      devuelve los 15 más recientes (Aviso fake 22 … 8)
+ok      cada correo conserva los campos de mail.search_emails
+ok    cuenta en mayúsculas: total_coincidencias 22, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    todas las cuentas, limit 15: total_coincidencias 60, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 100 se recorta a 50; el total no: total_coincidencias 60, devueltos 50
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 0 se sube a 1: total_coincidencias 60, devueltos 1
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    sin limit (null): 20 como mail.search_emails: total_coincidencias 60, devueltos 20
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    texto libre "factura": total_coincidencias 8, devueltos 8
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    remitente "proveedor", no leídos: total_coincidencias 2, devueltos 2
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    desde una fecha: total_coincidencias 6, devueltos 6
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    cuenta inexistente: total_coincidencias 0, devueltos 0
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    texto con comillas y punto y coma (parámetro, no SQL): total_coincidencias 0, devueltos 0
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok      mail.emails sigue con 60 correos
+
+Resultado: ok

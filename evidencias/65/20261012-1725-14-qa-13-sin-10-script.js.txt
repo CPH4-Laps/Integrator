@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+// QA #283 (#65): casos que no cubre probar-13.js. Proyecto efímero mailhub-prueba-qa283-<hex> solo con postgres y n8n
+// (sin perfiles av ni tika, como un stack recién levantado sin ellos). Datos fake example.test. No toca el stack real.
+//  A. 13 con trabajo para la fase 10 y 10 importado SIN publicar (bootstrap con el perfil tika sin levantar).
+//  B. publicar-extraccion.ps1 y publicar-orquestador.ps1 con los perfiles sin levantar: avisan, no publican y salen 0.
+//  C. 10 ya publicado y Tika inexistente: publicar-extraccion.ps1 no lo despublica y 13 para la fase 10 como
+//     tika_no_disponible, sin gastar intentos y con una sola alerta en dos lotes.
+'use strict';
+const { execFile } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const PROYECTO = `mailhub-prueba-qa283-${crypto.randomBytes(3).toString('hex')}`;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-qa283-'));
+const ENV = path.join(TMP, 'prueba.env');
+const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
+const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1` };
+const CUENTA = 'qa.lotes@example.test';
+const SALIDA = (() => { const i = process.argv.indexOf('--salida'); return i > 0 ? process.argv[i + 1] : null; })();
+
+let fallos = 0;
+const lineas = [];
+const log = (t = '') => { const l = String(t).split(TMP).join('<tmp>').split(RAIZ).join('<repo>'); lineas.push(l); console.log(l); };
+function ok(c, texto, detalle) {
+  if (!c) fallos++;
+  log(`${c ? 'ok   ' : 'FALLO'} ${texto}${detalle !== undefined && detalle !== '' ? `: ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
+}
+const ejecutar = (cmd, args, { entrada, tiempo = 0 } = {}) => new Promise((res) => {
+  const h = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: tiempo, windowsHide: true },
+    (e, out, err) => res({ status: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out: out || '', err: err || '' }));
+  if (entrada !== undefined) h.stdin.end(entrada);
+});
+const docker = (a, o) => ejecutar('docker', a, o);
+const compose = (a, o) => docker(['compose', '--project-directory', RAIZ, '-f', path.join(RAIZ, 'docker-compose.yml'), '-f', OVERRIDE,
+  '--env-file', ENV, '-p', PROYECTO, ...a], o);
+async function valor(texto, usuario = 'prueba') {
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
+  if (r.status !== 0) throw new Error(`SQL: ${r.err}`);
+  return r.out.trim();
+}
+const lote = async () => JSON.parse(await valor(`SELECT row_to_json(x) FROM (SELECT last_started::text, last_finished::text,
+  lease_until <= now() AS libre, last_stats FROM mail.batch_runs WHERE name = 'orquestador_lotes') x;`) || 'null');
+const publicado = (id) => valor(`SELECT coalesce((SELECT (active AND "activeVersionId" IS NOT NULL)::text FROM public.workflow_entity WHERE id = '${id}'), 'ausente');`);
+const intentos = () => valor("SELECT count(*) || ' clean, intentos ' || coalesce(sum(attempts), 0) FROM mail.attachments WHERE status = 'clean';");
+const alertas = async () => Number(await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'tika_no_disponible';"));
+async function script(nombre, espera = 15) {
+  const t = Date.now();
+  const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', nombre),
+    '-Container', C.n8n, '-EsperaSeg', String(espera)], { tiempo: 180000 });
+  return { status: r.status, texto: `${r.out}${r.err}`.replace(/\s+/g, ' ').trim(), s: ((Date.now() - t) / 1000).toFixed(1) };
+}
+async function ejecutar13() {
+  const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', '--id=mhOrquestaLote13', '--rawOutput'], { tiempo: 900000 });
+  const i = r.out.indexOf('{');
+  let d = null;
+  try { d = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { d = null; }
+  const run = d?.data?.resultData?.runData ?? {};
+  const sal = (n) => (run[n] ?? []).map((x) => x?.data?.main?.[0]?.[0]?.json);
+  return { error: d?.data?.resultData?.error?.message ?? (d ? null : (r.err || r.out).slice(-600)),
+    decisiones: sal('Decidir').filter((x) => x?.accion === 'ejecutar').map((x) => `${x.workflow}:${x.lote}`) };
+}
+
+async function main() {
+  log(`# QA #283 (#65): 13 sin 10 publicado, scripts de publicacion sin perfiles y 10 publicado sin Tika`);
+  log(`Proyecto efimero ${PROYECTO}: solo postgres y n8n del docker-compose.yml real (sin perfiles av, tika ni ai), sin puertos.`);
+  fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
+    'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
+    `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, 'EXECUTIONS_DATA_SAVE_ON_SUCCESS=all', ''].join('\n'));
+  fs.writeFileSync(OVERRIDE, 'services:\n  postgres:\n    ports: !reset []\n  n8n:\n    ports: !reset []\n');
+  const cfg = JSON.parse((await compose(['config', '--format', 'json'])).out).services;
+  ok(Object.keys(cfg).sort().join(',') === 'n8n,postgres' && Object.values(cfg).every((s) => !(s.ports || []).length),
+    'solo postgres y n8n, sin puertos publicados', Object.keys(cfg).join(','));
+  const up = await compose(['up', '-d', '--wait', '--wait-timeout', '600'], { tiempo: 700000 });
+  ok(up.status === 0, 'stack efimero healthy', up.status ? up.err.slice(-800) : '');
+  if (up.status) throw new Error('no arranco');
+  const m = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
+    '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
+  ok(m.status === 0 && /006-extraccion-tika/.test(m.out), 'migrate.ps1 aplica 001 a 006', m.status ? m.out + m.err : '');
+  await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal');`);
+  const creds = path.join(TMP, 'creds.json');
+  fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
+    data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+  await docker(['cp', creds, `${C.n8n}:/tmp/creds.json`]);
+  let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds.json']);
+  await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds.json']);
+  const errores = [];
+  for (const f of ['09-antivirus-adjuntos.json', '10-extraer-contenido.json', '13-orquestador-lotes.json']) {
+    const x = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${f}`]);
+    if (x.status) errores.push(`${f}: ${x.err}`);
+  }
+  const p09 = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', '--id=mhAntivirusAdj09']);
+  ok(r.status === 0 && !errores.length && p09.status === 0, 'credencial de mail_app, 09, 10 y 13 importados; solo 09 publicado (como bootstrap.ps1)', errores.join('\n'));
+  ok(await publicado('mhExtraerConte10') === 'false' && await publicado('mhOrquestaLote13') === 'false', '10 y 13 importados y sin publicar');
+
+  // 3 correos fake: 12 adjuntos clean (listos para 10) y 2 clean/pending_ocr (para el OCR, 10 no los reserva).
+  for (let k = 1; k <= 3; k++) {
+    const email = await valor(`INSERT INTO mail.emails (provider, account, message_id, from_addr, subject, body_text, has_attachments, received_at)
+      VALUES ('gmail', '${CUENTA}', 'qa283-${k}', 'proveedor@example.test', 'QA 283 lote ${k}', 'Correo fake (example.test).', true, now()) RETURNING id;`);
+    const adj = Array.from({ length: k === 3 ? 6 : 4 }, (_, i) => ({ part_index: i, filename: `qa-${k}-${i}.txt`, declared_mime: 'text/plain',
+      size_bytes: 10 + i, sha256: crypto.createHash('sha256').update(`qa283-${k}-${i}`).digest('hex'), storage_path: `qa283/qa-${k}-${i}.txt` }));
+    await valor(`SELECT mail.register_attachments($j$${JSON.stringify({ email_id: Number(email), attachments: adj })}$j$::jsonb);`, 'mail_app');
+  }
+  await valor("SELECT count(*) FROM mail.claim_attachments('pending', 'scanning', 50);", 'mail_app');
+  await valor("UPDATE mail.attachments SET status = 'clean', status_reason = NULL, attempts = 0;");
+  await valor("UPDATE mail.attachments SET status_reason = 'pending_ocr' WHERE id IN (SELECT id FROM mail.attachments ORDER BY id DESC LIMIT 2);");
+  log(`datos: ${await valor("SELECT count(*) FILTER (WHERE status_reason IS NULL) || ' clean para 10 y ' || count(*) FILTER (WHERE status_reason = 'pending_ocr') || ' clean/pending_ocr' FROM mail.attachments;")}`);
+
+  log('\n## A. 13 con trabajo para la fase 10 y 10 importado sin publicar');
+  const antes = await intentos();
+  const e1 = await ejecutar13();
+  const l1 = await lote();
+  const f10 = l1?.last_stats?.fases?.['10'];
+  ok(!e1.error, '13 termina sin error', e1.error || '');
+  ok(e1.decisiones.join(',') === 'mhExtraerConte10:12', '09 sin trabajo no se llama; 10 recibe una ronda de 12 (excluye los 2 pending_ocr)', e1.decisiones.join(','));
+  ok(f10?.pendientes_al_empezar === 12 && f10?.rondas === 1 && f10?.motivo === 'sin_avance' && /publish|activ|not found|no encontr|could not|unpublished|does not exist/i.test(f10?.error ?? ''),
+    'la fase 10 anota el error de llamar a 10 sin publicar y para tras una ronda (sin_avance), sin repetir', JSON.stringify(f10));
+  ok(l1?.last_finished && l1?.libre === true, 'batch_runs: last_finished escrito y lease suelto', JSON.stringify({ last_finished: l1?.last_finished, libre: l1?.libre }));
+  ok(await intentos() === antes && await alertas() === 0, 'los adjuntos siguen clean sin gastar intentos y sin alerta tika_no_disponible', `${antes} -> ${await intentos()}`);
+
+  log('\n## B. Scripts de publicacion sin los perfiles levantados (nombres que no existen en la red)');
+  const b1 = await script('publicar-extraccion.ps1', 15);
+  ok(b1.status === 0 && /queda SIN PUBLICAR: tika no responde \((ENOTFOUND|EAI_AGAIN)\)/.test(b1.texto) && Number(b1.s) < 15 && await publicado('mhExtraerConte10') === 'false',
+    `publicar-extraccion.ps1: avisa sin esperar los 15 s (${b1.s} s), sale 0 y 10 sigue sin publicar`, b1.texto);
+  const b2 = await script('publicar-orquestador.ps1', 15);
+  ok(b2.status === 0 && /queda SIN PUBLICAR: clamav-rest no responde \((ENOTFOUND|EAI_AGAIN)\)/.test(b2.texto) && Number(b2.s) < 15 && await publicado('mhOrquestaLote13') === 'false',
+    `publicar-orquestador.ps1: avisa sin esperar los 15 s (${b2.s} s), sale 0 y 13 sigue sin publicar`, b2.texto);
+
+  log('\n## C. 10 ya publicado y Tika inexistente: no se despublica y 13 para la fase 10 como tika_no_disponible');
+  r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', '--id=mhExtraerConte10']);
+  const c0 = await script('publicar-extraccion.ps1', 5);
+  ok(r.status === 0 && c0.status === 0 && /SIN PUBLICAR/.test(c0.texto) && await publicado('mhExtraerConte10') === 'true',
+    'con 10 publicado a mano, publicar-extraccion.ps1 avisa pero no lo despublica', c0.texto);
+  for (const n of [1, 2]) {
+    const e = await ejecutar13();
+    const l = await lote();
+    const f = l?.last_stats?.fases?.['10'];
+    ok(!e.error && e.decisiones.join(',') === 'mhExtraerConte10:12' && f?.motivo === 'tika_no_disponible' && f?.rondas === 1 && !f?.error && l?.libre === true,
+      `lote ${n}: una ronda de 10, para como tika_no_disponible y suelta el lease`, JSON.stringify(f));
+    ok(await intentos() === antes && await alertas() === 1, `lote ${n}: sin gastar intentos y una sola alerta tika_no_disponible`, `${await intentos()}, alertas ${await alertas()}`);
+  }
+  log(`mensaje de la alerta: ${await valor("SELECT message FROM mail.notifications WHERE rule = 'tika_no_disponible';")}`);
+}
+
+(async () => {
+  const t = Date.now();
+  try { await main(); } catch (e) { fallos++; log(`FALLO ${e.message}`); }
+  log('\n## Limpieza');
+  const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
+  for (const v of (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean)) {
+    await docker(['volume', 'rm', v]);
+  }
+  const quedan = [...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['volume', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['network', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n')].filter(Boolean);
+  ok(down.status === 0 && !quedan.length, `sin contenedores, redes ni volumenes de ${PROYECTO}`, quedan.join(', '));
+  fs.rmSync(TMP, { recursive: true, force: true });
+  log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+  if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
+  process.exitCode = fallos ? 1 : 0;
+})();

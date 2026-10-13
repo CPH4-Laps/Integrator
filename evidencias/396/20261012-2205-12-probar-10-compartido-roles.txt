@@ -1,0 +1,16 @@
+# Medicion del entorno compartido (#396) con probar-10
+   2026-10-13T02:43:21.547Z; maquina: 16 CPU, 32 GiB; contenedores en marcha: 18
+
+## Modo compartido: base t_<id> y n8n propios; ClamAV y Tika compartidos
+   entorno compartido: ya estaba sano en 0.1 s
+ok    ejecucion 1: mismos veredictos que probar-10 (extracted, pending_ocr, infected, skipped): pdf=extracted/- docx=extracted/- xlsx=extracted/- ics=extracted/- escaneado=clean/pending_ocr eicar=infected/firma zip=skipped/archive
+ok    duplicado reutiliza el texto sin Tika (dedupe_sha256)
+ok    orden de compra truncada a 300 caracteres
+ok    con Tika inaccesible el DOCX sigue clean (simulado sin parar el Tika compartido)
+ok    con Tika de vuelta se extrae
+   total 181.7 s = entorno 0.1 + base 2.1 + n8n 50.7 + datos 5.9 + ejecuciones 121.8 (12 llamadas a 09/10: 90.9) + limpieza 1.0
+   contenedores propios de la prueba: 1 (n8n); pico de memoria de ese n8n: 779 MiB
+
+   memoria del entorno compartido (una vez para todas las pruebas): mailhub-pruebas-tika-1 244.4MiB, mailhub-pruebas-clamav-rest-1 71.86MiB, mailhub-pruebas-clamd-1 590.1MiB, mailhub-pruebas-postgres-1 48.76MiB, mailhub-pruebas-freshclam-1 2.664MiB
+
+Resultado: ok

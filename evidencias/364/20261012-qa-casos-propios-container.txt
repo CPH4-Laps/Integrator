@@ -1,0 +1,35 @@
+Contenedor efimero mailhub-prueba-364-qa-40247a (n8n 2.42.6 dormido, sin red, .n8n-files en tmpfs)
+
+## PR #394: ruta -Container con las 3 redirecciones y sin redirigir
+ok    archivo: termina bien, sin NativeCommandError
+ok    archivo: los 8 adjuntos existen en el contenedor
+ok    archivo: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    tee: termina bien, sin NativeCommandError
+ok    tee: los 8 adjuntos existen en el contenedor
+ok    tee: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    variable: termina bien, sin NativeCommandError
+ok    variable: los 8 adjuntos existen en el contenedor
+ok    variable: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    directa: termina bien, sin NativeCommandError
+ok    directa: los 8 adjuntos existen en el contenedor
+ok    directa: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    los adjuntos son identicos byte a byte con y sin redireccion (sha256)
+
+## PR #394: fallo de node a mitad (el destino es un archivo) con la salida redirigida
+ok    archivo: aborta con "Fallo: docker exec ..."
+ok    archivo: el finally limpia /tmp del contenedor y %TEMP% tras el fallo
+ok    tee: aborta con "Fallo: docker exec ..."
+ok    tee: el finally limpia /tmp del contenedor y %TEMP% tras el fallo
+ok    variable: aborta con "Fallo: docker exec ..."
+ok    variable: el finally limpia /tmp del contenedor y %TEMP% tras el fallo
+
+## PR #394: destino fuera de mail_files
+ok    rechaza /etc/qa antes de llamar a docker
+
+## Informativo: el script de develop por la ruta -Container (docker cp no escribe progreso en stderr)
+info  archivo: develop -Container termina con codigo 0 sin NativeCommandError (el bug de #364 esta en la ruta docker compose cp; la regresion se reproduce con la suite y --scripts de develop)
+info  tee: develop -Container termina con codigo 0 sin NativeCommandError (el bug de #364 esta en la ruta docker compose cp; la regresion se reproduce con la suite y --scripts de develop)
+info  variable: develop -Container termina con codigo 0 sin NativeCommandError (el bug de #364 esta en la ruta docker compose cp; la regresion se reproduce con la suite y --scripts de develop)
+ok    contenedor efimero retirado con docker rm -f -v
+
+Resultado: ok

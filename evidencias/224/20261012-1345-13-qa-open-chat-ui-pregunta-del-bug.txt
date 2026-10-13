@@ -1,0 +1,36 @@
+# Evidencia issue #224 paso 13
+# Comando: Open chat del 06 (b39c599) con la pregunta del bug
+# Fecha: 2026-10-12 13:45:58 -05:00
+# Rama: qa/224-evidencias  Commit: b39c599
+# Secretos y correos fuera de example.* enmascarados.
+
+Prueba en la UI de n8n (Open chat) del 06 importado desde b39c599 (fix/224-recuento-buscar-correos)
+URL: http://localhost:5678/workflow/mhResumenOllama6  ->  Open chat, sesión nueva
+Lock de Ollama: c:\Code\Davi\ollama-en-uso.txt creado 13:36:02 (qa-mailhub, tanda QA-T2) y borrado 13:40:05
+GPU (gpu-estado.ps1): antes 0.19 GiB 60 C | durante máx 3.94 GiB 65 C | después 0.16 GiB 55 C (umbral 5,5 GiB / 85 C)
+
+Pregunta (la del bug #224):
+  ¿Qué correos tengo en la cuenta fake.gmail@example.test?
+
+Log de la ejecución (panel Logs):
+  Success in 24.085s  ~3547 Tokens
+  Agente de correo -> Memoria -> Ollama (chat) -> buscar_correos -> Ollama (chat) -> Memoria
+
+buscar_correos (Log details, nodo real de n8n contra Postgres local):
+  input : account = fake.gmail@example.test, unread_only = false, limit = 50
+  output: resultado = { total_coincidencias: 22, devueltos: 22, correos: [ ...22 correos fake... ] }
+
+Respuesta del agente (resumida, citas literales):
+  «En la cuenta fake.gmail@example.test tienes 22 correos no leídos ...
+   Aquí están los más recientes: ...
+   Estos son los 22 correos más recientes; no hay más en esta cuenta.»
+
+Recuento real con mail_reader (paso 12): 22 no leídos en fake.gmail@example.test.
+
+Resultado: la cifra que da el agente (22) sale de total_coincidencias de la herramienta y coincide
+con la base. Antes del fix daba 14, 15 o 16 con 15 filas devueltas.
+
+Segunda pregunta («Enséñame los 5 correos más recientes ...», caso devueltos < total):
+  no se pudo completar en la UI: la sesión de n8n caducó (pantalla Sign in) a mitad de la tanda y QA no
+  tiene ni debe leer las credenciales. Ese caso queda cubierto por el paso 12 (nodo real en SQL: 22/15)
+  y por el paso 15 (modelo con la misma salida de la herramienta: «Estos son los 5 ... (total: 22)»).

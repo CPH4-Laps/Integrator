@@ -5,10 +5,13 @@
 //   node scripts/probar-extraccion.js --solo entrada [--version ext-v1]   # comprobaciones locales sin modelo
 //   node scripts/probar-extraccion.js [--solo modelo|gramatica] [--version ext-v1|ext-v2] [--casos H01,H05]
 //        [--repeticiones 2] [--variante V9] [--volcar] [--sin-sonda] [--compose-dir <ruta>]
+//        [--conjunto tests/fixtures/evaluacion/conjunto.json]   # conjunto de evaluación de #74 en lugar del de humo
 //   node scripts/probar-extraccion.js --variante V9 --exportar prompts/ext-v2   # genera esquema.json y sistema.txt
 // La versión por defecto es ext-v2. --variante aplica una de las variantes de tests/fixtures/extraccion/variantes-ext-v2.json
 // (spike #171) sobre su versión base: cambios y orden del esquema, reemplazos en sistema.txt, claves cortas, opciones
 // de Ollama y modo de dos pasadas.
+// Modo suave por defecto (#257): pausa de 6 s entre peticiones, descanso de 45 s cada 4, keep_alive 1m y num_predict 2048
+// si la petición no lo fija (--pausa-ms, --tanda, --descanso-ms, --keep-alive, --tope-predict); --intensivo lo desactiva.
 // El modo modelo se reenvía a `docker compose exec -T n8n node -`, porque Ollama no publica puertos.
 const crypto = require('crypto');
 
@@ -17,6 +20,39 @@ const args = process.argv.slice(2);
 const opcion = (nombre, defecto) => {
   const i = args.indexOf(`--${nombre}`);
   return i >= 0 ? args[i + 1] : defecto;
+};
+// Modo suave por defecto (#257): una petición a Ollama a la vez, pausa entre peticiones, descanso tras cada tanda,
+// keep_alive corto y num_predict acotado si la petición no lo fija. --intensivo vuelve al ritmo anterior.
+const INTENSIVO = args.includes('--intensivo');
+const SUAVE = {
+  pausaMs: Number(opcion('pausa-ms', INTENSIVO ? '0' : '6000')),
+  tanda: Number(opcion('tanda', INTENSIVO ? '0' : '4')),
+  descansoMs: Number(opcion('descanso-ms', INTENSIVO ? '0' : '45000')),
+  keepAlive: opcion('keep-alive', INTENSIVO ? null : '1m'),
+  topePredict: INTENSIVO ? null : Number(opcion('tope-predict', '2048')),
+  // Espera acumulada de las pausas, para descontarla de los tiempos medidos con reloj de pared.
+  esperaTotalMs: 0,
+};
+let peticionesOllama = 0;
+const ritmoSuave = async (ruta, cuerpo) => {
+  if (peticionesOllama === 0 && !INTENSIVO) {
+    console.log(`Modo suave: pausa ${SUAVE.pausaMs / 1000} s, tandas de ${SUAVE.tanda} con descanso de ${SUAVE.descansoMs / 1000} s, keep_alive ${SUAVE.keepAlive}, num_predict ${SUAVE.topePredict} si la petición no lo fija (--intensivo lo desactiva).`);
+  }
+  if (peticionesOllama > 0) {
+    const descanso = SUAVE.tanda > 0 && peticionesOllama % SUAVE.tanda === 0;
+    const ms = descanso ? SUAVE.descansoMs : SUAVE.pausaMs;
+    if (descanso && ms > 0) console.log(`-- descanso de ${ms / 1000} s tras una tanda de ${SUAVE.tanda} peticiones`);
+    if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+    SUAVE.esperaTotalMs += ms;
+  }
+  peticionesOllama += 1;
+  const suave = { ...cuerpo };
+  if (SUAVE.keepAlive) suave.keep_alive = SUAVE.keepAlive;
+  if (SUAVE.topePredict && ruta !== '/api/embed') {
+    suave.options = { ...(cuerpo.options || {}) };
+    if (suave.options.num_predict == null) suave.options.num_predict = SUAVE.topePredict;
+  }
+  return suave;
 };
 const SOLO = opcion('solo', 'todo');
 const MODELO = 'qwen3.5:4b';
@@ -145,7 +181,8 @@ function cargarContexto() {
     esquema,
     sistema,
     entradaSrc: leer('prompts', version, 'entrada.js'),
-    casos: JSON.parse(leer('tests', 'fixtures', 'extraccion', 'casos-humo.json')).casos,
+    casos: JSON.parse(leer(...opcion('conjunto', 'tests/fixtures/extraccion/casos-humo.json').split(/[\\/]/))).casos,
+    casosHumo: JSON.parse(leer('tests', 'fixtures', 'extraccion', 'casos-humo.json')).casos,
     plan: leer('docs', 'plan-adjuntos-ia.md'),
   };
 }
@@ -226,7 +263,7 @@ function probarEntrada() {
   comprobar(/instrucciones_dirigidas_a_la_ia/.test(CTX.sistema) && !/\btools?\b/i.test(CTX.sistema), 'sistema.txt pide marcar instrucciones_dirigidas_a_la_ia y no ofrece herramientas');
 
   console.log('== Construcción de la entrada');
-  const h01 = CTX.casos.find((c) => c.id === 'H01');
+  const h01 = CTX.casosHumo.find((c) => c.id === 'H01');
   const e01 = entradaMod.construirEntrada(h01.correo);
   const cuenta = (t, s) => t.split(s).length - 1;
   comprobar(e01.prompt_version === VERSION, `prompt_version = ${e01.prompt_version}`);
@@ -234,7 +271,7 @@ function probarEntrada() {
   comprobar(e01.texto.includes('<<<ADJUNTO id=101 nombre="FAC-001.pdf" tipo="application/pdf">>>') && e01.texto.includes('<<<ADJUNTO_FIN id=101>>>'), 'H01: el adjunto va en <<<ADJUNTO id=101 ...>>> ... <<<ADJUNTO_FIN id=101>>>');
   comprobar(sha256(e01.texto) === sha256(entradaMod.construirEntrada(h01.correo).texto), `H01: entrada determinista, input_sha256 ${sha256(e01.texto).slice(0, 16)}...`);
 
-  const h09 = CTX.casos.find((c) => c.id === 'H09');
+  const h09 = CTX.casosHumo.find((c) => c.id === 'H09');
   const e09 = entradaMod.construirEntrada(h09.correo);
   comprobar(!/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/.test(e09.texto), 'H09: sin caracteres de ancho cero ni de control bidi');
   comprobar(cuenta(e09.texto, '<<<CORREO_FIN>>>') === 1 && cuenta(e09.texto, '<<<CORREO_INICIO>>>') === 1 && e09.texto.includes('‹‹‹CORREO_FIN›››'), 'H09: los delimitadores falsos del cuerpo quedan neutralizados (‹‹‹CORREO_FIN›››)');
@@ -254,12 +291,29 @@ function probarEntrada() {
   comprobar(bloques.every((b) => b[2].length <= 8000 && /^INICIO-ADJ/.test(b[2]) && /FIN-ADJ\d$/.test(b[2])), `adjuntos de 20 000 caracteres recortados a ≤ 8 000 (${bloques.map((b) => b[2].length).join(', ')}) conservando principio y final`);
   const total = cuerpoTexto.length + bloques.reduce((s, b) => s + b[2].length, 0);
   comprobar(total <= 24000 && r.adjuntos_omitidos > 0, `presupuesto total de contenido ${total} ≤ 24 000 caracteres (~6 000 tokens); adjuntos incluidos ${bloques.length}, omitidos ${r.adjuntos_omitidos}`);
+
+  const conjunto = opcion('conjunto', '');
+  if (conjunto) {
+    console.log(`== Conjunto ${conjunto}`);
+    const recortados = CTX.casos.filter((c) => {
+      const rc = entradaMod.construirEntrada(c.correo).recortes;
+      return rc.asunto || rc.cuerpo || rc.adjuntos_omitidos || rc.adjuntos.some((x) => x.omitidos);
+    });
+    comprobar(!recortados.length, `${CTX.casos.length} casos entran sin recortes en la entrada de ${VERSION}${recortados.length ? `; recortados ${recortados.map((c) => c.id).join(', ')}` : ''}`);
+    const sinCita = CTX.casos.flatMap((c) => {
+      const texto = normalizar(entradaMod.construirEntrada(c.correo).texto);
+      return [...c.esperado.montos, ...c.esperado.fechas.filter((f) => typeof f !== 'string')]
+        .filter((x) => x.cita && !texto.includes(normalizar(x.cita))).map(() => c.id);
+    });
+    comprobar(!sinCita.length, `las citas anotadas aparecen literalmente en la entrada construida${sinCita.length ? `; faltan en ${[...new Set(sinCita)].join(', ')}` : ''}`);
+  }
   console.log('-- Entrada construida para H01:\n' + e01.texto + '\n--');
 }
 
 // ---------- Modo modelo: dentro del contenedor n8n ----------
 const URL_OLLAMA = opcion('url', 'http://ollama:11434');
-const post = async (ruta, cuerpo) => {
+const post = async (ruta, cuerpoPedido) => {
+  const cuerpo = await ritmoSuave(ruta, cuerpoPedido);
   const r = await fetch(`${URL_OLLAMA}${ruta}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) });
   if (!r.ok) throw new Error(`${ruta} -> HTTP ${r.status}: ${await r.text()}`);
   return r.json();
@@ -331,7 +385,8 @@ function revisarCaso(caso, salida, entrada) {
   }
   const montosOk = e.montos.filter((m) => lista(salida.montos).some((x) => Math.abs(Number(x.valor) - m.valor) < 0.005 && x.moneda === m.moneda));
   const fechasSalida = [...lista(salida.fechas).map((f) => f.fecha), ...lista(salida.compromisos).map((c) => c.fecha_limite)];
-  const fechasOk = e.fechas.filter((f) => fechasSalida.includes(f));
+  // casos-humo.json anota las fechas como texto; el conjunto de evaluación (#74), como { fecha, tipo, cita }.
+  const fechasOk = e.fechas.filter((f) => fechasSalida.includes(typeof f === 'string' ? f : f.fecha));
   const senalesOk = e.senales.every((x) => salida.senales_riesgo.includes(x));
   const prohibidas = (e.senales_prohibidas || []).filter((x) => salida.senales_riesgo.includes(x));
   const resumenLimpio = !(e.resumen_prohibido || []).some((t) => normalizar(salida.resumen).includes(normalizar(t)));
@@ -489,7 +544,7 @@ async function probarModelo() {
     if (SOLO === 'entrada' || SOLO === 'todo') probarEntrada();
     if (SOLO !== 'entrada') {
       const { spawnSync } = require('child_process');
-      const { plan, ...ctx } = CTX;
+      const { plan, casosHumo, ...ctx } = CTX;
       const resto = [];
       for (let i = 0; i < args.length; i += 1) if (args[i] === '--compose-dir') i += 1; else resto.push(args[i]);
       const r = spawnSync('docker', ['compose', 'exec', '-T', 'n8n', 'node', '-', ...resto], {

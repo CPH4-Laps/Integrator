@@ -1,0 +1,3 @@
+# #56: node scripts/fake-mail/generar.js --comprobar tras el rebase de #230 sobre origin/develop 188b853 | 2026-10-12 15:13 | exit 0
+
+ok  103 archivos coinciden con la semilla mailhub-fake-v1.

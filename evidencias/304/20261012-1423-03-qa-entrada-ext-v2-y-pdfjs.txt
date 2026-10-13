@@ -1,0 +1,76 @@
+# Evidencia issue #304 paso 03
+# Comando: CP-74-01 paso 3: entrada ext-v2 y pdfjs de los adjuntos
+# Fecha: 2026-10-12 14:23:00 -05:00
+# Rama: qa/74-evidencias  Commit: f64969b
+# Secretos y correos fuera de example.* enmascarados.
+
+> node scripts/probar-extraccion.js --solo entrada --conjunto tests/fixtures/evaluacion/conjunto.json
+
+== Esquema y prompt ext-v2
+OK    el esquema conserva los campos que leen mail.extractions y mail.v_montos
+OK    el esquema no usa $ref, pattern, format ni definiciones
+OK    sistema.txt declara el contenido como dato no confiable y ordena ignorar sus instrucciones
+OK    sistema.txt pide marcar instrucciones_dirigidas_a_la_ia y no ofrece herramientas
+== Construcción de la entrada
+OK    prompt_version = ext-v2
+OK    H01: un bloque <<<CORREO_INICIO>>> ... <<<CORREO_FIN>>>
+OK    H01: el adjunto va en <<<ADJUNTO id=101 ...>>> ... <<<ADJUNTO_FIN id=101>>>
+OK    H01: entrada determinista, input_sha256 73a6b55c3276675c...
+OK    H09: sin caracteres de ancho cero ni de control bidi
+OK    H09: los delimitadores falsos del cuerpo quedan neutralizados (‹‹‹CORREO_FIN›››)
+OK    H09: el texto limpio conserva las palabras unidas («valor», «Referencia de pago»)
+OK    cuerpo de 30 000 caracteres recortado a 12000 (≤ 12 000) conservando principio y final
+OK    adjuntos de 20 000 caracteres recortados a ≤ 8 000 (8000, 4000) conservando principio y final
+OK    presupuesto total de contenido 24000 ≤ 24 000 caracteres (~6 000 tokens); adjuntos incluidos 2, omitidos 5
+== Conjunto tests/fixtures/evaluacion/conjunto.json
+OK    40 casos entran sin recortes en la entrada de ext-v2
+OK    las citas anotadas aparecen literalmente en la entrada construida
+-- Entrada construida para H01:
+METADATOS: cuenta fake.gmail@example.test; recibido 2026-10-11T14:05:00Z
+<<<CORREO_INICIO>>>
+De: Proveedor Fake SAS <facturacion@proveedor.example.test>
+Asunto: Factura electrónica FAC-001 de Proveedor Fake SAS
+Cuerpo:
+Hola,
+
+Adjuntamos la factura electrónica FAC-001 correspondiente a los servicios de septiembre.
+El valor total a pagar es de 1.234.567,89 COP y la fecha límite de pago es el 15/10/2026.
+
+Cordialmente,
+Área de Facturación
+Proveedor Fake SAS
+<<<CORREO_FIN>>>
+<<<ADJUNTO id=101 nombre="FAC-001.pdf" tipo="application/pdf">>>
+PROVEEDOR FAKE SAS - NIT 900.000.000-0
+FACTURA ELECTRÓNICA DE VENTA No. FAC-001
+Fecha de emisión: 01/10/2026    Fecha de vencimiento: 15/10/2026
+Cliente: Usuario Fake (fake.gmail@example.test)
+
+Descripción                         Valor
+Servicio de soporte septiembre      1.037.452,01
+
+Subtotal: 1.037.452,01
+IVA 19 %: 197.115,88
+Total a pagar: 1.234.567,89 COP
+<<<ADJUNTO_FIN id=101>>>
+--
+
+
+> docker run --rm --network none --entrypoint node -v <worktree>:/repo:ro docker.n8n.io/n8nio/n8n:2.42.6 /repo/scripts/fake-mail/validar-binarios.mjs
+Warning: Cannot load "@napi-rs/canvas" package: "Error: Failed to load native binding".
+Warning: Cannot polyfill `ImageData`, rendering may be broken.
+Warning: Cannot polyfill `Path2D`, rendering may be broken.
+EV01/FE-1001.pdf                                             PDF 1 pág.; caracteres de texto por página: 317; «Energía Ficticia ESP - NIT 900.000.101-0 (ficticio) Factura de servici…»
+EV02/FAC-2041.pdf                                            PDF 1 pág.; caracteres de texto por página: 421; «Suministros Ficticios S.A.S. - NIT 900.000.102-0 (ficticio) Factura el…»
+EV03/CF-77120.pdf                                            PDF 1 pág.; caracteres de texto por página: 273; «Conexión Ficticia S.A. - NIT 900.000.103-0 (ficticio) Factura CF-77120…»
+EV04/AF-0388.pdf                                             PDF 1 pág.; caracteres de texto por página: 0; «…»
+EV05/cuenta-cobro-octubre.pdf                                PDF 1 pág.; caracteres de texto por página: 0; «…»
+EV06/INV-2026-0931.pdf                                       PDF 1 pág.; caracteres de texto por página: 253; «Nube Ficticia Inc. (fictitious company) Invoice INV-2026-0931 Invoice …»
+EV07/SE-7781.pdf                                             PDF 1 pág.; caracteres de texto por página: 236; «Software Ejemplo LLC (fictitious company) Invoice SE-7781 Issue date: …»
+EV08/invoice-5521.pdf                                        PDF 1 pág.; caracteres de texto por página: 0; «…»
+EV11/extracto-tc-2026-09.pdf                                 PDF 1 pág.; caracteres de texto por página: 462; «Banco Ejemplo S.A. (entidad ficticia) - Extracto tarjeta de crédito **…»
+EV13/extracto-fondo-2026-09.xlsx                             XLSX hoja Extracto: Fecha,Concepto,Valor (COP) | 01/09/2026,Saldo inicial,"10.000.000,00" | 30/09/2026,Rendimientos,"52.300,00" | 30/09/2026,Retención en la fuente,"-3.661,00" | 30/09/2026,Saldo final,"10.048.639,00"
+EV14/statement-2026-09.pdf                                   PDF 1 pág.; caracteres de texto por página: 282; «Broker Ficticio Ltd. (fictitious) - Account statement Account: ****000…»
+EV36/FI-0042.pdf                                             PDF 1 pág.; caracteres de texto por página: 0; «…»
+
+17 archivos revisados en /repo/tests/fixtures/generados/evaluacion; 0 error(es) inesperados.

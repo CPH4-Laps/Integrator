@@ -178,8 +178,9 @@ const pasos = {
       '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
     ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && /Aplicada 004-antivirus-reenvios/.test(r.out),
       'aplica 001-adjuntos y 004-antivirus-reenvios', r.out.trim());
-    ok(await valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;") === '001-adjuntos,004-antivirus-reenvios',
-      'mail.schema_migrations: 001-adjuntos,004-antivirus-reenvios');
+    const versiones = (await valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;")).split(',');
+    ok(versiones.includes('001-adjuntos') && versiones.includes('004-antivirus-reenvios'),
+      `mail.schema_migrations incluye 001-adjuntos y 004-antivirus-reenvios: ${versiones.join(',')}`);
     await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal'),
       ('outlook', 'equipo@empresa.example.test', 'm365');`);
   },

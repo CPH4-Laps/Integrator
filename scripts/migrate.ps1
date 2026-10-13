@@ -44,10 +44,19 @@ $tag = [guid]::NewGuid().ToString('N').Substring(0, 12)
 $localFiles = New-Object System.Collections.Generic.List[string]
 $copied = $false
 
+# docker compose escribe su progreso en stderr. Con la salida del script redirigida (*> log, Tee-Object, 2>&1),
+# PowerShell 5.1 convierte cada linea en un error y 'Stop' aborta (#229): se muestra y solo cuenta $LASTEXITCODE.
 function Invoke-Docker {
-    $out = & docker @args
+    $ErrorActionPreference = 'Continue'
+    & docker @args 2>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { Write-Host $_.Exception.Message } else { $_ }
+    }
     if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
-    $out
+}
+
+# Para los finally: un fallo al limpiar no tapa el resultado ni el error del script.
+function Invoke-DockerCleanup {
+    try { Invoke-Docker @args | Out-Null } catch { }
 }
 
 function Copy-ToPostgres([string]$Path, [string]$Remote) {
@@ -154,7 +163,8 @@ CREATE TABLE IF NOT EXISTS mail.schema_migrations (
         Write-Host "Aplicada $($m.BaseName)"
     }
 } finally {
-    if ($copied) { & docker @(if ($Container) { 'exec', $Container } else { 'compose', 'exec', '-T', 'postgres' }) sh -c "rm -f /tmp/mailhub-mig-$tag*" | Out-Null }
+    if ($copied -and $Container) { Invoke-DockerCleanup exec $Container sh -c "rm -f /tmp/mailhub-mig-$tag*" }
+    elseif ($copied) { Invoke-DockerCleanup compose exec -T postgres sh -c "rm -f /tmp/mailhub-mig-$tag*" }
     foreach ($p in $localFiles) { Remove-Item $p -ErrorAction SilentlyContinue }
     Pop-Location
     try { [Console]::OutputEncoding = $prevEncoding } catch { }

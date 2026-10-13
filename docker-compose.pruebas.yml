@@ -1,0 +1,210 @@
+# Entorno de pruebas compartido (#396): los servicios pesados de las pruebas, uno solo para todas. Proyecto aparte del
+# stack real (mailhub): otros nombres de contenedor, red y volumen, y ningun puerto publicado. Cada prueba crea su base
+# (t_<id>) y, si lo necesita, su propio n8n unido a mailhub-pruebas-net (tests/lib/entorno-compartido.js); como mucho 3
+# n8n de prueba a la vez en la maquina (tests/lib/turnos.js, scripts/turno-prueba.ps1).
+#   Levantar: docker compose -f docker-compose.pruebas.yml up -d --no-recreate --wait   (o el propio helper)
+#   Parar sin borrar nada: docker compose -f docker-compose.pruebas.yml stop
+# Sin Ollama real: la GPU es del stack real. Las contrasenas son fijas y de prueba (no hay secretos).
+name: mailhub-pruebas
+
+x-endurecido: &endurecido
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  labels:
+    mailhub.pruebas: compartido
+
+services:
+  # Imagen parametrizada: la del docker-compose.yml de la rama (postgres:17-alpine; con #83, la de pgvector). El helper
+  # la pasa en PRUEBAS_POSTGRES_IMAGEN. Cambiarla recrea el contenedor sobre el mismo volumen (misma version mayor).
+  postgres:
+    image: ${PRUEBAS_POSTGRES_IMAGEN:-postgres:17-alpine}
+    restart: unless-stopped
+    labels:
+      mailhub.pruebas: compartido
+    environment:
+      POSTGRES_USER: prueba
+      POSTGRES_PASSWORD: prueba-no-secreta
+      POSTGRES_DB: postgres
+    # synchronous_commit=off: mas rapido y sin riesgo de corrupcion (como mucho se pierden las ultimas transacciones
+    # si se cae). max_connections: varias pruebas con psql y hasta 3 n8n a la vez.
+    command: ["postgres", "-c", "max_connections=200", "-c", "synchronous_commit=off", "-c", "shared_buffers=128MB"]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks:
+      pruebas:
+        aliases: [postgres]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    pids_limit: 300
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prueba -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 1m
+      start_interval: 2s
+
+  # ClamAV real, como el perfil av del docker-compose.yml (mismas imagenes, mismos .conf y misma separacion de redes):
+  # las firmas se cargan una sola vez para todas las pruebas. freshclam es el unico con salida a Internet.
+  freshclam:
+    <<: *endurecido
+    image: clamav/clamav:1.5.4_base
+    user: clamav
+    entrypoint: /init-unprivileged
+    environment:
+      CLAMAV_NO_CLAMD: "true"
+      FRESHCLAM_CHECKS: "4"
+    volumes:
+      - firmas:/var/lib/clamav
+      - ./config/clamav/freshclam.conf:/etc/clamav/freshclam.conf:ro
+    networks: [salida_firmas]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 1
+    pids_limit: 50
+    healthcheck:
+      test: ["CMD-SHELL", "for f in main daily bytecode; do [ -s /var/lib/clamav/$$f.cvd ] || [ -s /var/lib/clamav/$$f.cld ] || exit 1; done"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15m
+      start_interval: 5s
+
+  clamd:
+    <<: *endurecido
+    image: clamav/clamav:1.5.4_base
+    user: clamav
+    entrypoint: /init-unprivileged
+    environment:
+      CLAMAV_NO_FRESHCLAMD: "true"
+    volumes:
+      - firmas:/var/lib/clamav:ro
+      - ./config/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    networks: [clamd]
+    depends_on:
+      freshclam:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ["/tmp:size=384m"]
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    cpus: 2
+    pids_limit: 100
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 5s
+
+  clamav-rest:
+    <<: *endurecido
+    image: benzino77/clamav-rest-api:1.6.16
+    environment:
+      NODE_ENV: production
+      APP_PORT: "8080"
+      APP_FORM_KEY: FILES
+      APP_MAX_FILE_SIZE: "26214400"
+      APP_MAX_FILES_NUMBER: "1"
+      CLAMD_IP: clamd
+      CLAMD_PORT: "3310"
+      CLAMD_TIMEOUT: "120000"
+    networks:
+      pruebas:
+        aliases: [clamav-rest]
+      clamd:
+    depends_on:
+      clamd:
+        condition: service_healthy
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1
+    pids_limit: 100
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/v1/version').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
+
+  # Tika como el perfil tika del docker-compose.yml. Sin volumen.
+  tika:
+    <<: *endurecido
+    image: apache/tika:3.3.1.0-full
+    networks:
+      pruebas:
+        aliases: [tika]
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    cpus: 2
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9998/version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
+
+  # Doble de clamav-rest (tests/av/clamav-falso.js) en http://clamav-falso:8080. Perfil "dobles": solo para pruebas
+  # que no necesitan el ClamAV real. Escribe una linea por peticion de todas las pruebas: quien cuente peticiones
+  # debe seguir usando su propio doble.
+  clamav-falso:
+    <<: *endurecido
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.42.6}
+    profiles: ["dobles"]
+    entrypoint: ["node", "/dobles/clamav-falso.js", "8080"]
+    volumes:
+      - ./tests/av/clamav-falso.js:/dobles/clamav-falso.js:ro
+    networks:
+      pruebas:
+        aliases: [clamav-falso]
+    read_only: true
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.5
+    pids_limit: 50
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/v1/version').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+
+networks:
+  # Interna: sin salida a Internet. Aqui se unen los n8n de prueba.
+  pruebas:
+    name: mailhub-pruebas-net
+    internal: true
+    labels:
+      mailhub.pruebas: compartido
+  clamd:
+    name: mailhub-pruebas-clamd
+    internal: true
+    labels:
+      mailhub.pruebas: compartido
+  salida_firmas:
+    name: mailhub-pruebas-salida-firmas
+    labels:
+      mailhub.pruebas: compartido
+
+volumes:
+  postgres:
+    name: mailhub-pruebas-postgres
+    labels:
+      mailhub.pruebas: compartido
+  firmas:
+    name: mailhub-pruebas-firmas-clamav
+    labels:
+      mailhub.pruebas: compartido

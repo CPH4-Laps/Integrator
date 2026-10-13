@@ -1,0 +1,144 @@
+# QA #65 (PR #283): probar-10 (suite de Tika y workflow 10, afectada por la fase 10 de 13)
+# Commit evaluado: be4aeba1ff6c26358627186ff79c2b126a73dddc (feat/65-orquestador-lotes), develop 0e6570f
+# Ejecutado por QA el 2026-10-12 a las 17:17-17:21 (UTC-5), worktree propio de QA, proyecto efimero sin puertos publicados
+# Comando: node tests/tika/probar-10.js --semilla mailhub-prueba-firmas
+
+# Prueba del workflow 10 y la migracion 006 (#60): proyecto mailhub-prueba-10-918a67
+ok    fixtures generados con scripts/fake-mail/generar.js
+ok    ADJ-DUP-01 tiene el mismo sha256 que ADJ-PDF-01; la orden de compra no
+ok    proyecto con tika y sin puertos publicados
+ok    firmas copiadas de mailhub-prueba-firmas (sin descarga)
+
+## Arranque (postgres, n8n, freshclam, clamd, clamav-rest, tika)
+ok    stack efimero healthy en 38.2 s
+ok    tika limitado a 2,5 GiB de memoria sin swap: 2684354560 2684354560
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 006-extraccion-tika: Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika
+      Aplicada 001-adjuntos
+      Aplicada 002-extracciones
+      Aplicada 004-antivirus-reenvios
+      Aplicada 005-modo-estricto-reenvios
+      Aplicada 006-extraccion-tika
+ok    mail.schema_migrations: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika
+ok    006 crea claim_extraction, reuse_extraction, finish_extraction y extraction_outage_alert: 4
+ok    mail_reader no puede reservar adjuntos para extraer: ERROR:  permission denied for function claim_extraction
+
+## n8n: credencial de mail_app, workflows 09 y 10 y adjuntos fake
+ok    credencial Postgres mailhub (escritura) importada
+ok    workflow mhAntivirusAdj09 importado del repo
+ok    mhAntivirusAdj09 publicado como en bootstrap.ps1
+ok    workflow mhExtraerConte10 importado del repo
+ok    mhExtraerConte10 publicado como en bootstrap.ps1
+ok    fixtures del manifiesto copiados a /home/node/.n8n-files/prueba-10
+ok    EICAR y vacio.txt generados dentro del contenedor (/home/node/.n8n-files/prueba-10-av)
+
+## Ejecucion 1: 09 y despues 10 sobre los tipos del manifiesto
+ok    09 termina sin error en 7.8 s
+ok    EICAR -> infected por 09: [{"status":"clean","n":10},{"status":"infected","n":1}]
+ok    10 termina sin error en 8.0 s
+ok    Tika disponible antes de reservar: Apache Tika 3.3.1
+ok    PDF con texto -> extracted (tika, 1 pagina, total 2.499.000,00): {"status":"extracted","reason":null,"metodo":"tika","paginas":1,"intentos":2,"error":null,"texto":"Suministros Ficticios S.A.S.\nNIT 900.000.001-0 (ficticio) · Calle Falsa 123, Bogotá\n\nFactura electrónica FE-2026-0101\n\nFecha de emisión: 15/10/2026\nFecha de ven"}
+      texto del PDF (554 caracteres):
+      Suministros Ficticios S.A.S.
+      NIT 900.000.001-0 (ficticio) · Calle Falsa 123, Bogotá
+      
+      Factura electrónica FE-2026-0101
+      
+      Fecha de emisión: 15/10/2026
+      Fecha de vencimiento: 14/11/2026
+      
+      Cliente: Cuenta Fake Gmail · fake.gmail@example.test
+      
+      Concepto Cantidad Valor unitario Valor (COP)
+      
+      Resmas de papel carta (caja x 10) 2 180.000,00 360.000,00
+      
+      Tóner negro referencia T-100 3 580.000,00 1.740.000,00
+      
+      Subtotal 2.100.000,00
+      
+      IVA 19 % 399.000,00
+      
+      Total a pagar 2.499.000,00 COP
+      
+      Documento ficticio generado para pruebas de mailhub. No tiene validez tributaria.
+ok    DOCX -> extracted con la tabla en Markdown: {"status":"extracted","reason":null,"metodo":"tika","paginas":null,"intentos":2,"error":null,"texto":"Cotización COT-2026-031 (ficticia)\n\nVálida hasta el 30/11/2026.\n\n| Concepto | Cantidad | Valor (COP) |\n| --- | --- | --- |\n| Mantenimiento preventivo de aires a"}
+      texto del DOCX:
+      Cotización COT-2026-031 (ficticia)
+      
+      Válida hasta el 30/11/2026.
+      
+      | Concepto | Cantidad | Valor (COP) |
+      | --- | --- | --- |
+      | Mantenimiento preventivo de aires acondicionados | 4 | 4.800.000,00 |
+      | IVA 19 % | | 912.000,00 |
+      | Total | | 5.712.000,00 |
+ok    XLSX -> extracted con la hoja como encabezado y la tabla en Markdown: {"status":"extracted","reason":null,"metodo":"tika","paginas":null,"intentos":2,"error":null,"texto":"# Montos\n\n| Concepto | Fecha | Valor (COP) |\n| --- | --- | --- |\n| Arriendo bodega ficticia | 2026-10-01 | 3500000 |\n| Servicios públicos | 2026-10-05 | 420350."}
+      texto del XLSX:
+      # Montos
+      
+      | Concepto | Fecha | Valor (COP) |
+      | --- | --- | --- |
+      | Arriendo bodega ficticia | 2026-10-01 | 3500000 |
+      | Servicios públicos | 2026-10-05 | 420350.5 |
+      | Vigilancia | 2026-10-10 | 1890000 |
+      | Total | | 5810350.5 |
+ok    ICS -> extracted (ics) con la fecha en America/Bogota y la original: {"status":"extracted","reason":null,"metodo":"ics","paginas":null,"intentos":2,"error":null,"texto":"Método: PUBLISH\n\nEvento: Mantenimiento preventivo (ficticio)\nInicio: 2026-10-20T10:00:00-05:00 (20261020T150000Z)\nFin: 2026-10-20T11:00:00-05:00 (20261020T16000"}
+      texto del ICS:
+      Método: PUBLISH
+      
+      Evento: Mantenimiento preventivo (ficticio)
+      Inicio: 2026-10-20T10:00:00-05:00 (20261020T150000Z)
+      Fin: 2026-10-20T11:00:00-05:00 (20261020T160000Z)
+      Lugar: Sala Ficticia 3, Edificio Ejemplo, Calle Falsa 123
+      Descripción: Cita fake para pruebas de mailhub.
+ok    PDF escaneado -> clean/pending_ocr (para el OCR de la Fase 3), sin texto: {"status":"clean","reason":"pending_ocr","metodo":null,"paginas":1,"intentos":2,"error":null,"texto":""}
+ok    imagen JPEG -> clean/pending_ocr: {"status":"clean","reason":"pending_ocr","metodo":null,"paginas":null,"intentos":2,"error":null,"texto":""}
+ok    imagen PNG -> clean/pending_ocr: {"status":"clean","reason":"pending_ocr","metodo":null,"paginas":null,"intentos":2,"error":null,"texto":""}
+ok    ZIP -> skipped/archive: {"status":"skipped","reason":"archive","metodo":null,"paginas":null,"intentos":2,"error":null,"texto":""}
+ok    texto plano -> skipped/unsupported: {"status":"skipped","reason":"unsupported","metodo":null,"paginas":null,"intentos":2,"error":null,"texto":""}
+ok    archivo de 0 bytes -> skipped/empty: {"status":"skipped","reason":"empty","metodo":null,"paginas":null,"intentos":2,"error":null,"texto":""}
+ok    infected: 10 no lo toca: {"status":"infected","reason":"firma","metodo":null,"paginas":null,"intentos":1,"error":null,"texto":""}
+ok    pending (sin veredicto de 09): 10 no lo toca: {"status":"pending","reason":null,"metodo":null,"paginas":null,"intentos":0,"error":null,"texto":""}
+ok    ningun adjunto queda en extracting
+ok    4 peticiones a Tika (PDF, PDF escaneado, DOCX y XLSX); el ICS se lee en n8n: 4
+ok    memoria de tika tras extraer: 216.7MiB / 2.5GiB
+
+## Ejecucion 2 sin cambios: pending_ocr no se vuelve a reservar
+ok    10 termina sin error en 7.4 s
+ok    ningun adjunto cambia (escaneado e imagenes siguen clean/pending_ocr con los mismos intentos)
+ok    no reserva nada ni llama a Tika: reservados 0, tika 0
+
+## Caida de Tika a mitad del lote (copia de 10 con un host inexistente en Extraer con Tika)
+ok    09 termina sin error (la orden de compra pasa a clean)
+ok    10 (copia) termina sin error en 11.8 s
+ok    orden de compra -> vuelve a clean sin gastar el intento (deferred) y con el error: {"antes":1,"id":12,"status":"clean","status_reason":null,"extraction_method":null,"pages":null,"attempts":1,"last_error":"Tika no responde: getaddrinfo EAI_AGAIN tika-no-existe"}
+ok    PDF duplicado -> extracted/dedupe_sha256 con el mismo texto, metodo y paginas, sin Tika: {"id":13,"status":"extracted","status_reason":"dedupe_sha256","extraction_method":"tika","pages":1,"attempts":2,"last_error":null}
+ok    ICS duplicado -> extracted/dedupe_sha256: {"id":14,"status":"extracted","status_reason":"dedupe_sha256","extraction_method":"ics","pages":null,"attempts":2,"last_error":null}
+ok    reserva 3: reutiliza los 2 duplicados y solo la orden de compra va a Tika: reservados 3, reutilizados 2, tika 1
+
+## Limite de caracteres (copia de 10 con max_caracteres 300)
+ok    10 (copia) termina sin error
+ok    orden de compra -> extracted/truncado con 300 caracteres: {"id":12,"status":"extracted","status_reason":"truncado","extraction_method":"tika","extracted_text":300,"pages":1,"attempts":2,"last_error":null}
+ok    10 restaurado desde el repo
+
+## Tika parado: no reserva, no gasta intentos y avisa una vez al dia
+ok    tika detenido
+ok    sin adjuntos por extraer: 10 no reserva
+ok    sin adjuntos por extraer no hay alerta
+ok    09 termina sin error (DOCX de otro correo -> clean)
+ok    ejecucion 1 con tika parado: termina sin error y no reserva
+ok    ejecucion 2 con tika parado: termina sin error y no reserva
+ok    el DOCX sigue clean con los mismos intentos: {"id":15,"status":"clean","status_reason":"dedupe_24h","extraction_method":null,"extracted_text":null,"pages":null,"attempts":1,"last_error":null}
+ok    1 sola alerta tika_no_disponible en dos ejecuciones: Tika no disponible (1 adjunto esperando extracción de texto): getaddrinfo EAI_AGAIN tika
+ok    tika arrancado y healthy en 6.1 s
+ok    10 termina sin error con tika de vuelta
+ok    con tika de vuelta el DOCX se extrae (mismo sha256: reutiliza): {"id":15,"status":"extracted","status_reason":"dedupe_sha256","extraction_method":"tika","pages":null,"attempts":2,"last_error":null}
+ok    ningun adjunto queda en extracting
+      estado final: clean/pending_ocr/-=3, extracted/-/ics=1, extracted/-/tika=3, extracted/dedupe_sha256/ics=1, extracted/dedupe_sha256/tika=2, extracted/truncado/tika=1, infected/firma/-=1, skipped/archive/-=1, skipped/empty/-=1, skipped/unsupported/-=1
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-10-918a67 (4 volumenes borrados)
+
+Resultado: ok (276.9 s)

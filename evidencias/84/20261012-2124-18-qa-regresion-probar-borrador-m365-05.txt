@@ -1,0 +1,60 @@
+# QA 4 - HU #84: regresion de integracion con develop
+# Comando: node tests/sql/probar-borrador-m365-05.js (prueba de develop, #337, entrada en 84d04ff; fija IMAGEN = 'postgres:17-alpine' y aplica todas las migraciones)
+# Entorno: develop 2d0e537 (ya con #381) + sql/migrations/003-trozos-pgvector.sql de PR #406 (7c43c477b1332e162b28cf1a32d83f813e528d1b), sin commit ni push
+# Resultado: exit 1. migrate.ps1 se detiene en la 003 (sin pgvector en postgres:17-alpine) y no aplica 004, 005, 006 ni 010.
+# Arreglo esperado (igual que #406 hizo en probar-alertas-05.js y probar-extracciones.js): const IMAGEN = require('./imagen-postgres')();
+
+Postgres efimero postgres:17-alpine (mailhub-prueba-borrador-82202bed, --network none, datos en tmpfs) con sql/init.sql
+FALLO migraciones aplicadas con migrate.ps1: 001-adjuntos, 002-extracciones
+      Migraciones pendientes: 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 010-aviso-reenvios-retenidos
+      Aplicada 001-adjuntos
+      Aplicada 002-extracciones
+      psql:/tmp/mailhub-mig-b35af29ce3f1-1.sql:16: ERROR:  La migracion 003 necesita la imagen de Postgres con pgvector (#83). Ejecuta antes .\scripts\pasar-a-pgvector.ps1 (docs/postgres-pgvector.md).
+      CONTEXT:  PL/pgSQL function inline_code_block line 4 at RAISE
+      Fallo la migracion 003-trozos-pgvector: se deshizo entera y no se registro. Revisa el error de psql de arriba.
+      En <repo>\scripts\migrate.ps1: 161 Car�cter: 13
+      +             throw "Fallo la migracion $($m.BaseName): se deshizo ente ...
+      +             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          + CategoryInfo          : OperationStopped: (Fallo la migrac...psql de arriba.:String) [], RuntimeException
+          + FullyQualifiedErrorId : Fallo la migracion 003-trozos-pgvector: se deshizo entera y no se registro. Revisa el er 
+         ror de psql de arriba.
+
+Consulta de crear_borrador_nuevo en el workflow 05:
+      SELECT CASE
+               WHEN EXISTS (
+                 SELECT 1
+                   FROM mail.accounts a
+                   CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof($1::jsonb->'to') = 'array' THEN $1::jsonb->'to' ELSE '[]'::jsonb END) AS t(destinatario)
+                  WHERE a.address = lower($1::jsonb->>'account') AND a.kind = 'm365'
+                    AND lower(split_part(t.destinatario, '@', 2)) <> split_part(a.address, '@', 2))
+               THEN jsonb_build_object('error', 'Rechazado: las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@' || split_part(lower($1::jsonb->>'account'), '@', 2) || '). Para escribir fuera, usa crear_borrador_respuesta sobre un correo recibido o redacta el correo en Outlook.', 'account', lower($1::jsonb->>'account'), 'to', $1::jsonb->'to')
+               ELSE mail.request_draft($1::jsonb) || jsonb_build_object('to', $1::jsonb->'to', 'subject', coalesce($1::jsonb->>'subject', ''))
+             END AS resultado
+
+## m365 con destinatarios de otro dominio: se rechaza sin encolar nada
+ok    un destinatario externo: error claro y sin action_id
+ok    un destinatario externo: repite la cuenta y los destinatarios
+ok    un destinatario externo: no se encola ninguna accion en mail.actions
+ok    uno interno y otro externo: error claro y sin action_id
+ok    uno interno y otro externo: repite la cuenta y los destinatarios
+ok    uno interno y otro externo: no se encola ninguna accion en mail.actions
+ok    subdominio de la cuenta: error claro y sin action_id
+ok    subdominio de la cuenta: repite la cuenta y los destinatarios
+ok    subdominio de la cuenta: no se encola ninguna accion en mail.actions
+ok    cuenta en mayusculas: error claro y sin action_id
+ok    cuenta en mayusculas: repite la cuenta y los destinatarios
+ok    cuenta en mayusculas: no se encola ninguna accion en mail.actions
+      mensaje: Rechazado: las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test). Para escribir fuera, usa crear_borrador_respuesta sobre un correo recibido o redacta el correo en Outlook.
+ok    con la consulta anterior (solo request_draft) se encolaba el borrador externo desde m365: reproduce el hallazgo
+
+## Lo que sigue funcionando
+ok    m365 con destinatarios de su dominio (sin distinguir mayusculas): encola el borrador
+ok    el resultado repite cuenta, destinatarios y asunto para confirmarlos
+ok    cuenta personal con destinatario externo: encola el borrador como antes
+ok    crear_borrador_respuesta en m365 a un remitente externo: encola draft_reply
+      mail.actions: draft_new:fake.m365@example.test draft_new:fake.m365@example.test draft_new:fake.gmail@example.test draft_reply:fake.m365@example.test
+ok    to que no es una lista: sigue fallando la validacion de request_draft
+ok    cuenta inexistente: sigue fallando la validacion de request_draft
+ok    contenedor retirado con docker rm -f -v, sin volumenes (datos en tmpfs)
+
+Resultado: 1 fallos

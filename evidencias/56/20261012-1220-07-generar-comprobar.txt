@@ -1,0 +1,2 @@
+# node scripts/fake-mail/generar.js --comprobar (rama feat/56-orquestacion-adjuntos, 12-oct-2026)
+ok  82 archivos coinciden con la semilla mailhub-fake-v1.

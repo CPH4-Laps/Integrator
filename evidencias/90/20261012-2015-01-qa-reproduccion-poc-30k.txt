@@ -1,0 +1,733 @@
+# Evidencia issue #90 paso 01
+# Comando: Reproduccion QA de docs/spikes/90-grafo-entidades-poc.sql (PR #403 @ 41cdf10) en postgres:17-alpine efimero qa403-pg (--memory 2g, eliminado con docker rm -f -v), psql -v n_emails=30000, 22 s, EXIT=0
+# Fecha: 2026-10-12 20:15:00 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: f2f71cf
+# Secretos y correos fuera de example.* enmascarados.
+
+Pager usage is off.
+ setseed 
+---------
+ 
+(1 row)
+
+CREATE SCHEMA
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE VIEW
+CREATE FUNCTION
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+Timing is on.
+SELECT 30000
+Time: 164.441 ms
+INSERT 0 30000
+Time: 94.564 ms
+INSERT 0 30000
+Time: 1231.099 ms (00:01.231)
+INSERT 0 52
+Time: 3.309 ms
+INSERT 0 53
+Time: 66.540 ms
+SELECT 98931
+Time: 940.815 ms
+INSERT 0 25113
+Time: 779.913 ms
+INSERT 0 98931
+Time: 7173.537 ms (00:07.174)
+SELECT 209370
+Time: 824.510 ms
+CREATE INDEX
+Time: 186.003 ms
+SELECT 25113
+Time: 99.403 ms
+CREATE INDEX
+Time: 7.540 ms
+ANALYZE
+Time: 1299.074 ms (00:01.299)
+REFRESH MATERIALIZED VIEW
+Time: 3686.840 ms (00:03.687)
+Timing is off.
+=== VOLUMEN
+ correos | extracciones | entidades | menciones | aristas | umbral_hub | hubs | grado_max 
+---------+--------------+-----------+-----------+---------+------------+------+-----------
+   30052 |        30053 |     25113 |     98931 |  209370 |        300 |    5 |      1713
+(1 row)
+
+     relname     | tamano  
+-----------------+---------
+ extractions     | 17 MB
+ entity_edges    | 17 MB
+ entity_mentions | 15 MB
+ emails          | 4408 kB
+ entities        | 4328 kB
+ entity_degree   | 2112 kB
+(6 rows)
+
+ base_total 
+------------
+ 82 MB
+(1 row)
+
+=== VERDAD CONOCIDA
+                      caso                       |  r   
+-------------------------------------------------+------
+ normalizacion ACME                              | PASS
+ proveedor una sola entidad                      | PASS
+ rejected sin entidades                          | PASS
+ facturas proveedor = 26 760 000 COP en 24 meses | PASS
+(4 rows)
+
+=== Q1 facturas de la empresa X y montos por mes (resultado)
+   mes   | moneda | facturas |  total  
+---------+--------+----------+---------
+ 2024-11 | COP    |        1 | 1000000
+ 2024-12 | COP    |        1 | 1010000
+ 2025-01 | COP    |        1 | 1020000
+(3 rows)
+
+=== Q1a JOIN con v_montos, empresa media
+                                                                    QUERY PLAN                                                                    
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate (actual time=60.440..60.459 rows=20 loops=1)
+   Group Key: (date_trunc('month'::text, e.received_at)), ((m_1.value ->> 'moneda'::text))
+   Buffers: shared hit=2669
+   ->  Sort (actual time=60.430..60.434 rows=32 loops=1)
+         Sort Key: (date_trunc('month'::text, e.received_at)), ((m_1.value ->> 'moneda'::text)), x.email_id
+         Sort Method: quicksort  Memory: 26kB
+         Buffers: shared hit=2669
+         ->  Hash Join (actual time=2.140..60.408 rows=32 loops=1)
+               Hash Cond: (x.email_id = m.email_id)
+               Buffers: shared hit=2669
+               ->  Merge Join (actual time=0.091..59.540 rows=10194 loops=1)
+                     Merge Cond: (x.email_id = e.id)
+                     Buffers: shared hit=2660
+                     ->  Nested Loop (actual time=0.067..45.559 rows=10194 loops=1)
+                           Buffers: shared hit=2114
+                           ->  Unique (actual time=0.052..22.219 rows=29173 loops=1)
+                                 Buffers: shared hit=2114
+                                 ->  Incremental Sort (actual time=0.052..17.931 rows=29174 loops=1)
+                                       Sort Key: x.email_id, x.created_at DESC, x.id DESC
+                                       Presorted Key: x.email_id, x.created_at
+                                       Full-sort Groups: 912  Sort Method: quicksort  Average Memory: 34kB  Peak Memory: 34kB
+                                       Buffers: shared hit=2114
+                                       ->  Index Scan using extractions_email_idx on extractions x (actual time=0.015..11.014 rows=29174 loops=1)
+                                             Filter: (validation_status = ANY ('{valid,partial}'::text[]))
+                                             Rows Removed by Filter: 879
+                                             Buffers: shared hit=2114
+                           ->  Function Scan on jsonb_array_elements m_1 (actual time=0.001..0.001 rows=0 loops=29173)
+                                 Filter: ((value ->> 'tipo'::text) = 'total'::text)
+                     ->  Index Scan using emails_pkey on emails e (actual time=0.016..3.430 rows=30024 loops=1)
+                           Buffers: shared hit=546
+               ->  Hash (actual time=0.082..0.084 rows=90 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                     Buffers: shared hit=9
+                     ->  Nested Loop (actual time=0.031..0.064 rows=90 loops=1)
+                           Buffers: shared hit=9
+                           ->  Index Scan using entities_tipo_clave_key on entities en (actual time=0.017..0.018 rows=1 loops=1)
+                                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00020 sas'::text))
+                                 Buffers: shared hit=4
+                           ->  Index Only Scan using entity_mentions_pkey on entity_mentions m (actual time=0.013..0.033 rows=90 loops=1)
+                                 Index Cond: (entity_id = en.id)
+                                 Heap Fetches: 90
+                                 Buffers: shared hit=5
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.624 ms
+ Execution Time: 60.585 ms
+(46 rows)
+
+=== Q1b LATERAL sobre v_montos, empresa media
+                                                                    QUERY PLAN                                                                    
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate (actual time=58.760..58.779 rows=20 loops=1)
+   Group Key: (date_trunc('month'::text, e.received_at)), ((m_1.value ->> 'moneda'::text))
+   Buffers: shared hit=2669
+   ->  Sort (actual time=58.735..58.740 rows=32 loops=1)
+         Sort Key: (date_trunc('month'::text, e.received_at)), ((m_1.value ->> 'moneda'::text)), x.email_id
+         Sort Method: quicksort  Memory: 26kB
+         Buffers: shared hit=2669
+         ->  Hash Join (actual time=1.588..58.712 rows=32 loops=1)
+               Hash Cond: (x.email_id = m.email_id)
+               Buffers: shared hit=2669
+               ->  Merge Join (actual time=0.081..57.859 rows=10194 loops=1)
+                     Merge Cond: (x.email_id = e.id)
+                     Buffers: shared hit=2660
+                     ->  Nested Loop (actual time=0.060..44.374 rows=10194 loops=1)
+                           Buffers: shared hit=2114
+                           ->  Unique (actual time=0.047..21.904 rows=29173 loops=1)
+                                 Buffers: shared hit=2114
+                                 ->  Incremental Sort (actual time=0.047..17.748 rows=29174 loops=1)
+                                       Sort Key: x.email_id, x.created_at DESC, x.id DESC
+                                       Presorted Key: x.email_id, x.created_at
+                                       Full-sort Groups: 912  Sort Method: quicksort  Average Memory: 34kB  Peak Memory: 34kB
+                                       Buffers: shared hit=2114
+                                       ->  Index Scan using extractions_email_idx on extractions x (actual time=0.014..10.827 rows=29174 loops=1)
+                                             Filter: (validation_status = ANY ('{valid,partial}'::text[]))
+                                             Rows Removed by Filter: 879
+                                             Buffers: shared hit=2114
+                           ->  Function Scan on jsonb_array_elements m_1 (actual time=0.001..0.001 rows=0 loops=29173)
+                                 Filter: ((value ->> 'tipo'::text) = 'total'::text)
+                     ->  Index Scan using emails_pkey on emails e (actual time=0.015..3.357 rows=30024 loops=1)
+                           Buffers: shared hit=546
+               ->  Hash (actual time=0.058..0.059 rows=90 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                     Buffers: shared hit=9
+                     ->  Nested Loop (actual time=0.023..0.045 rows=90 loops=1)
+                           Buffers: shared hit=9
+                           ->  Index Scan using entities_tipo_clave_key on entities en (actual time=0.013..0.013 rows=1 loops=1)
+                                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00020 sas'::text))
+                                 Buffers: shared hit=4
+                           ->  Index Only Scan using entity_mentions_pkey on entity_mentions m (actual time=0.009..0.024 rows=90 loops=1)
+                                 Index Cond: (entity_id = en.id)
+                                 Heap Fetches: 90
+                                 Buffers: shared hit=5
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.644 ms
+ Execution Time: 58.917 ms
+(46 rows)
+
+=== Q1c LATERAL, empresa hub
+                                                                    QUERY PLAN                                                                    
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate (actual time=90.592..90.735 rows=36 loops=1)
+   Group Key: (date_trunc('month'::text, e.received_at)), ((m_1.value ->> 'moneda'::text))
+   Buffers: shared hit=2692
+   ->  Sort (actual time=90.577..90.605 rows=611 loops=1)
+         Sort Key: (date_trunc('month'::text, e.received_at)), ((m_1.value ->> 'moneda'::text)), x.email_id
+         Sort Method: quicksort  Memory: 53kB
+         Buffers: shared hit=2692
+         ->  Hash Join (actual time=0.784..90.185 rows=611 loops=1)
+               Hash Cond: (x.email_id = m.email_id)
+               Buffers: shared hit=2692
+               ->  Merge Join (actual time=0.086..87.364 rows=10194 loops=1)
+                     Merge Cond: (x.email_id = e.id)
+                     Buffers: shared hit=2660
+                     ->  Nested Loop (actual time=0.063..66.871 rows=10194 loops=1)
+                           Buffers: shared hit=2114
+                           ->  Unique (actual time=0.049..32.506 rows=29173 loops=1)
+                                 Buffers: shared hit=2114
+                                 ->  Incremental Sort (actual time=0.049..26.158 rows=29174 loops=1)
+                                       Sort Key: x.email_id, x.created_at DESC, x.id DESC
+                                       Presorted Key: x.email_id, x.created_at
+                                       Full-sort Groups: 912  Sort Method: quicksort  Average Memory: 34kB  Peak Memory: 34kB
+                                       Buffers: shared hit=2114
+                                       ->  Index Scan using extractions_email_idx on extractions x (actual time=0.015..15.986 rows=29174 loops=1)
+                                             Filter: (validation_status = ANY ('{valid,partial}'::text[]))
+                                             Rows Removed by Filter: 879
+                                             Buffers: shared hit=2114
+                           ->  Function Scan on jsonb_array_elements m_1 (actual time=0.001..0.001 rows=0 loops=29173)
+                                 Filter: ((value ->> 'tipo'::text) = 'total'::text)
+                     ->  Index Scan using emails_pkey on emails e (actual time=0.013..5.186 rows=30024 loops=1)
+                           Buffers: shared hit=546
+               ->  Hash (actual time=0.677..0.679 rows=1713 loops=1)
+                     Buckets: 2048 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 83kB
+                     Buffers: shared hit=32
+                     ->  Nested Loop (actual time=0.032..0.461 rows=1713 loops=1)
+                           Buffers: shared hit=32
+                           ->  Index Scan using entities_tipo_clave_key on entities en (actual time=0.016..0.016 rows=1 loops=1)
+                                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00001 sas'::text))
+                                 Buffers: shared hit=4
+                           ->  Index Only Scan using entity_mentions_pkey on entity_mentions m (actual time=0.015..0.309 rows=1713 loops=1)
+                                 Index Cond: (entity_id = en.id)
+                                 Heap Fetches: 1713
+                                 Buffers: shared hit=28
+ Planning:
+   Buffers: shared hit=14
+ Planning Time: 0.633 ms
+ Execution Time: 90.891 ms
+(46 rows)
+
+=== Q1d por extraction_id de la mención (sin v_montos), empresa hub
+                                                                 QUERY PLAN                                                                  
+---------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate (actual time=6.850..7.100 rows=36 loops=1)
+   Group Key: (date_trunc('month'::text, em.received_at)), ((mo.value ->> 'moneda'::text))
+   Buffers: shared hit=10310
+   ->  Sort (actual time=6.830..6.856 rows=611 loops=1)
+         Sort Key: (date_trunc('month'::text, em.received_at)), ((mo.value ->> 'moneda'::text)), em.id
+         Sort Method: quicksort  Memory: 110kB
+         Buffers: shared hit=10310
+         ->  Nested Loop (actual time=0.054..6.532 rows=611 loops=1)
+               Buffers: shared hit=10310
+               ->  Nested Loop (actual time=0.043..4.791 rows=1713 loops=1)
+                     Buffers: shared hit=10310
+                     ->  Nested Loop (actual time=0.036..2.788 rows=1713 loops=1)
+                           Buffers: shared hit=5171
+                           ->  Nested Loop (actual time=0.028..0.516 rows=1713 loops=1)
+                                 Buffers: shared hit=32
+                                 ->  Index Scan using entities_tipo_clave_key on entities en (actual time=0.013..0.014 rows=1 loops=1)
+                                       Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00001 sas'::text))
+                                       Buffers: shared hit=4
+                                 ->  Index Scan using entity_mentions_pkey on entity_mentions m (actual time=0.013..0.280 rows=1713 loops=1)
+                                       Index Cond: ((entity_id = en.id) AND (origen = 'extraccion'::text))
+                                       Buffers: shared hit=28
+                           ->  Index Scan using extractions_pkey on extractions x (actual time=0.001..0.001 rows=1 loops=1713)
+                                 Index Cond: (id = m.extraction_id)
+                                 Buffers: shared hit=5139
+                     ->  Index Scan using emails_pkey on emails em (actual time=0.001..0.001 rows=1 loops=1713)
+                           Index Cond: (id = m.email_id)
+                           Buffers: shared hit=5139
+               ->  Function Scan on jsonb_array_elements mo (actual time=0.001..0.001 rows=0 loops=1713)
+                     Filter: (((value ->> 'tipo'::text) = 'total'::text) AND (jsonb_typeof((value -> 'valor'::text)) = 'number'::text))
+ Planning:
+   Buffers: shared hit=42
+ Planning Time: 0.852 ms
+ Execution Time: 7.196 ms
+(33 rows)
+
+            caso            |  r   
+----------------------------+------
+ Q1d proveedor = 26 760 000 | PASS
+(1 row)
+
+=== Q2 entidades relacionadas hasta 2 saltos (CTE recursiva sobre entity_edges, hubs no se atraviesan)
+                                                       QUERY PLAN                                                        
+-------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=16.888..16.898 rows=25 loops=1)
+   Buffers: shared hit=12295 read=154
+   CTE r
+     ->  Recursive Union (actual time=0.017..8.053 rows=2935 loops=1)
+           Buffers: shared hit=3493 read=154
+           ->  Index Scan using entities_tipo_clave_key on entities (actual time=0.017..0.018 rows=1 loops=1)
+                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00020 sas'::text))
+                 Buffers: shared hit=4
+           ->  Nested Loop (actual time=0.608..2.473 rows=978 loops=3)
+                 Buffers: shared hit=3489 read=154
+                 ->  WorkTable Scan on r r_1 (actual time=0.547..0.566 rows=52 loops=3)
+                       Filter: ((salto < 2) AND ((salto = 0) OR (NOT (ANY (entity_id = (hashed SubPlan 1).col1)))))
+                       Rows Removed by Filter: 926
+                       Buffers: shared hit=192
+                       SubPlan 1
+                         ->  Seq Scan on entity_degree (actual time=0.008..1.476 rows=5 loops=1)
+                               Filter: (correos > 300)
+                               Rows Removed by Filter: 25108
+                               Buffers: shared hit=192
+                 ->  Bitmap Heap Scan on entity_edges ed (actual time=0.014..0.028 rows=19 loops=156)
+                       Recheck Cond: (src = r_1.entity_id)
+                       Filter: (dst <> ALL (r_1.camino))
+                       Rows Removed by Filter: 1
+                       Heap Blocks: exact=2974
+                       Buffers: shared hit=3297 read=154
+                       ->  Bitmap Index Scan on entity_edges_pk (actual time=0.010..0.010 rows=20 loops=156)
+                             Index Cond: (src = r_1.entity_id)
+                             Buffers: shared hit=323 read=154
+   ->  Sort (actual time=16.887..16.890 rows=25 loops=1)
+         Sort Key: (min(r.salto)), (count(*)) DESC
+         Sort Method: top-N heapsort  Memory: 29kB
+         Buffers: shared hit=12295 read=154
+         ->  GroupAggregate (actual time=14.830..16.344 rows=1957 loops=1)
+               Group Key: e.id
+               Buffers: shared hit=12295 read=154
+               ->  Sort (actual time=14.817..15.038 rows=2934 loops=1)
+                     Sort Key: e.id
+                     Sort Method: quicksort  Memory: 279kB
+                     Buffers: shared hit=12295 read=154
+                     ->  Nested Loop (actual time=0.170..13.921 rows=2934 loops=1)
+                           Buffers: shared hit=12295 read=154
+                           ->  CTE Scan on r (actual time=0.159..9.383 rows=2934 loops=1)
+                                 Filter: (salto > 0)
+                                 Rows Removed by Filter: 1
+                                 Buffers: shared hit=3493 read=154
+                           ->  Index Scan using entities_pkey on entities e (actual time=0.001..0.001 rows=1 loops=2934)
+                                 Index Cond: (id = r.entity_id)
+                                 Buffers: shared hit=8802
+ Planning:
+   Buffers: shared hit=16
+ Planning Time: 0.443 ms
+ Execution Time: 17.388 ms
+(52 rows)
+
+=== Q2b igual, sin vista materializada (recorre entity_mentions)
+                                                               QUERY PLAN                                                                
+-----------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=86.709..86.718 rows=25 loops=1)
+   Buffers: shared hit=76565
+   CTE hubs
+     ->  HashAggregate (actual time=30.335..32.482 rows=5 loops=1)
+           Group Key: entity_mentions.entity_id
+           Filter: (count(*) > 300)
+           Batches: 1  Memory Usage: 2577kB
+           Rows Removed by Filter: 25108
+           Buffers: shared hit=825
+           ->  Seq Scan on entity_mentions (actual time=0.008..8.076 rows=98931 loops=1)
+                 Buffers: shared hit=825
+   CTE r
+     ->  Recursive Union (actual time=0.044..59.960 rows=11006 loops=1)
+           Buffers: shared hit=43550
+           ->  Index Scan using entities_tipo_clave_key on entities (actual time=0.042..0.044 rows=1 loops=1)
+                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00020 sas'::text))
+                 Buffers: shared hit=4
+           ->  Nested Loop (actual time=11.083..19.208 rows=3668 loops=3)
+                 Join Filter: (m2.entity_id <> ALL (r_1.camino))
+                 Rows Removed by Join Filter: 3825
+                 Buffers: shared hit=43546
+                 ->  Nested Loop (actual time=11.068..11.969 rows=2140 loops=3)
+                       Buffers: shared hit=1808
+                       ->  WorkTable Scan on r r_1 (actual time=11.048..11.099 rows=75 loops=3)
+                             Filter: ((salto < 2) AND ((salto = 0) OR (NOT (ANY (entity_id = (hashed SubPlan 2).col1)))))
+                             Rows Removed by Filter: 3594
+                             Buffers: shared hit=825
+                             SubPlan 2
+                               ->  CTE Scan on hubs (actual time=30.337..32.485 rows=5 loops=1)
+                                     Buffers: shared hit=825
+                       ->  Index Only Scan using entity_mentions_pkey on entity_mentions m1 (actual time=0.003..0.008 rows=29 loops=225)
+                             Index Cond: (entity_id = r_1.entity_id)
+                             Heap Fetches: 6420
+                             Buffers: shared hit=983
+                 ->  Index Only Scan using entity_mentions_email_idx on entity_mentions m2 (actual time=0.002..0.002 rows=4 loops=6420)
+                       Index Cond: (email_id = m1.email_id)
+                       Heap Fetches: 22479
+                       Buffers: shared hit=41738
+   ->  Sort (actual time=86.708..86.709 rows=25 loops=1)
+         Sort Key: (min(r.salto)), (count(*)) DESC
+         Sort Method: top-N heapsort  Memory: 28kB
+         Buffers: shared hit=76565
+         ->  GroupAggregate (actual time=83.947..86.348 rows=1957 loops=1)
+               Group Key: e.id
+               Buffers: shared hit=76565
+               ->  Sort (actual time=83.928..84.663 rows=11005 loops=1)
+                     Sort Key: e.id
+                     Sort Method: quicksort  Memory: 1052kB
+                     Buffers: shared hit=76565
+                     ->  Nested Loop (actual time=0.149..80.762 rows=11005 loops=1)
+                           Buffers: shared hit=76565
+                           ->  CTE Scan on r (actual time=0.128..65.206 rows=11005 loops=1)
+                                 Filter: (salto > 0)
+                                 Rows Removed by Filter: 1
+                                 Buffers: shared hit=43550
+                           ->  Index Scan using entities_pkey on entities e (actual time=0.001..0.001 rows=1 loops=11005)
+                                 Index Cond: (id = r.entity_id)
+                                 Buffers: shared hit=33015
+ Planning:
+   Buffers: shared hit=18
+ Planning Time: 1.695 ms
+ Execution Time: 88.430 ms
+(62 rows)
+
+=== Q2c sin excluir hubs (peor caso)
+                                                  QUERY PLAN                                                  
+--------------------------------------------------------------------------------------------------------------
+ Aggregate (actual time=16.919..16.922 rows=1 loops=1)
+   Buffers: shared hit=6174 read=20
+   CTE r
+     ->  Recursive Union (actual time=0.022..11.412 rows=7981 loops=1)
+           Buffers: shared hit=6174 read=20
+           ->  Index Scan using entities_tipo_clave_key on entities (actual time=0.021..0.023 rows=1 loops=1)
+                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00020 sas'::text))
+                 Buffers: shared hit=4
+           ->  Nested Loop (actual time=0.152..3.285 rows=2660 loops=3)
+                 Buffers: shared hit=6170 read=20
+                 ->  WorkTable Scan on r r_1 (actual time=0.133..0.141 rows=53 loops=3)
+                       Filter: (salto < 2)
+                       Rows Removed by Filter: 2607
+                 ->  Bitmap Heap Scan on entity_edges ed (actual time=0.013..0.044 rows=50 loops=159)
+                       Recheck Cond: (src = r_1.entity_id)
+                       Filter: (dst <> ALL (r_1.camino))
+                       Rows Removed by Filter: 1
+                       Heap Blocks: exact=5685
+                       Buffers: shared hit=6170 read=20
+                       ->  Bitmap Index Scan on entity_edges_pk (actual time=0.009..0.009 rows=51 loops=159)
+                             Index Cond: (src = r_1.entity_id)
+                             Buffers: shared hit=485 read=20
+   ->  Sort (actual time=16.069..16.402 rows=7981 loops=1)
+         Sort Key: r.entity_id
+         Sort Method: quicksort  Memory: 193kB
+         Buffers: shared hit=6174 read=20
+         ->  CTE Scan on r (actual time=0.023..14.903 rows=7981 loops=1)
+               Buffers: shared hit=6174 read=20
+ Planning Time: 0.375 ms
+ Execution Time: 17.452 ms
+(30 rows)
+
+=== Q3 camino más corto Proveedor -> Transportes (hasta 3 saltos, resultado)
+ salto |                                               camino                                                
+-------+-----------------------------------------------------------------------------------------------------
+     3 | PROVEEDOR FICTICIO SAS -> Contadora Ficticia -> Cliente Ficticio Ltda. -> Transportes Aislados S.A.
+(1 row)
+
+=== Q3 plan (LIMIT 1 sin ORDER BY corta la recursión al primer camino, que es el más corto)
+                                                     QUERY PLAN                                                     
+--------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=1.991..1.993 rows=1 loops=1)
+   Buffers: shared hit=507
+   CTE r
+     ->  Recursive Union (actual time=0.024..1.913 rows=178 loops=1)
+           Buffers: shared hit=503
+           ->  Index Scan using entities_tipo_clave_key on entities (actual time=0.023..0.024 rows=1 loops=1)
+                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'proveedor ficticio sas'::text))
+                 Buffers: shared hit=4
+           ->  Nested Loop (actual time=0.518..0.618 rows=59 loops=3)
+                 Buffers: shared hit=499
+                 ->  WorkTable Scan on r r_1 (actual time=0.506..0.508 rows=11 loops=3)
+                       Filter: ((salto < 3) AND ((salto = 0) OR (NOT (ANY (entity_id = (hashed SubPlan 1).col1)))))
+                       Buffers: shared hit=192
+                       SubPlan 1
+                         ->  Seq Scan on entity_degree (actual time=0.008..1.512 rows=5 loops=1)
+                               Filter: (correos > 300)
+                               Rows Removed by Filter: 25108
+                               Buffers: shared hit=192
+                 ->  Bitmap Heap Scan on entity_edges ed (actual time=0.004..0.008 rows=5 loops=33)
+                       Recheck Cond: (src = r_1.entity_id)
+                       Filter: (dst <> ALL (r_1.camino))
+                       Rows Removed by Filter: 1
+                       Heap Blocks: exact=208
+                       Buffers: shared hit=307
+                       ->  Bitmap Index Scan on entity_edges_pk (actual time=0.002..0.002 rows=6 loops=33)
+                             Index Cond: (src = r_1.entity_id)
+                             Buffers: shared hit=99
+   InitPlan 3
+     ->  Index Scan using entities_tipo_clave_key on entities entities_1 (actual time=0.008..0.009 rows=1 loops=1)
+           Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'transportes aislados sa'::text))
+           Buffers: shared hit=4
+   ->  CTE Scan on r (actual time=1.991..1.991 rows=1 loops=1)
+         Filter: (entity_id = (InitPlan 3).col1)
+         Rows Removed by Filter: 177
+         Buffers: shared hit=507
+ Planning Time: 0.353 ms
+ Execution Time: 2.067 ms
+(37 rows)
+
+=== Q3b camino entre dos empresas fake al azar (00020 -> 03000), hasta 3 saltos
+                                                     QUERY PLAN                                                     
+--------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=130.547..130.550 rows=1 loops=1)
+   Buffers: shared hit=52647 read=505, temp written=914
+   CTE r
+     ->  Recursive Union (actual time=0.017..100.371 rows=47327 loops=1)
+           Buffers: shared hit=52643 read=505, temp written=444
+           ->  Index Scan using entities_tipo_clave_key on entities (actual time=0.016..0.017 rows=1 loops=1)
+                 Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00020 sas'::text))
+                 Buffers: shared hit=4
+           ->  Nested Loop (actual time=0.545..27.108 rows=15775 loops=3)
+                 Buffers: shared hit=52639 read=505
+                 ->  WorkTable Scan on r r_1 (actual time=0.519..0.794 rows=616 loops=3)
+                       Filter: ((salto < 3) AND ((salto = 0) OR (NOT (ANY (entity_id = (hashed SubPlan 1).col1)))))
+                       Rows Removed by Filter: 13
+                       Buffers: shared hit=192
+                       SubPlan 1
+                         ->  Seq Scan on entity_degree (actual time=0.004..1.549 rows=5 loops=1)
+                               Filter: (correos > 300)
+                               Rows Removed by Filter: 25108
+                               Buffers: shared hit=192
+                 ->  Bitmap Heap Scan on entity_edges ed (actual time=0.011..0.032 rows=26 loops=1847)
+                       Recheck Cond: (src = r_1.entity_id)
+                       Filter: (dst <> ALL (r_1.camino))
+                       Rows Removed by Filter: 1
+                       Heap Blocks: exact=47213
+                       Buffers: shared hit=52447 read=505
+                       ->  Bitmap Index Scan on entity_edges_pk (actual time=0.007..0.007 rows=27 loops=1847)
+                             Index Cond: (src = r_1.entity_id)
+                             Buffers: shared hit=5234 read=505
+   InitPlan 3
+     ->  Index Scan using entities_tipo_clave_key on entities entities_1 (actual time=0.009..0.010 rows=1 loops=1)
+           Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 03000 sas'::text))
+           Buffers: shared hit=4
+   ->  CTE Scan on r (actual time=130.546..130.546 rows=1 loops=1)
+         Filter: (entity_id = (InitPlan 3).col1)
+         Rows Removed by Filter: 47326
+         Buffers: shared hit=52647 read=505, temp written=914
+ Planning Time: 0.328 ms
+ Execution Time: 131.990 ms
+(38 rows)
+
+=== Q4 3 saltos heterogéneos: empresa -> remitentes -> sus correos -> otras empresas con montos
+                                                                                           QUERY PLAN                                                                                            
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit (actual time=98.683..98.767 rows=10 loops=1)
+   Buffers: shared hit=36127
+   CTE x
+     ->  Index Scan using entities_tipo_clave_key on entities (actual time=0.017..0.018 rows=1 loops=1)
+           Index Cond: ((tipo = 'organizacion'::text) AND (clave = 'empresa fake 00020 sas'::text))
+           Buffers: shared hit=4
+   InitPlan 2
+     ->  CTE Scan on x x_1 (actual time=0.000..0.001 rows=1 loops=1)
+   ->  Sort (actual time=98.681..98.763 rows=10 loops=1)
+         Sort Key: (count(DISTINCT m.email_id)) DESC
+         Sort Method: top-N heapsort  Memory: 25kB
+         Buffers: shared hit=36127
+         ->  GroupAggregate (actual time=98.060..98.644 rows=813 loops=1)
+               Group Key: e.nombre
+               Buffers: shared hit=36127
+               ->  Sort (actual time=97.760..97.952 rows=2722 loops=1)
+                     Sort Key: e.nombre, m.email_id
+                     Sort Method: quicksort  Memory: 233kB
+                     Buffers: shared hit=36127
+                     ->  Nested Loop (actual time=8.997..95.031 rows=2722 loops=1)
+                           Buffers: shared hit=36127
+                           ->  Hash Right Join (actual time=8.982..85.620 rows=6224 loops=1)
+                                 Hash Cond: (v.email_id = m.email_id)
+                                 Buffers: shared hit=17455
+                                 ->  Gather (actual time=0.544..73.946 rows=10194 loops=1)
+                                       Workers Planned: 1
+                                       Workers Launched: 1
+                                       Buffers: shared hit=4843
+                                       ->  Subquery Scan on v (actual time=4.597..64.436 rows=5097 loops=2)
+                                             Buffers: shared hit=4843
+                                             ->  Nested Loop (actual time=4.596..63.782 rows=5097 loops=2)
+                                                   Buffers: shared hit=4843
+                                                   ->  Merge Join (actual time=4.533..41.734 rows=14586 loops=2)
+                                                         Merge Cond: (e_1.id = x.email_id)
+                                                         Buffers: shared hit=4843
+                                                         ->  Parallel Index Only Scan using emails_pkey on emails e_1 (actual time=0.031..4.040 rows=15026 loops=2)
+                                                               Heap Fetches: 30052
+                                                               Buffers: shared hit=595
+                                                         ->  Unique (actual time=0.162..31.089 rows=28976 loops=2)
+                                                               Buffers: shared hit=4248
+                                                               ->  Incremental Sort (actual time=0.161..25.500 rows=28976 loops=2)
+                                                                     Sort Key: x.email_id, x.created_at DESC, x.id DESC
+                                                                     Presorted Key: x.email_id, x.created_at
+                                                                     Full-sort Groups: 900  Sort Method: quicksort  Average Memory: 34kB  Peak Memory: 34kB
+                                                                     Buffers: shared hit=4248
+                                                                     Worker 0:  Full-sort Groups: 912  Sort Method: quicksort  Average Memory: 34kB  Peak Memory: 34kB
+                                                                     ->  Index Scan using extractions_email_idx on extractions x (actual time=0.022..15.618 rows=28988 loops=2)
+                                                                           Filter: (validation_status = ANY ('{valid,partial}'::text[]))
+                                                                           Rows Removed by Filter: 874
+                                                                           Buffers: shared hit=4201
+                                                   ->  Function Scan on jsonb_array_elements m_1 (actual time=0.001..0.001 rows=0 loops=29173)
+                                                         Filter: ((value ->> 'tipo'::text) = 'total'::text)
+                                 ->  Hash (actual time=8.376..8.382 rows=6224 loops=1)
+                                       Buckets: 8192 (originally 1024)  Batches: 1 (originally 1)  Memory Usage: 356kB
+                                       Buffers: shared hit=12612
+                                       ->  Nested Loop (actual time=1.300..7.406 rows=6224 loops=1)
+                                             Buffers: shared hit=12612
+                                             ->  Unique (actual time=1.286..1.732 rows=1866 loops=1)
+                                                   Buffers: shared hit=700
+                                                   ->  Sort (actual time=1.285..1.409 rows=1866 loops=1)
+                                                         Sort Key: entity_mentions.email_id
+                                                         Sort Method: quicksort  Memory: 49kB
+                                                         Buffers: shared hit=700
+                                                         ->  Nested Loop (actual time=0.636..1.098 rows=1866 loops=1)
+                                                               Buffers: shared hit=700
+                                                               ->  Unique (actual time=0.618..0.633 rows=19 loops=1)
+                                                                     Buffers: shared hit=600
+                                                                     InitPlan 3
+                                                                       ->  CTE Scan on x x_2 (actual time=0.018..0.019 rows=1 loops=1)
+                                                                             Buffers: shared hit=4
+                                                                     ->  Sort (actual time=0.617..0.623 rows=90 loops=1)
+                                                                           Sort Key: m2.entity_id
+                                                                           Sort Method: quicksort  Memory: 25kB
+                                                                           Buffers: shared hit=600
+                                                                           ->  Nested Loop (actual time=0.054..0.602 rows=90 loops=1)
+                                                                                 Buffers: shared hit=600
+                                                                                 ->  Index Only Scan using entity_mentions_pkey on entity_mentions m1 (actual time=0.033..0.051 rows=90 loops=1)
+                                                                                       Index Cond: (entity_id = (InitPlan 3).col1)
+                                                                                       Heap Fetches: 90
+                                                                                       Buffers: shared hit=9
+                                                                                 ->  Bitmap Heap Scan on entity_mentions m2 (actual time=0.005..0.005 rows=1 loops=90)
+                                                                                       Recheck Cond: (m1.email_id = email_id)
+                                                                                       Filter: (origen = 'cabecera'::text)
+                                                                                       Rows Removed by Filter: 3
+                                                                                       Heap Blocks: exact=321
+                                                                                       Buffers: shared hit=591
+                                                                                       ->  Bitmap Index Scan on entity_mentions_email_idx (actual time=0.002..0.002 rows=4 loops=90)
+                                                                                             Index Cond: (email_id = m1.email_id)
+                                                                                             Buffers: shared hit=270
+                                                               ->  Index Only Scan using entity_mentions_pkey on entity_mentions (actual time=0.003..0.017 rows=98 loops=19)
+                                                                     Index Cond: (entity_id = m2.entity_id)
+                                                                     Heap Fetches: 1866
+                                                                     Buffers: shared hit=100
+                                             ->  Index Only Scan using entity_mentions_email_idx on entity_mentions m (actual time=0.001..0.003 rows=3 loops=1866)
+                                                   Index Cond: (email_id = entity_mentions.email_id)
+                                                   Filter: (entity_id <> (InitPlan 2).col1)
+                                                   Rows Removed by Filter: 0
+                                                   Heap Fetches: 6314
+                                                   Buffers: shared hit=11912
+                           ->  Index Scan using entities_pkey on entities e (actual time=0.001..0.001 rows=0 loops=6224)
+                                 Index Cond: (id = m.entity_id)
+                                 Filter: (tipo = 'organizacion'::text)
+                                 Rows Removed by Filter: 1
+                                 Buffers: shared hit=18672
+ Planning:
+   Buffers: shared hit=30
+ Planning Time: 1.179 ms
+ Execution Time: 99.161 ms
+(108 rows)
+
+=== Q5 hilo de una referencia (resultado)
+    id    |       subject        |                                                    entidades                                                     |  total  
+----------+----------------------+------------------------------------------------------------------------------------------------------------------+---------
+ 10000005 | Factura FE-PF-5      | {"organizacion:PROVEEDOR FICTICIO SAS",referencia:FE-PF-5,remitente:facturacion@proveedor-ficticio.example.test} | 1050000
+ 10000105 | Recordatorio FE-PF-5 | {"organizacion:PROVEEDOR FICTICIO SAS",referencia:FE-PF-5,remitente:cartera@proveedor-ficticio.example.test}     |        
+(2 rows)
+
+=== Q5 plan
+                                                               QUERY PLAN                                                                
+-----------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate (actual time=0.135..0.163 rows=2 loops=1)
+   Group Key: em.id
+   Buffers: shared hit=55
+   InitPlan 2
+     ->  Index Scan using entities_tipo_clave_key on entities (actual time=0.015..0.016 rows=1 loops=1)
+           Index Cond: ((tipo = 'referencia'::text) AND (clave = 'factura:fe-pf-5'::text))
+           Buffers: shared hit=4
+   ->  Incremental Sort (actual time=0.082..0.084 rows=6 loops=1)
+         Sort Key: em.id, (((en.tipo || ':'::text) || en.nombre))
+         Presorted Key: em.id
+         Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+         Buffers: shared hit=43
+         ->  Nested Loop (actual time=0.054..0.071 rows=6 loops=1)
+               Buffers: shared hit=43
+               ->  Nested Loop (actual time=0.045..0.053 rows=6 loops=1)
+                     Buffers: shared hit=25
+                     ->  Nested Loop (actual time=0.035..0.038 rows=2 loops=1)
+                           Buffers: shared hit=14
+                           ->  Index Only Scan using entity_mentions_pkey on entity_mentions r (actual time=0.027..0.027 rows=2 loops=1)
+                                 Index Cond: (entity_id = (InitPlan 2).col1)
+                                 Heap Fetches: 2
+                                 Buffers: shared hit=8
+                           ->  Index Scan using emails_pkey on emails em (actual time=0.004..0.004 rows=1 loops=2)
+                                 Index Cond: (id = r.email_id)
+                                 Buffers: shared hit=6
+                     ->  Index Only Scan using entity_mentions_email_idx on entity_mentions m (actual time=0.005..0.007 rows=3 loops=2)
+                           Index Cond: (email_id = em.id)
+                           Heap Fetches: 6
+                           Buffers: shared hit=11
+               ->  Index Scan using entities_pkey on entities en (actual time=0.002..0.002 rows=1 loops=6)
+                     Index Cond: (id = m.entity_id)
+                     Buffers: shared hit=18
+   SubPlan 1
+     ->  Aggregate (actual time=0.033..0.033 rows=1 loops=2)
+           Buffers: shared hit=12
+           ->  Nested Loop (actual time=0.031..0.031 rows=0 loops=2)
+                 Buffers: shared hit=12
+                 ->  Nested Loop (actual time=0.016..0.017 rows=1 loops=2)
+                       Buffers: shared hit=12
+                       ->  Limit (actual time=0.012..0.012 rows=1 loops=2)
+                             Buffers: shared hit=6
+                             ->  Incremental Sort (actual time=0.011..0.011 rows=1 loops=2)
+                                   Sort Key: x.created_at DESC, x.id DESC
+                                   Presorted Key: x.created_at
+                                   Full-sort Groups: 2  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+                                   Buffers: shared hit=6
+                                   ->  Index Scan using extractions_email_idx on extractions x (actual time=0.007..0.007 rows=1 loops=2)
+                                         Index Cond: (email_id = em.id)
+                                         Filter: (validation_status = ANY ('{valid,partial}'::text[]))
+                                         Buffers: shared hit=6
+                       ->  Index Only Scan using emails_pkey on emails e (actual time=0.004..0.004 rows=1 loops=2)
+                             Index Cond: (id = em.id)
+                             Heap Fetches: 2
+                             Buffers: shared hit=6
+                 ->  Function Scan on jsonb_array_elements m_1 (actual time=0.008..0.008 rows=0 loops=2)
+                       Filter: ((value ->> 'tipo'::text) = 'total'::text)
+ Planning:
+   Buffers: shared hit=60
+ Planning Time: 1.027 ms
+ Execution Time: 0.295 ms
+(60 rows)
+
+=== Borrado en cascada y refresco de aristas
+Timing is on.
+DELETE 1
+Time: 19.521 ms
+REFRESH MATERIALIZED VIEW
+Time: 3400.399 ms (00:03.400)
+REFRESH MATERIALIZED VIEW
+Time: 126.885 ms
+Timing is off.
+       caso        |  r   
+-------------------+------
+ cascada menciones | PASS
+(1 row)

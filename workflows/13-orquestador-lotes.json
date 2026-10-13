@@ -1,0 +1,469 @@
+{
+  "id": "mhOrquestaLote13",
+  "name": "13 Orquestador de lotes",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "13a00000-0000-4000-8000-000000000001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -440
+      ],
+      "parameters": {
+        "width": 1180,
+        "height": 400,
+        "content": "## 13 Orquestador de lotes (#65)\nCada 15 minutos toma el lease `orquestador_lotes` (`mail.try_lease`, 20 min) y ejecuta las fases de **Config** en orden: **09 Antivirus** y después **10 Extraer contenido**; 11 y 12 se añaden a `fases` cuando existan. Si otra ejecución tiene el lease, termina sin hacer nada.\n- Cada fase pide a su workflow rondas de `lote` adjuntos hasta `max` por ejecución (09: rondas de 50 hasta 200; 10: 50 documentos). Para antes si no queda trabajo o si una ronda no reduce lo pendiente (todo falló y volvió atrás, 09 espera a un antivirus caído o Tika no responde: `tika_no_disponible`).\n- **Tika caído no para el lote:** 10 no reserva nada (o devuelve a `clean` sin gastar el intento lo que no pudo extraer) y 13 cierra el lote como siempre.\n- **Presupuesto de 12 min:** pasado ese tiempo no empieza ninguna ronda más (tampoco de las fases siguientes); lo pendiente queda para el siguiente lote. La ronda en curso termina: el lease de 20 min la cubre.\n- Al final guarda en `mail.batch_runs` `last_finished` y `last_stats` (por fase: rondas, pedidos, motivo de parada, pendientes y, en 09, los veredictos del lote) y suelta el lease, solo si sigue siendo de esta ejecución.\nPublicarlo activa el schedule; sin el perfil `av`, 09 anotaría el antivirus caído y avisaría cada hora. Por eso bootstrap.ps1 solo lo publica si clamav-rest responde (scripts/publicar-orquestador.ps1), y solo publica 10 si Tika responde (scripts/publicar-extraccion.ps1). Plan: docs/plan-adjuntos-ia.md, sección 8.1."
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000002",
+      "name": "Cada 15 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000003",
+      "name": "Ejecutar ahora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000004",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Ajustes de 13 (plan, sección 8.1). Las fases corren en orden: 09 y después 10; 11 y 12 se añaden aquí cuando existan.\n// desde/hacia: la transición que reserva el claim de la fase (para contar lo pendiente). excluir_motivo: los \"desde\" con\n// ese status_reason no cuentan (10 deja en clean/pending_ocr lo que es para el OCR, y claim_extraction no lo reserva).\nreturn [{\n  json: {\n    lease: 'orquestador_lotes',\n    // Más que el presupuesto más una ronda: una ejecución viva no pierde el lease.\n    lease_min: 20,\n    // Pasado este tiempo no se empieza ninguna ronda más; lo pendiente queda para el siguiente lote.\n    presupuesto_min: 12,\n    fases: [\n      { fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 },\n      { fase: '10', workflow: 'mhExtraerConte10', desde: 'clean', hacia: 'extracting', excluir_motivo: 'pending_ocr', lote: 50, max: 50 },\n    ],\n  },\n}];"
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000005",
+      "name": "Tomar lease",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        100
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- try_lease (001) devuelve false si otra ejecución tiene el lease vigente. inicio es el now() de esta transacción, el\n-- mismo last_started que acaba de escribir try_lease: identifica a esta ejecución al cerrar el lote.\nSELECT mail.try_lease($1::jsonb->>'lease', ($1::jsonb->>'lease_min')::int) AS tomado, now()::text AS inicio;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ lease: $json.lease, lease_min: $json.lease_min }) }}"
+        }
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000006",
+      "name": "¿Lease tomado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e0000013-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.tomado === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000007",
+      "name": "Preparar lote",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Estado del lote, que viaja por el bucle en lote13.\nconst cfg = $('Config').first().json;\nreturn [{\n  json: {\n    lote13: {\n      lease: cfg.lease, inicio: $json.inicio, t0: Date.now(), presupuesto_ms: cfg.presupuesto_min * 60000,\n      fases: cfg.fases, fase: 0, stats: {},\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000008",
+      "name": "Contar trabajo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Lo que reservaría el claim de la fase actual (también lo atascado en \"hacia\" más de 30 min) y si 09 está esperando a\n-- un antivirus caído (mail.av_service, 004). Devuelve lote13 para no perder el estado del bucle.\nWITH e AS (SELECT $1::jsonb AS lote13),\n     f AS (SELECT lote13->'fases'->((lote13->>'fase')::int) AS fase FROM e)\nSELECT e.lote13,\n       (SELECT count(*) FROM mail.attachments a, f\n         WHERE (a.status = f.fase->>'desde'\n                AND (f.fase->>'excluir_motivo' IS NULL OR a.status_reason IS DISTINCT FROM f.fase->>'excluir_motivo'))\n            OR (a.status = f.fase->>'hacia' AND a.updated_at < now() - interval '30 minutes'))::int AS disponibles,\n       coalesce((SELECT s.down_since IS NOT NULL AND s.retry_after > now() FROM mail.av_service s), false) AS antivirus_en_espera\n  FROM e;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.lote13) }}"
+        }
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000009",
+      "name": "Decidir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Siguiente paso del lote. Una fase para por presupuesto (no se empieza otra ronda), limite_fase (ya pidió max),\n// sin_trabajo, o sin_avance / antivirus_en_espera / tika_no_disponible (la última ronda no redujo lo pendiente). Lo que\n// queda lo toma el siguiente lote.\nconst l = JSON.parse(JSON.stringify($json.lote13));\nconst disponibles = Number($json.disponibles);\nconst fase = l.fases[l.fase];\nconst st = (l.stats[fase.fase] ??= { rondas: 0, pedidos: 0, pendientes_al_empezar: disponibles });\nlet motivo = null;\nif (Date.now() - l.t0 >= l.presupuesto_ms) motivo = 'presupuesto';\nelse if (st.rondas > 0 && disponibles >= st.antes) {\n  motivo = fase.fase === '09' && $json.antivirus_en_espera === true ? 'antivirus_en_espera'\n    : st.tika === 'no' ? 'tika_no_disponible' : 'sin_avance';\n} else if (st.pedidos >= fase.max) motivo = 'limite_fase';\nelse if (disponibles === 0) motivo = 'sin_trabajo';\n\nif (!motivo) {\n  const lote = Math.min(fase.lote, fase.max - st.pedidos, disponibles);\n  st.rondas += 1;\n  st.pedidos += lote;\n  st.antes = disponibles;\n  return [{ json: { accion: 'ejecutar', workflow: fase.workflow, lote, lote13: l } }];\n}\ndelete st.antes;\ndelete st.tika;\nObject.assign(st, { motivo, pendientes: disponibles });\nif (motivo === 'presupuesto') {\n  for (const f of l.fases.slice(l.fase + 1)) l.stats[f.fase] = { rondas: 0, pedidos: 0, motivo: 'presupuesto' };\n  return [{ json: { accion: 'cerrar', lote13: l } }];\n}\nl.fase += 1;\nreturn [{ json: { accion: l.fase < l.fases.length ? 'contar' : 'cerrar', lote13: l } }];"
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000010",
+      "name": "Según la acción",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000013-0000-4000-8000-000000000002",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ejecutar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ejecutar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000013-0000-4000-8000-000000000003",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "contar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "contar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000013-0000-4000-8000-000000000004",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cerrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cerrar"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000011",
+      "name": "Ejecutar fase",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        -200
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $json.workflow }}",
+          "mode": "id"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000012",
+      "name": "Tras la fase",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "// Lo que devuelve la fase no se usa para medir el avance: eso se hace en Contar trabajo. Si la fase falló, se anota y el\n// bucle sigue (sin avance, la fase para en la siguiente vuelta). Con Tika caído, 10 termina en «Avisar sin Tika» (devuelve\n// {alertado}) sin reservar nada: se anota para que la fase pare como tika_no_disponible.\nconst l = JSON.parse(JSON.stringify($('Decidir').first().json.lote13));\nconst st = l.stats[l.fases[l.fase].fase];\nconst salida = $input.all().map((i) => i.json ?? {});\nconst error = salida.map((j) => j.error).find(Boolean);\nif (error) st.error = String(error.message ?? error).slice(0, 300);\nif (l.fases[l.fase].fase === '10') st.tika = salida.some((j) => 'alertado' in j) ? 'no' : 'si';\nreturn [{ json: { lote13: l } }];"
+      }
+    },
+    {
+      "id": "13a00000-0000-4000-8000-000000000013",
+      "name": "Cerrar lote",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1920,
+        200
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Guarda los contadores del lote y suelta el lease, solo si sigue siendo de esta ejecución (last_started = inicio): si\n-- otra lo tomó tras caducar, no se pisa. Veredictos de 09 en este lote: escaneados desde el inicio (dedupe_24h incluido),\n-- los que quedaron en error y los que vuelven a pending para reintentar.\nWITH e AS (SELECT $1::jsonb AS l, ($1::jsonb->>'inicio')::timestamptz AS inicio),\n     v AS (\n       SELECT coalesce(jsonb_object_agg(x.status, x.n), '{}'::jsonb) AS veredictos\n         FROM (SELECT a.status, count(*)::int AS n\n                 FROM mail.attachments a, e\n                WHERE a.updated_at >= e.inicio\n                  AND (a.av_scanned_at >= e.inicio OR a.status_reason = 'dedupe_24h' OR a.status = 'error'\n                       OR (a.status = 'pending' AND a.last_error IS NOT NULL))\n                GROUP BY a.status) x)\nUPDATE mail.batch_runs b\n   SET last_finished = now(),\n       lease_until   = now(),\n       last_stats    = jsonb_build_object(\n           'inicio', e.inicio,\n           'duracion_s', round(extract(epoch FROM now() - e.inicio))::int,\n           'fases', CASE WHEN e.l->'stats' ? '09' THEN jsonb_set(e.l->'stats', '{09,veredictos}', v.veredictos)\n                         ELSE e.l->'stats' END)\n  FROM e, v\n WHERE b.name = e.l->>'lease' AND b.last_started = e.inicio\nRETURNING b.name, b.last_finished, b.last_stats;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.lote13) }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada 15 minutos": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar ahora": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Tomar lease",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomar lease": {
+      "main": [
+        [
+          {
+            "node": "¿Lease tomado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Lease tomado?": {
+      "main": [
+        [
+          {
+            "node": "Preparar lote",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Preparar lote": {
+      "main": [
+        [
+          {
+            "node": "Contar trabajo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contar trabajo": {
+      "main": [
+        [
+          {
+            "node": "Decidir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decidir": {
+      "main": [
+        [
+          {
+            "node": "Según la acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Según la acción": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar fase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Contar trabajo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cerrar lote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar fase": {
+      "main": [
+        [
+          {
+            "node": "Tras la fase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tras la fase": {
+      "main": [
+        [
+          {
+            "node": "Contar trabajo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

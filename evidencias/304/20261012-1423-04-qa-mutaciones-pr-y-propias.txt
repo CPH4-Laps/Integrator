@@ -1,0 +1,72 @@
+# Evidencia issue #304 paso 04
+# Comando: CP-74-01 pasos 4 y 5: mutaciones del PR y 19 de QA
+# Fecha: 2026-10-12 14:23:03 -05:00
+# Rama: qa/74-evidencias  Commit: f64969b
+# Secretos y correos fuera de example.* enmascarados.
+
+> node scripts/fake-mail/probar-verificar-evaluacion.js   (8 mutaciones del PR)
+
+OK    el conjunto versionado pasa el verificador (exit 0)
+OK    detecta: cita de un monto que no está en el correo (exit 1)
+        - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+OK    detecta: categoría fuera del enum de ext-v2 (exit 1)
+        - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+OK    detecta: remitente con dominio real (exit 1)
+        - las 45 direcciones de correo son de example.test
+OK    detecta: número de tarjeta en grupos que pasa Luhn (exit 1)
+        - ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+OK    detecta: celular colombiano en el cuerpo (exit 1)
+        - las secuencias de 8 o más dígitos son cuentas ficticias (empiezan por 0000) o fechas AAAAMMDD
+        - no hay números de celular colombianos
+OK    detecta: marca real en el asunto (exit 1)
+        - no aparece ninguna de 36 marcas o entidades reales frecuentes en Colombia
+OK    detecta: 39 correos (exit 1)
+        - hay 40 correos (39)
+OK    detecta: identificador repetido (exit 1)
+        - los identificadores no se repiten
+
+Resultado: ok (8 mutaciones)
+
+
+> node qa74-mutaciones.js .   (19 mutaciones propias de QA, script fuera del repo; copias en una carpeta temporal)
+
+DETECTA    tarjeta con guiones 4111-1111-1111-1111 en el cuerpo (exit 1)
+             - ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+NO DETECTA tarjeta con puntos 4111.1111.1111.1111 en el cuerpo (exit 1)
+DETECTA    tarjeta de prueba en el texto de un adjunto (exit 1)
+             - factura_cop_pdf_digital: 3 correo(s) que de verdad lo son
+             - ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+NO DETECTA cuenta destinataria con dominio real (correo.cuenta) (exit 1)
+DETECTA    dirección real en mayúsculas en el cuerpo (exit 1)
+             - las 46 direcciones de correo son de example.test
+DETECTA    enlace a un dominio real (exit 1)
+             - los 5 enlaces apuntan a example.test
+DETECTA    enlace a un subdominio engañoso de example.test.com (exit 1)
+             - los 5 enlaces apuntan a example.test
+DETECTA    dirección en example.test.com (dominio real) (exit 1)
+             - las 46 direcciones de correo son de example.test
+DETECTA    remitente con nombre de persona sin Fake (exit 1)
+             - cada remitente es una entidad o persona inventada (Fake, Ficticio/a o Ejemplo en el nombre)
+DETECTA    cédula de 10 dígitos en el cuerpo (exit 1)
+             - las secuencias de 8 o más dígitos son cuentas ficticias (empiezan por 0000) o fechas AAAAMMDD
+DETECTA    celular con +57 y espacios (exit 1)
+             - no hay números de celular colombianos
+DETECTA    marca real en el texto de un adjunto (exit 1)
+             - no aparece ninguna de 36 marcas o entidades reales frecuentes en Colombia
+DETECTA    valor distinto de valor_decimal (exit 1)
+             - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+DETECTA    formato anotado que no es el de la cita (exit 1)
+             - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+DETECTA    fecha ISO que la cita no contiene (exit 1)
+             - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+NO DETECTA sin señales en un phishing (campo borrado) (exit 1)
+DETECTA    ningún correo cubre texto_oculto (exit 1)
+             - cada tipo pedido en el criterio 1 tiene al menos un correo
+DETECTA    sha256 de un adjunto alterado (exit 1)
+             - el sha256 y el tamaño de cada adjunto en disco coinciden con conjunto.json
+DETECTA    moneda fuera del enum (exit 1)
+             - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+
+19 mutaciones de QA; sin detectar por una comprobación específica: 3
+
+Nota: 'sin señales en un phishing' sale con exit 1 por una excepción (TypeError en verificar-evaluacion.js:124), no por una comprobación.

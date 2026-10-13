@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Levanta el stack, aplica las migraciones SQL pendientes, crea en n8n las credenciales de Postgres y del
-  servidor MCP, e importa los workflows.
+  servidor MCP, importa los workflows y, si el pipeline de adjuntos esta completo, activa el modo estricto de
+  reenvio (scripts/modo-estricto.ps1).
 
 .DESCRIPTION
   Es idempotente: reimportar sobrescribe las credenciales y workflows con el mismo id.
@@ -18,7 +19,8 @@ param([switch]$WithAI, [switch]$SkipWorkflows)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 # Workflows que solo usan credenciales creadas por este script, así que pueden publicarse ya.
-$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAntivirusAdj09'
+$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09',
+                  'mhRetencionAdj14'
 Set-Location $root
 
 if (-not (Test-Path '.env')) { throw "Falta .env. Ejecuta primero: .\scripts\new-env.ps1" }
@@ -101,12 +103,20 @@ if (-not $SkipWorkflows) {
     foreach ($id in $autoPublishIds) {
         Invoke-Docker compose exec -T n8n n8n publish:workflow --id=$id
     }
+    # Modo estricto de reenvio (#225): solo se activa si 01 descarga adjuntos, 02 llama a 08 y 08 y 09 estan
+    # publicados; si falta algo, lo dice y sigue. Nunca lo desactiva.
+    & (Join-Path $PSScriptRoot 'modo-estricto.ps1') -Activar -SiProcede
+    # 10 (#60) es la fase de extraccion de 13: solo se publica si tika responde; si no, avisa y sigue.
+    & (Join-Path $PSScriptRoot 'publicar-extraccion.ps1')
+    # 13 (#65) llama a 09 y 10 cada 15 min: solo se publica si clamav-rest responde; si no, avisa y sigue.
+    & (Join-Path $PSScriptRoot 'publicar-orquestador.ps1')
     Invoke-Docker compose restart n8n
 }
 
 if ($WithAI) {
     $model = if ($cfg['OLLAMA_MODEL']) { $cfg['OLLAMA_MODEL'] } else { 'qwen3.5:4b' }
-    Invoke-Docker compose exec -T ollama ollama pull $model
+    # ollama no tiene salida a Internet (#81): el script se la da solo durante la descarga.
+    & (Join-Path $PSScriptRoot 'descargar-modelo.ps1') -Modelo $model
 }
 
 Write-Host ''

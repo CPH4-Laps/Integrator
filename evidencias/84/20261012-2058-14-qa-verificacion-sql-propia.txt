@@ -1,0 +1,96 @@
+# QA 4 - HU #84
+# Comando: docker run mailhub-postgres:17-pgvector0.8.7 --network none --tmpfs; scripts/migrate.ps1 -Container (dos veces); psql -f qa406-verif.sql (consultas propias de QA con datos fake example.test)
+# Entorno: arbol integrado: develop 716674d + PR #406 en 7c43c477b1332e162b28cf1a32d83f813e528d1b (incluye #381) mezclado en local, sin commit ni push; migraciones 001-006, 003 y 010
+# Windows PowerShell 5.1, Docker Desktop (Compose v2.34), Node; stack real no tocado; solo datos fake example.test
+
+Contenedor mailhub-prueba-qa406-718560 (mailhub-postgres:17-pgvector0.8.7, --network none, tmpfs), arbol integrado origin/develop 716674d + feat/84 7c43c47
+
+migrate.ps1 (base nueva):
+Migraciones pendientes: 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 010-aviso-reenvios-retenidos
+Aplicada 001-adjuntos
+Aplicada 002-extracciones
+Aplicada 003-trozos-pgvector
+Aplicada 004-antivirus-reenvios
+Aplicada 005-modo-estricto-reenvios
+Aplicada 006-extraccion-tika
+Aplicada 010-aviso-reenvios-retenidos
+
+migrate.ps1 otra vez:
+Migraciones: ninguna pendiente (7 aplicadas).
+
+Verificacion SQL propia (qa406-verif.sql):
+ estructura account=text, received_at=timestamp with time zone, embedding=halfvec(1024), tsv=tsvector(generada)
+
+ indice mail.chunks_embedding_hnsw am=hnsw opclass=halfvec_cosine_ops
+ indice mail.chunks_tsv_idx am=gin opclass=tsvector_ops
+
+ tsv usa to_tsvector('mail.es_unaccent'::regconfig, content)
+
+ es_unaccent mapea word -> unaccent,spanish_stem
+
+ migraciones 001-adjuntos,002-extracciones,003-trozos-pgvector,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,010-aviso-reenvios-retenidos
+
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+SET
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+RESET
+ trigger true
+
+ busqueda FACTURACIÓN -> 0,1
+ busqueda facturacion -> 0,1
+ busqueda facturaciones -> -
+ busqueda facturación -> 0,1
+
+SET
+INSERT 0 0
+RESET
+ duplicado on_conflict filas_body0=1
+
+SET
+esperado ERROR duplicate key (insert sin ON CONFLICT):
+psql:/tmp/v.sql:63: ERROR:  duplicate key value violates unique constraint "chunks_email_id_source_attachment_id_chunk_index_model_key"
+DETAIL:  Key (email_id, source, attachment_id, chunk_index, model)=(1, body, null, 0, qwen3-embedding:0.6b) already exists.
+INSERT 0 1
+esperado ERROR adjunto de otro correo:
+esperado ERROR dimension distinta de 1024:
+psql:/tmp/v.sql:71: ERROR:  chunks: el adjunto 1 no es del correo 1
+CONTEXT:  PL/pgSQL function chunks_fill() line 9 at RAISE
+psql:/tmp/v.sql:74: ERROR:  expected 1024 dimensions, not 3
+esperado ERROR contenido de mas de 8000:
+psql:/tmp/v.sql:77: NOTICE:  word is too long to be indexed
+DETAIL:  Words longer than 2047 characters are ignored.
+psql:/tmp/v.sql:77: ERROR:  new row for relation "chunks" violates check constraint "chunks_content_check"
+DETAIL:  Failing row contains (8, 1, null, qa406@example.test, 2026-10-01 10:00:00+00, body, 10, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..., 6ee9494a9027b9a16e91218594b26ddd379b65f9e6d1739877be658bf2cc6f1e, [0.099975586,0.099975586,0.099975586,0.099975586,0.099975586,0.0..., m, , 2026-10-13 01:52:21.116372+00).
+esperado ERROR permission denied (UPDATE de mail_app):
+psql:/tmp/v.sql:79: ERROR:  permission denied for table chunks
+RESET
+SET
+esperado ERROR permission denied (SELECT de mail_reader):
+psql:/tmp/v.sql:85: ERROR:  permission denied for table chunks
+esperado ERROR permission denied (SELECT de una columna):
+psql:/tmp/v.sql:87: ERROR:  permission denied for table chunks
+esperado ERROR permission denied (INSERT de mail_reader):
+psql:/tmp/v.sql:90: ERROR:  permission denied for table chunks
+esperado ERROR permission denied (funcion del trigger):
+psql:/tmp/v.sql:92: ERROR:  permission denied for function chunks_fill
+RESET
+ privilegios mail_reader false,false mail_app select,insert,delete,update=true,true,true,false
+
+SET
+ Limit
+   ->  Index Scan using chunks_embedding_hnsw on chunks
+         Order By: (embedding <=> '[0.099975586 x 1024]'::halfvec)
+
+ Bitmap Heap Scan on chunks
+   Recheck Cond: (tsv @@ '''facturacion'''::tsquery)
+   ->  Bitmap Index Scan on chunks_tsv_idx
+         Index Cond: (tsv @@ '''facturacion'''::tsquery)
+
+RESET
+DELETE 1
+ cascada trozos restantes=0
+

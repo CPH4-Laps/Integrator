@@ -1,0 +1,74 @@
+# Evidencia issue #305 paso 02
+# Comando: PR #407 @ 175e227: 14 mutaciones propias de QA (node evidencias/305/...-04-qa-mutaciones-script.js .)
+# Fecha: 2026-10-12 20:26:55 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: f4d7cb6
+# Secretos y correos fuera de example.* enmascarados.
+
+OK    (a) tarjeta con puntos en el cuerpo de EV09: exit 1
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+            - EV09 correo.cuerpo: 4111.1111.1111.1111
+OK    (a2) tarjeta con barras en el asunto de EV10: exit 1
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+            - EV10 correo.asunto: 4111/1111/1111/1111
+OK    (a3) tarjeta con puntos en la descripcion de nivel superior: exit 1
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+            - conjunto descripcion: 5500.0000.0000.0004
+OK    (b) correo.cuenta real en EV02: exit 1
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO las 48 direcciones de correo son de example.test
+            - EV02 correo.cuenta: [correo-oculto]
+OK    (b2) direccion real en esperado.montos_prohibidos de EV34: exit 1
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            - EV34: falta o no es válido esperado.montos_prohibidos
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO las 48 direcciones de correo son de example.test
+            - EV34 esperado.montos_prohibidos[1]: [correo-oculto]
+OK    (b3) direccion real en la descripcion de nivel superior: exit 1
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO las 48 direcciones de correo son de example.test
+            - conjunto descripcion: [correo-oculto]
+OK    (b4) direccion real en esperado.fechas[0].cita de EV09: exit 1
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+            - EV09: la cita de la fecha 2026-10-31 no es literal en cuerpo
+            38 montos y 28 fechas anotados; 10 correos con señales de riesgo esperadas
+        FALLO las 48 direcciones de correo son de example.test
+            - EV09 esperado.fechas[0].cita: [correo-oculto]
+OK    (c) sin esperado.senales en EV29: exit 1
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            - EV29: falta o no es válido esperado.senales
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+OK    (c2) esperado como texto en EV05: exit 1
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            - EV05: falta o no es válido esperado
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+OK    (c3) esperado.senales como texto en EV12: exit 1
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            - EV12: falta o no es válido esperado.senales
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+OK    (c4) esperado null en EV07: exit 1
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            - EV07: falta o no es válido esperado
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+OK    (c5) caso sin correo (EV20): exit 1
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            - EV20: falta o no es válido correo
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+OK    (c6) casos no es un array: exit 1
+        FALLO manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            - conjunto.casos no es una lista
+        FALLO conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+        FALLO hay 40 correos (0)
+        FALLO cada tipo pedido en el criterio 1 tiene al menos un correo
+            - factura_cop_pdf_digital
+            - factura_cop_pdf_escaneado
+            - factura_usd_pdf_digital
+        FALLO aparece el formato es-CO (0 montos)
+        FALLO aparece el formato en (0 montos)
+        FALLO aparece el formato sin_separadores (0 montos)
+OK    (n) copia sin cambios por --conjunto (control, sin falsos positivos): exit 0
+
+Resultado: ok (14 mutaciones de QA)

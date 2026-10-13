@@ -1,0 +1,86 @@
+# QA #230 (#56): modo estricto (005) frente a develop, en Postgres efimeros sin red
+Rama feat/56-orquestacion-adjuntos en d3e311c48b77dc0dcfb9a1e2aed0bb3eff893e85; develop (origin) en 188b85314c8980a397ecd9e9e350ac74185f2f2d. Datos fake example.test; 09 simulado con finish_attachment.
+
+## Preparacion: develop (001, 002, 004, 006) y develop + 005 aplicada despues de la 006
+ok    Postgres efimero mailhub-prueba-qa230-57e54d-dev (postgres:17-alpine, --network none) con sql/init.sql
+ok    Postgres efimero mailhub-prueba-qa230-57e54d-005 (postgres:17-alpine, --network none) con sql/init.sql
+ok    develop: migrate.ps1 aplica 001, 002, 004 y 006: Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 006-extraccion-tika / Aplicada 001-adjuntos / Aplicada 002-extracciones / Aplicada 004-antivirus-reenvios / Aplicada 006-extraccion-tika
+ok    develop+005: primero develop (001, 002, 004, 006), como el stack real hoy
+ok    develop+005: migrate.ps1 aplica la 005 despues de la 006: Aplicada 005-modo-estricto-reenvios
+ok    schema_migrations: 001, 002, 004, 005 y 006
+ok    CP-56-02 paso 1: mail.settings con attachments_pipeline = off y timeout 60: attachments_pipeline=off 20:27:56.197185+00 attachments_pipeline_timeout_min=60 20:27:56.197185+00
+
+## CP-56-06 paso 5: migrate.ps1 otra vez sobre una base que ya tiene la 005
+ok    segunda ejecucion: no aplica nada y mail.settings queda igual (valores y updated_at): Migraciones: ninguna pendiente (5 aplicadas).
+
+## CP-56-08 paso 4: permisos antes y despues de la 005
+      mail_reader: objetos nuevos de la 005: F.mail.attachments_incomplete(bigint)=-, T.attachment_parts=, T.settings=; cambios en objetos previos: ninguno
+ok    mail_reader: no gana ningun privilegio (ni en objetos previos ni en los nuevos)
+      mail_app: objetos nuevos de la 005: F.mail.attachments_incomplete(bigint)=X, T.attachment_parts=SIU, T.settings=S; cambios en objetos previos: ninguno
+ok    mail_app: solo gana SELECT en settings, SELECT/INSERT/UPDATE en attachment_parts y EXECUTE en attachments_incomplete
+      PUBLIC: objetos nuevos de la 005: F.mail.attachments_incomplete(bigint)=-, T.attachment_parts=, T.settings=; cambios en objetos previos: ninguno
+ok    PUBLIC: no gana ningun privilegio (ni en objetos previos ni en los nuevos)
+ok    mail_app puede leer mail.settings
+ok    mail_app: UPDATE en mail.settings -> permission denied
+ok    mail_app: INSERT en mail.settings -> permission denied
+ok    mail_app: DELETE en mail.settings -> permission denied
+ok    mail_reader: SELECT * FROM mail.settings; -> permission denied
+ok    mail_reader: SELECT * FROM mail.attachment_parts; -> permission denied
+ok    mail_reader: SELECT mail.attachments_incomplete(1); -> permission denied
+
+## CP-56-02: modo apagado frente a develop (004), mismos datos en las dos bases
+ok    paso 3: develop y develop+005 (apagado) reclaman A, B y C con el mismo JSON byte a byte; D retenido en las dos: reclamadas 1,2,3; JSON de 1324 caracteres
+ok    paso 4: A con 2 horas se reclama igual y no se bloquea: reclamadas 1
+ok    paso 5: 0 alertas adjuntos_sin_procesar con el modo apagado
+      mailhub-prueba-qa230-57e54d-dev retirado
+
+## CP-56-03: modo activo, el forward espera a que 08 registre todo y 09 lo limpie
+ok    paso 1: sin filas, B2 se reclama y A2 no: reclamadas 6
+ok    paso 2: parts = 2 y una fila -> attachments_incomplete = true y A2 retenido: incomplete t
+ok    paso 3: las dos partes registradas pero pending -> A2 sigue retenido (regla de la 004)
+ok    paso 4: con todo limpio se reclama A2 una vez, con el mismo JSON que la 004 (columnas y claves de email): id,provider,account,action,payload,email | email: body_text,from_addr,from_name,id,internet_message_id,labels,message_id,received_at,subject,thread_id,to_addrs
+ok    paso 5: otra vuelta no reclama nada (A2 running, 1 intento)
+
+## CP-56-04 y CP-56-06 paso 3: bloqueo al pasar el tiempo maximo, una alerta por correo
+ok    paso 1: a los 59 min los dos forward siguen pending, sin reclamar y sin alerta
+ok    paso 2: a los 61 min los dos quedan error, attempts 99 y el mensaje del modo estricto: error|99|bloqueado: adjuntos sin procesar (modo estricto) / error|99|bloqueado: adjuntos sin procesar (modo estricto)
+ok    paso 3: una alerta por correo (no por forward), con el asunto y el tiempo maximo: Reenvío BLOQUEADO: los adjuntos de "QA230 A3-dos-forward" no se registraron en 60 min. No se reenvía sin escanear: revisa 02 y 08.
+ok    paso 5: E3 (error con 1 intento, en reintento) tambien se bloquea con su alerta: error|99|bloqueado: adjuntos sin procesar (modo estricto)
+ok    paso 4 y CP-56-06 paso 3: 5 vueltas mas de claim_actions, ninguna alerta nueva y nada reclamado
+ok    paso 4: con los adjuntos ya registrados y limpios, los forward bloqueados no se reclaman nunca
+ok    paso 6: modo-estricto.ps1 -TimeoutMin 5 -> bloqueado a los 6 min y no a los 4: Modo estricto de reenvio: on (bloqueo tras 5 min esperando a 08)
+ok    vuelta a 60 min: Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+
+## CP-56-05: matriz de estados con el modo activo (08 registra, 03 crea el forward, 09 decide)
+ok    paso 1: solo se reclama M9 (todo clean); M5 y M7 bloqueados por antivirus (004); el resto retenido: M1-sin-filas=pending; M2-parcial=pending; M3-pending=pending; M4-unscannable=pending; M5-infected=bloqueado-av; M6-error=pending; M7-clean-infected=bloqueado-av; M8-clean-pending=pending; M9-todo-clean=RECLAMADO
+ok    paso 2: dos sesiones a la vez (claim_actions(3) y 3 s con la transaccion abierta) se reparten las 6 acciones limpias, 3 y 3, sin repetir ninguna (SKIP LOCKED) y sin ninguna retenida: sesion 1: 21,22,23; sesion 2: 24,25,26
+ok    paso 3: pasado el tiempo maximo, M1 (sin filas) y M2 (parcial) se bloquean con alerta; los registrados sin veredicto limpio siguen esperando y no salen: M1-sin-filas=bloqueado-estricto/alertas 1; M2-parcial=bloqueado-estricto/alertas 1; M3-pending=pending/alertas 0; M4-unscannable=pending/alertas 0; M5-infected=bloqueado-av/alertas 0; M6-error=pending/alertas 0; M7-clean-infected=bloqueado-av/alertas 0; M8-clean-pending=pending/alertas 0; M9-todo-clean=running/alertas 0
+
+## CP-56-06 paso 2: register_attachments idempotente
+ok    dos llamadas iguales y una tercera con parts menor: sin duplicados, inserted 0 en las repeticiones y expected conserva el maximo: {"alerts": 0, "email_id": 26, "inserted": 2} | {"alerts": 0, "email_id": 26, "inserted": 0} | {"alerts": 0, "email_id": 26, "inserted": 0} | 2 filas, expected 2
+
+## CP-56-06 paso 4: modo-estricto.ps1 -Activar dos veces y -SiProcede con el pipeline roto
+      (simulacion de n8n: public.workflow_entity minima con 08 y 09 publicados; 01 y 02 son los de la rama)
+ok    -Activar dos veces: on y sin errores: Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08) || Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+ok    -Activar -SiProcede con 09 sin publicar estando activo: avisa y no lo desactiva: Modo estricto sin activar. Falta: mhAntivirusAdj09 no esta publicado en n8n. ADVERTENCIA: El modo estricto ya estaba activo: los reenvios con adjuntos que 08 no registre se bloquearan. Si no es lo que quieres: scripts\modo-estricto.ps1 -Desactivar Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+      estado: Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+
+## CP-56-07 paso 4: forward insertado a mano en una cuenta m365 (defensa en profundidad)
+OBS   claim_actions reclama el forward manual de m365 sin adjuntos: SI; el de m365 con un PDF pending: no (retenido por la 004). La unica barrera para M365 es 03 (no crea forward); ni claim_actions ni 04 miran accounts.kind.
+
+## CP-56-08 paso 5: -Desactivar vuelve a la 004
+ok    off: el forward de 2 h de un correo con adjuntos sin filas se reclama como en la 004, sin alerta: Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+
+## CP-48-09: la bateria de CP-48-08 con la 005, en los dos modos
+ok    paso 2 (apagado): como CP-48-08: antes de 09 se reclaman C, D y las 5 otras acciones (7); tras 09 sale A y B queda bloqueado por antivirus: antes 7, despues 30
+ok    paso 3 (activo): C retenido y, pasado el tiempo maximo, bloqueado con alerta; A sale tras quedar clean; B bloqueado por antivirus; D sale: antes 6 (sin C), C: error|99|bloqueado: adjuntos sin procesar (modo estricto)
+ok    paso 4 (apagado otra vez): vuelve el comportamiento de la 004 (C sin filas se reclama)
+
+## CP-48-10: invariante sobre el estado final de esta bateria
+ok    paso 1: ningun forward reclamado con adjuntos infected, pending, scanning, unscannable, blocked, error ni skipped: filas 0 
+ok    paso 3: los forward reclamados de correos con adjuntos y sin filas son solo los del modo apagado (excepcion documentada de la 004); ninguno con el modo activo: QA230 A-sin-filas, QA230 D8-sin-filas-2h, QA230 OFF-C-sin-filas, QA230 VUELTA-C-sin-filas
+
+## Limpieza
+ok    sin contenedores mailhub-prueba-qa230-57e54d ni sus volumenes
+
+Resultado: ok

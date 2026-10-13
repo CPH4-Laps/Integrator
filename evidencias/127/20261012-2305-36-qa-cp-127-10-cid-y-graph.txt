@@ -1,0 +1,20 @@
+# Evidencia issue #127 paso 36
+# Comando: node %TEMP%\qa310\cp127-10.js <repo> (logica real de 01 y 02 en develop 54d01fd)
+# Fecha: 2026-10-12 23:05:34 -05:00
+# Rama: qa/127-cp10-evidencias  Commit: 54d01fd
+# Secretos y correos fuera de example.* enmascarados.
+
+02 Normalizar: const referencias = [...html.matchAll(/cid:([^"'\s>)]+)/gi)].map((match) => match[1]);
+01 Partes inline: MAX_PARTES = 100; cid = String(p.contentId).trim().replace(/^<(.*)>$/, '$1').slice(0, 500)
+ok    150 cid: únicos sin partes: inline_sin_obtener se limita a 100 (008: CHECK 0..100): 100
+ok    150 cid: y 100 partes de Graph (tope de 01): faltan 50 y el forward sigue retenido: 50
+ok    mayúsculas en el html y <> en contentId: emparejan (0 sin obtener)
+ok    cid: con acentos: empareja
+ok    cid: con %40 en el html y @ en contentId: NO empareja y cuenta como sin obtener (1) -> fail-closed, el forward queda retenido
+ok    cid: solo dentro de un comentario HTML: cuenta como sin obtener -> fail-closed (retención de más, nunca reenvío sin escanear)
+ok    texto con prompt injection: solo cuenta los cid:, no cambia nada más
+ok    hasAttachments true: no se calcula (camino de siempre)
+ok    los 4 nodos HTTP nuevos solo llaman a https://graph.microsoft.com/v1.0/me/messages/ con ids en encodeURIComponent: Graph: lista de adjuntos [correo-oculto]: =https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json.id) }}/attachments?$select=id,name,contentType,size,isInline,contentId&$top=100 | Graph: descargar [correo-oculto]: =https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json._graph_mensaje) }}/attachments/{{ encodeURIComponent($json._graph_parte) }}/$value | Graph: lista de adjuntos [correo-oculto]: =https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json.id) }}/attachments?$select=id,name,contentType,size,isInline,contentId&$top=100 | Graph: descargar [correo-oculto]: =https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json._graph_mensaje) }}/attachments/{{ encodeURIComponent($json._graph_parte) }}/$value
+ok    nodos Code de 01 sin variables de entorno
+
+Resultado: ok

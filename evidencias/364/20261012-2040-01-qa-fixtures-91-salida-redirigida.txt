@@ -1,0 +1,91 @@
+# Evidencia issue #364 paso 01
+# Comando: QA PR #394 / #364 - fixtures-91.ps1 con salida redirigida
+# Fecha: 2026-10-12 20:40:55 -05:00
+# Rama: HEAD  Commit: 3f39859
+# Secretos y correos fuera de example.* enmascarados.
+
+PR #394 (head 3f39859) - node tests/sql/probar-salida-redirigida.js
+Proyecto compose efimero mailhub-prueba-229-fa4e9df7 (postgres:17-alpine en tmpfs y n8n 2.42.6 dormido, sin red)
+## backup.ps1 con la salida redirigida
+ok    archivo: crea la copia
+ok    archivo: el progreso de docker compose va al log y no es un error
+ok    tee: crea la copia
+ok    tee: el progreso de docker compose va al log y no es un error
+ok    variable: crea la copia
+ok    variable: el progreso de docker compose va al log y no es un error
+ok    un error de verdad sigue abortando con la salida redirigida (copia existente)
+ok    no quedan temporales en /tmp del contenedor de Postgres
+## restore.ps1 con la salida redirigida (para y arranca el n8n efimero)
+ok    archivo: restaura
+ok    archivo: el progreso de "compose stop/start n8n" va al log
+ok    el correo fake borrado despues de la copia vuelve a estar
+ok    n8n vuelve a estar en marcha
+ok    tee: restaura y n8n vuelve a estar en marcha
+ok    una copia rota falla con el mensaje de psql en el log
+ok    tras el fallo, la base sigue intacta y n8n en marcha
+ok    no quedan temporales en /tmp del contenedor de Postgres
+## migrate.ps1 con la salida redirigida (con correos: copia previa con backup.ps1)
+ok    archivo: aplica la migracion
+ok    archivo: hace la copia previa
+ok    no quedan temporales en /tmp del contenedor de Postgres
+## fake-mail/eicar.ps1 con la salida redirigida (los archivos se crean solo en el contenedor)
+ok    archivo: genera los archivos
+ok    eicar.com y eicar.zip existen en el contenedor y no quedan temporales
+ok    no quedan temporales mailhub-eicar-* en %TEMP%
+## fake-mail/fixtures-91.ps1 con la salida redirigida (#364; los adjuntos se crean solo en el contenedor)
+ok    archivo: genera los adjuntos
+ok    archivo: el progreso de docker compose cp va al log y no es un error
+ok    archivo: los 8 adjuntos existen en el contenedor
+ok    tee: genera los adjuntos
+ok    tee: el progreso de docker compose cp va al log y no es un error
+ok    tee: los 8 adjuntos existen en el contenedor
+ok    variable: genera los adjuntos
+ok    variable: el progreso de docker compose cp va al log y no es un error
+ok    variable: los 8 adjuntos existen en el contenedor
+ok    no quedan temporales mailhub-fixtures91-* en /tmp del contenedor de n8n
+ok    no quedan temporales mailhub-fixtures91-* en %TEMP%
+ok    un error de verdad sigue abortando con la salida redirigida (contenedor inexistente)
+ok    sin contenedores, volumenes ni redes del proyecto (2 contenedores con docker rm -f -v, 0 volumenes)
+Resultado: ok
+
+Casos propios de QA (ruta -Container, fallo a mitad, destino rechazado)
+Contenedor efimero mailhub-prueba-364-qa-40247a (n8n 2.42.6 dormido, sin red, .n8n-files en tmpfs)
+## PR #394: ruta -Container con las 3 redirecciones y sin redirigir
+ok    archivo: termina bien, sin NativeCommandError
+ok    archivo: los 8 adjuntos existen en el contenedor
+ok    archivo: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    tee: termina bien, sin NativeCommandError
+ok    tee: los 8 adjuntos existen en el contenedor
+ok    tee: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    variable: termina bien, sin NativeCommandError
+ok    variable: los 8 adjuntos existen en el contenedor
+ok    variable: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    directa: termina bien, sin NativeCommandError
+ok    directa: los 8 adjuntos existen en el contenedor
+ok    directa: sin temporales mailhub-fixtures91-* en /tmp del contenedor ni en %TEMP%
+ok    los adjuntos son identicos byte a byte con y sin redireccion (sha256)
+## PR #394: fallo de node a mitad (el destino es un archivo) con la salida redirigida
+ok    archivo: aborta con "Fallo: docker exec ..."
+ok    archivo: el finally limpia /tmp del contenedor y %TEMP% tras el fallo
+ok    tee: aborta con "Fallo: docker exec ..."
+ok    tee: el finally limpia /tmp del contenedor y %TEMP% tras el fallo
+ok    variable: aborta con "Fallo: docker exec ..."
+ok    variable: el finally limpia /tmp del contenedor y %TEMP% tras el fallo
+## PR #394: destino fuera de mail_files
+ok    rechaza /etc/qa antes de llamar a docker
+## Informativo: el script de develop por la ruta -Container (docker cp no escribe progreso en stderr)
+ok    contenedor efimero retirado con docker rm -f -v
+Resultado: ok
+
+Regresion: misma suite con --scripts de develop 716674d (antes del fix)
+FALLO archivo: genera los adjuntos
+FALLO archivo: el progreso de docker compose cp va al log y no es un error
+FALLO archivo: los 8 adjuntos existen en el contenedor
+FALLO tee: genera los adjuntos
+FALLO tee: el progreso de docker compose cp va al log y no es un error
+FALLO tee: los 8 adjuntos existen en el contenedor
+FALLO variable: genera los adjuntos
+FALLO variable: el progreso de docker compose cp va al log y no es un error
+FALLO variable: los 8 adjuntos existen en el contenedor
+FALLO un error de verdad sigue abortando con la salida redirigida (contenedor inexistente)
+Resultado: 10 fallos

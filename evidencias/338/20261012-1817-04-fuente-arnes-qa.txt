@@ -1,0 +1,287 @@
+# Evidencia issue #338 paso 04
+# Comando: Fuente del arnes QA independiente qa-verificar-338.js
+# Fecha: 2026-10-12 18:17:27 -05:00
+# Rama: qa/338-evidencias  Commit: 17e062b
+# Secretos y correos fuera de example.* enmascarados.
+
+#!/usr/bin/env node
+// QA independiente de scripts/fake-mail/verificar.js (#338, PR #346) en un proyecto efimero qa-338-<hex>
+// levantado desde el docker-compose.yml real (perfiles av y tika), sin puertos publicados y con datos fake.
+// Casos adicionales a los del arnes del desarrollador. Limpieza con docker rm -f -v + network rm + volume rm.
+'use strict';
+
+const { execFile } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const RAIZ = 'C:/Code/Davi/qa346';
+const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
+const VERIFICAR = path.join(RAIZ, 'scripts', 'fake-mail', 'verificar.js');
+const PROYECTO = `qa-338-${crypto.randomBytes(3).toString('hex')}`;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-338-'));
+const ENV = path.join(TMP, 'qa.env');
+const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
+const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1` };
+const ID = { w02: 'mhNormalizarGua2', w03: 'mhReglasCorreo03', w08: 'mhAdjGuardar0008', w09: 'mhAntivirusAdj09',
+  w10: 'mhExtraerConte10', w92: 'mhCargaFake00092' };
+const MANIFIESTO = JSON.parse(fs.readFileSync(path.join(RAIZ, 'tests', 'fixtures', 'manifiesto.json'), 'utf8'));
+const SEMILLA = 'mailhub-prueba-firmas';
+const SALIDA = process.argv[2];
+
+let fallos = 0;
+const lineas = [];
+const salidas = [];
+function log(t = '') { const l = String(t).split(TMP).join('<tmp>'); lineas.push(l); console.log(l); }
+function ok(c, texto, detalle) {
+  if (!c) fallos++;
+  log(`${c ? 'ok   ' : 'FALLO'} ${texto}${detalle ? `\n      ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
+}
+function ejecutar(cmd, args, { entrada, tiempo = 0 } = {}) {
+  return new Promise((res) => {
+    const h = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: tiempo, windowsHide: true },
+      (e, so, se) => res({ status: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out: so || '', err: se || '' }));
+    if (entrada !== undefined) h.stdin.end(entrada);
+  });
+}
+const docker = (a, o) => ejecutar('docker', a, o);
+const compose = (a, o) => docker(['compose', '--project-directory', RAIZ, '-f', COMPOSE, '-f', OVERRIDE, '--env-file', ENV,
+  '-p', PROYECTO, '--profile', 'av', '--profile', 'tika', ...a], o);
+async function valor(sql) {
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'qa', '-d', 'qa'], { entrada: sql });
+  if (r.status !== 0) throw new Error(`SQL: ${r.err.trim()}\n${sql}`);
+  return r.out.trim();
+}
+const filas = async (sql) => JSON.parse(await valor(`SELECT coalesce(json_agg(x), '[]') FROM (${sql}) x;`));
+async function nExecute(id) {
+  const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', `--id=${id}`, '--rawOutput'], { tiempo: 900000 });
+  const i = r.out.indexOf('{');
+  let d = null; try { d = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { d = null; }
+  return d?.data?.resultData?.error?.message ?? (d ? null : (r.err || r.out).trim().slice(-600));
+}
+async function verif(...args) {
+  const r = await ejecutar(process.execPath, [VERIFICAR, '--contenedor', C.pg, ...args], { tiempo: 120000 });
+  r.todo = `${r.out}${r.err}`; salidas.push(r.todo); return r;
+}
+const res = (r) => r.todo.split('\n').filter((l) => /^(FALLA|AVISO|Error|Hay adjuntos|adjuntos comparados|\d+ fallo|Todo coincide)/.test(l)).join('\n');
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const msg = (id) => MANIFIESTO.escenarios.find((e) => e.id === id).message_id;
+const escDeMsg = (m) => MANIFIESTO.escenarios.find((e) => e.message_id === m)?.id;
+async function adj(where) {
+  const [f] = await filas(`SELECT a.id, a.filename, a.status, a.status_reason, a.email_id, e.message_id FROM mail.attachments a
+    JOIN mail.emails e ON e.id = a.email_id WHERE ${where} ORDER BY a.part_index, a.id LIMIT 1`);
+  if (!f) throw new Error(`sin adjunto para ${where}`);
+  return { ...f, esc: escDeMsg(f.message_id) };
+}
+const set = (id, st, re) => valor(`SET session_replication_role = replica; UPDATE mail.attachments SET status = '${st}',
+  status_reason = ${re ? `'${re}'` : 'NULL'} WHERE id = ${id};`);
+const estados = async () => Object.fromEntries((await filas(`SELECT status || coalesce('/' || status_reason, '') AS e, count(*)::int AS n
+  FROM mail.attachments GROUP BY 1 ORDER BY 1`)).map((x) => [x.e, x.n]));
+
+async function preparar() {
+  fs.writeFileSync(ENV, ['POSTGRES_USER=qa', 'POSTGRES_PASSWORD=[SECRETO-OCULTO]', 'POSTGRES_DB=qa', 'MAIL_APP_PASSWORD=[SECRETO-OCULTO]',
+    'MAIL_READER_PASSWORD=[SECRETO-OCULTO]', `N8N_ENCRYPTION_KEY=[SECRETO-OCULTO]'1'.repeat(32)}`, ''].join('\n'));
+  fs.writeFileSync(OVERRIDE, 'services:\n  postgres:\n    ports: !reset []\n  n8n:\n    ports: !reset []\n');
+  const cfg = await compose(['config', '--format', 'json']);
+  const sv = JSON.parse(cfg.out).services;
+  const pub = Object.entries(sv).filter(([, s]) => (s.ports || []).length).map(([n]) => n);
+  ok(cfg.status === 0 && pub.length === 0, `proyecto ${PROYECTO} sin puertos publicados (compose real + override)`, pub.join(', '));
+  const vol = `${PROYECTO}_clam_db`;
+  await docker(['volume', 'create', '--label', `com.docker.compose.project=${PROYECTO}`, '--label', 'com.docker.compose.volume=clam_db', vol]);
+  const r = await docker(['run', '--rm', '--label', `com.docker.compose.project=${PROYECTO}`, '-v', `${SEMILLA}:/de:ro`, '-v', `${vol}:/a`,
+    '--entrypoint', 'cp', sv.clamd.image, '-a', '/de/.', '/a/']);
+  ok(r.status === 0, `firmas ClamAV copiadas de ${SEMILLA} (solo lectura)`, r.err);
+  const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
+  ok(up.status === 0, 'stack efimero healthy (postgres, n8n, freshclam, clamd, clamav-rest, tika)', up.status ? up.err.slice(-1200) : '');
+  if (up.status) throw new Error('no arranco');
+  const m = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
+    '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
+  ok(m.status === 0 && /006-extraccion-tika/.test(m.out), 'migraciones 001-006 aplicadas', m.status ? m.out + m.err : '');
+  await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
+  const creds = path.join(TMP, 'c.json');
+  fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
+    data: { host: 'postgres', port: 5432, database: 'qa', user: 'mail_app', password: '[SECRETO-OCULTO]', ssl: 'disable' } }]));
+  await docker(['cp', creds, `${C.n8n}:/tmp/c.json`]);
+  const errs = [];
+  let x = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/c.json']); if (x.status) errs.push(x.err);
+  await docker(['exec', C.n8n, 'rm', '-f', '/tmp/c.json']);
+  for (const f of ['02-normalizar-y-guardar.json', '03-reglas.json', '08-guardar-adjuntos.json', '09-antivirus-adjuntos.json',
+    '10-extraer-contenido.json', '92-cargar-correos-fake.json']) {
+    x = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${f}`]); if (x.status) errs.push(`${f}: ${x.err}`);
+  }
+  for (const id of [ID.w02, ID.w03, ID.w08]) { x = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]); if (x.status) errs.push(x.err); }
+  ok(errs.length === 0, 'credencial y workflows 02, 03, 08, 09, 10, 92 importados del repo; 02, 03, 08 publicados', errs.join('\n'));
+  const e92 = await nExecute(ID.w92);
+  ok(!e92, '92 carga los correos fake (02 -> 08 -> 03)', e92);
+  log(`      estados tras 08: ${JSON.stringify(await estados())}`);
+}
+
+async function criterio2() {
+  log('\n## CP-338-02: solo 08 (sin perfil av) y --hasta 08');
+  const permitidos = ['pending', 'blocked/mime_mismatch', 'skipped/tracking_pixel', 'skipped/icon', 'skipped/repeated_logo',
+    'unscannable/too_large', 'unscannable/limits_exceeded'];
+  const est = await estados();
+  ok(Object.keys(est).every((k) => permitidos.includes(k)) && est.pending > 0, 'en la base solo hay estados de 08 y pending', JSON.stringify(est));
+  let r = await verif('--hasta', '08');
+  ok(r.status === 0 && /Todo coincide con el manifiesto\.\s*$/.test(r.out), '--hasta 08 sale con 0 y "Todo coincide"', res(r));
+  const pdf = await adj(`e.message_id = '${msg('ADJ-PDF-01')}'`);
+  await set(pdf.id, 'clean', null);
+  r = await verif('--hasta', '08');
+  ok(r.status === 1 && new RegExp(`^FALLA ADJ-PDF-01 -> adjunto ${esc(pdf.filename)} \\(id ${pdf.id}\\): clean, se esperaba pending$`, 'm').test(r.out),
+    'un adjunto que debia seguir pending aparece clean: sale con 1 e identifica correo y adjunto', res(r));
+  await set(pdf.id, 'pending', null);
+  const ico = await adj("a.status = 'skipped' AND a.status_reason = 'icon'");
+  await set(ico.id, 'skipped', 'tracking_pixel');
+  r = await verif('--hasta', '08');
+  ok(r.status === 1 && new RegExp(`^FALLA ${esc(ico.esc)} -> adjunto ${esc(ico.filename)} \\(id ${ico.id}\\): skipped/tracking_pixel, se esperaba skipped/icon$`, 'm').test(r.out),
+    `solo cambia status_reason de una decision de 08 (${ico.esc}): sale con 1`, res(r));
+  await set(ico.id, 'skipped', 'icon');
+  r = await verif('--hasta', '09');
+  ok(r.status === 1 && /usa --hasta 08\.$/m.test(r.out), '--hasta 09 sin haber corrido 09: sale con 1 y sugiere --hasta 08', res(r).split('\n').slice(-2).join('\n'));
+  r = await verif('--hasta', '08');
+  ok(r.status === 0 && /Todo coincide/.test(r.out), 'deshechos los cambios, --hasta 08 vuelve a 0', res(r).split('\n').slice(-1).join(''));
+}
+
+async function fases() {
+  log('\n## 09 y 10 hasta vaciar la cola');
+  for (let i = 0; i < 6; i++) {
+    if (!Number(await valor("SELECT count(*) FROM mail.attachments WHERE status IN ('pending','scanning');"))) break;
+    const e = await nExecute(ID.w09); ok(!e, `09 ejecucion ${i + 1}`, e);
+  }
+  for (let i = 0; i < 6; i++) {
+    if (!Number(await valor("SELECT count(*) FROM mail.attachments WHERE (status = 'clean' AND status_reason IS DISTINCT FROM 'pending_ocr') OR status = 'extracting';"))) break;
+    const e = await nExecute(ID.w10); ok(!e, `10 ejecucion ${i + 1}`, e);
+  }
+  log(`      estados tras 10: ${JSON.stringify(await estados())}`);
+}
+
+async function criterio1y3() {
+  log('\n## CP-338-01: 92/08/09/10 y verificar.js sin --hasta');
+  let r = await verif();
+  const n = Number(await valor("SELECT count(*) FROM mail.attachments a JOIN mail.emails e ON e.id = a.email_id WHERE e.account LIKE '%@example.test';"));
+  const m = /adjuntos comparados con el estado tras 10: (\d+)/.exec(r.out);
+  ok(r.status === 0 && /Todo coincide con el manifiesto\.\s*$/.test(r.out) && m && Number(m[1]) === n,
+    `sale con 0, "Todo coincide" y compara las ${n} filas de mail.attachments de cuentas fake`, res(r));
+  const base = r.out;
+  const pdf = await adj(`e.message_id = '${msg('ADJ-PDF-01')}'`);
+  await set(pdf.id, 'extracted', 'dedupe_sha256');
+  r = await verif();
+  ok(r.status === 0 && /Todo coincide/.test(r.out), 'extracted/dedupe_sha256 cuenta como extracted (equivalencia documentada)', res(r).split('\n').slice(-1).join(''));
+  await set(pdf.id, 'extracted', 'dedupe_24h');
+  r = await verif();
+  ok(r.status === 1 && new RegExp(`^FALLA ADJ-PDF-01 -> adjunto ${esc(pdf.filename)} \\(id ${pdf.id}\\): extracted/dedupe_24h, se esperaba extracted o extracted/dedupe_sha256$`, 'm').test(r.out),
+    'mismo status y otro status_reason no admitido: sale con 1', res(r));
+  await set(pdf.id, 'extracted', null);
+
+  log('\n## CP-338-03: diferencias y filas de mas o de menos');
+  const a20 = await adj(`e.message_id = '${msg('ADJ-20-ADJUNTOS-01')}' AND a.status = 'skipped' AND a.status_reason = 'unsupported'`);
+  await set(a20.id, 'skipped', 'archive');
+  r = await verif();
+  ok(r.status === 1 && new RegExp(`^FALLA ADJ-20-ADJUNTOS-01 -> adjunto ${esc(a20.filename)} \\(id ${a20.id}\\): skipped/archive, se esperaba skipped/unsupported$`, 'm').test(r.out),
+    'status_reason distinto en 1 de los 20 adjuntos de ADJ-20: lo identifica', res(r));
+  await set(a20.id, 'skipped', 'unsupported');
+  const dup = await valor(`SET session_replication_role = replica;
+    INSERT INTO mail.attachments (email_id, part_index, filename, declared_mime, size_bytes, sha256, is_inline, status, status_reason)
+    SELECT email_id, 99, filename, declared_mime, size_bytes, sha256, is_inline, status, status_reason FROM mail.attachments WHERE id = ${a20.id} RETURNING id;`);
+  const dupId = dup.split('\n').pop();
+  r = await verif();
+  ok(r.status === 1 && new RegExp(`^FALLA ADJ-20-ADJUNTOS-01 -> 21 filas en mail\\.attachments, se esperaban 20; adjunto ${esc(a20.filename)} \\(id \\d+, skipped/unsupported\\): fila de más$`, 'm').test(r.out),
+    'fila 21 duplicada exacta (mismo nombre, bytes y estado que otra): detecta 21 en vez de 20 y la fila de mas', res(r));
+  await valor(`DELETE FROM mail.attachments WHERE id = ${dupId};`);
+  const docx = await valor(`SELECT id FROM mail.emails WHERE message_id = '${msg('ADJ-DOCX-01')}';`);
+  const parte = await valor(`SELECT part_index FROM mail.attachments WHERE id = ${pdf.id};`);
+  await valor(`SET session_replication_role = replica; UPDATE mail.attachments SET email_id = ${docx}, part_index = 98 WHERE id = ${pdf.id};`);
+  r = await verif();
+  ok(r.status === 1 && /^FALLA ADJ-PDF-01 -> 0 filas en mail\.attachments, se esperaban 1; adjunto .+ \(\d+ bytes\): sin fila en mail\.attachments/m.test(r.out)
+    && new RegExp(`^FALLA ADJ-DOCX-01 -> 2 filas en mail\\.attachments, se esperaban 1; adjunto ${esc(pdf.filename)} \\(id ${pdf.id}, extracted\\): fila de más$`, 'm').test(r.out)
+    && /^2 fallo\(s\)\.$/m.test(r.out),
+  'adjunto movido de ADJ-PDF-01 a ADJ-DOCX-01: falta en uno, sobra en otro, 2 fallos', res(r));
+  await valor(`SET session_replication_role = replica; UPDATE mail.attachments SET email_id = ${pdf.email_id}, part_index = ${parte} WHERE id = ${pdf.id};`);
+  const nid = await valor(`INSERT INTO mail.notifications (email_id, rule, message) VALUES (${pdf.email_id}, 'adjuntos_sin_procesar',
+    'QA fake: reenvio retenido de prueba') RETURNING id;`);
+  r = await verif();
+  ok(r.status === 1 && /^FALLA ADJ-PDF-01 -> alerta de más \(adjuntos_sin_procesar\)$/m.test(r.out) && !/QA fake: reenvio retenido/.test(r.todo),
+    'una alerta adjuntos_sin_procesar en un correo fake: sale con 1, la nombra por regla y no imprime su texto', res(r));
+  await valor(`DELETE FROM mail.notifications WHERE id = ${nid.split('\n').pop()};`);
+  r = await verif();
+  ok(r.status === 0 && r.out === base, 'deshechos los cambios: salida identica a la inicial y sale con 0', res(r).split('\n').slice(-1).join(''));
+}
+
+async function criterio4() {
+  log('\n## CP-338-04: escenarios sin estados esperados');
+  const copia = JSON.parse(JSON.stringify(MANIFIESTO));
+  const e20 = copia.escenarios.find((e) => e.id === 'ADJ-20-ADJUNTOS-01');
+  delete e20.esperado.adjuntos.filter((a) => a.clave != null)[7].estado;
+  const ruta = path.join(TMP, 'm1.json'); fs.writeFileSync(ruta, JSON.stringify(copia));
+  const a20 = await adj(`e.message_id = '${msg('ADJ-20-ADJUNTOS-01')}'`);
+  const pdf = await adj(`e.message_id = '${msg('ADJ-PDF-01')}'`);
+  await set(a20.id, 'error', 'qa_fake'); await set(pdf.id, 'skipped', 'unsupported');
+  let r;
+  try { r = await verif('--manifiesto', ruta); } finally { await set(a20.id, a20.status, a20.status_reason); await set(pdf.id, pdf.status, pdf.status_reason); }
+  ok(r.status === 1 && /^AVISO ADJ-20-ADJUNTOS-01: el manifiesto no trae el estado esperado/m.test(r.out) && !/^FALLA ADJ-20/m.test(r.out)
+    && /^FALLA ADJ-PDF-01 -> adjunto .+: skipped\/unsupported, se esperaba extracted/m.test(r.out) && /\(1 escenario\(s\) omitidos\)/.test(r.out) && /^1 fallo\(s\)\.$/m.test(r.out),
+  'falta el estado de 1 de 20 adjuntos: ADJ-20 se omite con aviso (aunque su fila este mal) y el fallo real de ADJ-PDF-01 se sigue detectando (sale con 1)', res(r));
+  const todo = JSON.parse(JSON.stringify(MANIFIESTO));
+  for (const e of todo.escenarios) for (const a of e.esperado.adjuntos || []) delete a.estado;
+  const conAdj = todo.escenarios.filter((e) => e.esperado.filas > 0 && (e.esperado.adjuntos || []).some((a) => a.clave != null)).length;
+  const r2 = path.join(TMP, 'm2.json'); fs.writeFileSync(r2, JSON.stringify(todo));
+  r = await verif('--manifiesto', r2);
+  const avisos = r.out.split('\n').filter((l) => l.startsWith('AVISO ')).length;
+  ok(r.status === 0 && avisos === conAdj && /adjuntos comparados con el estado tras 10: 0 \(/.test(r.out) && /Todo coincide/.test(r.out)
+    && (r.out.match(/^ok {3}/gm) || []).length === MANIFIESTO.escenarios.length,
+  `manifiesto sin ningun estado: ${conAdj} avisos, 0 adjuntos comparados y los ${MANIFIESTO.escenarios.length} escenarios siguen comprobandose (correo, etiquetas, acciones)`, res(r).split('\n').slice(-3).join('\n'));
+}
+
+async function criterio5() {
+  log('\n## CP-338-05: privacidad y rol mail_reader');
+  const d = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-U', 'qa', '-d', 'qa'], { entrada: 'SET ROLE mail_reader; SELECT extracted_text FROM mail.attachments LIMIT 1;' });
+  ok(/permission denied/.test(d.err), 'con SET ROLE mail_reader no se puede leer extracted_text', d.err.trim());
+  await valor('REVOKE SELECT (status_reason) ON mail.attachments FROM mail_reader;');
+  let r = await verif();
+  ok(r.status === 1 && /permission denied for table attachments/.test(r.err) && /no se pudo leer la bandeja/.test(r.err),
+    'quitando a mail_reader el permiso sobre status_reason, verificar.js falla con permission denied: la consulta corre como mail_reader', r.err.trim().split('\n').slice(0, 3).join('\n'));
+  await valor('GRANT SELECT (status_reason) ON mail.attachments TO mail_reader;');
+  r = await verif();
+  ok(r.status === 0, 'restaurado el permiso, vuelve a salir con 0', res(r).split('\n').slice(-1).join(''));
+  const textos = (await filas('SELECT left(extracted_text, 30) AS t FROM mail.attachments WHERE length(extracted_text) >= 20')).map((x) => x.t);
+  const cuerpos = (await filas("SELECT left(body_text, 30) AS t FROM mail.emails WHERE length(body_text) >= 20")).map((x) => x.t);
+  const asuntos = MANIFIESTO.escenarios.map((e) => e.asunto).filter(Boolean);
+  const todo = salidas.join('\n');
+  const fugas = [...textos, ...cuerpos, ...asuntos].filter((t) => todo.includes(t));
+  const correos = [...new Set(todo.match(/[\w.+-]+@[\w.-]+/g) || [])];
+  ok(textos.length > 0 && cuerpos.length > 0 && fugas.length === 0 && correos.every((c) => c.endsWith('@example.test')),
+    `en las ${salidas.length} salidas de verificar.js (incluidas las de fallo) no hay texto extraido (${textos.length}), cuerpos (${cuerpos.length}) ni asuntos; direcciones solo @example.test (${correos.length})`,
+    fugas.join(' | '));
+}
+
+async function limpiar() {
+  log('\n## Limpieza (docker rm -f -v, network rm, volume rm)');
+  const ids = (await docker(['ps', '-aq', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+  if (ids.length) await docker(['rm', '-f', '-v', ...ids]);
+  const redes = (await docker(['network', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+  for (const n of redes) await docker(['network', 'rm', n]);
+  const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+  for (const v of vols) await docker(['volume', 'rm', v]);
+  const quedan = [
+    ...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['volume', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+    ...(await docker(['network', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+  ].filter(Boolean);
+  ok(quedan.length === 0, `sin restos de ${PROYECTO}: ${ids.length} contenedores, ${redes.length} redes y ${vols.length} volumenes borrados`, quedan.join(', '));
+  fs.rmSync(TMP, { recursive: true, force: true });
+}
+
+(async () => {
+  const t = Date.now();
+  log(`# QA #338 / PR #346: verificar.js con estados de adjunto, proyecto ${PROYECTO}`);
+  try {
+    await preparar();
+    for (const [n, p] of [['criterio2', criterio2], ['fases', fases], ['criterio1y3', criterio1y3], ['criterio4', criterio4], ['criterio5', criterio5]]) {
+      try { await p(); } catch (e) { ok(false, `paso ${n}`, e.stack || e); }
+    }
+  } catch (e) { ok(false, 'preparacion', e.stack || e); } finally { await limpiar(); }
+  log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
+  if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
+  process.exit(fallos ? 1 : 0);
+})();

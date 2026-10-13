@@ -1,0 +1,100 @@
+# Evidencia issue #338 paso 03
+# Comando: node qa-verificar-338.js (QA independiente, PR #346 f87e6c3, proyecto efimero qa-338-4669a9, limpieza docker rm -f -v)
+# Fecha: 2026-10-12 18:17:24 -05:00
+# Rama: qa/338-evidencias  Commit: 17e062b
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA #338 / PR #346: verificar.js con estados de adjunto, proyecto qa-338-4669a9
+ok    proyecto qa-338-4669a9 sin puertos publicados (compose real + override)
+ok    firmas ClamAV copiadas de mailhub-prueba-firmas (solo lectura)
+ok    stack efimero healthy (postgres, n8n, freshclam, clamd, clamav-rest, tika)
+ok    migraciones 001-006 aplicadas
+ok    credencial y workflows 02, 03, 08, 09, 10, 92 importados del repo; 02, 03, 08 publicados
+ok    92 carga los correos fake (02 -> 08 -> 03)
+      estados tras 08: {"blocked/mime_mismatch":1,"pending":55,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"unscannable/limits_exceeded":1}
+
+## CP-338-02: solo 08 (sin perfil av) y --hasta 08
+ok    en la base solo hay estados de 08 y pending
+      {"blocked/mime_mismatch":1,"pending":55,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"unscannable/limits_exceeded":1}
+ok    --hasta 08 sale con 0 y "Todo coincide"
+      adjuntos comparados con el estado tras 08: 64
+      Todo coincide con el manifiesto.
+ok    un adjunto que debia seguir pending aparece clean: sale con 1 e identifica correo y adjunto
+      FALLA ADJ-PDF-01 -> adjunto factura-FE-2026-0101.pdf (id 1): clean, se esperaba pending
+      adjuntos comparados con el estado tras 08: 64
+      1 fallo(s).
+ok    solo cambia status_reason de una decision de 08 (ADJ-ICONO-01): sale con 1
+      FALLA ADJ-ICONO-01 -> adjunto icono-48.png (id 7): skipped/tracking_pixel, se esperaba skipped/icon
+      adjuntos comparados con el estado tras 08: 64
+      1 fallo(s).
+ok    --hasta 09 sin haber corrido 09: sale con 1 y sugiere --hasta 08
+      Hay adjuntos en pending: si 09 o 10 todavía no han corrido, usa --hasta 08.
+      17 fallo(s).
+ok    deshechos los cambios, --hasta 08 vuelve a 0
+      Todo coincide con el manifiesto.
+
+## 09 y 10 hasta vaciar la cola
+ok    09 ejecucion 1
+ok    09 ejecucion 2
+ok    10 ejecucion 1
+ok    10 ejecucion 2
+      estados tras 10: {"blocked/mime_mismatch":1,"clean/pending_ocr":6,"extracted":7,"skipped/archive":1,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"skipped/unsupported":41,"unscannable/limits_exceeded":1}
+
+## CP-338-01: 92/08/09/10 y verificar.js sin --hasta
+ok    sale con 0, "Todo coincide" y compara las 64 filas de mail.attachments de cuentas fake
+      adjuntos comparados con el estado tras 10: 64
+      Todo coincide con el manifiesto.
+ok    extracted/dedupe_sha256 cuenta como extracted (equivalencia documentada)
+      Todo coincide con el manifiesto.
+ok    mismo status y otro status_reason no admitido: sale con 1
+      FALLA ADJ-PDF-01 -> adjunto factura-FE-2026-0101.pdf (id 1): extracted/dedupe_24h, se esperaba extracted o extracted/dedupe_sha256
+      adjuntos comparados con el estado tras 10: 64
+      1 fallo(s).
+
+## CP-338-03: diferencias y filas de mas o de menos
+ok    status_reason distinto en 1 de los 20 adjuntos de ADJ-20: lo identifica
+      FALLA ADJ-20-ADJUNTOS-01 -> adjunto nota-01.txt (id 45): skipped/archive, se esperaba skipped/unsupported
+      adjuntos comparados con el estado tras 10: 64
+      1 fallo(s).
+ok    fila 21 duplicada exacta (mismo nombre, bytes y estado que otra): detecta 21 en vez de 20 y la fila de mas
+      FALLA ADJ-20-ADJUNTOS-01 -> 21 filas en mail.attachments, se esperaban 20; adjunto nota-01.txt (id 65, skipped/unsupported): fila de más
+      adjuntos comparados con el estado tras 10: 65
+      1 fallo(s).
+ok    adjunto movido de ADJ-PDF-01 a ADJ-DOCX-01: falta en uno, sobra en otro, 2 fallos
+      FALLA ADJ-PDF-01 -> 0 filas en mail.attachments, se esperaban 1; adjunto factura-FE-2026-0101.pdf (2194 bytes): sin fila en mail.attachments, se esperaba extracted o extracted/dedupe_sha256
+      FALLA ADJ-DOCX-01 -> 2 filas en mail.attachments, se esperaban 1; adjunto factura-FE-2026-0101.pdf (id 1, extracted): fila de más
+      adjuntos comparados con el estado tras 10: 64
+      2 fallo(s).
+ok    una alerta adjuntos_sin_procesar en un correo fake: sale con 1, la nombra por regla y no imprime su texto
+      FALLA ADJ-PDF-01 -> alerta de más (adjuntos_sin_procesar)
+      adjuntos comparados con el estado tras 10: 64
+      1 fallo(s).
+ok    deshechos los cambios: salida identica a la inicial y sale con 0
+      Todo coincide con el manifiesto.
+
+## CP-338-04: escenarios sin estados esperados
+ok    falta el estado de 1 de 20 adjuntos: ADJ-20 se omite con aviso (aunque su fila este mal) y el fallo real de ADJ-PDF-01 se sigue detectando (sale con 1)
+      FALLA ADJ-PDF-01 -> adjunto factura-FE-2026-0101.pdf (id 1): skipped/unsupported, se esperaba extracted o extracted/dedupe_sha256
+      AVISO ADJ-20-ADJUNTOS-01: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments
+      adjuntos comparados con el estado tras 10: 44 (1 escenario(s) omitidos)
+      1 fallo(s).
+ok    manifiesto sin ningun estado: 22 avisos, 0 adjuntos comparados y los 38 escenarios siguen comprobandose (correo, etiquetas, acciones)
+      AVISO ADJ-20-ADJUNTOS-01: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments
+      adjuntos comparados con el estado tras 10: 0 (22 escenario(s) omitidos)
+      Todo coincide con el manifiesto.
+
+## CP-338-05: privacidad y rol mail_reader
+ok    con SET ROLE mail_reader no se puede leer extracted_text
+      ERROR:  permission denied for table attachments
+ok    quitando a mail_reader el permiso sobre status_reason, verificar.js falla con permission denied: la consulta corre como mail_reader
+      ERROR:  permission denied for table attachments
+      Error: no se pudo leer la bandeja (psql no devolvió JSON:).
+      Comprueba que el stack está levantado (docker compose ps) y ejecuta el script desde la carpeta del proyecto.
+ok    restaurado el permiso, vuelve a salir con 0
+      Todo coincide con el manifiesto.
+ok    en las 17 salidas de verificar.js (incluidas las de fallo) no hay texto extraido (7), cuerpos (35) ni asuntos; direcciones solo @example.test (3)
+
+## Limpieza (docker rm -f -v, network rm, volume rm)
+ok    sin restos de qa-338-4669a9: 6 contenedores, 5 redes y 4 volumenes borrados
+
+Resultado: ok (201 s)

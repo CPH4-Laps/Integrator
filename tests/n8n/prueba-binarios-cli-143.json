@@ -1,0 +1,49 @@
+{
+  "id": "mhPrueba143CliMa",
+  "name": "zz Prueba binarios de ejecuciones por CLI (#143)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b1430000-0143-4000-8000-000000000021",
+      "name": "Ejecutar prueba",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "b1430000-0143-4000-8000-0000000000a3", "name": "contenido", "value": "Binario fake #143 (cli) para fake.gmail@example.test", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1430000-0143-4000-8000-000000000022",
+      "name": "Contenido fake",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "contenido",
+        "binaryPropertyName": "data",
+        "options": { "fileName": "binario-fake-143-cli.txt" }
+      },
+      "id": "b1430000-0143-4000-8000-000000000023",
+      "name": "A archivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "Ejecutar prueba": { "main": [[{ "node": "Contenido fake", "type": "main", "index": 0 }]] },
+    "Contenido fake": { "main": [[{ "node": "A archivo", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {},
+  "active": false
+}

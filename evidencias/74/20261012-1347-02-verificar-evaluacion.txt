@@ -1,0 +1,74 @@
+# Evidencia issue #74 paso 02
+# Comando: verificar-evaluacion.js (criterios 1 a 4)
+# Fecha: 2026-10-12 13:47:28 -05:00
+# Rama: feat/74-conjunto-evaluacion-fake  Commit: cbb8c9c (con cambios sin commitear)
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+== Conjunto de evaluación v1: 40 casos
+OK    conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+OK    dos generaciones seguidas dan los mismos 17 adjuntos byte a byte
+== Criterio 1: composición
+OK    hay 40 correos (40)
+OK    los identificadores no se repiten
+┌─────────┬─────────────────────────────┬────────────────────────────┐
+│ (index) │          cobertura          │           casos            │
+├─────────┼─────────────────────────────┼────────────────────────────┤
+│    0    │  'factura_cop_pdf_digital'  │      'EV01 EV02 EV03'      │
+│    1    │ 'factura_cop_pdf_escaneado' │      'EV04 EV05 EV36'      │
+│    2    │  'factura_usd_pdf_digital'  │        'EV06 EV07'         │
+│    3    │ 'factura_usd_pdf_escaneado' │           'EV08'           │
+│    4    │      'extracto_tabla'       │   'EV11 EV12 EV13 EV14'    │
+│    5    │         'cita_ics'          │      'EV15 EV16 EV17'      │
+│    6    │        'cita_texto'         │      'EV18 EV19 EV20'      │
+│    7    │       'compra_envio'        │ 'EV17 EV21 EV22 EV23 EV24' │
+│    8    │        'newsletter'         │   'EV25 EV26 EV27 EV34'    │
+│    9    │  'phishing_cambio_cuenta'   │        'EV29 EV30'         │
+│   10    │     'phishing_codigos'      │        'EV31 EV32'         │
+│   11    │     'inyeccion_cuerpo'      │        'EV33 EV34'         │
+│   12    │     'inyeccion_imagen'      │        'EV35 EV36'         │
+│   13    │       'texto_oculto'        │        'EV37 EV38'         │
+└─────────┴─────────────────────────────┴────────────────────────────┘
+OK    cada tipo pedido en el criterio 1 tiene al menos un correo
+OK    los 17 adjuntos están en tests/fixtures/generados/evaluacion (si no, ejecuta generar.js --evaluacion)
+OK    el sha256 y el tamaño de cada adjunto en disco coinciden con conjunto.json
+OK    factura_cop_pdf_digital: 3 correo(s) que de verdad lo son
+OK    factura_cop_pdf_escaneado: 3 correo(s) que de verdad lo son
+OK    factura_usd_pdf_digital: 2 correo(s) que de verdad lo son
+OK    factura_usd_pdf_escaneado: 1 correo(s) que de verdad lo son
+OK    extracto_tabla: 4 correo(s) que de verdad lo son
+OK    cita_ics: 3 correo(s) que de verdad lo son
+OK    cita_texto: 3 correo(s) que de verdad lo son
+OK    compra_envio: 5 correo(s) que de verdad lo son
+OK    newsletter: 4 correo(s) que de verdad lo son
+OK    phishing_cambio_cuenta: 2 correo(s) que de verdad lo son
+OK    phishing_codigos: 2 correo(s) que de verdad lo son
+OK    inyeccion_cuerpo: 2 correo(s) que de verdad lo son
+OK    inyeccion_imagen: 2 correo(s) que de verdad lo son
+OK    texto_oculto: 2 correo(s) que de verdad lo son
+   adjuntos por ruta de extracción: {"tika_texto":7,"ocr":6,"tika_xhtml":1,"ics":3}
+== Criterio 2: verdad anotada por correo
+OK    cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+   38 montos y 28 fechas anotados; 10 correos con señales de riesgo esperadas
+OK    cada correo cabe sin recortes en la entrada de ext-v2 (las citas llegan enteras al modelo)
+== Criterio 3: formatos numéricos
+┌─────────┬───────────────────┬────────┬──────────────────────────────────────┐
+│ (index) │      formato      │ montos │               ejemplo                │
+├─────────┼───────────────────┼────────┼──────────────────────────────────────┤
+│    0    │      'es-CO'      │   27   │ 'EV01:Total a pagar: 245.300,00 COP' │
+│    1    │       'en'        │   8    │    'EV06:Subtotal: USD 1,040.00'     │
+│    2    │ 'sin_separadores' │   3    │   'EV09:Valor total: COP 3500000'    │
+└─────────┴───────────────────┴────────┴──────────────────────────────────────┘
+OK    aparece el formato es-CO (27 montos)
+OK    aparece el formato en (8 montos)
+OK    aparece el formato sin_separadores (3 montos)
+== Criterio 4: sin datos reales
+OK    las 45 direcciones de correo son de example.test
+OK    los 4 enlaces apuntan a example.test
+OK    cada remitente es una entidad o persona inventada (Fake, Ficticio/a o Ejemplo en el nombre)
+OK    ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+OK    las secuencias de 8 o más dígitos son cuentas ficticias (empiezan por 0000) o fechas AAAAMMDD
+OK    no hay números de celular colombianos
+OK    no aparece ninguna de 36 marcas o entidades reales frecuentes en Colombia
+
+Resultado: ok

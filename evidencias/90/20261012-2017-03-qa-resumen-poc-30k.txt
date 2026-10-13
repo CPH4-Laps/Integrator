@@ -1,0 +1,45 @@
+# Evidencia issue #90 paso 03
+# Comando: Resumen QA: comprobaciones y tiempos de la PoC de #90 (PR #403 @ 41cdf10), 30 000 correos
+# Fecha: 2026-10-12 20:17:18 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: f2f71cf
+# Secretos y correos fuera de example.* enmascarados.
+
+Resumen de evidencias/90/20261012-2015-01-qa-reproduccion-poc-30k.txt (salida completa, 728 lineas)
+
+=== VOLUMEN
+=== VERDAD CONOCIDA
+   check: normalizacion ACME                              | PASS
+   check: proveedor una sola entidad                      | PASS
+   check: rejected sin entidades                          | PASS
+   check: facturas proveedor = 26 760 000 COP en 24 meses | PASS
+=== Q1 facturas de la empresa X y montos por mes (resultado)
+=== Q1a JOIN con v_montos, empresa media
+   Execution Time: 60.585 ms
+=== Q1b LATERAL sobre v_montos, empresa media
+   Execution Time: 58.917 ms
+=== Q1c LATERAL, empresa hub
+   Execution Time: 90.891 ms
+=== Q1d por extraction_id de la mención (sin v_montos), empresa hub
+   Execution Time: 7.196 ms
+   check: Q1d proveedor = 26 760 000 | PASS
+=== Q2 entidades relacionadas hasta 2 saltos (CTE recursiva sobre entity_edges, hubs no se atraviesan)
+   Execution Time: 17.388 ms
+=== Q2b igual, sin vista materializada (recorre entity_mentions)
+   Execution Time: 88.430 ms
+=== Q2c sin excluir hubs (peor caso)
+   Execution Time: 17.452 ms
+=== Q3 camino más corto Proveedor -> Transportes (hasta 3 saltos, resultado)
+   resultado: 3 | PROVEEDOR FICTICIO SAS -> Contadora Ficticia -> Cliente Ficticio Ltda. -> Transportes Aislados S.A.
+=== Q3 plan (LIMIT 1 sin ORDER BY corta la recursión al primer camino, que es el más corto)
+   Execution Time: 2.067 ms
+=== Q3b camino entre dos empresas fake al azar (00020 -> 03000), hasta 3 saltos
+   Execution Time: 131.990 ms
+=== Q4 3 saltos heterogéneos: empresa -> remitentes -> sus correos -> otras empresas con montos
+   Execution Time: 99.161 ms
+=== Q5 hilo de una referencia (resultado)
+=== Q5 plan
+   Execution Time: 0.295 ms
+=== Borrado en cascada y refresco de aristas
+   check: cascada menciones | PASS
+
+Total PASS: 6 ; FAIL: 0 ; ERROR: 0

@@ -1,0 +1,21 @@
+# Evidencia issue #305 paso 03
+# Comando: node escanear.js (QA) 7b152b0...175e227 (PR #407, develop antes del merge)
+# Fecha: 2026-10-12 20:52:28 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: 99bddfb (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+Diff 7b152b007fb270f34406c250cdf414ebec1b93d6...refs/qa/407: 3 archivos
+  A    evidencias/305/20261012-1850-01-verificar-evaluacion-y-mutaciones.txt
+  M    scripts/fake-mail/probar-verificar-evaluacion.js
+  M    scripts/fake-mail/verificar-evaluacion.js
+token conocido: 0
+client_secret con valor: 0
+mojibake: 4
+    +┌─────────┬─────────────────────────────┬────────────────────────────┐
+    +├─────────┼─────────────────────────────┼────────────────────────────┤
+    +┌─────────┬───────────────────┬────────┬──────────────────────────────────────┐
+    +├─────────┼───────────────────┼────────┼──────────────────────────────────────┤
+Co-authored-by Cursor: 0
+direcciones fuera de dominios de ejemplo en lineas anadidas: 0
+mencion a Cursor en mensajes de commit: no
+Resultado: ok

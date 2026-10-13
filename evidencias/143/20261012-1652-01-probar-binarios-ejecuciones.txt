@@ -1,0 +1,27 @@
+Stack efimero mailhub-prueba-143-6c2968: postgres:17-alpine (tmpfs) y n8n 2.42.6 en una red interna sin salida
+EXECUTIONS_DATA_SAVE_ON_SUCCESS=none, PRUNE=true, MAX_AGE=1 h, HARD_DELETE_BUFFER=1 h (defecto); intervalos de purga 15 s
+[21:53:05] workflows mhPrueba143Exito y mhPrueba143Fallo publicados (Schedule cada 20 s; binario fake con Convert to File); n8n listo tras la ejecucion 1
+
+## Criterio 1: ejecuciones con exito (SAVE_ON_SUCCESS=none)
+      [21:54:29] ejecuciones de mhPrueba143Exito vistas con su binario en storage/workflows/mhPrueba143Exito/executions/<id>/binary_data: 4, 5, 7
+ok    n8n escribe en disco el binario de cada ejecucion con exito (3 ejecuciones vistas en 80 s)
+ok    al terminar, n8n borra la carpeta de cada una y su fila de execution_entity (en disco como mucho 14 s con un intervalo de 15 s)
+
+## Criterio 2: ejecuciones fallidas y EXECUTIONS_DATA_MAX_AGE
+ok    las ejecuciones fallidas se guardan con status error y su binario en disco (2, 3, 6, 8, 10)
+ok    antes de MAX_AGE (1 h) siguen ahi tras dos ciclos de purga: 2 y 3, con fila y binario
+      [21:55:25] simulado: la ejecucion 2 termino hace 2 h (> MAX_AGE); 3 queda de control
+ok    la tarea de purga la marca como borrada (deletedAt) en el siguiente ciclo
+ok    durante EXECUTIONS_DATA_HARD_DELETE_BUFFER (1 h) la fila y el binario siguen ahi
+      [21:55:43] simulado: ha pasado el buffer de 1 h
+ok    el borrado definitivo elimina la fila y sus binarios (storage/workflows/mhPrueba143Fallo/executions/2)
+ok    la ejecucion de control 3, mas reciente que MAX_AGE, sigue con su binario
+
+## Caracterizacion: n8n execute (CLI), como en #31
+      n8n execute --id=mhPrueba143CliMa (Manual Trigger, Set y Convert to File): salida 0
+      [21:56:03] ejecucion 19 (mode cli) al terminar: fila borrada del todo; binario en disco: no
+      [21:56:41] tras dos ciclos de purga: fila borrada del todo; binario en disco: no
+      [21:57:50] tras reiniciar n8n y dos ciclos mas: fila borrada del todo; binario en disco: no
+ok    stack efimero retirado: 2 contenedores con docker rm -f -v, 1 volumen anonimo borrado, sin redes
+
+Resultado: ok

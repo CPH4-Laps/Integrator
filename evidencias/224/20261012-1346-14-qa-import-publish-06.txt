@@ -1,0 +1,25 @@
+# Evidencia issue #224 paso 14
+# Comando: Importar y publicar el 06 de b39c599 en n8n local
+# Fecha: 2026-10-12 13:46:03 -05:00
+# Rama: qa/224-evidencias  Commit: b39c599
+# Secretos y correos fuera de example.* enmascarados.
+
+> docker compose cp <worktree b39c599>/workflows/06-asistente-local-ollama.json n8n:/tmp/qa224-wf06.json
+rc=0
+> n8n import:workflow --input=/tmp/qa224-wf06.json
+Acquiring database migration lock...
+Importing 1 workflows...
+Deactivating workflow "06 Asistente local (Ollama)".
+Successfully imported 1 workflow.
+> n8n publish:workflow --id=mhResumenOllama6
+Acquiring database migration lock...
+Publishing workflow with ID: mhResumenOllama6 (current version)
+Note: Changes will not take effect if n8n is running.
+Please restart n8n for changes to take effect if n8n is currently running.
+> n8n list:workflow --active=true
+Acquiring database migration lock...
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhReglasCorreo03|03 Reglas
+mhAdjGuardar0008|08 Guardar adjuntos
+mhResumenOllama6|06 Asistente local (Ollama)

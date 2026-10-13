@@ -1,0 +1,25 @@
+PS> .\scripts\turno-prueba.ps1 -Agente desarrollador-6 -- node tests/lib/medir-entorno-compartido.js --modo ambos --salida <tmp>
+
+# Medicion del entorno compartido (#396) con probar-10
+   2026-10-13T00:08:31.732Z; maquina: 16 CPU, 32 GiB; contenedores en marcha: 16
+
+## Modo efimero: node tests/tika/probar-10.js (stack completo propio)
+ok    probar-10 efimera: ok (519.0 s)
+   total 520.1 s; arranque del stack propio (postgres, n8n, freshclam, clamd, clamav-rest, tika) 87.4 s
+   contenedores propios de la prueba: 6; pico de memoria de esos contenedores: 2173 MiB
+
+## Modo compartido: base t_<id> y n8n propios; ClamAV y Tika compartidos
+   entorno compartido: ya estaba sano en 0.2 s
+ok    ejecucion 1: mismos veredictos que probar-10 (extracted, pending_ocr, infected, skipped): pdf=extracted/- docx=extracted/- xlsx=extracted/- ics=extracted/- escaneado=clean/pending_ocr eicar=infected/firma zip=skipped/archive
+ok    duplicado reutiliza el texto sin Tika (dedupe_sha256)
+ok    orden de compra truncada a 300 caracteres
+ok    con Tika inaccesible el DOCX sigue clean (simulado sin parar el Tika compartido)
+ok    con Tika de vuelta se extrae
+   total 353.8 s = entorno 0.2 + base 3.7 + n8n 108.9 + datos 7.1 + ejecuciones 232.4 (12 llamadas a 09/10: 172.7) + limpieza 1.3
+   contenedores propios de la prueba: 1 (n8n); pico de memoria de ese n8n: 782 MiB
+
+   memoria del entorno compartido (una vez para todas las pruebas): mailhub-pruebas-tika-1 223.5MiB, mailhub-pruebas-clamav-rest-1 63.93MiB, mailhub-pruebas-clamd-1 963.2MiB, mailhub-pruebas-postgres-1 45.84MiB, mailhub-pruebas-freshclam-1 2.629MiB
+
+## Resumen: efimera 520.1 s frente a compartida 353.8 s (166.3 s menos, 32 %); memoria propia 2173 MiB frente a 782 MiB
+
+Resultado: ok

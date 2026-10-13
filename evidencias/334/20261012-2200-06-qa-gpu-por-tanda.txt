@@ -1,0 +1,25 @@
+# Evidencia issue #334 paso 06
+# Comando: scripts/gpu-estado.ps1 antes, durante y despues de cada tanda
+# Fecha: 2026-10-12 22:00:40 -05:00
+# Rama: qa/334-evidencias  Commit: 5cadf4e
+# Secretos y correos fuera de example.* enmascarados.
+
+# nvidia-smi antes, durante y despues de cada tanda (umbral 5,5 GiB / 85 C)
+[antes QA-405 G1 primera y segunda carga] GPU 21:49:54 vram=3104 MiB (3.03 GiB) de 6141 MiB temp=59 C potencia=2.23 W uso=15 % limites=0x0000000000000001
+[durante QA-405 G1 primera y segunda carga] MAXIMO vram=3102 MiB (3.03 GiB) temp=60 C (2 lecturas cada 3 s)
+[despues QA-405 G1 primera y segunda carga] GPU 21:50:00 vram=3101 MiB (3.03 GiB) de 6141 MiB temp=60 C potencia=2.00 W uso=10 % limites=0x0000000000000001
+[antes QA-405 G1 primera y segunda carga] GPU 21:49:27 vram=156 MiB (0.15 GiB) de 6141 MiB temp=59 C potencia=2.28 W uso=15 % limites=0x0000000000000001
+[durante QA-405 G1 primera y segunda carga] MAXIMO vram=3995 MiB (3.9 GiB) temp=60 C (45 lecturas cada 3 s)
+[despues QA-405 G1 primera y segunda carga] GPU 21:51:48 vram=3985 MiB (3.89 GiB) de 6141 MiB temp=58 C potencia=4.83 W uso=0 % limites=0x0000000000000001
+[antes QA-405 G2 cargas con cache] GPU 21:52:29 vram=156 MiB (0.15 GiB) de 6141 MiB temp=57 C potencia=2.01 W uso=0 % limites=0x0000000000000001
+[durante QA-405 G2 cargas con cache] MAXIMO vram=3981 MiB (3.89 GiB) temp=58 C (10 lecturas cada 3 s)
+[despues QA-405 G2 cargas con cache] GPU 21:52:59 vram=3981 MiB (3.89 GiB) de 6141 MiB temp=59 C potencia=6.45 W uso=1 % limites=0x0000000000000024
+[antes QA-405 R1 regresion 06 resumen] GPU 21:53:20 vram=157 MiB (0.15 GiB) de 6141 MiB temp=59 C potencia=2.08 W uso=10 % limites=0x0000000000000001
+[durante QA-405 R1 regresion 06 resumen] MAXIMO vram=4018 MiB (3.92 GiB) temp=63 C (12 lecturas cada 3 s)
+[despues QA-405 R1 regresion 06 resumen] GPU 21:53:56 vram=4018 MiB (3.92 GiB) de 6141 MiB temp=61 C potencia=4.46 W uso=8 % limites=0x0000000000000001
+[antes QA-405 R2 regresion 06 chat] GPU 21:54:09 vram=4019 MiB (3.92 GiB) de 6141 MiB temp=60 C potencia=2.30 W uso=5 % limites=0x0000000000000001
+[durante QA-405 R2 regresion 06 chat] MAXIMO vram=4019 MiB (3.92 GiB) temp=63 C (10 lecturas cada 3 s)
+[despues QA-405 R2 regresion 06 chat] GPU 21:54:39 vram=3987 MiB (3.89 GiB) de 6141 MiB temp=61 C potencia=4.36 W uso=3 % limites=0x0000000000000001
+[antes QA-405 R3 humo extraccion 11] GPU 21:56:32 vram=160 MiB (0.16 GiB) de 6141 MiB temp=58 C potencia=2.68 W uso=5 % limites=0x0000000000000001
+[durante QA-405 R3 humo extraccion 11] MAXIMO vram=4010 MiB (3.92 GiB) temp=63 C (38 lecturas cada 3 s)
+[despues QA-405 R3 humo extraccion 11] GPU 21:58:28 vram=3989 MiB (3.9 GiB) de 6141 MiB temp=61 C potencia=5.48 W uso=3 % limites=0x0000000000000024

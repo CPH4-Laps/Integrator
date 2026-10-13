@@ -1,0 +1,169 @@
+# QA #221 (HU #44): arnes de QA sobre probar-08.js, commit evaluado b404633 (workflows, tests y scripts/fake-mail identicos en 6c026d5)
+# Comando: node <tmp>/qa-probar-08.js --semilla mailhub-prueba-firmas --salida <tmp>/qa-probar-08-salida.txt
+# Copia de tests/av/probar-08.js con los pasos de la suite y 10 pasos de QA (qa*) insertados antes del encadenado con 09.
+# Fuente de los pasos de QA: 20261012-1303-10-qa-arnes-fuente.txt.
+#
+# Nota de QA sobre los 2 FALLO del paso "Encadenado con 09": son del arnes, no de 08.
+# Los pasos qa* dejan mas de 50 adjuntos pending y 09 reserva como mucho 50 por ejecucion (claim_attachments),
+# asi que la primera pasada deja 22 pendientes (entre ellos el EICAR). En la suite sola (paso 05) los dos pasan.
+# La segunda pasada de 09 (paso "QA CP-44-05 paso 4") deja 0 pending ni scanning, y el mismo EICAR queda infected
+# y neutralizado en la comprobacion siguiente.
+# Prueba del workflow 08 (#44) y su encadenado con 09: proyecto mailhub-prueba-qa08-beae57
+ok    proyecto sin puertos publicados (postgres y n8n con ports: !reset [])
+ok    firmas copiadas de mailhub-prueba-firmas (sin descarga)
+
+## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)
+ok    stack efimero healthy en 28.6 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001 y 004
+
+## n8n: credencial de mail_app, workflows 08 y 09 publicados y adjuntos fake (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    mhAdjGuardar0008 importado del repo y publicado (sub-workflow)
+ok    mhAntivirusAdj09 importado del repo y publicado (sub-workflow)
+ok    40 archivos fake generados en el contenedor (/home/node/.n8n-files/fake-08)
+ok    08 solo usa Code, Crypto, Postgres, Switch y Read/Write Files: ni HTTP, ni comandos, ni extraccion antes del antivirus: stickyNote, executeWorkflowTrigger, code, crypto, postgres, switch, readWriteFile
+
+## Correo con PDF, archivo vacio y nombre hostil
+ok    08 termina sin error en 6.7 s
+ok    PDF -> pending, detected_mime application/pdf, guardado como ~/.n8n-files/<sha256>: {"part_index":0,"filename":"factura.pdf","declared_mime":"application/pdf","detected_mime":"application/pdf","size_bytes":859,"sha256":"9fd8f1e389e6ae1fbeefc74d8f93d353f2ecbd286714816d51f7b2563e227217","is_inline":false,"width_px":null,"height_px":null,"storage_path":"9fd8f1e389e6ae1fbeefc74d8f93d353f2ecbd286714816d51f7b2563e227217","status":"pending","status_reason":null,"attempts":0}
+ok    el archivo en disco tiene el tamano del adjunto
+ok    archivo de 0 bytes -> pending y guardado vacio (09 lo cerrara como clean/empty): {"part_index":1,"filename":"vacio.txt","declared_mime":"text/plain","detected_mime":null,"size_bytes":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","is_inline":false,"width_px":null,"height_px":null,"storage_path":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","status":"pending","status_reason":null,"attempts":0}
+ok    nombre ../../etc/passwd.pdf: el nombre se guarda solo como dato y la ruta es su sha256: {"part_index":2,"filename":"../../etc/passwd.pdf","declared_mime":"application/pdf","detected_mime":"application/pdf","size_bytes":865,"sha256":"5e7a171f71185ffa116c51e8bb6adab275606664ba7dd3c50a0ffdf0e7f73ebe","is_inline":false,"width_px":null,"height_px":null,"storage_path":"5e7a171f71185ffa116c51e8bb6adab275606664ba7dd3c50a0ffdf0e7f73ebe","status":"pending","status_reason":null,"attempts":0}
+ok    ningun archivo con el nombre original: en ~/.n8n-files solo hay nombres sha256 (y los fake de la prueba)
+ok    el forward del correo queda retenido (adjuntos pending, C6)
+
+## Topes: 30 MB, mas de 50 MiB por correo y 21 adjuntos
+ok    08 termina sin error en 12.3 s (110 MiB en 25 adjuntos)
+ok    archivo de 30 MB -> unscannable/too_large, con su sha256 y sin guardar el binario: {"part_index":0,"filename":"informe.pdf","declared_mime":"application/pdf","detected_mime":null,"size_bytes":31457280,"sha256":"73597299e9be7ef55f48c4870d9db2a6b9eadc3749d436941a428d6f68726736","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"unscannable","status_reason":"too_large","attempts":0}
+ok    correo de 60 MiB: los dos primeros de 20 MiB pending y el tercero unscannable/limits_exceeded sin binario: pending/null, pending/null, unscannable/limits_exceeded
+ok    21 adjuntos: 20 pending y el 21 unscannable/limits_exceeded sin binario: 21 filas; ultima unscannable/limits_exceeded
+ok    el forward del correo con 21 adjuntos queda bloqueado: {"status":"error","last_error":"bloqueado por antivirus"}
+ok    3 alertas: no escaneable por tamano, por tope del correo y por numero de adjuntos: Adjunto no escaneable: informe.pdf (too_large) | Adjunto no escaneable: parte-20mb-3.bin (limits_exceeded) | Adjunto no escaneable: pequeno-21.txt (limits_exceeded)
+
+## Imagenes inline: pixel, icono y logo repetido
+ok    08 termina sin error (primer lote)
+ok    08 termina sin error (segundo y tercer correo con el logo)
+ok    pixel 1x1 inline -> skipped/tracking_pixel, solo el hash: {"part_index":0,"filename":"pixel.png","declared_mime":"image/png","detected_mime":"image/png","size_bytes":67,"sha256":"7e3fc76c60ac51f19732c553a3d7f73b0f0bff9a398935bf1721896e772f42ed","is_inline":true,"width_px":1,"height_px":1,"storage_path":null,"status":"skipped","status_reason":"tracking_pixel","attempts":0}
+ok    icono 60x60 inline (mas de 2 KB) -> skipped/icon: {"part_index":1,"filename":"icono.png","declared_mime":"image/png","detected_mime":"image/png","size_bytes":3921,"sha256":"7271f5a610ac65de15ad4bd90483132453f8552529f848525760f89bd03dfeb1","is_inline":true,"width_px":60,"height_px":60,"storage_path":null,"status":"skipped","status_reason":"icon","attempts":0}
+ok    logo 300x100 inline, primera vez -> pending: {"part_index":2,"filename":"logo.png","declared_mime":"image/png","detected_mime":"image/png","size_bytes":31792,"sha256":"2576f76a56496b296cee9f1c4e3508e0d80c854bc093d66d190995f27ab680a0","is_inline":true,"width_px":300,"height_px":100,"storage_path":"2576f76a56496b296cee9f1c4e3508e0d80c854bc093d66d190995f27ab680a0","status":"pending","status_reason":null,"attempts":0}
+ok    la misma imagen como adjunto normal (no inline) no se filtra
+ok    logo inline en 3 correos de remitentes distintos: el tercero -> skipped/repeated_logo: pending, skipped/repeated_logo
+ok    mismo logo en 2 correos del mismo remitente: el segundo -> skipped/repeated_logo: pending, skipped/repeated_logo
+
+## Tipos bloqueados y extensiones enganosas
+ok    08 termina sin error
+ok    factura.pdf que empieza por MZ -> blocked/mime_mismatch: factura.pdf:blocked/mime_mismatch
+ok    .js, .ps1, .html y .svg -> blocked/blocked_type: script.js:blocked/blocked_type, script.ps1:blocked/blocked_type, pagina.html:blocked/blocked_type, imagen.svg:blocked/blocked_type
+ok    documento.pdf que es HTML -> blocked/mime_mismatch: documento.pdf:blocked/mime_mismatch
+ok    aviso.js. (punto final) -> blocked/blocked_type: aviso.js.:blocked/blocked_type
+ok    programa.exe con cabecera MZ -> blocked/blocked_type (no engana): programa.exe:blocked/blocked_type
+ok    ningun bloqueado se guarda en disco
+ok    8 alertas, 2 de ellas de extension enganosa: Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch) | Adjunto BLOQUEADO: script.js (blocked_type) | Adjunto BLOQUEADO: script.ps1 (blocked_type) | Adjunto BLOQUEADO: pagina.html (blocked_type) | Adjunto BLOQUEADO: imagen.svg (blocked_type) | Adjunto BLOQUEADO, extensión engañosa: documento.pdf (mime_mismatch) | Adjunto BLOQUEADO: aviso.js. (blocked_type) | Adjunto BLOQUEADO: programa.exe (blocked_type)
+ok    el forward del correo queda bloqueado: {"status":"error","last_error":"bloqueado por antivirus"}
+
+## Reproceso, archivo compartido, binario ausente y fallo al escribir
+ok    08 termina sin error
+ok    reprocesar el mismo correo no duplica filas (UNIQUE email_id, part_index)
+ok    mismo contenido en otro correo: misma ruta y el archivo no se reescribe: {"part_index":0,"filename":"copia-factura.pdf","declared_mime":"application/pdf","detected_mime":"application/pdf","size_bytes":859,"sha256":"9fd8f1e389e6ae1fbeefc74d8f93d353f2ecbd286714816d51f7b2563e227217","is_inline":false,"width_px":null,"height_px":null,"storage_path":"9fd8f1e389e6ae1fbeefc74d8f93d353f2ecbd286714816d51f7b2563e227217","status":"pending","status_reason":null,"attempts":0}
+ok    adjunto declarado sin binario -> unscannable/missing_binary (marcador de hash): {"part_index":0,"filename":"perdido.pdf","declared_mime":null,"detected_mime":null,"size_bytes":0,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"unscannable","status_reason":"missing_binary","attempts":0}
+ok    no se puede escribir en ~/.n8n-files -> unscannable/save_failed con alerta (fail-closed, el correo no queda sin filas): {"part_index":0,"filename":"sin-escritura.txt","declared_mime":"text/plain","detected_mime":null,"size_bytes":104,"sha256":"292c95609863267566df4f84a64bb3c4f04515258b728180f068aa31c72a7e7b","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"unscannable","status_reason":"save_failed","attempts":0}
+
+## QA: adjuntos fake adicionales (dentro del contenedor)
+ok    47 archivos fake de QA generados en /home/node/.n8n-files/fake-08
+
+## QA CP-44-02 y CP-44-03: 25 MiB exactos, 25 MiB + 1 byte y control de 20 adjuntos
+ok    08 termina sin error en 10.2 s
+ok    25 MiB exactos (26214400 bytes) -> pending y guardado: pending/null 26214400
+ok    25 MiB + 1 byte -> unscannable/too_large, con sha256 y sin archivo: unscannable/too_large 26214401
+ok    control de 20 adjuntos: 20 filas pending, ninguna limits_exceeded: pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending,pending
+ok    forward: 25 MiB exactos pending, 25 MiB + 1 bloqueado, 20 adjuntos pending (a la espera de 09): [{"id":4,"status":"pending","last_error":null},{"id":5,"status":"error","last_error":"bloqueado por antivirus"},{"id":6,"status":"pending","last_error":null}]
+ok    una sola alerta, la del adjunto de 25 MiB + 1: Adjunto no escaneable: informe-25mib-mas-1.bin (too_large)
+ok    correo de 3 x 20 MiB (suite): una alerta, la del tercero: Adjunto no escaneable: parte-20mb-3.bin (limits_exceeded)
+
+## QA CP-44-04: tipo real por magic bytes con MIME declarado generico o falso
+ok    08 termina sin error
+      a.pdf:application/octet-stream->application/pdf:pending
+      b.png:application/octet-stream->image/png:pending
+      c.jpg:application/octet-stream->image/jpeg:pending
+      d.gif:application/octet-stream->image/gif:pending
+      e.zip:application/octet-stream->application/zip:pending
+      f.docx:application/octet-stream->application/zip:pending
+      foto.jpg:image/jpeg->image/png:pending
+      texto.pdf:application/pdf->null:pending
+ok    PDF, PNG, JPEG, GIF, ZIP y DOCX declarados octet-stream: detected_mime real (DOCX = application/zip), declared_mime conservado y pending
+ok    PNG declarado image/jpeg -> image/png y pending (benigno, no se bloquea): foto.jpg:image/jpeg->image/png:pending
+ok    texto plano con extension .pdf -> pending con detected_mime NULL (no peligroso: la seccion 5.1 solo bloquea discrepancias peligrosas): texto.pdf:application/pdf->null:pending
+
+## QA CP-44-05: extensiones bloqueadas, mayusculas, doble extension, punto y espacio final
+ok    08 termina sin error
+      'x.vbs':blocked/blocked_type, 'x.bat':blocked/blocked_type, 'x.cmd':blocked/blocked_type, 'x.scr':blocked/blocked_type, 'x.hta':blocked/blocked_type, 'x.jar':blocked/blocked_type, 'x.htm':blocked/blocked_type, 'FACTURA.JS':blocked/blocked_type, 'factura.pdf.js':blocked/blocked_type, 'aviso.js ':blocked/blocked_type, 'X.PS1':blocked/blocked_type, 'pagina.HTML':blocked/blocked_type
+ok    las 12 variantes -> blocked/blocked_type sin binario
+ok    el archivo no esta en disco
+ok    una alerta por adjunto (12) y forward bloqueado: {"status":"error","last_error":"bloqueado por antivirus"}
+
+## QA CP-44-06: ELF como foto.png, .lnk como informe.docx y SVG como nota.txt
+ok    08 termina sin error
+ok    los tres -> blocked/mime_mismatch sin binario y con el tipo real: foto.png:application/x-executable:blocked/mime_mismatch, informe.docx:application/x-ms-shortcut:blocked/mime_mismatch, nota.txt:image/svg+xml:blocked/mime_mismatch
+ok    tres alertas «extension enganosa» y forward bloqueado: Adjunto BLOQUEADO, extensión engañosa: foto.png (mime_mismatch) | Adjunto BLOQUEADO, extensión engañosa: informe.docx (mime_mismatch) | Adjunto BLOQUEADO, extensión engañosa: nota.txt (mime_mismatch)
+
+## QA CP-44-07: path traversal y nombres hostiles
+ok    08 termina sin error
+      0: largo=20 pending/ ruta=59400b8b7cf8...
+      1: largo=25 pending/ ruta=054e77fd7dac...
+      2: largo=15 pending/ ruta=0d9dd9739b72...
+      3: largo=13 pending/ ruta=1a1a8a94116f...
+      4: largo=15 pending/ ruta=aac7469e52ef...
+      5: largo=255 pending/ ruta=c68865ee33fc...
+      6: largo=19 pending/ ruta=f694340b6a43...
+      7: largo=0 pending/ ruta=7f3cffb12950...
+ok    8 filas y storage_path = sha256 en todas (la restriccion nunca salta)
+ok    nombre de 300 caracteres truncado a 255, pending: largo 255
+ok    acentos y emoji intactos en filename (UTF-8): Factura ñandú 📄.pdf
+ok    nombre vacio: fila pending sin romper nada: ""
+ok    RTLO: filename conservado; estado pending/ (contenido PDF, extension .exe no bloqueada por si sola)
+ok    find: ningun archivo creado con esos nombres fuera de ~/.n8n-files (ni dentro)
+
+## QA CP-44-08: correo con binarios y sin attachments_meta; binario ausente con alerta
+ok    08 termina sin error
+ok    sin attachments_meta: los 2 binarios se registran como adjuntos normales: qa-hostil-1.pdf:pending, qa-inocuo.txt:pending
+ok    binario ausente (suite): una alerta: 1
+
+## QA CP-44-09: limites de los filtros de imagenes inline
+ok    08 termina sin error
+      2x2 71 B:skipped/tracking_pixel
+      3x3 77 B:skipped/tracking_pixel
+      63x63 4304 B:skipped/icon
+      64x64 24928 B:pending/
+      200x200 6095 B:skipped/icon
+      800x600 506904 B:pending/
+ok    2x2 y 3x3 (< 2 KB) tracking_pixel; 63x63 icon; 64x64 > 20 KB pending; 200x200 < 20 KB icon; inline 800x600 pending
+ok    width_px y height_px registrados en todas
+ok    los skipped: sin binario y con su sha256 real
+
+## QA CP-44-10: reprocesar un correo con bloqueados no duplica filas ni alertas; reimportar 08
+ok    sin filas duplicadas (email_id, part_index): 0
+ok    alertas del correo antes 12 y despues 12 (sin alertas nuevas al reprocesar)
+ok    tras importar y publicar 08 dos veces mas: aparece una vez publicado (mhAdjGuardar0008|08 Guardar adjuntos)
+
+## Encadenado con 09: veredictos, reenvios y archivo neutralizado que vuelve a llegar
+ok    08 registra el EICAR (no tiene marca peligrosa ni extension bloqueada) como pending
+ok    09 termina sin error en 14.2 s
+ok    correo basico: PDF clean, vacio clean/empty y el del nombre hostil clean: clean/null, clean/empty, clean/null
+FALLO EICAR -> infected y su archivo sobrescrito con 0 bytes: {"part_index":0,"filename":"eicar.com","declared_mime":"application/octet-stream","detected_mime":null,"size_bytes":68,"sha256":"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f","is_inline":false,"width_px":null,"height_px":null,"storage_path":"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f","status":"pending","status_reason":null,"attempts":0}
+FALLO no queda nada pending ni scanning tras 09: 22
+ok    se reclama el forward del correo limpio; los del EICAR, los 21 adjuntos y los bloqueados no: [1]
+ok    el mismo EICAR en otro correo: como el anterior esta neutralizado, 08 vuelve a escribir el archivo: 68
+ok    y 09 lo vuelve a dar por infectado y lo neutraliza: {"part_index":0,"filename":"otra-vez.com","declared_mime":"application/octet-stream","detected_mime":null,"size_bytes":68,"sha256":"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"infected","status_reason":"firma","attempts":1}
+
+## QA CP-44-05 paso 4 y CP-44-02: 09 no reserva bloqueados y escanea los pending de QA
+ok    09 termina sin error en 6.4 s
+ok    09 no reserva los blocked: siguen blocked: [{"status":"blocked","n":15}]
+ok    25 MiB exactos tras 09: unscannable/too_large (nunca queda pending ni scanning)
+ok    nada pending ni scanning tras 09: 0
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-qa08-beae57 (4 volumenes borrados)
+
+Resultado: 2 fallos (359.2 s)

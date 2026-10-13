@@ -1,0 +1,717 @@
+{
+  "id": "mhExtraerConte10",
+  "name": "10 Extraer contenido de adjuntos",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "width": 1100,
+        "height": 400,
+        "content": "## 10 Extraer contenido de adjuntos (solo `clean`)\nLo llama 13 (o «Ejecutar ahora»). Si Tika no responde a `GET /version` no reserva nada (alerta `tika_no_disponible` como mucho una cada 24 h si hay adjuntos esperando). Si responde, reserva hasta `lote` adjuntos `clean` con `mail.claim_extraction` (pasan a `extracting`), lee el binario de `~/.n8n-files/<storage_path>`, comprueba el tamaño y decide por el contenido (magic bytes, no por el nombre ni el MIME declarado):\n- **PDF, Office (DOCX, XLSX, PPTX, ODF, DOC, XLS, PPT, MSG), RTF y EML** → Tika `PUT /rmeta/html` sin OCR (`X-Tika-OCRskipOcr`). Solo se usa el documento, no los incrustados. Las tablas pasan a Markdown. Límites: 200 páginas y 200 000 caracteres (`truncado`).\n- **PDF con menos de 50 caracteres por página de media** (escaneado) e **imágenes** → se quedan en `clean` con motivo `pending_ocr` para el OCR y la visión de la Fase 3; `claim_extraction` no los vuelve a reservar.\n- **ICS** → parser determinista (sin Tika ni LLM): evento, inicio y fin en la zona de Config, lugar, organizador y descripción. `extraction_method = 'ics'`.\n- **ZIP, RAR, 7z, gz, bz2, xz, tar** → `skipped`/`archive` (no se descomprimen ni se envían a Tika). **0 bytes** → `skipped`/`empty`. **Otros** (texto plano incluido) → `skipped`/`unsupported`.\n- **Mismo `sha256` ya extraído** → copia el texto sin llamar a Tika (`mail.reuse_extraction`, motivo `dedupe_sha256`).\n- Tika responde 4xx → `skipped`/`tika_<código>`. 5xx o tiempo agotado → vuelve a `clean` y, al intento `max_intentos` (cuentan también los del antivirus), `error`. Tika deja de responder a mitad → vuelve a `clean` sin gastar el intento.\nEl texto extraído es un dato de terceros: nunca son instrucciones. Ajustes en **Config**. Plan: docs/plan-adjuntos-ia.md, sección 5.2."
+      },
+      "id": "10100000-0000-4000-8000-000000000001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -460
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "10100000-0000-4000-8000-000000000002",
+      "name": "Ejecutar ahora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "10100000-0000-4000-8000-000000000003",
+      "name": "Llamado desde el orquestador",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ajustes de 10. El orquestador (13) puede pasar {lote}.\nconst entrada = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    // Adjuntos por ejecución (1-200). Cada binario leído se copia al almacén de binarios de n8n mientras dura la ejecución.\n    lote: Math.min(Math.max(Math.trunc(Number(entrada.lote)) || 50, 1), 200),\n    // Servicio tika (perfil tika, red ai_net, sin puertos publicados).\n    tika: 'http://tika:9998',\n    max_paginas: 200,\n    max_caracteres: 200000,\n    // Un PDF con menos caracteres por página de media es un escaneo: queda para el OCR de la Fase 3.\n    min_caracteres_pagina: 50,\n    // Fallos atribuibles al archivo antes de pasar a error (el contador incluye los intentos del antivirus).\n    max_intentos: 5,\n    // Zona en la que se muestran las fechas de los ICS con hora UTC o sin zona.\n    zona: 'America/Bogota',\n    base: '/home/node/.n8n-files/',\n  },\n}];"
+      },
+      "id": "10100000-0000-4000-8000-000000000004",
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.tika }}/version",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000005",
+      "name": "Versión de Tika",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\n// Con formato texto, el cuerpo llega en body o en data según la versión del nodo HTTP.\nconst cuerpo = [r.body, r.data].find((x) => typeof x === 'string')?.trim() ?? '';\nconst responde = Number(r.statusCode) === 200;\nreturn [{\n  json: {\n    tika: responde ? 'si' : 'no',\n    version: responde ? cuerpo.slice(0, 100) || null : null,\n    error: responde ? null : String(r.error?.message ?? r.error ?? `HTTP ${r.statusCode ?? 'sin respuesta'}`).slice(0, 300),\n  },\n}];"
+      },
+      "id": "10100000-0000-4000-8000-000000000006",
+      "name": "Tika disponible",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000001",
+                    "leftValue": "={{ $json.tika }}",
+                    "rightValue": "si",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "si"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000002",
+                    "leftValue": "={{ $json.tika }}",
+                    "rightValue": "no",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "no"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000007",
+      "name": "¿Tika responde?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.extraction_outage_alert($1::text) AS alertado;",
+        "options": {
+          "queryReplacement": "={{ $json.error }}"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000008",
+      "name": "Avisar sin Tika",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        260
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.id, c.email_id, c.size_bytes::text AS size_bytes, c.storage_path, c.attempts, c.filename, c.declared_mime,\n       EXISTS (SELECT 1 FROM mail.attachments o\n                WHERE o.sha256 = c.sha256 AND o.size_bytes = c.size_bytes AND o.id <> c.id\n                  AND o.status = 'extracted' AND o.extracted_text IS NOT NULL) AS reutilizable\n  FROM mail.claim_extraction($1::int) c\n ORDER BY c.id;",
+        "options": {
+          "queryReplacement": "={{ $('Config').first().json.lote }}"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000009",
+      "name": "Reservar adjuntos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// storage_path es relativa a ~/.n8n-files. La tabla ya impide rutas absolutas, \"\\\\\" y \"..\", y aquí además se\n// descartan los comodines (el nodo de lectura usa patrones glob). Las que no pasan quedan en \"error\" en Clasificar.\n// Los reutilizables no se leen.\nconst cfg = $('Config').first().json;\nconst RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;\nreturn $input.all()\n  .filter((item) => item.json.id && item.json.reutilizable !== true && RUTA.test(item.json.storage_path ?? ''))\n  .map((item) => ({ json: { id: item.json.id, ruta: cfg.base + item.json.storage_path } }));"
+      },
+      "id": "10100000-0000-4000-8000-000000000010",
+      "name": "Preparar lectura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.ruta || '/home/node/.n8n-files/.10-sin-adjuntos' }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000011",
+      "name": "Leer adjunto",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide qué hacer con cada adjunto reservado según su contenido real (magic bytes), no por el nombre ni por el\n// MIME declarado. Todo adjunto reservado sale de aquí con una acción: nunca se queda en \"extracting\".\nconst cfg = $('Config').first().json;\n\nfunction zip(b) {\n  // Nombres del directorio central: distinguen un documento de Office u OpenDocument de un ZIP cualquiera.\n  const desde = Math.max(0, b.length - 65557);\n  let eocd = -1;\n  for (let p = b.length - 22; p >= desde; p--) {\n    if (b[p] === 0x50 && b[p + 1] === 0x4b && b[p + 2] === 0x05 && b[p + 3] === 0x06) { eocd = p; break; }\n  }\n  const nombres = [];\n  if (eocd >= 0) {\n    const total = Math.min(b.readUInt16LE(eocd + 10), 5000);\n    let p = b.readUInt32LE(eocd + 16);\n    for (let n = 0; n < total && p + 46 <= b.length && b.readUInt32LE(p) === 0x02014b50; n++) {\n      const largo = b.readUInt16LE(p + 28);\n      nombres.push(b.toString('utf8', p + 46, Math.min(p + 46 + largo, b.length)));\n      p += 46 + largo + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);\n    }\n  }\n  if (nombres.includes('[Content_Types].xml') && nombres.some((x) => /^(word|xl|ppt)\\//.test(x))) return 'office';\n  if (b.toString('latin1', 30, 38) === 'mimetype' && b.toString('latin1', 38, 73).startsWith('application/vnd.oasis.opendocument')) return 'office';\n  return 'archivo';\n}\n\nfunction tipo(b, fila) {\n  if (b.length === 0) return 'vacio';\n  const es = (off, ...bytes) => b.length >= off + bytes.length && bytes.every((x, i) => b[off + i] === x);\n  const txt = (off, s) => b.length >= off + s.length && b.toString('latin1', off, off + s.length) === s;\n  if (txt(0, '%PDF-')) return 'pdf';\n  if (es(0, 0x89, 0x50, 0x4e, 0x47) || es(0, 0xff, 0xd8, 0xff) || txt(0, 'GIF8') || (txt(0, 'RIFF') && txt(8, 'WEBP'))\n    || es(0, 0x49, 0x49, 0x2a, 0) || es(0, 0x4d, 0x4d, 0, 0x2a) || txt(0, 'BM')) return 'imagen';\n  if (es(0, 0x50, 0x4b, 0x03, 0x04) || es(0, 0x50, 0x4b, 0x05, 0x06)) return zip(b);\n  if (es(0, 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1)) return 'office';\n  if (txt(0, 'Rar!') || es(0, 0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c) || es(0, 0x1f, 0x8b) || txt(0, 'BZh')\n    || es(0, 0xfd, 0x37, 0x7a, 0x58, 0x5a, 0) || es(0, 0x28, 0xb5, 0x2f, 0xfd) || txt(0, 'MSCF') || txt(257, 'ustar')) return 'archivo';\n  if (txt(0, '{\\\\rtf')) return 'office';\n  const inicio = b.subarray(es(0, 0xef, 0xbb, 0xbf) ? 3 : 0, 4096).toString('latin1').trimStart();\n  if (/^begin:vcalendar/i.test(inicio)) return 'ics';\n  const eml = String(fila.declared_mime ?? '').toLowerCase() === 'message/rfc822' || /\\.eml$/i.test(String(fila.filename ?? ''));\n  if (eml && /^(received|return-path|from|date|subject|message-id|mime-version|to):/im.test(inicio)) return 'office';\n  return 'otro';\n}\n\nconst leidos = new Map();\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  let origen;\n  try { origen = $('Preparar lectura').itemMatching(i)?.json; } catch { origen = null; }\n  if (!origen?.id) continue;\n  if (items[i].binary?.data) {\n    leidos.set(String(origen.id), { buffer: await this.helpers.getBinaryDataBuffer(i, 'data'), binary: items[i].binary });\n  } else if (!leidos.has(String(origen.id))) {\n    const error = items[i].json.error;\n    leidos.set(String(origen.id), { error: String(error?.message ?? error ?? 'no se pudo leer').slice(0, 300) });\n  }\n}\n\nconst cerrar = (fila, status, extra = {}) => ({ json: { accion: 'cerrar', cierre: { id: fila.id, status, ...extra } } });\nconst salida = [];\nfor (const { json: fila } of $('Reservar adjuntos').all()) {\n  if (!fila.id) continue;\n  if (fila.reutilizable === true) { salida.push({ json: { accion: 'reutilizar', id: fila.id } }); continue; }\n  const leido = leidos.get(String(fila.id));\n  if (!leido?.buffer) {\n    salida.push(cerrar(fila, 'error', { reason: 'sin_binario', error: leido?.error ?? 'el binario no está en disco o storage_path no es válida' }));\n    continue;\n  }\n  const b = leido.buffer;\n  if (b.length !== Number(fila.size_bytes)) {\n    salida.push(cerrar(fila, 'error', { reason: 'integridad', error: `en disco ${b.length} bytes; registrado ${fila.size_bytes}` }));\n    continue;\n  }\n  const t = tipo(b, fila);\n  if (t === 'pdf' || t === 'office') salida.push({ json: { accion: 'tika', id: fila.id, attempts: fila.attempts, tipo: t }, binary: leido.binary });\n  else if (t === 'ics' && b.length <= 1048576) salida.push({ json: { accion: 'ics', id: fila.id, texto: b.toString('utf8') } });\n  else if (t === 'imagen') salida.push(cerrar(fila, 'clean', { reason: 'pending_ocr' }));\n  else if (t === 'archivo') salida.push(cerrar(fila, 'skipped', { reason: 'archive' }));\n  else if (t === 'vacio') salida.push(cerrar(fila, 'skipped', { reason: 'empty' }));\n  else salida.push(cerrar(fila, 'skipped', { reason: 'unsupported' }));\n}\nreturn salida;"
+      },
+      "id": "10100000-0000-4000-8000-000000000012",
+      "name": "Clasificar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000003",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "tika",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "tika"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000004",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ics",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ics"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000005",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "reutilizar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reutilizar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000006",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cerrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cerrar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000013",
+      "name": "Según el tipo",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Config').first().json.tika }}/rmeta/html",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            },
+            {
+              "name": "X-Tika-OCRskipOcr",
+              "value": "true"
+            },
+            {
+              "name": "writeLimit",
+              "value": "400000"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000014",
+      "name": "Extraer con Tika",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2220,
+        -200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Respuesta de Tika (/rmeta/html): el primer elemento es el documento; los incrustados no se usan.\nconst cfg = $('Config').first().json;\nconst enviados = $('Según el tipo').all(0);\nconst describir = (v) => (v == null ? '' : typeof v === 'string' ? v : (v.message ?? JSON.stringify(v)));\n\nconst plano = (s) => s.replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();\nfunction entidades(s) {\n  const nombres = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ' };\n  return s.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, e) => {\n    const l = e.toLowerCase();\n    if (l[0] !== '#') return nombres[l] ?? m;\n    const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10);\n    return n > 0 && n < 0x110000 && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : '';\n  });\n}\nfunction tabla(html) {\n  const filas = [...html.matchAll(/<tr[^>]*>([\\s\\S]*?)<\\/tr>/gi)]\n    .map((f) => [...f[1].matchAll(/<t[dh][^>]*>([\\s\\S]*?)<\\/t[dh]>/gi)].map((c) => plano(c[1]).replace(/\\|/g, '\\\\|')))\n    .filter((f) => f.some(Boolean));\n  if (!filas.length) return '\\n';\n  const n = Math.max(...filas.map((f) => f.length));\n  const linea = (f) => `| ${Array.from({ length: n }, (_, i) => f[i] ?? '').join(' | ')} |`;\n  return `\\n\\n${[linea(filas[0]), `| ${Array(n).fill('---').join(' | ')} |`, ...filas.slice(1).map(linea)].join('\\n')}\\n\\n`;\n}\n// XHTML de Tika a texto con las tablas en Markdown. Para PDF, como mucho max_paginas páginas (<div class=\"page\">).\nfunction aTexto(html, maxPaginas) {\n  let h = html.replace(/<head[\\s\\S]*?<\\/head>/i, '').replace(/<(script|style)\\b[\\s\\S]*?<\\/\\1>/gi, '');\n  let truncado = false;\n  if (maxPaginas) {\n    const partes = h.split(/<div class=\"page\">/i);\n    if (partes.length - 1 > maxPaginas) { h = partes.slice(0, maxPaginas + 1).join('<div class=\"page\">'); truncado = true; }\n  }\n  for (let i = 0; i < 20 && /<table/i.test(h); i++) h = h.replace(/<table\\b[^>]*>(?:(?!<table\\b)[\\s\\S])*?<\\/table>/gi, tabla);\n  h = h.replace(/<h([1-6])\\b[^>]*>([\\s\\S]*?)<\\/h\\1>/gi, (m, n, t) => `\\n\\n${'#'.repeat(Number(n))} ${plano(t)}\\n\\n`)\n    .replace(/<li\\b[^>]*>/gi, '\\n- ')\n    .replace(/<br\\s*\\/?>/gi, '\\n')\n    .replace(/<\\/(p|div|li|ul|ol|h[1-6])>/gi, '\\n')\n    .replace(/<(p|div)\\b[^>]*>/gi, '\\n')\n    .replace(/<[^>]*>/g, '');\n  const texto = entidades(h).split('\\n').map((l) => l.replace(/[ \\t\\u00a0]+/g, ' ').trim()).join('\\n')\n    .replace(/\\n{3,}/g, '\\n\\n').trim();\n  return { texto, truncado };\n}\n\nreturn $input.all().map((item, i) => {\n  const { id, attempts, tipo } = enviados[item.pairedItem?.item ?? i].json;\n  const r = item.json;\n  const http = Number(r.statusCode ?? 0);\n  const cerrar = (status, extra = {}) => ({ json: { cierre: { id, status, ...extra } } });\n  let cuerpo = r.body ?? r.data;\n  if (typeof cuerpo === 'string' && http === 200) { try { cuerpo = JSON.parse(cuerpo); } catch { /* no es JSON */ } }\n  const doc = http === 200 && Array.isArray(cuerpo) ? cuerpo[0] : null;\n\n  if (doc && typeof doc === 'object') {\n    const paginas = Number(doc['xmpTPg:NPages']) > 0 ? Number(doc['xmpTPg:NPages']) : null;\n    // Tika no pudo abrir el documento (p. ej. un PDF dañado) o el PDF no tiene páginas: no es un escaneo y el OCR\n    // tampoco lo leería.\n    const fallo = String(doc['X-TIKA:EXCEPTION:container_exception'] ?? '').split('\\n')[0].slice(0, 500) || null;\n    const sinPaginas = tipo === 'pdf' && String(doc['xmpTPg:NPages'] ?? '') === '0';\n    if (tipo === 'pdf' && !fallo && !sinPaginas) {\n      const porPagina = [].concat(doc['pdf:charsPerPage'] ?? []).map(Number).filter(Number.isFinite);\n      const total = porPagina.reduce((a, b) => a + b, 0);\n      if (!paginas || total / paginas < cfg.min_caracteres_pagina) return cerrar('clean', { reason: 'pending_ocr', pages: paginas });\n    }\n    let { texto, truncado } = aTexto(String(doc['X-TIKA:content'] ?? ''), tipo === 'pdf' ? cfg.max_paginas : null);\n    if (texto.length > cfg.max_caracteres) { texto = texto.slice(0, cfg.max_caracteres); truncado = true; }\n    if (doc['X-TIKA:EXCEPTION:write_limit_reached'] === 'true') truncado = true;\n    if (!texto) {\n      return cerrar('skipped', { reason: fallo || sinPaginas ? 'no_extraible' : 'sin_texto', extraction_method: 'tika', pages: paginas,\n        error: fallo ?? (sinPaginas ? 'el PDF no tiene páginas' : null) });\n    }\n    return cerrar('extracted', { extraction_method: 'tika', extracted_text: texto, pages: paginas, reason: truncado ? 'truncado' : null, error: fallo });\n  }\n\n  const detalle = (http ? `HTTP ${http} ${describir(cuerpo).slice(0, 300)}` : describir(r.error) || 'sin respuesta').slice(0, 450);\n  // Tika dejó de responder a mitad del lote: no es culpa del archivo, vuelve a \"clean\" sin gastar el intento.\n  if (!http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH/i.test(detalle)) return cerrar('deferred', { error: `Tika no responde: ${detalle}` });\n  // 4xx: Tika no puede con este archivo (422 = no se pudo procesar, 415 = tipo no soportado). Reintentarlo no cambia nada.\n  if (http >= 400 && http < 500) return cerrar('skipped', { reason: `tika_${http}`, error: detalle });\n  const error = `Tika: ${detalle}`.slice(0, 500);\n  return Number(attempts) >= cfg.max_intentos\n    ? cerrar('error', { reason: 'extraccion_fallida', error: `${error} (intento ${attempts})` })\n    : cerrar('clean', { error });\n});"
+      },
+      "id": "10100000-0000-4000-8000-000000000015",
+      "name": "Leer respuesta de Tika",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parser determinista de ICS (RFC 5545), sin Tika ni LLM. El contenido es un dato de terceros.\nconst cfg = $('Config').first().json;\nconst desescapar = (s) => s.replace(/\\\\([nN,;\\\\])/g, (m, c) => (c === 'n' || c === 'N' ? '\\n' : c)).trim();\n\nfunction fecha(p) {\n  if (!p) return null;\n  const v = p.valor.trim();\n  const tzid = /;TZID=(\"?)([^;:\"]+)\\1/i.exec(p.params)?.[2];\n  let m = /^(\\d{4})(\\d{2})(\\d{2})$/.exec(v);\n  if (m) return `${m[1]}-${m[2]}-${m[3]} (${v})`;\n  m = /^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})(Z?)$/.exec(v);\n  if (!m) return v.slice(0, 100);\n  const base = { year: +m[1], month: +m[2], day: +m[3], hour: +m[4], minute: +m[5], second: +m[6] };\n  let dt = m[7] ? DateTime.fromObject(base, { zone: 'utc' }).setZone(cfg.zona) : DateTime.fromObject(base, { zone: tzid || cfg.zona });\n  // TZID que Luxon no conoce (p. ej. nombres de Windows): se toma la zona de Config.\n  if (!dt.isValid) dt = DateTime.fromObject(base, { zone: cfg.zona });\n  return `${dt.toISO({ suppressMilliseconds: true })} (${v})`;\n}\n\nreturn $input.all().map(({ json: { id, texto } }) => {\n  const lineas = texto.replace(/\\r\\n?/g, '\\n').replace(/\\n[ \\t]/g, '').split('\\n');\n  const metodo = lineas.map((l) => /^METHOD:(.+)$/i.exec(l)?.[1]).find(Boolean);\n  const eventos = [];\n  let ev = null;\n  for (const linea of lineas) {\n    const l = linea.trim();\n    if (/^BEGIN:VEVENT$/i.test(l)) { ev = {}; continue; }\n    if (/^END:VEVENT$/i.test(l)) { if (ev) eventos.push(ev); ev = null; continue; }\n    const m = ev && /^([A-Za-z-]+)((?:;[^:]*)?):(.*)$/.exec(linea);\n    if (m && !(m[1].toUpperCase() in ev)) ev[m[1].toUpperCase()] = { params: m[2], valor: m[3] };\n  }\n  if (!eventos.length) return { json: { cierre: { id, status: 'skipped', reason: 'ics_sin_eventos', extraction_method: 'ics' } } };\n  const bloques = eventos.slice(0, 50).map((e) => {\n    const organizador = e.ORGANIZER && (/;CN=(\"?)([^;:\"]+)\\1/i.exec(e.ORGANIZER.params)?.[2] ?? '');\n    const correo = e.ORGANIZER?.valor.replace(/^mailto:/i, '').trim();\n    return [\n      ['Evento', e.SUMMARY && desescapar(e.SUMMARY.valor)],\n      ['Inicio', fecha(e.DTSTART)],\n      ['Fin', fecha(e.DTEND)],\n      ['Lugar', e.LOCATION && desescapar(e.LOCATION.valor)],\n      ['Organizador', correo && (organizador ? `${organizador} <${correo}>` : correo)],\n      ['Estado', e.STATUS && desescapar(e.STATUS.valor)],\n      ['Descripción', e.DESCRIPTION && desescapar(e.DESCRIPTION.valor)],\n    ].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\\n');\n  });\n  const extraido = [metodo ? `Método: ${metodo.trim()}` : null, ...bloques].filter(Boolean).join('\\n\\n').slice(0, cfg.max_caracteres);\n  return { json: { cierre: { id, status: 'extracted', extraction_method: 'ics', extracted_text: extraido } } };\n});"
+      },
+      "id": "10100000-0000-4000-8000-000000000016",
+      "name": "Leer calendario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.reuse_extraction($1::bigint) AS reutilizado;",
+        "options": {
+          "queryReplacement": "={{ $json.id }}",
+          "queryBatching": "independently"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000017",
+      "name": "Reutilizar texto",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2220,
+        120
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Si entre la reserva y ahora desapareció el texto de referencia, vuelve a \"clean\" sin gastar el intento y se\n// extrae en el siguiente lote.\nreturn $input.all().flatMap((item, i) => {\n  if (item.json.reutilizado === true) return [];\n  const { id } = $('Según el tipo').itemMatching(i).json;\n  return [{ json: { cierre: { id, status: 'deferred', error: 'no se pudo reutilizar el texto extraído previo' } } }];\n});"
+      },
+      "id": "10100000-0000-4000-8000-000000000018",
+      "name": "Sin reutilizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- finish_extraction: \"deferred\" vuelve a clean sin gastar intento; el resto, mail.finish_attachment.\nSELECT mail.finish_extraction($1::jsonb);",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.cierre) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000019",
+      "name": "Cerrar adjunto",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2700,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Ejecutar ahora": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamado desde el orquestador": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Versión de Tika",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Versión de Tika": {
+      "main": [
+        [
+          {
+            "node": "Tika disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tika disponible": {
+      "main": [
+        [
+          {
+            "node": "¿Tika responde?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Tika responde?": {
+      "main": [
+        [
+          {
+            "node": "Reservar adjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar sin Tika",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar adjuntos": {
+      "main": [
+        [
+          {
+            "node": "Preparar lectura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar lectura": {
+      "main": [
+        [
+          {
+            "node": "Leer adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer adjunto": {
+      "main": [
+        [
+          {
+            "node": "Clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar": {
+      "main": [
+        [
+          {
+            "node": "Según el tipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Según el tipo": {
+      "main": [
+        [
+          {
+            "node": "Extraer con Tika",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leer calendario",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reutilizar texto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer con Tika": {
+      "main": [
+        [
+          {
+            "node": "Leer respuesta de Tika",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer respuesta de Tika": {
+      "main": [
+        [
+          {
+            "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer calendario": {
+      "main": [
+        [
+          {
+            "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reutilizar texto": {
+      "main": [
+        [
+          {
+            "node": "Sin reutilizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sin reutilizar": {
+      "main": [
+        [
+          {
+            "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

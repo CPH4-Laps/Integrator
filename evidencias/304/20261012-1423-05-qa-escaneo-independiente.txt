@@ -1,0 +1,18 @@
+# Evidencia issue #304 paso 05
+# Comando: CP-74-01 paso 6: escaneo independiente de datos reales
+# Fecha: 2026-10-12 14:23:05 -05:00
+# Rama: qa/74-evidencias  Commit: f64969b
+# Secretos y correos fuera de example.* enmascarados.
+
+> node qa74-escaneo.js .   (escaneo independiente de QA: todos los campos de conjunto.json y los bytes de los 17 adjuntos, XLSX descomprimido)
+
+Textos revisados: 1141 (campos de conjunto.json, sin sha256 ni rutas) + 17 adjuntos en disco
+Direcciones fuera de example.test: 0
+Enlaces fuera de example.test: 1
+   http://schemas.openxmlformats.org  <- adjunto:EV13/extracto-fondo-2026-09.xlsx
+Números de 13-19 dígitos (separados por espacio, punto, guion o barra) que pasan Luhn: 0
+Secuencias de 8+ dígitos que no son 0000… ni AAAAMMDD (solo conjunto.json): 1
+   10048639  <- casos[12].esperado.montos[0].valor_decimal
+Cuentas destinatarias (correo.cuenta): fake.gmail@example.test, fake.outlook@example.test, fake.m365@example.test
+
+Lecturas: el enlace http://schemas.openxmlformats.org es el espacio de nombres XML del formato XLSX, no contenido. 10048639 es valor_decimal (campo técnico; la cita es «10.048.639,00»).

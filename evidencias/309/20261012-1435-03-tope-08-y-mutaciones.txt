@@ -1,0 +1,29 @@
+# Evidencia issue #309 paso 03
+# Comando: CP-166-01 paso 3: nodo Separar adjuntos del 08 sin n8n, con tres mutaciones del tope
+# Fecha: 2026-10-12 14:35:46 -05:00
+# Rama: HEAD  Commit: 5ec8e9d
+# Secretos y correos fuera de example.* enmascarados.
+
+> node q166-tope08.js .   (script de QA fuera del repo: ejecuta el nodo «Separar adjuntos» de workflows/08-guardar-adjuntos.json, sin n8n, sobre los adjuntos generados de ADJ-20 y ADJ-21, y compara con el manifiesto)
+
+== 08 tal cual (parte >= MAX_ADJUNTOS, índice desde 0)
+COINCIDE   ADJ-20-ADJUNTOS-01 (20 adjuntos): fuera por tope 08 = [ninguno]; manifiesto = [ninguno]
+COINCIDE   ADJ-21-ADJUNTOS-01 (21 adjuntos): fuera por tope 08 = [21:limits_exceeded]; manifiesto = [21:limits_exceeded]
+ok    el manifiesto coincide con 08
+
+== mutación: tope de uno de menos (parte >= MAX_ADJUNTOS - 1)
+DIFIERE    ADJ-20-ADJUNTOS-01 (20 adjuntos): fuera por tope 08 = [20:limits_exceeded]; manifiesto = [ninguno]
+DIFIERE    ADJ-21-ADJUNTOS-01 (21 adjuntos): fuera por tope 08 = [20:limits_exceeded, 21:limits_exceeded]; manifiesto = [21:limits_exceeded]
+ok    el manifiesto detecta la mutación
+
+== mutación: tope de uno de más (parte > MAX_ADJUNTOS)
+COINCIDE   ADJ-20-ADJUNTOS-01 (20 adjuntos): fuera por tope 08 = [ninguno]; manifiesto = [ninguno]
+DIFIERE    ADJ-21-ADJUNTOS-01 (21 adjuntos): fuera por tope 08 = [ninguno]; manifiesto = [21:limits_exceeded]
+ok    el manifiesto detecta la mutación
+
+== mutación: el tope da too_large (verdad anterior a #44)
+COINCIDE   ADJ-20-ADJUNTOS-01 (20 adjuntos): fuera por tope 08 = [ninguno]; manifiesto = [ninguno]
+DIFIERE    ADJ-21-ADJUNTOS-01 (21 adjuntos): fuera por tope 08 = [21:too_large]; manifiesto = [21:limits_exceeded]
+ok    el manifiesto detecta la mutación
+
+Resultado: ok

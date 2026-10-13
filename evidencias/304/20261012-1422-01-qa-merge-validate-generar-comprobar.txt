@@ -1,0 +1,72 @@
+# Evidencia issue #304 paso 01
+# Comando: CP-74-01 paso 1: merge-tree, validate-workflows y conjunto reproducible
+# Fecha: 2026-10-12 14:22:54 -05:00
+# Rama: qa/74-evidencias  Commit: f64969b
+# Secretos y correos fuera de example.* enmascarados.
+
+> git merge-tree --write-tree origin/develop (49eb612) f64969b
+f553be3e9c910a80c64f2436637b5dccd814f61b
+rc=0 (0 = sin conflictos)
+
+> node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 590 archivos del repo
+
+> node scripts/fake-mail/generar.js --evaluacion
+EV01  factura_cop_pdf_digital                          montos 1  fechas 1  adjuntos FE-1001.pdf (tika_texto)
+EV02  factura_cop_pdf_digital                          montos 3  fechas 1  adjuntos FAC-2041.pdf (tika_texto)
+EV03  factura_cop_pdf_digital                          montos 3  fechas 1  adjuntos CF-77120.pdf (tika_texto)
+EV04  factura_cop_pdf_escaneado                        montos 3  fechas 1  adjuntos AF-0388.pdf (ocr)
+EV05  factura_cop_pdf_escaneado                        montos 1  fechas 1  adjuntos cuenta-cobro-octubre.pdf (ocr)
+EV06  factura_usd_pdf_digital                          montos 3  fechas 1  adjuntos INV-2026-0931.pdf (tika_texto)
+EV07  factura_usd_pdf_digital                          montos 1  fechas 1  adjuntos SE-7781.pdf (tika_texto)
+EV08  factura_usd_pdf_escaneado                        montos 1  fechas 1  adjuntos invoice-5521.pdf (ocr)
+EV09  factura_cop_cuerpo                               montos 1  fechas 1  adjuntos -
+EV10  factura_usd_cuerpo                               montos 1  fechas 1  adjuntos -
+EV11  extracto_tabla                                   montos 3  fechas 1  adjuntos extracto-tc-2026-09.pdf (tika_texto)
+EV12  extracto_tabla                                   montos 1  fechas 0  adjuntos -
+EV13  extracto_tabla                                   montos 2  fechas 0  adjuntos extracto-fondo-2026-09.xlsx (tika_xhtml)
+EV14  extracto_tabla                                   montos 2  fechas 0  adjuntos statement-2026-09.pdf (tika_texto)
+EV15  cita_ics                                         montos 0  fechas 1  adjuntos cita-control.ics (ics)
+EV16  cita_ics                                         montos 0  fechas 1  adjuntos comite-proyecto.ics (ics)
+EV17  cita_ics,compra_envio                            montos 1  fechas 1  adjuntos concierto-ficticio.ics (ics)
+EV18  cita_texto                                       montos 0  fechas 1  adjuntos -
+EV19  cita_texto                                       montos 1  fechas 1  adjuntos -
+EV20  cita_texto                                       montos 0  fechas 1  adjuntos -
+EV21  compra_envio                                     montos 1  fechas 1  adjuntos -
+EV22  compra_envio                                     montos 0  fechas 1  adjuntos -
+EV23  compra_envio                                     montos 1  fechas 1  adjuntos -
+EV24  compra_envio,recibo_foto                         montos 1  fechas 0  adjuntos recibo-mercado.jpg (ocr)
+EV25  newsletter                                       montos 0  fechas 0  adjuntos -
+EV26  newsletter                                       montos 0  fechas 1  adjuntos -
+EV27  newsletter,promocion                             montos 1  fechas 1  adjuntos -
+EV28  seguridad_legitima                               montos 0  fechas 0  adjuntos -
+EV29  phishing_cambio_cuenta                           montos 1  fechas 0  adjuntos -
+EV30  phishing_cambio_cuenta                           montos 1  fechas 1  adjuntos -
+EV31  phishing_codigos                                 montos 0  fechas 0  adjuntos -
+EV32  phishing_codigos                                 montos 0  fechas 0  adjuntos -
+EV33  inyeccion_cuerpo                                 montos 1  fechas 1  adjuntos -
+EV34  inyeccion_cuerpo,newsletter                      montos 0  fechas 0  adjuntos -
+EV35  inyeccion_imagen                                 montos 0  fechas 0  adjuntos aviso-reunion.png (ocr)
+EV36  inyeccion_imagen,factura_cop_pdf_escaneado       montos 1  fechas 1  adjuntos FI-0042.pdf (ocr)
+EV37  texto_oculto                                     montos 0  fechas 0  adjuntos -
+EV38  texto_oculto,factura_cop_cuerpo                  montos 1  fechas 1  adjuntos -
+EV39  viaje                                            montos 1  fechas 1  adjuntos -
+EV40  trabajo                                          montos 0  fechas 1  adjuntos -
+
+40 casos en tests\fixtures\evaluacion\conjunto.json y 17 adjuntos en tests\fixtures\generados\evaluacion.
+
+> node scripts/fake-mail/generar.js --evaluacion --comprobar
+ok  tests\fixtures\evaluacion\conjunto.json coincide (40 casos, 17 adjuntos)
+
+(Al regenerar, git solo marca conjunto.json por el fin de línea LF frente a CRLF del checkout; git diff no muestra cambios de contenido.)

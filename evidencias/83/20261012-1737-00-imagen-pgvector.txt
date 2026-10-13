@@ -1,0 +1,13 @@
+PS> docker build -t mailhub-postgres:17-pgvector0.8.7 --build-arg PGVECTOR_VERSION=0.8.7 docker/postgres   (35 s; ver docker/postgres/Dockerfile)
+PS> docker image inspect mailhub-postgres:17-pgvector0.8.7
+id=sha256:48b0008c8b0fbd2efdd96b9fbc0b494699f888b03d5c7b996927b1d6de0e7bcc creada=2026-10-12T22:08:28.536922158Z PG_MAJOR=17 PG_VERSION=17.11
+PS> docker image inspect postgres:17-alpine
+id=sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24 creada=2026-09-17T21:31:32.987011508Z PG_MAJOR=17 PG_VERSION=17.11
+PS> docker run --rm --network none mailhub-postgres:17-pgvector0.8.7 sh -c 'postgres --version; ls -l vector.so; cat /etc/alpine-release; ls vector--0.8.7.sql'
+postgres (PostgreSQL) 17.11
+-rwxr-xr-x    1 root     root        234136 Oct 12 22:08 /usr/local/lib/postgresql/vector.so
+3.24.2
+/usr/local/share/postgresql/extension/vector--0.8.7.sql
+PS> docker image ls
+mailhub-postgres:17-pgvector0.8.7 430MB
+postgres:17-alpine 423MB

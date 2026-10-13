@@ -1,0 +1,94 @@
+# Huella del stack real mailhub y del entorno mailhub-pruebas antes y despues de las pruebas de QA
+
+# Huella ANTES - 2026-10-12T20:32:31.9645899-05:00
+## contenedores mailhub (id estado arranque)
+/mailhub-clamav-rest-1 46129ec683cf1591f57c8c24f33a8cd5aecc1d1b195459fb675813e5787873a9 exited 2026-10-12T17:27:09.711837388Z
+/mailhub-clamd-1 39e372526b115e485cce28acaae4deaab7a8dcacd3f33380038b8e7b20088020 exited 2026-10-12T17:26:54.003020138Z
+/mailhub-freshclam-1 a8510e41bb302ebbebf9b04161e3e898f0f6edb30ad3576ccb7c8c00114973f9 exited 2026-10-12T17:26:48.254743708Z
+/mailhub-n8n-1 f20c14e45bc87f25ddd8ff203b82bbb2943a3cf22894011459d6027b62b13f20 running 2026-10-13T01:31:48.017803128Z
+/mailhub-ollama-1 2a5f2992d86d09c6fdafb279f8ca579f3069ff607c86af76a9148be0c45c5ba8 running 2026-10-12T16:55:24.44540386Z
+/mailhub-postgres-1 0ad3bd10d51c5b41e4003c43dda0234be7aefccdab62666743a8d0f9ee0a5c5e running 2026-10-12T22:18:28.426803036Z
+/mailhub-tika-1 dc20467ea7ecdbee7122d1040ecf9aba7ffdbcc1ff7bb1b6183ba580aa8482aa running 2026-10-12T22:18:28.205363778Z
+## volumenes mailhub
+mailhub_clam_db
+mailhub_mail_files
+mailhub_n8n_data
+mailhub_ollama_data
+mailhub_pg_data
+## redes mailhub
+05e4f35410b6 mailhub_clam_egress
+623b45bfc30f mailhub_clamd_net
+6edccf204e41 mailhub_av_net
+a50967be528c mailhub_ai_net
+e5d17f12add9 mailhub_default
+## contenedores mailhub-pruebas (id estado arranque puertos-publicados)
+/mailhub-pruebas-clamav-rest-1 2b3f1c97d4b1d8a1a7ad65b95a3c55a3a50f8f33120a3808dfe0f7ada6259a61 running 2026-10-12T23:47:17.580132211Z {}
+/mailhub-pruebas-clamd-1 e16949976b47135324df29c1d051d01db640be8aaee93577052245395db1115b running 2026-10-12T23:46:40.699237666Z {}
+/mailhub-pruebas-freshclam-1 c3738e45dc3dce8b6a51be20e24ca4d8d18dac32823b435a04ae2d4ae6b21ea1 running 2026-10-12T23:46:33.394967602Z {}
+/mailhub-pruebas-postgres-1 82629f473cf16a07c85d57959b45ee537723c5bb631d7d1c27d9dc272ab439a5 running 2026-10-12T23:46:33.160299341Z {}
+/mailhub-pruebas-tika-1 ccf6758c79516063e9db9c3ce9c1450936aadee95fcb2078208066e4f000c1ba running 2026-10-12T23:46:33.137974454Z {}
+## volumenes mailhub-pruebas
+mailhub-pruebas-firmas-clamav
+mailhub-pruebas-postgres
+## redes mailhub-pruebas
+2298b658bba3 mailhub-pruebas-salida-firmas
+74e463a1d60e mailhub-pruebas-clamd
+d59eec732ba7 mailhub-pruebas-net
+## totales globales
+contenedores=18 volumenes=36 redes=17
+
+# Huella DESPUES - 2026-10-12T20:41:30.6565008-05:00
+## contenedores mailhub (id estado arranque)
+/mailhub-clamav-rest-1 46129ec683cf1591f57c8c24f33a8cd5aecc1d1b195459fb675813e5787873a9 exited 2026-10-12T17:27:09.711837388Z
+/mailhub-clamd-1 39e372526b115e485cce28acaae4deaab7a8dcacd3f33380038b8e7b20088020 exited 2026-10-12T17:26:54.003020138Z
+/mailhub-freshclam-1 a8510e41bb302ebbebf9b04161e3e898f0f6edb30ad3576ccb7c8c00114973f9 exited 2026-10-12T17:26:48.254743708Z
+/mailhub-n8n-1 f20c14e45bc87f25ddd8ff203b82bbb2943a3cf22894011459d6027b62b13f20 running 2026-10-13T01:33:03.766607549Z
+/mailhub-ollama-1 2a5f2992d86d09c6fdafb279f8ca579f3069ff607c86af76a9148be0c45c5ba8 running 2026-10-12T16:55:24.44540386Z
+/mailhub-postgres-1 0ad3bd10d51c5b41e4003c43dda0234be7aefccdab62666743a8d0f9ee0a5c5e running 2026-10-12T22:18:28.426803036Z
+/mailhub-tika-1 dc20467ea7ecdbee7122d1040ecf9aba7ffdbcc1ff7bb1b6183ba580aa8482aa running 2026-10-12T22:18:28.205363778Z
+## volumenes mailhub
+mailhub_clam_db
+mailhub_mail_files
+mailhub_n8n_data
+mailhub_ollama_data
+mailhub_pg_data
+## redes mailhub
+05e4f35410b6 mailhub_clam_egress
+623b45bfc30f mailhub_clamd_net
+6edccf204e41 mailhub_av_net
+a50967be528c mailhub_ai_net
+e5d17f12add9 mailhub_default
+## contenedores mailhub-pruebas (id estado arranque puertos-publicados)
+/mailhub-pruebas-clamav-rest-1 2b3f1c97d4b1d8a1a7ad65b95a3c55a3a50f8f33120a3808dfe0f7ada6259a61 running 2026-10-12T23:47:17.580132211Z {}
+/mailhub-pruebas-clamd-1 e16949976b47135324df29c1d051d01db640be8aaee93577052245395db1115b running 2026-10-12T23:46:40.699237666Z {}
+/mailhub-pruebas-freshclam-1 c3738e45dc3dce8b6a51be20e24ca4d8d18dac32823b435a04ae2d4ae6b21ea1 running 2026-10-12T23:46:33.394967602Z {}
+/mailhub-pruebas-postgres-1 82629f473cf16a07c85d57959b45ee537723c5bb631d7d1c27d9dc272ab439a5 running 2026-10-12T23:46:33.160299341Z {}
+/mailhub-pruebas-tika-1 ccf6758c79516063e9db9c3ce9c1450936aadee95fcb2078208066e4f000c1ba running 2026-10-12T23:46:33.137974454Z {}
+## volumenes mailhub-pruebas
+mailhub-pruebas-firmas-clamav
+mailhub-pruebas-postgres
+## redes mailhub-pruebas
+2298b658bba3 mailhub-pruebas-salida-firmas
+74e463a1d60e mailhub-pruebas-clamd
+d59eec732ba7 mailhub-pruebas-net
+## n8n de prueba / bases t_ restantes
+t_humo_c98bedae
+
+## Diferencias (Compare-Object de los dos bloques)
+- mailhub-n8n-1: mismo id f20c14e4...; StartedAt 01:31:48Z (antes) -> 01:33:03Z (despues). RestartCount=0, politica
+  unless-stopped => reinicio manual, no caida. Ya habia cambiado de 22:38Z a 01:31:48Z antes de la huella inicial, y
+  01:33:03Z es anterior a la primera orden Docker de QA (prueba de infraestructura 01:36:58Z; el intento de 01:33:30Z
+  aborto antes de llamar a Docker). Otro agente reinicia el n8n real (import/publish). Durante los 77,8 s de la prueba
+  de infraestructura de QA su propia huella del stack real no cambio (05, "Stack real intacto").
+- mailhub-pruebas: mismos 5 contenedores (mismo id y arranque), mismos 2 volumenes y 3 redes; PortBindings {} en todos.
+- Bases t_: queda t_humo_c98bedae, del desarrollador 6 (no de QA). n8n de prueba: ninguno.
+- mailhub: 7 contenedores, 5 volumenes (mailhub_clam_db, mailhub_mail_files, mailhub_n8n_data, mailhub_ollama_data,
+  mailhub_pg_data) y 5 redes, identicos.
+
+## Ordenes destructivas en el codigo del PR (todas sobre mailhub-pruebas-*)
+entorno-compartido.js:167 docker restart protegido(c.nombre)   (protegido: ^mailhub-pruebas-[a-z0-9-]+$, :65)
+entorno-compartido.js:311 docker rm -f -v protegido(nombre)
+entorno-compartido.js:343,347 docker rm -f -v <nombre = protegido(mailhub-pruebas-n8n-<hex>)>
+entorno-compartido.js:454 docker compose -p mailhub-pruebas --profile dobles stop
+probar-entorno-compartido.js:203,266,273 docker stop/kill/rm -f de mailhub-pruebas-postgres-1 / -tika-1 (solo si nadie usa el entorno)
+Sin "down -v", "volume rm" ni "prune" en el codigo (solo en README.md:338 como advertencia).

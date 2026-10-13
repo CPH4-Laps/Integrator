@@ -1,0 +1,20 @@
+# Evidencia issue #257 paso 04
+# Comando: docker compose logs ollama (server config)
+# Fecha: 2026-10-12 12:06:11 -05:00
+# Rama: fix/257-estabilidad-gpu-ollama  Commit: 2ebabd7 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+# docker compose logs ollama | server config (solo variables OLLAMA_* relevantes) e inference compute
+time=2026-10-12T16:55:29.896Z
+OLLAMA_CONTEXT_LENGTH:4096
+OLLAMA_FLASH_ATTENTION:true
+OLLAMA_GPU_OVERHEAD:1073741824
+OLLAMA_KEEP_ALIVE:1m0s
+OLLAMA_KV_CACHE_TYPE:q8_0
+OLLAMA_MAX_LOADED_MODELS:1
+OLLAMA_NO_CLOUD:true
+OLLAMA_NUM_PARALLEL:1
+time=2026-10-12T16:55:34.026Z
+description="NVIDIA
+total="6.0
+available="5.0

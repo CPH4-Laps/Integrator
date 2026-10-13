@@ -1,0 +1,36 @@
+# Evidencia issue #199 paso 04
+# Comando: node tests/sql/probar-alertas-05.js
+# Fecha: 2026-10-12 16:58:28 -05:00
+# Rama: qa/199-evidencias  Commit: 16b414a
+# Secretos y correos fuera de example.* enmascarados.
+
+Postgres efimero postgres:17-alpine (mailhub-prueba-alertas-9a740459, --network none, datos en tmpfs) con sql/init.sql
+ok    migraciones aplicadas con migrate.ps1: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika
+
+Consulta de alertas_recientes en el workflow 05:
+      SELECT n.id, n.rule, n.message, n.created_at, n.email_id, e.account
+        FROM mail.notifications n
+        LEFT JOIN mail.emails e ON e.id = n.email_id
+       ORDER BY n.created_at DESC
+       LIMIT 50
+ok    mail.check_av_signatures (la funcion que llama 09) crea la alerta antivirus_firmas_desactualizadas
+ok    la alerta tiene email_id NULL
+
+Resultado de alertas_recientes como mail_reader:
+      {"rule":"antivirus_firmas_desactualizadas","email_id":null,"account":null,"message":"Firmas del antivirus con más de 3 días (ClamAV fake 1.0): revisa freshclam"}
+      {"rule":"facturas","email_id":2,"account":"fake.outlook@example.test","message":"Factura de proveedor.example.test (Outlook)"}
+      {"rule":"facturas","email_id":1,"account":"fake.gmail@example.test","message":"Factura de proveedor.example.test"}
+
+## Criterio 1: alerta sin correo
+ok    antivirus_firmas_desactualizadas aparece en alertas_recientes
+ok    con email_id y account vacios (null)
+ok    con la consulta anterior (JOIN) no aparecia: reproduce el bug
+
+## Criterio 2: las alertas con correo salen igual que antes
+ok    las 2 alertas de reglas son identicas (mismas columnas, valores y orden) a las de la consulta anterior
+ok    y conservan su cuenta
+ok    mismas columnas que antes; total 3 alertas
+ok    contenedor retirado con docker rm -f -v, sin volumenes (datos en tmpfs)
+
+Resultado: ok
+exit=0

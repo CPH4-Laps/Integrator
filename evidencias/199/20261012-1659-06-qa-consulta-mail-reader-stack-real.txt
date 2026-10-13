@@ -1,0 +1,8 @@
+# Evidencia issue #199 paso 06
+# Comando: psql -U mail_reader: recuentos de la consulta de alertas_recientes en el stack real
+# Fecha: 2026-10-12 16:59:14 -05:00
+# Rama: qa/199-evidencias  Commit: 16b414a
+# Secretos y correos fuera de example.* enmascarados.
+
+12|0|0  (total | sin_correo | con_correo_sin_cuenta)
+Consulta de alertas_recientes (LEFT JOIN) como mail_reader en el stack real, solo recuentos: 12 alertas, ninguna sin correo todavia.

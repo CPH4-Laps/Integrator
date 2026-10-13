@@ -1,0 +1,42 @@
+# Orden de fusion de las migraciones 005 (#230) y 006 (#293)
+
+Postgres efimero sin red con sql/init.sql; scripts/migrate.ps1 de feat/56-orquestacion-adjuntos (fa8c139) con -MigrationsDir; 005 de #230 y 006 de #293 (443c0dc). Huella: md5 de pg_get_functiondef y ACL de cada funcion de mail, tablas y vistas con su ACL, y columnas.
+
+Migraciones: 001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql
+
+## #293 (006) se fusiona antes que #230 (005)
+ok    primer despliegue: aplica hasta la 006 sin la 005: Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 006-extraccion-tika
+      Aplicada 001-adjuntos
+      Aplicada 002-extracciones
+      Aplicada 004-antivirus-reenvios
+      Aplicada 006-extraccion-tika
+ok    segundo despliegue: aplica solo la 005, aunque tenga un numero menor que una ya aplicada: Migraciones pendientes: 005-modo-estricto-reenvios
+      Aplicada 005-modo-estricto-reenvios
+ok    -List: ninguna pendiente: aplicada   001-adjuntos
+      aplicada   002-extracciones
+      aplicada   004-antivirus-reenvios
+      aplicada   005-modo-estricto-reenvios
+      aplicada   006-extraccion-tika
+ok    schema_migrations: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika
+ok    huella del esquema mail: 210 objetos
+ok    contenedor mailhub-prueba-orden-d8bae4 y su volumen borrados
+
+## #230 (005) se fusiona antes que #293 (006)
+ok    primer despliegue: aplica hasta la 005 sin la 006: Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios
+      Aplicada 001-adjuntos
+      Aplicada 002-extracciones
+      Aplicada 004-antivirus-reenvios
+      Aplicada 005-modo-estricto-reenvios
+ok    segundo despliegue: aplica solo la 006: Migraciones pendientes: 006-extraccion-tika
+      Aplicada 006-extraccion-tika
+ok    -List: ninguna pendiente: aplicada   001-adjuntos
+      aplicada   002-extracciones
+      aplicada   004-antivirus-reenvios
+      aplicada   005-modo-estricto-reenvios
+      aplicada   006-extraccion-tika
+ok    schema_migrations: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika
+ok    huella del esquema mail: 210 objetos
+ok    contenedor mailhub-prueba-orden-118086 y su volumen borrados
+ok    mismo esquema final (funciones, permisos, tablas y columnas de mail) en los dos ordenes
+
+Resultado: ok

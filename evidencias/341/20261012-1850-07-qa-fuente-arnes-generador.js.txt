@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+// Arnés de QA de #341 (PR #391): genera tests/tika/qa-341-casos.js a partir de tests/tika/probar-10.js sin modificarlo.
+// Mantiene todos sus pasos (regresión) y añade al final el paso casosQa341 con los casos de QA:
+//   PDF recortado a la mitad (factura y escaneado), cabecera %PDF válida con cuerpo basura (binario y texto), solo la
+//   cabecera, PDF de 0 bytes, PDF cifrado con contraseña de usuario (por 09 y forzado a clean sin 09), PDF cifrado solo
+//   con contraseña de propietario, respuesta cruda de Tika para cada uno e idempotencia al reprocesar.
+// Uso: node qa341-generar.js <raiz del worktree>
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const raiz = path.resolve(process.argv[2]);
+const origen = path.join(raiz, 'tests', 'tika', 'probar-10.js');
+const destino = path.join(raiz, 'tests', 'tika', 'qa-341-casos.js');
+let js = fs.readFileSync(origen, 'utf8').replace(/\r\n/g, '\n');
+
+function cambiar(antes, despues) {
+  if (!js.includes(antes)) throw new Error(`no encuentro: ${antes.slice(0, 80)}`);
+  js = js.replace(antes, despues);
+}
+
+cambiar("const PROYECTO = `mailhub-prueba-10-${", "const PROYECTO = `mailhub-qa341-${");
+cambiar("path.join(os.tmpdir(), 'mailhub-prueba-10-')", "path.join(os.tmpdir(), 'mailhub-qa341-')");
+cambiar("log(`# Prueba del workflow 10 y la migracion 006 (#60): proyecto ${PROYECTO}`);",
+  "log(`# QA #341 (PR #391): probar-10.js completo + casos de QA, proyecto ${PROYECTO}`);");
+
+// Fixtures de QA (solo PDF fake; nada de EICAR en el host).
+cambiar("    ok(F.corrupto.bytes > 0 && F.sinPaginas.bytes > F.corrupto.bytes,", `    {
+      const b = require(path.join(RAIZ, 'scripts', 'fake-mail', 'binarios'));
+      const basura = (n, semilla) => { const t = []; let h = Buffer.from(semilla); let l = 0;
+        while (l < n) { h = crypto.createHash('sha256').update(h).digest(); t.push(h); l += h.length; } return Buffer.concat(t).subarray(0, n); };
+      const escaneado = fs.readFileSync(path.join(FIXTURES, 'ADJ-PDF-ESCANEADO-01/factura-FE-2026-0102-escaneada.pdf'));
+      const factura = { lineas: [{ x: 72, y: 760, tam: 14, texto: 'Factura QA-341-0001 (ficticia) Proveedor Fake S.A.S.' },
+        { x: 72, y: 740, texto: 'Cliente: qa.341@example.test' }, { x: 72, y: 720, texto: 'Total a pagar 1.234.567,89 COP (documento ficticio)' }] };
+      const qa = {
+        qaMitad: ['qa-factura-mitad.pdf', valido.subarray(0, Math.floor(valido.length / 2))],
+        qaEscMitad: ['qa-escaneado-mitad.pdf', escaneado.subarray(0, Math.floor(escaneado.length / 2))],
+        qaBasura: ['qa-cabecera-y-basura.pdf', Buffer.concat([Buffer.from('%PDF-1.7\\n%\\xe2\\xe3\\xcf\\xd3\\n', 'latin1'), basura(4096, 'qa341-basura')])],
+        qaBasuraTexto: ['qa-cabecera-y-texto.pdf', Buffer.from('%PDF-1.4\\n' + 'esto no es un objeto PDF, solo texto basura fake (example.test)\\n'.repeat(60), 'latin1')],
+        qaSoloCabecera: ['qa-solo-cabecera.pdf', Buffer.from('%PDF-1.7\\n', 'latin1')],
+        qaVacioPdf: ['qa-vacio.pdf', Buffer.alloc(0)],
+        qaDueno: ['qa-cifrado-propietario.pdf', b.pdfTexto(factura, { id: 'a1'.repeat(16), claveUsuario: '', claveDueno: 'dueno-fake' })],
+        qaCifrado: ['qa-cifrado-usuario.pdf', b.pdfTexto(factura, { id: 'b2'.repeat(16), claveUsuario: 'fake1234', claveDueno: 'dueno-fake' })],
+        qaCifradoDirecto: ['qa-cifrado-usuario-directo.pdf', b.pdfTexto(factura, { id: 'c3'.repeat(16), claveUsuario: 'fake1234', claveDueno: 'dueno-fake' })],
+      };
+      for (const [clave, [nombre, datos]] of Object.entries(qa)) {
+        fs.writeFileSync(path.join(CORRUPTOS, nombre), datos);
+        F[clave] = { filename: nombre, bytes: datos.length, sha256: crypto.createHash('sha256').update(datos).digest('hex'), storage_path: \`prueba-10/corruptos/\${nombre}\` };
+      }
+      log(\`      QA: fixtures \${Object.entries(qa).map(([k, [n, d]]) => \`\${n}=\${d.length} B\`).join(', ')}\`);
+    }
+    ok(F.corrupto.bytes > 0 && F.sinPaginas.bytes > F.corrupto.bytes,`);
+
+// Paso final de QA (después de tikaParado: todo lo anterior queda terminal o en pending_ocr).
+cambiar("};\n\nasync function limpiar() {", `  async casosQa341() {
+    log('\\n## QA #341: respuesta cruda de Tika (/rmeta/html, sin OCR) para cada fixture de QA');
+    const QA = ['qaMitad', 'qaEscMitad', 'qaBasura', 'qaBasuraTexto', 'qaSoloCabecera', 'qaVacioPdf', 'qaDueno', 'qaCifrado'];
+    const sonda = \`const fs=require('fs');(async()=>{for(const [k,p] of JSON.parse(process.argv[1])){const b=fs.readFileSync(p);
+      let r;try{const x=await fetch('http://tika:9998/rmeta/html',{method:'PUT',body:b,headers:{Accept:'application/json','X-Tika-OCRskipOcr':'true'}});
+      const t=await x.text();let d=null;try{d=JSON.parse(t)[0]}catch{};r={http:x.status,npages:d?.['xmpTPg:NPages']??null,chars:d?.['pdf:charsPerPage']??null,
+      cifrado:d?.['pdf:encrypted']??null,tipo:d?.['Content-Type']??null,excepcion:String(d?.['X-TIKA:EXCEPTION:container_exception']??'').split('\\\\n')[0]||null,
+      cuerpo:d?null:t.slice(0,160)}}catch(e){r={error:e.message}}console.log(k+' '+JSON.stringify(r))}})();\`;
+    const rutas = JSON.stringify(QA.map((k) => [k, \`\${BASE}/\${F[k].storage_path}\`]));
+    const s = await docker(['exec', C.n8n, 'node', '-e', sonda, rutas], { tiempo: 300000 });
+    log(\`      \${(s.out || s.err).trim().split('\\n').join('\\n      ')}\`);
+
+    log('\\n## QA #341: 09 y despues 10 sobre los casos de QA');
+    for (const k of QA) await registrar(k, F[k]);
+    const r09 = await ejecutarWf(ID09);
+    ok(!r09.error, \`09 termina sin error en \${(r09.ms / 1000).toFixed(1)} s\`, r09.error || '');
+    const tras09 = {};
+    for (const k of QA) { const f = await adjunto(k); tras09[k] = \`\${f.status}/\${f.status_reason || '-'}\`; }
+    log(\`      tras 09: \${JSON.stringify(tras09)}\`);
+    // PDF con contraseña de usuario que no pasa por 09 (fail-closed del antivirus desactivado o alterado): se fuerza
+    // pending -> scanning -> clean como haría 09 con un veredicto limpio.
+    await registrar('qaCifradoDirecto', F.qaCifradoDirecto);
+    await valor(\`UPDATE mail.attachments SET status = 'scanning', attempts = 1 WHERE id = \${E.qaCifradoDirecto};
+      UPDATE mail.attachments SET status = 'clean' WHERE id = \${E.qaCifradoDirecto};\`);
+    const alertasAntes = Number(await valor('SELECT count(*) FROM mail.notifications;'));
+    const r = await ejecutarWf(ID10);
+    ok(!r.error, \`10 termina sin error en \${(r.ms / 1000).toFixed(1)} s\`, r.error || '');
+    const ver = async (clave, texto, cond) => {
+      const f = await adjunto(clave);
+      ok(f && cond(f), texto, JSON.stringify({ status: f?.status, reason: f?.status_reason, metodo: f?.extraction_method, paginas: f?.pages,
+        intentos: f?.attempts, error: f?.last_error, texto: (f?.extracted_text || '').slice(0, 120) }));
+      return f;
+    };
+    const noOcr = (f) => !(f.status === 'clean' && f.status_reason === 'pending_ocr');
+    await ver('qaMitad', 'QA-1 factura recortada a la mitad: pending_ocr (limite documentado: PDFBox la repara sin excepcion) o no_extraible, nunca extracted con texto',
+      (f) => !f.extracted_text && ((f.status === 'clean' && f.status_reason === 'pending_ocr') || (f.status === 'skipped' && f.status_reason === 'no_extraible')));
+    await ver('qaEscMitad', 'QA-1b escaneado recortado a la mitad: pending_ocr o no_extraible, sin texto',
+      (f) => !f.extracted_text && ['pending_ocr', 'no_extraible'].includes(f.status_reason));
+    await ver('qaBasura', 'QA-2 cabecera %PDF valida y cuerpo binario basura -> skipped/no_extraible, sin texto ni pending_ocr',
+      (f) => f.status === 'skipped' && f.status_reason === 'no_extraible' && !f.extracted_text && noOcr(f) && !!f.last_error);
+    await ver('qaBasuraTexto', 'QA-2b cabecera %PDF valida y cuerpo de texto basura -> skipped/no_extraible, sin texto ni pending_ocr',
+      (f) => f.status === 'skipped' && f.status_reason === 'no_extraible' && !f.extracted_text && noOcr(f) && !!f.last_error);
+    await ver('qaSoloCabecera', 'QA-2c solo la cabecera %PDF-1.7 (9 bytes) -> skipped/no_extraible',
+      (f) => f.status === 'skipped' && f.status_reason === 'no_extraible' && !f.extracted_text && !!f.last_error);
+    await ver('qaVacioPdf', 'QA-4 PDF de 0 bytes -> skipped/empty (no llega a Tika, no es no_extraible)',
+      (f) => f.status === 'skipped' && f.status_reason === 'empty' && !f.extraction_method);
+    await ver('qaCifrado', 'QA-3 PDF con contrasena de usuario -> 09 lo deja unscannable/encrypted y 10 no lo toca',
+      (f) => f.status === 'unscannable' && f.status_reason === 'encrypted' && !f.extraction_method && f.attempts === 1);
+    await ver('qaDueno', 'QA-3b PDF cifrado solo con contrasena de propietario (se abre sin clave) -> 09 clean y 10 extracted con su texto, no no_extraible',
+      (f) => f.status === 'extracted' && f.extraction_method === 'tika' && /QA-341-0001/.test(f.extracted_text || ''));
+    const directo = await ver('qaCifradoDirecto', 'QA-3c PDF con contrasena de usuario forzado a clean sin 09: 10 no lo manda a pending_ocr ni lo extrae',
+      (f) => f.status === 'skipped' && noOcr(f) && !f.extracted_text);
+    log(\`      QA-3c observacion: status_reason=\${directo?.status_reason} last_error=\${directo?.last_error}\`);
+    const nuevas = await filas(\`SELECT n.rule, n.email_id, a.id AS adjunto FROM mail.notifications n LEFT JOIN mail.attachments a ON a.email_id = n.email_id
+      ORDER BY n.id OFFSET \${alertasAntes}\`);
+    ok(nuevas.length === 0, 'QA: 10 no crea ninguna alerta para los casos de QA', JSON.stringify(nuevas));
+    const avQa = await filas(\`SELECT a.id, n.rule FROM mail.notifications n JOIN mail.attachments a ON a.email_id = n.email_id WHERE a.id IN (\${QA.map((k) => E[k]).join(',')})\`);
+    log(\`      alertas de los correos de QA (todas las fases): \${JSON.stringify(avQa)}\`);
+    ok(avQa.every((x) => x.id === E.qaCifrado && x.rule === 'antivirus'), 'QA: la unica alerta es la del antivirus para el PDF con contrasena de usuario (de 09, no de 10)', JSON.stringify(avQa));
+    ok(await valor("SELECT count(*) FROM mail.attachments WHERE status = 'extracting';") === '0', 'QA: ningun adjunto queda en extracting');
+
+    log('\\n## QA-5 Idempotencia al reprocesar');
+    const foto = () => filas('SELECT id, status, status_reason, extraction_method, attempts, last_error, md5(coalesce(extracted_text, \\'\\')) AS t FROM mail.attachments ORDER BY id');
+    const n0 = await valor('SELECT count(*) FROM mail.attachments;');
+    const a1 = await foto();
+    const r2 = await ejecutarWf(ID10);
+    const a2 = await foto();
+    ok(!r2.error && JSON.stringify(a1) === JSON.stringify(a2) && items(r2, 'Reservar adjuntos') === 0 && items(r2, 'Extraer con Tika') === 0,
+      'QA-5a 10 otra vez sin cambios: no reserva, no llama a Tika y ninguna fila cambia', \`reservados \${items(r2, 'Reservar adjuntos')}, tika \${items(r2, 'Extraer con Tika')}\`);
+    const reg = [];
+    for (const k of ['corrupto', 'sinPaginas', 'qaBasura']) {
+      const em = await valor(\`SELECT email_id FROM mail.attachments WHERE id = \${E[k]};\`);
+      reg.push(await valor(\`SELECT mail.register_attachments(\${lit({ email_id: Number(em), attachments: [{ part_index: 0, filename: F[k].filename,
+        declared_mime: 'application/pdf', size_bytes: F[k].bytes, sha256: F[k].sha256, storage_path: F[k].storage_path }] })});\`, 'mail_app'));
+    }
+    const n1 = await valor('SELECT count(*) FROM mail.attachments;');
+    ok(n0 === n1 && JSON.stringify(await foto()) === JSON.stringify(a2), 'QA-5b registrar de nuevo los mismos adjuntos (mismo correo y parte) no duplica ni cambia filas', \`\${n0} -> \${n1}; \${reg.join(' | ')}\`);
+    // Reintento manual de los no_extraible (skipped -> extracting -> clean, como hace release_extraction) y 10 otra vez.
+    const reintentar = [E.corrupto, E.sinPaginas, E.qaBasura, E.qaSoloCabecera];
+    const antesR = await filas(\`SELECT id, status, status_reason, last_error, attempts FROM mail.attachments WHERE id IN (\${reintentar}) ORDER BY id\`);
+    await valor(\`UPDATE mail.attachments SET status = 'extracting' WHERE id IN (\${reintentar});
+      UPDATE mail.attachments SET status = 'clean', status_reason = NULL, extraction_method = NULL, last_error = NULL WHERE id IN (\${reintentar});\`);
+    const alertas2 = Number(await valor('SELECT count(*) FROM mail.notifications;'));
+    const r3 = await ejecutarWf(ID10);
+    const despuesR = await filas(\`SELECT id, status, status_reason, last_error, attempts FROM mail.attachments WHERE id IN (\${reintentar}) ORDER BY id\`);
+    const igual = antesR.every((x, i) => x.status === despuesR[i].status && x.status_reason === despuesR[i].status_reason && x.last_error === despuesR[i].last_error);
+    ok(!r3.error && igual && items(r3, 'Extraer con Tika') === reintentar.length && Number(await valor('SELECT count(*) FROM mail.notifications;')) === alertas2,
+      'QA-5c reprocesar los no_extraible (vuelta a clean) da el mismo skipped/no_extraible y last_error, sin alertas nuevas',
+      JSON.stringify({ antes: antesR, despues: despuesR }));
+    // El mismo PDF dañado en otro correo (mismo sha256): no se reutiliza un texto inexistente, vuelve a Tika y queda igual.
+    await registrar('qaBasura2', F.qaBasura);
+    const r09b = await ejecutarWf(ID09);
+    const r4 = await ejecutarWf(ID10);
+    await ver('qaBasura2', 'QA-5d el mismo PDF dañado en otro correo -> skipped/no_extraible (no dedupe_sha256 con texto vacio)',
+      (f) => !r09b.error && !r4.error && f.status === 'skipped' && f.status_reason === 'no_extraible' && !f.extracted_text);
+    ok(await valor("SELECT count(*) FROM mail.attachments WHERE status = 'extracting';") === '0', 'QA-5 ningun adjunto queda en extracting');
+
+    log('\\n## QA-0 Linea base: el 10 de origin/develop (sin #341) con los mismos PDF dañados');
+    const base = spawnSync('git', ['-C', RAIZ, 'show', 'origin/develop:workflows/10-extraer-contenido.json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const copiaBase = path.join(TMP, '10-develop.json');
+    fs.writeFileSync(copiaBase, base.stdout);
+    await docker(['cp', copiaBase, \`\${C.n8n}:/tmp/10-develop.json\`]);
+    const ib = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/tmp/10-develop.json']);
+    ok(base.status === 0 && ib.status === 0 && !base.stdout.includes('sinPaginas'), '10 de origin/develop importado (sin la logica de #341)', ib.err);
+    for (const k of ['corrupto', 'sinPaginas', 'qaBasura']) await registrar(\`\${k}Base\`, F[k]);
+    await ejecutarWf(ID09);
+    const rb = await ejecutarWf(ID10);
+    const enBase = [];
+    for (const k of ['corrupto', 'sinPaginas', 'qaBasura']) { const f = await adjunto(\`\${k}Base\`); enBase.push({ k, status: f.status, reason: f.status_reason, error: f.last_error }); }
+    ok(!rb.error && enBase.every((x) => x.status === 'clean' && x.reason === 'pending_ocr'),
+      'QA-0 con el 10 de develop los mismos PDF dañados iban a clean/pending_ocr (el defecto que corrige #341)', JSON.stringify(enBase));
+    const rr0 = await restaurar10();
+    ok(rr0.status === 0, '10 del PR restaurado desde el repo', rr0.err);
+    const resumen = await filas("SELECT status, coalesce(status_reason, '') AS motivo, coalesce(extraction_method, '') AS metodo, count(*)::int AS n FROM mail.attachments GROUP BY 1, 2, 3 ORDER BY 1, 2, 3");
+    log(\`      estado final con QA: \${resumen.map((x) => \`\${x.status}/\${x.motivo || '-'}/\${x.metodo || '-'}=\${x.n}\`).join(', ')}\`);
+  },
+};
+
+async function limpiar() {`);
+
+fs.writeFileSync(destino, js, 'utf8');
+console.log(`generado ${destino} (${js.length} bytes)`);

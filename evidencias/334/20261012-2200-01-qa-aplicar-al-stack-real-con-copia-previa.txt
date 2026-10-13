@@ -1,0 +1,49 @@
+# Evidencia issue #334 paso 01
+# Comando: aplicar405.ps1 sobre el stack real (-p mailhub, --no-deps ollama-permisos, ollama y n8n)
+# Fecha: 2026-10-12 22:00:22 -05:00
+# Rama: qa/334-evidencias  Commit: 5cadf4e
+# Secretos y correos fuera de example.* enmascarados.
+
+[21:48:28] == Comprobaciones previas
+[21:48:28] procesos docker compose de otros sobre mailhub: 0
+[21:48:28] contenedores del stack real: mailhub-n8n-1=Up 59 minutes; mailhub-postgres-1=Up 5 hours (healthy); mailhub-tika-1=Up 5 hours (healthy); mailhub-ollama-1=Up 10 hours
+[21:48:28] ollama ps: NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL 
+[21:48:28] candado de Ollama tomado
+[21:48:28] == Copia previa
+[21:48:30] ok    copia de la base: C:\Users\hilde\AppData\Local\Temp\qa405\mailhub-antes-405-20261012-214828.dump (916 KB)
+[21:48:30] == Antes
+[21:48:30]   /mailhub-n8n-1 image=docker.n8n.io/n8nio/n8n:2.42.6 user=node ro=false capdrop=[] secopt=[] pids=<nil> mem=0 redes=mailhub_ai_net,mailhub_av_net,mailhub_default, inicio=2026-10-13T01:48:35.897799473Z
+[21:48:30]   /mailhub-ollama-1 image=ollama/ollama:latest user= ro=false capdrop=[] secopt=[] pids=<nil> mem=0 redes=mailhub_default, inicio=2026-10-12T16:55:24.44540386Z
+[21:48:30] == Aplicar (solo ollama-permisos, ollama y n8n; --no-deps; postgres no se toca)
+[21:48:30]    Container mailhub-ollama-permisos-1  Creating
+[21:48:30]    Container mailhub-ollama-permisos-1  Created
+[21:48:30]    Container mailhub-ollama-permisos-1  Starting
+[21:48:31]    Container mailhub-ollama-permisos-1  Started
+[21:48:34] ok    ollama-permisos: exited 0
+[21:48:34]    Network mailhub_ollama_net  Creating
+[21:48:34]    Network mailhub_ollama_net  Created
+[21:48:34]    Container mailhub-ollama-1  Recreate
+[21:48:34]    Container mailhub-n8n-1  Recreate
+[21:48:35]    Container mailhub-ollama-1  Recreated
+[21:48:37]    Container mailhub-n8n-1  Recreated
+[21:48:37]    Container mailhub-n8n-1  Starting
+[21:48:37]    Container mailhub-ollama-1  Starting
+[21:48:38]    Container mailhub-n8n-1  Started
+[21:48:40]    Container mailhub-ollama-1  Started
+[21:48:45] ok    n8n: running
+[21:48:49] ok    ollama list con el usuario 1000: qwen3-embedding:0.6b, glm-ocr:latest, qwen3.5:4b
+[21:48:49] == Despues (criterios 1-3 de #334 en el stack real)
+[21:48:49]   /mailhub-ollama-1 image=ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99 user=1000:1000 ro=true capdrop=[ALL] secopt=[no-new-privileges:true] pids=256 mem=6442450944 redes=mailhub_ollama_net, inicio=2026-10-13T02:48:37.827226009Z
+[21:48:49]   /mailhub-n8n-1 image=docker.n8n.io/n8nio/n8n:2.42.6 user=node ro=false capdrop=[] secopt=[] pids=<nil> mem=0 redes=mailhub_ai_net,mailhub_av_net,mailhub_default,mailhub_ollama_net, inicio=2026-10-13T02:48:37.849473049Z
+[21:48:49] ok    imagen fijada por version y digest
+[21:48:49] ok    user 1000, read_only, CapDrop=[ALL], no-new-privileges y PidsLimit=256
+[21:48:49] ok    ollama solo en mailhub_ollama_net
+[21:48:49] ok    mailhub_ollama_net interna y solo con n8n y ollama: true mailhub-ollama-1,mailhub-n8n-1,
+[21:48:49] FALLO nvidia-smi dentro de ollama con UID 1000: ERROR: Option memory.total is not recognized. Please run 'nvidia-smi -h' for help.
+[21:48:49] ok    desde ollama, tcp postgres/5432 falla: bash: line 1: postgres: Temporary failure in name resolution bash: line 1: /dev/tcp/postgres/5432: Invalid argument
+[21:48:50] ok    desde ollama, tcp 172.18.0.2/5432 falla: bash: connect: Network is unreachable bash: line 1: /dev/tcp/172.18.0.2/5432: Network is unreachable
+[21:48:50] ok    desde ollama, tcp 1.1.1.1/80 falla: bash: connect: Network is unreachable bash: line 1: /dev/tcp/1.1.1.1/80: Network is unreachable
+[21:48:50] ok    n8n llega a http://ollama:11434: {"version":"0.40.3"}
+[21:48:50] contenedores del stack real: mailhub-n8n-1=Up 12 seconds; mailhub-ollama-1=Up 12 seconds; mailhub-postgres-1=Up 5 hours (healthy); mailhub-tika-1=Up 5 hours (healthy)
+[21:48:50] Resultado fase 1: 1 fallos (el candado sigue tomado para la fase con GPU)
+[21:49:01] ok    (repetida con comillas) nvidia-smi dentro de ollama con UID 1000: NVIDIA GeForce RTX 4050 Laptop GPU, 6141 MiB

@@ -1,8 +1,15 @@
 name: mailhub
 
 services:
+  # postgres:17-alpine con pgvector (#83, plan 3.4 opcion A). compose la construye si falta (Internet solo entonces).
+  # Cambiar de imagen recrea el contenedor sobre el mismo pg_data: antes, scripts/pasar-a-pgvector.ps1
+  # (copia previa y recuento de filas) y, si hiciera falta, vuelta atras con docker/postgres/vuelta-atras.yml.
   postgres:
-    image: postgres:17-alpine
+    image: mailhub-postgres:17-pgvector0.8.7
+    build:
+      context: ./docker/postgres
+      args:
+        PGVECTOR_VERSION: 0.8.7
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -55,9 +62,10 @@ services:
       - n8n_data:/home/node/.n8n
       - mail_files:/home/node/.n8n-files
       - ./workflows:/import/workflows:ro
-    # av_net: solo para llegar a clamav-rest (clamd esta en otra red). n8n no depende del antivirus: sin el, los
-    # adjuntos se quedan sin escanear.
-    networks: [default, av_net]
+    # av_net: solo para llegar a clamav-rest (clamd esta en otra red). ai_net: solo para llegar a tika. ollama_net:
+    # solo para llegar a ollama. n8n no depende de ninguno: sin antivirus los adjuntos se quedan sin escanear, sin
+    # tika, sin extraer, y sin ollama, sin IA.
+    networks: [default, av_net, ai_net, ollama_net]
 
   # Antivirus (#39, plan 2.1, 4.2 y 7). Perfil "av": docker compose --profile av up -d.
   # Redes: freshclam solo en clam_egress (unico con salida a Internet; deja las firmas en clam_db y clamd las recarga
@@ -135,7 +143,9 @@ services:
       NODE_ENV: production
       APP_PORT: "8080"
       APP_FORM_KEY: FILES
-      APP_MAX_FILE_SIZE: "26214400"
+      # 25 MiB + 1: busboy da el archivo por cortado (413) en cuanto alcanza el límite, así que el máximo aceptado es
+      # APP_MAX_FILE_SIZE - 1 = 25 MiB exactos, el mismo tope que 08. Solo cuentan los bytes del archivo, no el multipart.
+      APP_MAX_FILE_SIZE: "26214401"
       APP_MAX_FILES_NUMBER: "1"
       CLAMD_IP: clamd
       CLAMD_PORT: "3310"
@@ -161,19 +171,93 @@ services:
       start_period: 1m
       start_interval: 5s
 
+  # Extraccion de texto (#60, #61, plan 2.1, 5.2 y 9.2). Perfil "tika": docker compose --profile tika up -d.
+  # Solo en ai_net (interna, sin salida a Internet) y sin puertos publicados: solo n8n le envia bytes por HTTP
+  # (workflow 10, y solo adjuntos clean). No monta ningun volumen. La imagen ya corre sin root (UID 35002).
+  tika:
+    image: apache/tika:3.3.1.0-full
+    restart: unless-stopped
+    profiles: ["tika"]
+    networks: [ai_net]
+    read_only: true
+    # Temporales de los parsers (cuenta para mem_limit); el adjunto mayor que llega a 10 es de 25 MiB.
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Proceso vigilante y proceso hijo que parsea: ~230 MiB en reposo (medido).
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    cpus: 2
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9998/version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 5s
+
+  # Ollama corre sin root (UID 1000, usuario ubuntu de la imagen). Los volumenes creados cuando corria como root
+  # tienen los modelos y la clave id_ed25519 de root: este paso los pasa a 1000 en cada arranque del perfil "ai"
+  # (idempotente, solo metadatos). Monta el volumen fuera de /home/ubuntu (750) porque sin DAC_OVERRIDE root no
+  # lo atraviesa.
+  ollama-permisos:
+    image: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+    restart: "no"
+    profiles: ["ai"]
+    entrypoint: ["chown", "-R", "1000:1000", "/datos"]
+    network_mode: none
+    volumes:
+      - ollama_data:/datos
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 10
+
+  # Imagen fijada por version y digest (#334). Para actualizarla: README, "Actualizar la imagen de Ollama".
+  # Solo en ollama_net (interna, compartida solo con n8n, #81): sin salida a Internet ni acceso a postgres. Los
+  # modelos se descargan con scripts/descargar-modelo.ps1, que le da salida solo mientras dura la descarga.
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
     restart: unless-stopped
     profiles: ["ai"]
+    user: "1000:1000"
+    depends_on:
+      ollama-permisos:
+        condition: service_completed_successfully
+    networks: [ollama_net]
+    read_only: true
+    # Temporales de Ollama (cuenta para mem_limit). Las descargas parciales van al volumen, no aqui.
+    tmpfs: ["/tmp:size=128m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Con qwen3.5:4b cargado al 100 % en GPU: ~4,7 GiB (incluye la cache de pagina del modelo) y 48 procesos.
+    # Sin limite de CPU para no frenar la inferencia.
+    mem_limit: 6g
+    memswap_limit: 6g
+    pids_limit: 256
     environment:
+      HOME: /home/ubuntu
+      OLLAMA_MODELS: /home/ubuntu/.ollama/models
+      # Cache JIT de CUDA (~75 MB) en el volumen: con read_only, en $HOME/.nv no se puede escribir y cada carga de
+      # modelo recompilaria los kernels (48 s en vez de segundos, medido en #334).
+      CUDA_CACHE_PATH: /home/ubuntu/.ollama/cuda-cache
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_KEEP_ALIVE: "5m"
+      # Estabilidad de la GPU del portatil (#257, docs/mediciones/gpu-ollama.md): el modelo libera la VRAM al
+      # minuto sin uso, Ollama deja 1 GiB de VRAM al escritorio, Cursor y el navegador, y las peticiones que no
+      # fijan num_ctx (embeddings, glm-ocr) usan 4096.
+      OLLAMA_KEEP_ALIVE: "1m"
+      OLLAMA_GPU_OVERHEAD: "1073741824"
+      OLLAMA_CONTEXT_LENGTH: "4096"
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: "q8_0"
       OLLAMA_NO_CLOUD: "1"
     volumes:
-      - ollama_data:/root/.ollama
+      - ollama_data:/home/ubuntu/.ollama
     # Requiere el driver NVIDIA de Windows y Docker Desktop con WSL2. Sin GPU este servicio no arranca,
     # pero postgres y n8n no dependen de el (docker compose up -d sin --profile ai).
     deploy:
@@ -189,6 +273,10 @@ networks:
   av_net:
     internal: true
   clamd_net:
+    internal: true
+  ai_net:
+    internal: true
+  ollama_net:
     internal: true
   clam_egress:
 

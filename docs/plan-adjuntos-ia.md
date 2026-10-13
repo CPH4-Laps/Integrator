@@ -39,7 +39,7 @@ Fuente editable: [`img/arquitectura-adjuntos.svg`](img/arquitectura-adjuntos.svg
 | `freshclam` | misma imagen | `clam_egress` (con salida) | 1–1,5 GB RAM | Solo actualiza firmas (`CLAMAV_NO_CLAMD=true`) en el volumen compartido `clam_db`. |
 | `clamav-rest` | `benzino77/clamav-rest-api:1.6.16` **[V]** | `av_net` + `clamd_net` | 256 MB | Traduce HTTP multipart → protocolo clamd. n8n no habla TCP clamd. Único puente entre la red de n8n y la de `clamd`. |
 | `tika` | `apache/tika:3.3.x.x-full` **[V]** | `ai_net` (interna) | 2–2,5 GB | Texto de PDF digitales, Office, RTF; extrae imágenes de páginas escaneadas. |
-| Ollama con GPU | `ollama/ollama` (existente) + GPU | `default` | 6 GB VRAM | `glm-ocr`, `qwen3.5:4b` (texto y visión) y `qwen3-embedding:0.6b`, **un modelo cargado a la vez**. |
+| Ollama con GPU | `ollama/ollama:0.40.3@sha256:…` + GPU, sin root y en solo lectura (#334) | `ollama_net` (interna, solo con n8n; #81) | 6 GB VRAM, 6 GiB de RAM | `glm-ocr`, `qwen3.5:4b` (texto y visión) y `qwen3-embedding:0.6b`, **un modelo cargado a la vez**. |
 | pgvector (Fase 4) | imagen propia `postgres:17-alpine` + pgvector `v0.8.7` **[V]**, o `pgvector/pgvector:pg17` | `default` | — | Ver sección 3.4. |
 | Volumen `mail_files` | — | — | disco | Montado solo en n8n en `/home/node/.n8n-files`. |
 | Volumen `clam_db` | — | — | ~0,5 GB | Firmas; lo escribe `freshclam` y lo lee `clamd`. |
@@ -48,7 +48,7 @@ Fuente editable: [`img/arquitectura-adjuntos.svg`](img/arquitectura-adjuntos.svg
 
 1. **01 Ingesta** (Gmail/Outlook Trigger cada 2 min) descarga también los adjuntos como binarios del ítem (`downloadAttachments`) **[requiere aprobación] [P]**.
 2. **02 Normalizar y guardar** corrige `has_attachments`, conserva los binarios, guarda el correo con `mail.upsert_email` y, si el correo es nuevo y trae binarios, llama a **08**.
-3. **08 Guardar adjuntos**, por cada binario: aplica topes (tamaño, número), detecta el MIME real por *magic bytes*, calcula `sha256`, aplica filtros baratos (píxeles de seguimiento, logos repetidos, tipos bloqueados), guarda el archivo con nombre `sha256` (nunca con el nombre original) en `mail_files` y registra la fila en `mail.attachments` con estado `pending`, `skipped` o `blocked`.
+3. **08 Guardar adjuntos**, por cada binario: aplica topes (tamaño, número), detecta el MIME real por *magic bytes*, calcula `sha256`, bloquea tipos peligrosos, marca con su motivo los píxeles de seguimiento, iconos y logos repetidos (que también pasan por el antivirus, #291), guarda el archivo con nombre `sha256` (nunca con el nombre original) en `mail_files` y registra la fila en `mail.attachments` con estado `pending`, `blocked` o `unscannable`.
 4. **13 Orquestador** corre cada 10–15 min. Toma un *lease* en Postgres para no solaparse y ejecuta en orden, con presupuesto de tiempo: **09 → 10 → 11 → 12**.
 5. **09 Antivirus** reserva adjuntos `pending` (pasan a `scanning`), envía los bytes a `clamav-rest` y aplica el veredicto: `clean`, `infected` (cuarentena), `unscannable` o reintento. Si el adjunto está infectado o no se puede escanear, crea una alerta en `mail.notifications`, bloquea los reenvíos pendientes de ese correo y neutraliza el archivo.
 6. **10 Extraer contenido** (router) reserva adjuntos `clean` (pasan a `extracting`) y los envía según el tipo: Tika (PDF con texto, Office), `glm-ocr` (escaneos y fotos de documentos) o `qwen3.5:4b` en modo visión (imágenes sin texto). Guarda el texto en `mail.attachments.extracted_text`. Si el mismo `sha256` ya estaba extraído, reutiliza el texto.
@@ -73,7 +73,8 @@ Fuente editable: [`img/arquitectura-adjuntos.svg`](img/arquitectura-adjuntos.svg
 - `mail.register_attachments(p)` completa la función de registro. Con un adjunto `blocked` o `unscannable`:
   - crea la alerta `antivirus`;
   - pasa a `error` los `forward` pendientes del correo, igual que `finish_attachment`.
-- `mail.attachments_safe` también exige veredicto a las imágenes inline, aunque `has_attachments` sea `false` (D2), y devuelve `false` si el correo no existe.
+- `mail.attachments_safe` también exige veredicto a las imágenes inline, aunque `has_attachments` sea `false` (D2), y devuelve `false` si el correo no existe. Desde la migración 007 (#291), `skipped` solo cuenta como apto si tiene `av_scanned_at` (veredicto del antivirus): un `skipped` sin escanear no deja reenviar. Desde la 008 (#127) también devuelve `false` si al correo le faltan imágenes inline de Outlook que Graph no devolvió.
+- **Migración 008 (#127).** `mail.attachment_parts` gana `inline_missing` (0–100, nunca baja): cuántas referencias `cid:` únicas de un correo de Outlook con `hasAttachments: false` no corresponden a ninguna parte. La anuncia `02` con `mail.register_attachments` (clave `inline_missing`), que crea una sola alerta `inline_sin_obtener` por correo. `mail.inline_missing(email_id)` lo consulta y `mail.claim_actions` no reclama un `forward` de ese correo, con el modo estricto encendido o apagado.
 - Otras salvaguardas:
   - `try_lease` valida los minutos (de 1 a 240);
   - `claim_attachments` limita el lote a 200;
@@ -241,6 +242,22 @@ GRANT SELECT (id, email_id, filename, detected_mime, size_bytes, is_inline, stat
 
 ### 3.2 Migración 002 — extracciones (Fase 3)
 
+**Implementada** en [`sql/migrations/002-extracciones.sql`](../sql/migrations/002-extracciones.sql) (HU #73), con su prueba en `tests/sql/probar-extracciones.js`. Se aplica aunque `004` ya esté aplicada. Diferencias con este borrador:
+
+- `mail.v_montos`:
+  - toma solo la **última** extracción `valid` o `partial` de cada correo, para no contar dos veces un monto al reprocesar;
+  - usa los campos del esquema de la sección 6 (`origen_tipo` y `origen_adjunto_id`, no `origen`) y añade cuenta, remitente, asunto, fecha y `prompt_version`;
+  - un `valor` no numérico sale como `NULL`, y un `montos` que no es lista no aporta filas; en ningún caso falla la vista.
+- `mail.apply_ai_result`:
+  - además de exigir etiquetas `ia:<nombre>`, exige que las alertas usen la regla `ia` o `ia:<nombre>`, para que la IA no pueda hacerse pasar por `antivirus` u otra regla;
+  - admite como mucho 10 etiquetas y 10 alertas;
+  - ignora `actions` y devuelve cuántas ignoró (`actions_ignored`);
+  - `REVOKE EXECUTE ... FROM PUBLIC`.
+- `mail.extractions`:
+  - `mail_app` solo inserta y lee (sin `UPDATE` ni `DELETE`); reprocesar sin duplicar se hace con `INSERT ... ON CONFLICT (email_id, prompt_version, input_sha256) DO NOTHING`;
+  - `mail_reader` lee todas las columnas salvo `raw_output` (salida del modelo sin validar);
+  - comprueba el formato de `input_sha256` (64 hexadecimales en minúsculas) y de `prompt_version`, y que `data` sea un objeto y `validation_errors` una lista.
+
 ```sql
 -- 002-extracciones.sql  (BORRADOR)
 CREATE TABLE mail.extractions (
@@ -369,7 +386,7 @@ En la misma base de datos viven `mail.*` **y** las tablas internas de n8n (crede
 | `mhExtraccLlm0011` | 11 Extracción estructurada (IA local) | Llamado desde 13 | Prompt con contenido delimitado, `format` = JSON Schema, validación determinista, `mail.extractions`, `apply_ai_result`. | 3 |
 | `mhEmbeddings0012` | 12 Embeddings | Llamado desde 13 | Troceo, `/api/embed`, `mail.chunks`. | 4 |
 | `mhOrquestaLote13` | 13 Orquestador de lotes IA | Schedule cada 15 min | `try_lease`; ejecuta 09 → 10 → 11 → 12 con límites por fase y presupuesto total de 12 min. | 2 |
-| `mhRetencionAdj14` | 14 Retención de adjuntos | Schedule diario 03:00 | Neutraliza binarios vencidos y avisa de reenvíos retenidos más de 1 h. | 2 |
+| `mhRetencionAdj14` | 14 Retención de adjuntos | Schedule diario 03:00 y otro cada hora | A las 03:00 neutraliza binarios vencidos (#68). Cada hora avisa de reenvíos retenidos más de 1 h (#335, migración 010: `mail.alert_held_forwards`). | 2 |
 | `mhMcpSemantico15` | 15 Servidor MCP semántico | MCP Server Trigger (`/mcp/mailhub-ia`) | Herramientas `busqueda_semantica`, `leer_adjunto` (solo texto `extracted`) y `extraccion_correo`; rol `mail_reader` y credencial Bearer existente `mailhubMcpBearer`. | 4 |
 | `mhPruebaAdjunt91` | 91 Prueba de adjuntos | Manual | Inyecta casos de prueba (PDF limpio, EICAR, zip cifrado, píxel 1x1, archivo demasiado grande) sin cuentas reales. | 2 |
 
@@ -384,14 +401,14 @@ Credenciales: no hacen falta nuevas. Se reutilizan `mailhubPgApp0001` (escritura
 | C1 | `docker-compose.yml` → `ollama` | Asignar GPU (`deploy.resources.reservations.devices` con `driver: nvidia`, o `gpus: all`) y variables `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_KEEP_ALIVE=5m`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`. | 1 | Hoy corre en CPU; sin GPU el presupuesto es inviable. |
 | C2 | `docker-compose.yml` → `n8n` | `N8N_DEFAULT_BINARY_DATA_MODE=filesystem` **solo como documentación**: en n8n 2.x se eliminó el modo en memoria y `filesystem` ya es el valor por defecto en modo normal **[V]**. Sí hace falta montar el volumen `mail_files:/home/node/.n8n-files`, porque los nodos de archivos solo pueden acceder ahí por defecto (`N8N_RESTRICT_FILE_ACCESS_TO`) **[V]**. | 1–2 | Corrige el diagnóstico previo, que era válido para n8n 1.x. |
 | C3 | `02 Normalizar y guardar` → `Normalizar` | Corregir `has_attachments`: en Gmail, `true` si hay binarios no inline o si la cabecera es `multipart/mixed`; en Outlook, mantener `hasAttachments` y sumar los binarios inline cuando se descarguen. Conservar `binary` en la salida y añadir `attachments_meta` (nombre, MIME declarado, tamaño, inline, `cid`). | 1 | Hoy `m.attachments` es `undefined` en la salida raw de Gmail y el valor queda siempre `false` **[A]**. |
-| C4 | `01 Ingesta de correo` → cada trigger | `options.downloadAttachments = true` (y `attachmentPrefix` en Gmail) **[P]**. | 2 | Sin esto no llegan binarios. En Gmail con `simple: false` el mensaje completo ya se descarga para parsearlo, así que el coste extra es bajo **[P]**. |
-| C5 | `02` | Nodo nuevo «Guardar adjuntos» (Execute Workflow → `mhAdjGuardar0008`) tras «Guardar en bandeja», solo con `inserted = true` y binarios, con `onError: continueRegularOutput`. Como el nodo Postgres no propaga binarios, un Code recupera `binary` de `Normalizar` por `pairedItem` **[P]**. | 2 | Un fallo con adjuntos no debe frenar la ingesta ni las reglas. |
-| C6 | Función `mail.claim_actions` (la usa `04`; su JSON no cambia) | `CREATE OR REPLACE` en una migración, añadiendo `AND (a.action <> 'forward' OR mail.attachments_safe(a.email_id))`. Hecho en `sql/migrations/004-antivirus-reenvios.sql` (#51) con un filtro distinto: retiene el reenvío mientras algún adjunto **registrado** (fila de `mail.attachments`) no tenga veredicto limpio; un correo sin filas se reenvía como antes aunque `has_attachments` sea `true` (#200), así la 004 no rompe nada aunque 08 no esté conectado. `mail.attachments_safe` (001) no cambia. | 2 | `03` encola reenvíos antes de que el antivirus termine; así quedan retenidos hasta que todo esté limpio, y `finish_attachment` los bloquea si hay infección. |
+| C4 | `01 Ingesta de correo` → cada trigger | `options.downloadAttachments = true` (y `attachmentPrefix` en Gmail) **[P]**. Hecho en #57. Los nombres reales en n8n 2.42.6 son `dataPropertyAttachmentsPrefixName` en Gmail y `attachmentsPrefix` en Outlook, los dos con `attachment_`. Además, cada nodo «Cuenta: ...» marca `_attachments_downloaded = true` (spike #22). **#127:** el trigger de Outlook solo descarga si `hasAttachments` es `true`, y Graph dice `false` con solo imágenes inline. En cada fila Outlook/M365, «¿Inline sin descargar?» manda los correos con `hasAttachments: false` y `cid:` en el HTML a «Graph: lista de adjuntos» (`$select=id,name,contentType,size,isInline,contentId`) y «Graph: descargar» (`/$value`, una petición por parte de archivo de hasta 25 MiB), dos nodos HTTP con la misma credencial OAuth que el trigger; «Juntar inline» devuelve el correo con los binarios `attachment_graph_<n>` y la lista en `_graph_inline`. Los fallos no paran 01 (`onError: continueRegularOutput`) y los nodos Code no nombran otros nodos, así la fila se puede copiar. | 2 | Sin esto no llegan binarios. En Gmail con `simple: false` el mensaje completo ya se descarga para parsearlo, así que el coste extra es bajo **[P]**. |
+| C5 | `02` | Nodo nuevo «Guardar adjuntos» (Execute Workflow → `mhAdjGuardar0008`) tras «Guardar en bandeja», solo con `inserted = true` y binarios, con `onError: continueRegularOutput`. Como el nodo Postgres no propaga binarios, un Code recupera `binary` de `Normalizar` por `pairedItem` **[P]**. Hecho en #58. «Con adjuntos» (If con `attachments_meta` no vacío) lleva a «Preparar adjuntos» (`{email_id, attachments_meta}` y los binarios), luego a «Guardar adjuntos» (`mode: each`, una ejecución de 08 por correo, `onError: continueRegularOutput` y `alwaysOutputData`) y luego a «Seguir con reglas», que pasa a `03` los mismos ítems. Sin adjuntos, va directo a `03`. Probado en `tests/av/probar-02-08.js`. **#127:** `Normalizar` toma `isInline` y `contentId` de `_graph_inline`, añade sin binario las partes que no se descargaron (`sin_binario`: `missing_binary` o `too_large`) y calcula `inline_sin_obtener` (referencias `cid:` únicas sin parte, solo con `hasAttachments: false`); «Con adjuntos» también deja pasar los correos con `inline_sin_obtener` y «Anunciar partes» lo manda como `inline_missing`. | 2 | Un fallo con adjuntos no debe frenar la ingesta ni las reglas. |
+| C6 | Función `mail.claim_actions` (la usa `04`; su JSON no cambia) | `CREATE OR REPLACE` en una migración, añadiendo `AND (a.action <> 'forward' OR mail.attachments_safe(a.email_id))`. Hecho en `sql/migrations/004-antivirus-reenvios.sql` (#51) con un filtro distinto: retiene el reenvío mientras algún adjunto **registrado** (fila de `mail.attachments`) no tenga veredicto limpio; un correo sin filas se reenvía como antes aunque `has_attachments` sea `true` (#200), así la 004 no rompe nada aunque 08 no esté conectado. `mail.attachments_safe` (001) no cambia. **Modo estricto** (`sql/migrations/005-modo-estricto-reenvios.sql`, #225): con `mail.settings.attachments_pipeline = on`, `claim_actions` tampoco reclama un `forward` mientras falten adjuntos por registrar (`has_attachments` sin filas, o menos filas que las partes anunciadas en `mail.attachment_parts`; las anuncia `02` en el nodo `Anunciar partes` antes de llamar a 08, imágenes inline incluidas, y 08 las vuelve a anunciar al registrar) y, pasados `attachments_pipeline_timeout_min` minutos (60), lo bloquea (`error`, `attempts = 99`) con la alerta `adjuntos_sin_procesar`. Viene apagado; lo activa `bootstrap.ps1` (`scripts/modo-estricto.ps1 -Activar -SiProcede`) solo si 01 descarga adjuntos, 02 llama a 08 y 08 y 09 están publicados. **Inline filtradas** (`sql/migrations/007-escanear-inline-filtradas.sql`, #291): `claim_actions` (con la lógica de la 005) y `attachments_safe` solo cuentan `skipped` como apto si tiene `av_scanned_at`; al aplicar la 007, los `forward` pendientes de correos con inline `skipped` sin escanear (las que dejaba 08 antes de #291) pasan a `error: bloqueado: adjuntos inline sin escanear` con una alerta `antivirus`. **Inline de Outlook sin obtener** (`sql/migrations/008-inline-outlook-sin-obtener.sql`, #127): `claim_actions` no reclama el `forward` de un correo con `inline_missing > 0`, con el modo estricto encendido o apagado; ni lo bloquea por tiempo ni crea `adjuntos_sin_procesar` (la alerta `inline_sin_obtener` ya existe). | 2 | `03` encola reenvíos antes de que el antivirus termine; así quedan retenidos hasta que todo esté limpio, y `finish_attachment` los bloquea si hay infección. |
 | C7 | `docker-compose.yml` | Servicios nuevos `clamd`, `freshclam`, `clamav-rest`, `tika`; redes `av_net`/`ai_net` (`internal: true`) y `clam_egress`; volúmenes `mail_files`, `clam_db`. | 2 | Ver el borrador más abajo. |
 | C8 | `docker-compose.yml` → `postgres` | Imagen con pgvector (sección 3.4). | 4 | Búsqueda semántica. |
 | C9 (opcional) | `05` / `06` | Añadir herramientas de extracciones y búsqueda semántica (alternativa a crear `15`). | 4 | Menos workflows, pero toca piezas existentes. |
 
-Borrador de compose (las versiones se fijan al implementar). **El antivirus ya está aplicado en `docker-compose.yml` (#39)** con estas diferencias: perfil `av`; `clamav-rest-api:1.6.16`; `read_only`, `cap_drop: [ALL]` y `tmpfs` en los tres servicios; `freshclam` también sin root (`user: clamav`); `clam_db` en solo lectura para `clamd`; `clamd` con `mem_limit: 2560m` y `pids_limit: 100`; healthchecks de los tres; y **`clamd` en una red interna propia (`clamd_net`) que solo comparte con `clamav-rest`**, para que un `clamd` comprometido por un archivo hostil no llegue a n8n (y n8n tampoco a `clamd`). `freshclam` no comparte red con `clamd`: este recarga las firmas del volumen (`SelfCheck`, cada 10 min) sin `NotifyClamd`. Tika, `ai_net` y `mail_files` siguen siendo borrador.
+Borrador de compose (las versiones se fijan al implementar). **El antivirus ya está aplicado en `docker-compose.yml` (#39)** con estas diferencias: perfil `av`; `clamav-rest-api:1.6.16`; `read_only`, `cap_drop: [ALL]` y `tmpfs` en los tres servicios; `freshclam` también sin root (`user: clamav`); `clam_db` en solo lectura para `clamd`; `clamd` con `mem_limit: 2560m` y `pids_limit: 100`; healthchecks de los tres; y **`clamd` en una red interna propia (`clamd_net`) que solo comparte con `clamav-rest`**, para que un `clamd` comprometido por un archivo hostil no llegue a n8n (y n8n tampoco a `clamd`). `freshclam` no comparte red con `clamd`: este recarga las firmas del volumen (`SelfCheck`, cada 10 min) sin `NotifyClamd`. **Tika también está aplicado (#61)**: perfil `tika`, `apache/tika:3.3.1.0-full`, solo en `ai_net` (interna, compartida con n8n), sin puertos, `read_only` con `tmpfs` de 256 MB, `cap_drop: [ALL]`, `no-new-privileges`, `mem_limit: 2560m` sin swap, `cpus: 2`, `pids_limit: 200` y healthcheck con `wget` a `/version`. `mail_files` sigue siendo borrador.
 
 ```yaml
 services:
@@ -438,7 +455,7 @@ services:
       NODE_ENV: production
       APP_PORT: "8080"
       APP_FORM_KEY: FILES
-      APP_MAX_FILE_SIZE: "26214400"    # 25 MiB, igual que el tope de 08
+      APP_MAX_FILE_SIZE: "26214401"    # admite hasta 25 MiB exactos, igual que el tope de 08 (ver «Alineación»)
       APP_MAX_FILES_NUMBER: "1"
       CLAMD_IP: clamd
       CLAMD_PORT: "3310"
@@ -489,17 +506,36 @@ volumes:
 
 ### 5.1 Antes del antivirus (en 08, sin parsear nada)
 
+Implementado en 08 (#44). Las reglas se aplican en este orden; la primera que encaja decide.
+
 | Regla | Acción |
 |---|---|
-| Tamaño > 25 MiB por archivo, > 50 MiB por correo o > 20 adjuntos | `unscannable` / `too_large`; no se guarda el binario. |
-| Imagen inline ≤ 2×2 px o < 2 KB | `skipped` / `tracking_pixel`; solo se guarda el hash. |
-| Imagen inline < 64 px de lado, o ≤ 200×200 px y < 20 KB | `skipped` / `icon`. |
-| Imagen inline cuyo `sha256` ya apareció en ≥ 3 correos (o ≥ 2 del mismo remitente) | `skipped` / `repeated_logo`. |
-| Magic bytes `MZ`, `\x7fELF`, `.lnk` (`4C 00 00 00 01 14 02 00`), ISO (`CD001`), o extensión `.js .vbs .ps1 .bat .cmd .scr .hta .jar .html .htm .svg` | `blocked` / `blocked_type` + alerta. Se escanea igualmente para conocer la firma, pero nunca se parsea. |
-| MIME declarado ≠ MIME detectado de forma peligrosa (p. ej. `factura.pdf` que es `MZ`) | `blocked` / `mime_mismatch` + alerta «extensión engañosa». |
+| Adjunto declarado sin binario | `unscannable` / `missing_binary` + alerta; `sha256` = 64 ceros (marcador, no es un hash). Si es una parte de Graph que 01 no descargó por pasar de 25 MiB (#127), `unscannable` / `too_large` con el tamaño que da Graph. |
+| Magic bytes `MZ`, `\x7fELF`, `.lnk` (`4C 00 00 00 01 14 02 00`), ISO (`CD001`), HTML o SVG, con extensión (o, sin ella, MIME declarado) coherente; o extensión o MIME declarado `.js .vbs .ps1 .bat .cmd .scr .hta .jar .html .htm .svg` | `blocked` / `blocked_type` + alerta. **No se guarda el binario** (ver desviación). |
+| MIME declarado ≠ MIME detectado de forma peligrosa (p. ej. `factura.pdf` que es `MZ`, o `documento.pdf` que es HTML) | `blocked` / `mime_mismatch` + alerta «extensión engañosa». No se guarda el binario. |
+| Tamaño > 25 MiB por archivo | `unscannable` / `too_large` + alerta; se guarda el `sha256`, no el binario. |
+| Del adjunto 21 en adelante, o si sumando en orden el correo pasa de 50 MiB | `unscannable` / `limits_exceeded` + alerta; no se guarda el binario. |
+| Imagen inline ≤ 2×2 px o < 2 KB | Motivo `tracking_pixel`; se guarda y queda `pending` para el antivirus, como el resto (#291). |
+| Imagen inline < 64 px de lado, o ≤ 200×200 px y < 20 KB | Motivo `icon`; igual. |
+| Imagen inline cuyo `sha256` está en ≥ 3 correos contando este (o en ≥ 2 del mismo remitente), aunque las apariciones anteriores estén pendientes o `infected` | Motivo `repeated_logo`; igual. Una imagen igual que no es inline no se filtra. |
+| Resto | Se escribe en `/home/node/.n8n-files/<sha256>` y queda `pending` para 09. Si otra fila ya tiene ese archivo (mismo contenido, mismo veredicto) no se reescribe; si se neutralizó, se vuelve a escribir. Si la escritura falla: `unscannable` / `save_failed` + alerta. |
 | Imágenes remotas (`<img src="http...">`) | **Nunca se descargan**: n8n solo procesa partes MIME del mensaje. |
 
-Dimensiones: el nodo *Edit Image* de n8n (GraphicsMagick) da tamaño y permite reescalar **[P]**. Si no está disponible, se leen las cabeceras PNG/GIF/JPEG en un nodo Code. Para `sha256`: nodo *Crypto* con binario **[P]** o `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.
+Toda fila `blocked` o `unscannable` crea su alerta y pasa los `forward` del correo a `error: bloqueado por antivirus` (`mail.register_attachments`). Así, un fallo parcial de 08 nunca deja un correo sin filas, que se reenviaría sin escanear (C6).
+
+**Inline filtradas (#291, decisión del usuario en #127).** El proveedor reenvía el mensaje original, así que los píxeles, iconos y logos repetidos también pasan por el antivirus antes de reenviar; además, las reglas de píxel e icono dependen de datos que controla el remitente (tamaño y dimensiones de la cabecera). El filtro solo pone el motivo en `status_reason`. Con un veredicto limpio (escaneo de 09 o reutilización de 24 h), la fila queda `skipped` con ese motivo y con `av_scanned_at`, no `clean`: no pasa a extracción ni a la IA, y 09 vacía su binario (D8). Si sale `infected`, se trata como cualquier otro adjunto.
+
+**Topes con inline.** Las imágenes inline, filtradas o no, cuentan para los tres topes (25 MiB por archivo, 50 MiB por correo sumando en orden y 20 adjuntos contando partes). Lo que se escanea ocupa al antivirus, y no contarlas permitiría meter hasta 100 imágenes en un correo. Un correo con más de 20 partes (por ejemplo, un boletín con muchos iconos) deja las sobrantes `unscannable`/`limits_exceeded` con alerta y su `forward` se bloquea, como con cualquier otro adjunto.
+
+**Inline de Outlook con `hasAttachments: false` (#127).** 01 las pide a Graph y llegan a 08 como cualquier binario, con `inline` y `cid` de Graph, así que pasan por estas reglas y por el antivirus. Una parte que Graph lista pero que no se pudo descargar queda `unscannable`/`missing_binary`, y una de más de 25 MiB, que 01 no descarga, `unscannable`/`too_large`, las dos con alerta. Las referencias `cid:` que no tienen ninguna parte (Graph falló, devolvió una lista vacía o menos partes) no llegan a 08: `02` las anuncia como `inline_missing` y el reenvío queda retenido (migración 008). Probado en `tests/av/probar-inline-outlook.js`.
+
+Sin parsear nada: 08 solo usa nodos Code, Crypto, Postgres, Switch y *Read/Write Files*. Lee los primeros 64 KiB para los *magic bytes* y, en imágenes, el ancho y el alto de la cabecera PNG/GIF/JPEG en el nodo Code (no hace falta *Edit Image*). Calcula el `sha256` con el nodo *Crypto* sobre el binario **[V]**. Nada se descomprime ni se decodifica antes del veredicto.
+
+**Desviaciones (#44).**
+- **Bloqueados sin binario.** Los `blocked` no se guardan ni se escanean: nunca se van a parsear, la alerta ya existe y guardarlos solo dejaría un archivo hostil en el volumen. Si algún día interesa la firma, se puede guardar y dejar que la neutralización de 09 los vacíe.
+- **Topes.** Pasarse del tope por correo o del número de adjuntos da `limits_exceeded` en vez de `too_large`, como admite #44.
+
+Probado en `tests/av/probar-08.js`.
 
 ### 5.2 Después del antivirus (en 10, solo `clean`)
 
@@ -512,6 +548,16 @@ Dimensiones: el nodo *Edit Image* de n8n (GraphicsMagick) da tamaño y permite r
 | `text/calendar` (`.ics`) | Parser determinista en Code (sin LLM) → `extraction_method = 'ics'` | — |
 | ZIP / RAR / 7z / GZ | **No se descomprime.** ClamAV ya escaneó el contenido hasta sus límites → `skipped` / `archive`. Opcional: listar nombres con metadatos de Tika. | — |
 | Otros | `skipped` / `unsupported`. | — |
+
+**Aplicado en la Fase 2 (#60, workflow 10 y migración 006).** Diferencias con la tabla:
+
+- 10 detecta el tipo por los primeros bytes y, en los ZIP, por su directorio central (`[Content_Types].xml` con `word/`, `xl/` o `ppt/`, o el `mimetype` de OpenDocument), porque 08 registra DOCX y XLSX como `application/zip`.
+- Los PDF también van a `/rmeta/html` (no a `/rmeta/text`) con `X-Tika-OCRskipOcr: true`; el texto y las tablas salen del mismo XHTML, y las páginas, de `xmpTPg:NPages`.
+- Un PDF por debajo de 50 caracteres por página y las imágenes quedan `clean` / `pending_ocr` hasta la Fase 3. `mail.claim_extraction` no los vuelve a reservar.
+- Un PDF dañado que Tika no puede abrir (devuelve 200 con `X-TIKA:EXCEPTION:container_exception`) o que declara 0 páginas queda `skipped` / `no_extraible`, con la primera línea de la excepción en `last_error`, y no va a `pending_ocr` (#341). Un PDF recortado que PDFBox repara como una página sin caracteres no se distingue de un escaneo y sigue yendo a `pending_ocr`.
+- Si el mismo `sha256` (con el mismo tamaño) ya tiene texto, 10 lo copia sin llamar a Tika (`dedupe_sha256`). Dos copias del mismo archivo que llegan en el mismo lote van las dos a Tika.
+- Si Tika no responde, 10 no reserva nada y crea la alerta `tika_no_disponible` como mucho una vez cada 24 h. Si deja de responder a mitad del lote, el adjunto vuelve a `clean` sin gastar el intento. Un 4xx de Tika deja el adjunto `skipped` / `tika_<código>`; otros fallos se reintentan y al quinto intento (contando el del antivirus) queda `error` / `extraccion_fallida`.
+- Lo que pasa del límite de caracteres se guarda recortado con `status_reason = 'truncado'`.
 
 ---
 
@@ -649,7 +695,8 @@ Cómo lo aplica 09 (#48), además de la tabla:
 | Archivo de 0 bytes (y `sha256` del vacío) | `clean` / `empty`, decidido en 09 sin preguntar al antivirus |
 | Tamaño o `sha256` en disco distintos de los registrados | `error` / `integridad` |
 | Sin archivo, `storage_path` nula o con caracteres fuera de `[A-Za-z0-9_.-]` y `/` (el nodo de lectura usa patrones glob) | `error` / `sin_binario` |
-| Mismo `sha256` y tamaño con un escaneo limpio de hace < 24 h | `clean` / `dedupe_24h` (`mail.reuse_clean_scan`, que copia el `av_scanned_at` del escaneo original: encadenar reutilizaciones no alarga la ventana) |
+| Mismo `sha256` y tamaño con un escaneo limpio de hace < 24 h | `clean` / `dedupe_24h` (`mail.reuse_clean_scan`, que copia el `av_scanned_at` del escaneo original: encadenar reutilizaciones no alarga la ventana). Solo sirve de origen un adjunto con veredicto (`av_scanned_at`) |
+| Inline filtrada por 08 (`tracking_pixel`, `icon`, `repeated_logo`) con veredicto limpio, escaneada o reutilizada (#291) | `skipped` con su motivo, `av_engine` y `av_scanned_at`; nunca `clean`, así no pasa a extracción. Lo decide la base (`mail.finish_attachment` y `mail.reuse_clean_scan`, migración 007) |
 | Antivirus caído (sin respuesta a la versión antes de reservar) | no se reserva nada: los adjuntos siguen `pending` sin gastar intentos |
 | `clamav-rest` corta la conexión antes de responder (`EPIPE`, `ECONNRESET`, `socket hang up`; #231) | se reenvía una vez por una conexión nueva sin gastar el intento; si vuelve a cortarse, sigue las dos filas siguientes. Todas las llamadas van con `Connection: close`, sin reutilizar conexiones keep-alive |
 | Escaneo sin respuesta o 5xx y la versión tampoco responde después | `pending` sin gastar el intento (`mail.finish_scan` con `deferred`) y el antivirus queda marcado caído |
@@ -689,11 +736,21 @@ ConcurrentDatabaseReload no  # tope de RAM ~1,5 GB en vez de ~2,4+ GB durante la
 EnableShutdownCommand no
 ```
 
-Alineación: n8n (25 MiB/archivo) = `APP_MAX_FILE_SIZE` (26 214 400) ≤ `StreamMaxLength` (26M).
+**Alineación (#339).** Los tres límites admiten el mismo tamaño máximo, 25 MiB exactos (26 214 400 bytes), y rechazan desde 26 214 401:
+
+| Capa | Límite real | 25 MiB exactos | 25 MiB + 1 byte |
+|---|---|---|---|
+| `08` | `a.bytes > MAX_BYTES` (`25 * 1024 * 1024`) | se guarda, `pending` | `unscannable`/`too_large` sin binario y con alerta |
+| `clamav-rest` | `APP_MAX_FILE_SIZE: "26214401"`: busboy da el archivo por cortado en cuanto **alcanza** el límite (`fileSize === fileSizeLimit` → 413), así que el máximo aceptado es `APP_MAX_FILE_SIZE − 1` | HTTP 200 | HTTP 413 → `09` lo marca `unscannable`/`too_large` |
+| `clamd` | `StreamMaxLength 26M` (27 262 976 bytes) | cabe, con 1 MiB de margen | no llega: lo corta `clamav-rest` |
+
+- **Por qué no se rechaza nada de ≤ 25 MiB por la sobrecarga de la petición.** `APP_MAX_FILE_SIZE` cuenta solo los bytes del archivo dentro de la parte multipart (busboy), no las cabeceras ni los separadores; y `clamav-rest` envía a `clamd` solo el contenido del archivo por `INSTREAM`, que es lo que mide `StreamMaxLength`.
+- **Antes de #339** el límite era `26214400`: con la regla de busboy, un adjunto de 25 MiB exactos daba 413 y `09` lo dejaba `unscannable`/`too_large` aunque `08` lo hubiera aceptado (fail-closed, pero un falso «no escaneable» que retenía el reenvío). Efecto secundario cosmético: el mensaje del 413 de `clamav-rest` muestra el límite en KB con decimales (`25600.0009765625 KB`).
+- `MaxFileSize`/`MaxScanSize` (100M) no cambian. Lo prueba `tests/av/probar-08.js` (paso «Tope de 25 MiB exactos»): 26 214 400 bytes por `08` y `09` → `clean` y su reenvío se reclama; 26 214 401 → `unscannable`/`too_large` en `08`; un ZIP de 25 MiB exactos con EICAR → `infected`; y `clamav-rest` directo responde 200 y 413 en la frontera.
 
 Aplicado en `config/clamav/clamd.conf` (#39) con dos cambios sobre la propuesta, medidos con `tests/av/probar-antivirus.js`:
 
-- **`MaxFileSize 100M` en vez de 25M.** `MaxFileSize` también se aplica a cada archivo de dentro de un comprimido, pero ClamAV no lo trata como límite excedido: lo **recorta** (`cli_unzip: trimming output size to maxfilesize`), analiza solo el principio y responde limpio aunque haya `AlertExceedsMax yes`. Con 25M, un ZIP de 77 KB con un ZIP interior de 30 MiB que termina en `eicar.com` daba limpio. Con `MaxFileSize` igual a `MaxScanSize` ese caso se detecta, y lo que no cabe en 100 MiB da `Heuristics.Limits.Exceeded.MaxScanSize` (`unscannable`). La entrada desde fuera sigue limitada a 25 MiB (`APP_MAX_FILE_SIZE` → 413 y `StreamMaxLength`).
+- **`MaxFileSize 100M` en vez de 25M.** `MaxFileSize` también se aplica a cada archivo de dentro de un comprimido, pero ClamAV no lo trata como límite excedido: lo **recorta** (`cli_unzip: trimming output size to maxfilesize`), analiza solo el principio y responde limpio aunque haya `AlertExceedsMax yes`. Con 25M, un ZIP de 77 KB con un ZIP interior de 30 MiB que termina en `eicar.com` daba limpio. Con `MaxFileSize` igual a `MaxScanSize` ese caso se detecta, y lo que no cabe en 100 MiB da `Heuristics.Limits.Exceeded.MaxScanSize` (`unscannable`). La entrada desde fuera sigue limitada a 25 MiB exactos (`APP_MAX_FILE_SIZE` → 413 y `StreamMaxLength`; ver «Alineación»).
 - **`MaxThreads 2` y `/tmp` de 384 MiB.** `clamd` descomprime en `/tmp` (tmpfs, cuenta como RAM). Con 4 hilos y 256 MiB, cuatro ZIP de 90 MiB a la vez llenaban `/tmp` y daban 500 (fail-closed, pero falsos rechazos). Con 2 hilos, ocho ZIP distintos de 90 MiB a la vez pasan todos (el resto espera en la cola de `clamd`), con un pico de unos 1,15 GiB y 182 MiB en `/tmp`.
 
 ### 7.5 Capas opcionales
@@ -720,6 +777,25 @@ Aplicado en `config/clamav/clamd.conf` (#39) con dos cambios sobre la propuesta,
 | 12 Embeddings | GPU | 500 trozos |
 
 Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo pendiente pasa al siguiente lote. Las fases GPU van en orden (OCR → visión/LLM → embeddings) para cambiar de modelo como mucho 3 veces por lote. Con `OLLAMA_MAX_LOADED_MODELS=1`, Ollama descarga un modelo antes de cargar otro. Opcional: un modo nocturno (01:00–06:00) para el histórico, con límites mayores.
+
+**Implementación (`13-orquestador-lotes.json`, #65) [V].** El orquestador no necesita migración nueva: usa `mail.try_lease` y `mail.batch_runs` de la 001, con `mail_app`. Funciona así:
+
+- **Lease.** Toma el lease `orquestador_lotes` durante 20 min. Si no lo consigue, termina sin hacer nada.
+- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, desde, hacia, excluir_motivo, lote, max}`). Tiene `09`, con rondas de 50 y un máximo de 200 por lote, y después `10` (10a Tika), con 50 documentos por lote; `11` y `12` se añaden ahí. En cada ronda:
+  1. cuenta lo que reservaría el claim de la fase (`claim_attachments(desde, hacia)` o, en 10, `claim_extraction`, que no toma los `clean` con `excluir_motivo = pending_ocr`), incluido lo atascado más de 30 min;
+  2. llama al workflow con `{lote}` y espera a que termine;
+  3. vuelve a contar.
+- **Paradas de cada fase.**
+  - `sin_trabajo`: no queda nada pendiente.
+  - `limite_fase`: ya pidió `max`.
+  - `sin_avance`: la ronda no redujo lo pendiente; por ejemplo, todos los archivos fallaron y volvieron a `pending`.
+  - `antivirus_en_espera`: lo mismo, pero con `mail.av_service` en espera.
+  - `tika_no_disponible`: lo mismo en 10, cuando Tika no responde. 10 termina en «Avisar sin Tika» sin reservar nada (alerta `tika_no_disponible` como mucho una cada 24 h) y 13 lo reconoce por su salida (`{alertado}`). Tika caído no para el lote: 13 cierra como siempre, y si Tika cae a mitad de una ronda, 10 cierra el adjunto como `deferred` (vuelve a `clean` sin gastar el intento).
+  - `presupuesto`: pasados los 12 min no empieza ninguna ronda más, tampoco de las fases siguientes. La ronda en curso termina, y el lease de 20 min la cubre.
+- **El antivirus caído es cosa de 09.** 13 no lo comprueba antes de llamarlo, así que 09 sigue gestionando la espera creciente y la alerta horaria.
+- **Cierre.** Escribe `last_finished` y `last_stats` y suelta el lease, pero solo si `last_started` sigue siendo el de esta ejecución: si el lease caducó y lo tomó otra, no la pisa. `last_stats` contiene `inicio`, `duracion_s` y, por fase, `rondas`, `pedidos`, `pendientes_al_empezar`, `motivo`, `pendientes` y, en 09, los `veredictos` de este lote.
+- **Publicación.** `bootstrap.ps1` llama a `scripts/publicar-orquestador.ps1`, que publica 13 solo si `clamav-rest` responde a `GET /api/v1/version` desde el contenedor de n8n, con reintentos durante 60 s si está arrancando. Si no responde, lo deja sin publicar y avisa. Con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora. Antes llama a `scripts/publicar-extraccion.ps1`, que publica 10 solo si Tika responde a `GET /version` (mismos reintentos y avisos). Si 10 no está publicado, la llamada de 13 falla, se anota en `last_stats` y el lote sigue.
+- **Prueba.** `tests/av/probar-13.js`, con ClamAV y Tika en el stack efímero.
 
 Qué correos pasan por el LLM (decisión D9). Propuesta: correos nuevos de los últimos 30 días que no tengan etiqueta `newsletter`/`promo` de `03`, más todos los que traigan adjuntos.
 
@@ -785,7 +861,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 - Redes `internal: true` sin salida a Internet; **sin puertos publicados** (ni siquiera en 127.0.0.1). Solo n8n llega a ellos.
 - Reciben bytes por HTTP; **no montan** el volumen de adjuntos ni otras rutas del host.
 - `read_only: true` con `tmpfs` para temporales, `cap_drop: [ALL]`, `no-new-privileges`, `mem_limit`/`cpus`/`pids_limit`. Usuario sin root: Tika ya usa el UID 35002 en su imagen **[V]**; `clamd` con `/init-unprivileged` **[V]**.
-- Única salida nueva: `freshclam` → `database.clamav.net` (descargas). Ollama conserva la salida actual solo para descargar modelos; se puede mover a una red interna después (decisión D14).
+- Única salida nueva: `freshclam` → `database.clamav.net` (descargas). Ollama está en la red interna `ollama_net`, compartida solo con n8n (D14, aplicada en #81): no tiene salida y `scripts/descargar-modelo.ps1` se la da solo mientras descarga modelos.
 - Versiones fijadas (opcionalmente por digest) y revisión mensual; seguimiento de CVE de Tika y ClamAV.
 
 ### 9.3 Retención y borrado de binarios
@@ -795,11 +871,11 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 | Binario `clean`/`extracted` | 30 días, luego neutralizado (0 bytes) por 14 |
 | Binario `infected` / `blocked` | Neutralizado al momento |
 | Binario `unscannable` | 7 días |
-| Píxeles, logos e iconos (`skipped`) | No se guarda el binario, solo hash y metadatos |
+| Píxeles, logos e iconos inline (`skipped` tras el antivirus, #291) | Se guardan solo hasta el veredicto: con veredicto limpio, 09 los vacía al momento (0 bytes) salvo que comparta el archivo otro adjunto que aún lo necesite (pendiente o apto); quedan el hash y los metadatos |
 | `extracted_text`, `mail.extractions`, `mail.chunks` | Mientras exista el correo (`ON DELETE CASCADE`) |
 
 - n8n 2.x no tiene nodo de borrado sin Execute Command. Opciones: (a) neutralizar sobrescribiendo con 0 bytes (recomendada, sin privilegios extra); (b) un contenedor «janitor» mínimo con `find -delete` sobre el volumen; (c) `NODE_FUNCTION_ALLOW_BUILTIN=fs` (no recomendada). Decisión D15.
-- Implementado en 09 (#48): al final de cada ejecución, una rama sobrescribe con 0 bytes los binarios `infected` y `blocked` con *Read/Write Files from Disk* y deja `storage_path = NULL` (`mail.attachment_neutralized`) para no repetirlo; si la escritura falla, se reintenta en la siguiente. Si dos adjuntos compartieran archivo, neutralizar uno vaciaría el del otro: 08 debe guardar un archivo por adjunto (o 10 comprobar el `sha256` antes de extraer).
+- Implementado en 09 (#48): al final de cada ejecución, una rama sobrescribe con 0 bytes los binarios `infected` y `blocked` con *Read/Write Files from Disk* y deja `storage_path = NULL` (`mail.attachment_neutralized`) para no repetirlo; si la escritura falla, se reintenta en la siguiente. Si dos adjuntos compartieran archivo, neutralizar uno vaciaría el del otro: 08 debe guardar un archivo por adjunto (o 10 comprobar el `sha256` antes de extraer). Desde #291, la misma rama vacía también el binario de las inline filtradas ya escaneadas (`skipped` con motivo `tracking_pixel`, `icon` o `repeated_logo` y `av_scanned_at`), pero solo si todas las filas que comparten el archivo son inline filtradas ya escaneadas, `infected` o `blocked`: si lo comparte un adjunto pendiente o apto para extracción, el archivo se conserva.
 - Ejecuciones de n8n: `EXECUTIONS_DATA_SAVE_ON_SUCCESS=none` ya evita guardar binarios de las exitosas. Las fallidas se guardan hasta 168 h y **pueden contener adjuntos**: tenerlo en cuenta.
 - Las copias de seguridad de Postgres pasan a contener texto de adjuntos: deben guardarse cifradas.
 - Los logs no deben incluir contenido de correos ni adjuntos (solo `id`, `sha256` y estados).
@@ -821,7 +897,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 - [ ] EICAR (archivo suelto y dentro de un ZIP) → `infected`, alerta en `mail.notifications`, binario a 0 bytes, **ninguna petición a Tika** (comprobado en sus logs) y un reenvío de prueba queda en `error: bloqueado por antivirus`.
 - [ ] ZIP y PDF con contraseña → `unscannable`/`encrypted`; archivo de 30 MB → `unscannable`/`too_large`, sin guardarse.
 - [ ] Con `clamd` parado → los adjuntos quedan `pending` y **nada** se extrae (fail-closed).
-- [ ] Píxel 1×1 → `skipped`; logo repetido en 3 correos → `skipped`; `factura.pdf` que en realidad es `MZ` → `blocked` + alerta.
+- [ ] Píxel 1×1 → escaneado y `skipped`/`tracking_pixel`; logo repetido en 3 correos → escaneado (o veredicto reutilizado) y `skipped`/`repeated_logo` (#291); `factura.pdf` que en realidad es `MZ` → `blocked` + alerta.
 - [ ] PDF digital → texto correcto; XLSX → tabla en Markdown; adjunto duplicado → texto reutilizado.
 - [ ] Desde los contenedores `tika`, `clamd` y `clamav-rest`, una petición a Internet falla; `freshclam` actualiza (visible en sus logs) y `av_engine` muestra la fecha de la base.
 - [ ] `docker stats`: `clamd` por debajo de 3 GB y Tika por debajo de 2,5 GB durante un lote.
@@ -842,7 +918,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 
 ### Fase 5 (opcional) — Grafo de entidades
 
-- [ ] Primero en Postgres (tablas `entities` y `entity_mentions` derivadas de `mail.extractions`). Solo si hace falta, Neo4j Community local (`neo4j:5`, puertos en 127.0.0.1, red interna) sincronizado por un workflow nuevo.
+- [ ] En Postgres: tablas `entities` y `entity_mentions` derivadas de `mail.extractions`, aristas por co-mención y CTE recursivas de hasta 3 saltos. Sin Apache AGE ni Neo4j ([ADR 001](adr/001-grafo-entidades-en-postgres.md), spike #90).
 - [ ] Consultas tipo «todas las facturas de la empresa X y sus montos por mes» respondidas desde el grafo o la vista.
 
 ---
@@ -854,13 +930,13 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 | # | Decisión | Recomendación |
 |---|---|---|
 | D1 | Descargar adjuntos en `01` (C4) **o** un workflow aparte que los pida por API con credenciales por cuenta (permitiría filtrar por tamaño **antes** de descargar, pero hay que configurar cada cuenta en un sitio más) | `01` con `downloadAttachments` |
-| D2 | ¿Un correo con solo imágenes inline cuenta como «con adjuntos»? | No (igual que Outlook); pero sus imágenes sí se procesan |
+| D2 | ¿Un correo con solo imágenes inline cuenta como «con adjuntos»? | No (igual que Outlook); pero sus imágenes sí se procesan y se escanean antes de reenviar (#291). En Outlook, con `hasAttachments: false`, 01 las pide a Graph (#127) |
 | D3 | Wrapper: `benzino77/clamav-rest-api`, `ajilach/clamav-rest` o microservicio propio | `benzino77` + imagen oficial |
 | D4 | ClamAV 1.5 (estable) o 1.4 (LTS) | `1.5_base`, fijado a `1.5.4_base` |
 | D5 | `freshclam` en contenedor separado o integrado en `clamd` | Separado (el que procesa archivos no tiene salida) |
 | D6 | Documentos Office con macros: ¿cuarentena o solo aviso? | Cuarentena |
 | D7 | ¿Firmas no oficiales (Sanesecurity, URLhaus)? | Más adelante (Fase 2b), tras medir falsos positivos |
-| D8 | Plazos de retención (sección 9.3) | 30 / 7 / 0 días |
+| D8 | Plazos de retención (sección 9.3) | 30 / 7 / 0 días; inline filtradas: 0 días tras el veredicto limpio (#291) |
 | D9 | Qué correos pasan por el LLM y si se procesa el histórico | Últimos 30 días + correos con adjuntos; histórico de noche |
 | D10 | pgvector: imagen propia Alpine o `pgvector/pgvector` con volcado y restauración | Imagen propia (mismo volumen) |
 | D11 | MCP: workflow `15` nuevo o ampliar `05` (C9) | `15` nuevo |
@@ -879,7 +955,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 - **Vulnerabilidades en parsers** (Tika, PDFBox, POI): mitigadas con aislamiento sin red y actualizaciones, no eliminadas.
 - **Wrapper con un solo mantenedor:** el plan B (microservicio propio) está descrito.
 - **Datos sensibles en Postgres y en las copias:** el texto de adjuntos amplía el impacto de una fuga → copias cifradas y roles mínimos.
-- **Carrera entre `03` y el antivirus:** cubierta por C6 si 02 llama a 08 antes de 03 (#56): las filas de adjuntos existen antes de que se encole el reenvío. Si 08 falla sin registrar nada, el correo no tiene filas y su reenvío sale como antes de la 004 (sin escanear); por eso 08 (#44) debe registrar como `unscannable` lo que no pueda guardar, y solo quede expuesto un fallo total de 08 (p. ej. sin base de datos, y entonces tampoco hay reenvíos).
+- **Carrera entre `03` y el antivirus:** cubierta por C6 si 02 llama a 08 antes de 03 (#56): las filas de adjuntos existen antes de que se encole el reenvío. Si 08 falla sin registrar nada, el correo no tiene filas y su reenvío sale como antes de la 004 (sin escanear); por eso 08 (#44) debe registrar como `unscannable` lo que no pueda guardar, y solo quede expuesto un fallo total de 08 (p. ej. sin base de datos, y entonces tampoco hay reenvíos). Con el pipeline vivo, el **modo estricto** (migración 005, #225) cierra también ese caso: el reenvío espera a que 08 registre todas las partes anunciadas y, pasado el tiempo máximo, se bloquea con alerta. Como `02` anuncia las partes antes de llamar a 08, esto vale también para un correo con solo imágenes inline (`has_attachments = false`) cuyo 08 falla antes de registrar nada. Un correo de Outlook con solo imágenes inline llega con `hasAttachments = false` y el trigger no descarga nada; desde #127, 01 pide esas imágenes a Graph y `02` las anuncia como al resto, así que una firma en imagen se escanea y se reenvía con veredicto limpio. Si Graph no las devuelve, `02` anuncia las que faltan y el reenvío queda retenido con alerta (migración 008), también con el modo estricto apagado.
 
 ---
 

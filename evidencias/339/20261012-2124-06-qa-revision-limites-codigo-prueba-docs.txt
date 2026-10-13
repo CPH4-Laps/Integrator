@@ -1,0 +1,85 @@
+# Evidencia issue #339 paso 06
+# Comando: Revision estatica del tope de 25 MiB (PR #395 + develop 2d0e537)
+# Fecha: 2026-10-12 21:24:42 -05:00
+# Rama: qa/339-366-evidencias  Commit: 2d0e537
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #339 / PR #395 - revision estatica del tope de 25 MiB
+Arbol: fusion local de 7f0e014703252b9169e74ce0282194258f449a00 (PR) con origin/develop 2d0e537e3db7eb81e4cb9ced44508ee9f6b59d75 -> 3c1b7a7213ee522f1cdf7105e967c315cf56801f
+
+## Valores de limite en codigo, configuracion, prueba y documentacion (rg)
+tests/av/archivos-08.js:18:// ZIP sin compresión de 25 MiB exactos con EICAR y un relleno aleatorio (#339).
+tests/av/archivos-08.js:22:  if (datos.length !== 25 * MIB) throw new Error(`el ZIP de 25 MiB con EICAR mide ${datos.length} bytes`);
+tests/av/probar-08.js:2:// Prueba del workflow 08 (guardar adjuntos, #44), de su encadenado con 09 y del tope común de 25 MiB exactos (#339)
+tests/av/probar-08.js:401:  async limite25MiB() {
+tests/av/probar-08.js:402:    log('\n## Tope de 25 MiB exactos (#339): 08 y clamav-rest admiten el mismo tamano');
+tests/av/probar-08.js:405:      'archivos fake: 26214400 bytes limpio, 26214401 bytes limpio y ZIP con EICAR de 26214400 bytes');
+tests/av/probar-08.js:424:      'clamav-rest directo: 26214400 bytes -> HTTP 200, no infectado', f.out.trim() || f.err);
+tests/av/probar-08.js:425:    ok(f.status === 0 && b.bytes === 25 * MIB + 1 && b.http === 413, 'clamav-rest directo: 26214401 bytes -> HTTP 413', f.out.trim() || f.err);
+tests/av/probar-08.js:437:    ok(!r.error, `08 termina sin error en ${(r.ms / 1000).toFixed(1)} s (3 adjuntos de 25 MiB)`, r.error || '');
+tests/av/probar-08.js:441:      '08: 26214400 bytes -> pending y guardado entero (su tope es > 25 MiB)', JSON.stringify(l));
+tests/av/probar-08.js:444:      '08: 26214401 bytes -> unscannable/too_large, con su sha256 y sin guardar el binario', JSON.stringify(m));
+tests/av/probar-08.js:446:    ok(alertas.length === 1 && Number(alertas[0].email_id) === E.limiteMas1, '08: una alerta para el de 26214401 bytes y ninguna para el de 25 MiB',
+tests/av/probar-08.js:449:    ok(z?.status === 'pending' && Number(z.size_bytes) === 25 * MIB && disco[z.sha256]?.bytes === 25 * MIB, '08: ZIP de 25 MiB con EICAR -> pending, a la espera de 09', JSON.stringify(z));
+tests/av/probar-08.js:457:      '09: 26214400 bytes limpio -> clean (no unscannable/too_large), al primer intento', JSON.stringify(de(E.limite)));
+tests/av/probar-08.js:460:      '09: ZIP de 25 MiB exactos con EICAR -> infected con av_signature y neutralizado (el nuevo limite no abre hueco)', JSON.stringify(de(E.limiteEicar)));
+tests/av/probar-08.js:465:      'se reclama el forward del correo con el adjunto de 25 MiB exactos (no se retiene); el del ZIP infectado no', JSON.stringify(reclamadas));
+workflows/08-guardar-adjuntos.json:21:        "content": "## 08 Guardar adjuntos\nLo llama 02 (#56) con un ítem por correo nuevo: `{email_id, attachments_meta}` y los binarios del correo. Por cada adjunto:\n- **Topes:** más de 25 MiB → `unscannable`/`too_large`; del adjunto 21 en [...]
+workflows/08-guardar-adjuntos.json:47:        "jsCode": "// Un ítem por adjunto de cada correo recibido de 02: {email_id, attachments_meta, binary}. Solo mira los primeros\n// bytes (tipo real por magic bytes y, en imágenes, ancho y alto de la cabecera): nada se descomprime ni se [...]
+docker-compose.yml:121:    # MaxThreads 2 x (StreamMaxLength 26M + MaxScanSize 100M) + margen. Lleno = ERROR = adjunto no apto.
+docker-compose.yml:145:      # 25 MiB + 1: busboy da el archivo por cortado (413) en cuanto alcanza el límite, así que el máximo aceptado es
+docker-compose.yml:146:      # APP_MAX_FILE_SIZE - 1 = 25 MiB exactos, el mismo tope que 08. Solo cuentan los bytes del archivo, no el multipart.
+docker-compose.yml:147:      APP_MAX_FILE_SIZE: "26214401"
+docker-compose.yml:182:    # Temporales de los parsers (cuenta para mem_limit); el adjunto mayor que llega a 10 es de 25 MiB.
+config/clamav/clamd.conf:2:# Cambiado: sin LogFile (el log va a docker logs), un solo LocalSocket, MaxThreads, StreamMaxLength, MaxFileSize,
+config/clamav/clamd.conf:3:# MaxScanSize, MaxRecursion, MaxFiles, MaxScanTime, Alert*, PhishingSignatures, ScanMail,
+config/clamav/clamd.conf:5:# MaxFileSize = MaxScanSize a proposito: ClamAV recorta en silencio los archivos de dentro de un comprimido
+config/clamav/clamd.conf:6:# a MaxFileSize y analiza solo el principio sin alertar. Igualados, lo que no cabe da Limits.Exceeded.MaxScanSize.
+config/clamav/clamd.conf:7:# La entrada desde fuera sigue limitada a 25 MiB exactos (26214400 bytes), el mismo tope que 08 (#339):
+config/clamav/clamd.conf:8:# clamav-rest admite hasta APP_MAX_FILE_SIZE - 1 = 26214400 (busboy corta al alcanzar el limite) y le pasa a clamd
+config/clamav/clamd.conf:9:# solo el contenido del archivo por INSTREAM, sin la sobrecarga multipart; StreamMaxLength 26M (27262976) lo
+config/clamav/clamd.conf:11:# MaxThreads 2: cada escaneo puede ocupar en /tmp (tmpfs, cuenta como RAM) hasta StreamMaxLength + MaxScanSize;
+config/clamav/clamd.conf:187:# mailhub: 25 MiB exactos (tope de 08 y de clamav-rest) + 1 MiB de margen.
+config/clamav/clamd.conf:188:StreamMaxLength 26M
+config/clamav/clamd.conf:636:MaxScanSize 100M
+config/clamav/clamd.conf:647:MaxFileSize 100M
+config/clamav/clamd.conf:757:#PCREMaxFileSize 400M
+config/clamav/clamd.conf:759:# When AlertExceedsMax is set, files exceeding the MaxFileSize, MaxScanSize, or
+config/clamav/clamd.conf:769:# Don't scan files larger than OnAccessMaxFileSize
+config/clamav/clamd.conf:772:#OnAccessMaxFileSize 10M
+README.md:243:- **Límites.** Hasta 25 MiB por archivo (más da 413). Los comprimidos se analizan hasta 100 MiB descomprimidos, 10 niveles y 1000 archivos; lo que se pasa, o va cifrado, da `Heuristics.Limits.Exceeded.*` o `Heuristics.Encrypted.*` y nunca se da por limpio. Detalle e [...]
+README.md:248:  - aplica los topes: más de 25 MiB da `unscannable`/`too_large`; el adjunto 21 o lo que pase de 50 MiB por correo da `limits_exceeded`;
+docs/plan-adjuntos-ia.md:457:      APP_MAX_FILE_SIZE: "26214401"    # admite hasta 25 MiB exactos, igual que el tope de 08 (ver «Alineación»)
+docs/plan-adjuntos-ia.md:517:| Tamaño > 25 MiB por archivo | `unscannable` / `too_large` + alerta; se guarda el `sha256`, no el binario. |
+docs/plan-adjuntos-ia.md:656:- **Protocolo clamd `INSTREAM` [V]:** la orden (`zINSTREAM\0`) va seguida de trozos con una longitud de 4 bytes en orden de red y los datos, y termina con un trozo de longitud 0. El total no puede superar `StreamMaxLength`; si lo supera, `clamd` respo [...]
+docs/plan-adjuntos-ia.md:661:| **`benzino77/clamav-rest-api`** (Node/Express) + `clamav/clamav` oficial | MIT; 209 estrellas, 53 forks; último push y release **v1.6.16 el 11-oct-2026** (mantenimiento continuo de dependencias); más de 1M de descargas en Docker Hub. Requiere un `cl [...]
+docs/plan-adjuntos-ia.md:710:Valores por defecto actuales **[V]** ([clamd.conf(5)](https://manpages.debian.org/bookworm/clamav-daemon/clamd.conf.5.en.html), [Arch](https://man.archlinux.org/man/clamd.conf.5.en)): `StreamMaxLength 100M`, `MaxFileSize 100M`, `MaxScanSize 400M`, `Ma [...]
+docs/plan-adjuntos-ia.md:717:StreamMaxLength 26M          # ≥ tope de 08 (25 MiB) + margen
+docs/plan-adjuntos-ia.md:718:MaxFileSize 100M             # = MaxScanSize; con 25M, ClamAV recortaba en silencio lo de dentro de un ZIP
+docs/plan-adjuntos-ia.md:719:MaxScanSize 100M             # suma descomprimida por archivo (anti zip bomb)
+docs/plan-adjuntos-ia.md:733:**Alineación (#339).** Los tres límites admiten el mismo tamaño máximo, 25 MiB exactos (26 214 400 bytes), y rechazan desde 26 214 401:
+docs/plan-adjuntos-ia.md:735:| Capa | Límite real | 25 MiB exactos | 25 MiB + 1 byte |
+docs/plan-adjuntos-ia.md:737:| `08` | `a.bytes > MAX_BYTES` (`25 * 1024 * 1024`) | se guarda, `pending` | `unscannable`/`too_large` sin binario y con alerta |
+docs/plan-adjuntos-ia.md:738:| `clamav-rest` | `APP_MAX_FILE_SIZE: "26214401"`: busboy da el archivo por cortado en cuanto **alcanza** el límite (`fileSize === fileSizeLimit` → 413), así que el máximo aceptado es `APP_MAX_FILE_SIZE − 1` | HTTP 200 | HTTP 413 → `09` lo marca `unsc [...]
+docs/plan-adjuntos-ia.md:739:| `clamd` | `StreamMaxLength 26M` (27 262 976 bytes) | cabe, con 1 MiB de margen | no llega: lo corta `clamav-rest` |
+docs/plan-adjuntos-ia.md:741:- **Por qué no se rechaza nada de ≤ 25 MiB por la sobrecarga de la petición.** `APP_MAX_FILE_SIZE` cuenta solo los bytes del archivo dentro de la parte multipart (busboy), no las cabeceras ni los separadores; y `clamav-rest` envía a `clamd` solo el co [...]
+docs/plan-adjuntos-ia.md:742:- **Antes de #339** el límite era `26214400`: con la regla de busboy, un adjunto de 25 MiB exactos daba 413 y `09` lo dejaba `unscannable`/`too_large` aunque `08` lo hubiera aceptado (fail-closed, pero un falso «no escaneable» que retenía el reenvío). [...]
+docs/plan-adjuntos-ia.md:743:- `MaxFileSize`/`MaxScanSize` (100M) no cambian. Lo prueba `tests/av/probar-08.js` (paso «Tope de 25 MiB exactos»): 26 214 400 bytes por `08` y `09` → `clean` y su reenvío se reclama; 26 214 401 → `unscannable`/`too_large` en `08`; un ZIP de 25 MiB ex [...]
+docs/plan-adjuntos-ia.md:747:- **`MaxFileSize 100M` en vez de 25M.** `MaxFileSize` también se aplica a cada archivo de dentro de un comprimido, pero ClamAV no lo trata como límite excedido: lo **recorta** (`cli_unzip: trimming output size to maxfilesize`), analiza solo el princip [...]
+
+
+## En workflows/08-guardar-adjuntos.json, el tope dentro del jsCode
+[Separar adjuntos] const MAX_BYTES = 25 * 1024 * 1024;    // por archivo, igual que clamav-rest; más: unscannable/too_large
+[Separar adjuntos] if (a.bytes > MAX_BYTES) a.motivo = 'too_large';
+
+## Algun APP_MAX_FILE_SIZE con el valor antiguo 26214400 en este arbol, fuera de evidencias/? (debe estar vacio)
+(exit 1)
+
+## Rama del PR #433 (entorno compartido, aun sin fusionar): docker-compose.pruebas.yml
+      APP_MAX_FILE_SIZE: "26214400"
+
+## node scripts/validate-workflows.js
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 873 archivos del repo

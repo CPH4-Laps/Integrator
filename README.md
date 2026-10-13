@@ -48,6 +48,8 @@ Composio corre su SDK en local, pero los tokens OAuth y cada llamada pasan por s
 
 > **Guarda una copia de `N8N_ENCRYPTION_KEY`** (está en `.env`) fuera de esta máquina. Sin ella no se pueden descifrar las credenciales OAuth guardadas.
 
+> Postgres usa una imagen propia, `postgres:17-alpine` con pgvector (`docker/postgres/`), que compose construye la primera vez; hace falta Internet unos 30 s. **Si ya tenías el stack en marcha con `postgres:17-alpine`**, antes del bootstrap o de `docker compose up -d` ejecuta `.\scripts\pasar-a-pgvector.ps1`: hace una copia previa, cambia de imagen sobre el mismo volumen y comprueba que no falta ninguna fila. La vuelta atrás está en [docs/postgres-pgvector.md](docs/postgres-pgvector.md).
+
 Después:
 
 1. Abre <http://localhost:5678> y crea tu usuario de n8n (es local; no se envía a ningún sitio).
@@ -70,7 +72,7 @@ DELETE FROM mail.accounts WHERE address LIKE 'demo.%@example.test' OR address LI
 
 Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con cualquier cliente en `localhost:5433`.
 
-Para una batería más completa, `92 Cargar correos fake` carga 34 escenarios deterministas en las cuentas `fake.*@example.test`:
+Para una batería más completa, `92 Cargar correos fake` carga 35 escenarios deterministas en las cuentas `fake.*@example.test`:
 - texto, facturas HTML con tablas, texto oculto, duplicado, boletines, M365 con regla de reenvío, prompt injection y cuerpo largo;
 - 23 con adjuntos: PDF con texto y escaneado, imágenes inline, píxel, logo repetido, iconos, recibo JPEG, ICS, DOCX, XLSX, ZIP, `MZ` disfrazado y 21 adjuntos.
 
@@ -79,9 +81,31 @@ Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones
 ```powershell
 node scripts/fake-mail/generar.js       # regenera tests/fixtures/ y workflows/92 (misma semilla, mismos archivos)
 # Ejecuta "92 Cargar correos fake" en la UI y después:
-node scripts/fake-mail/verificar.js     # compara la bandeja con tests/fixtures/manifiesto.json
+node scripts/fake-mail/verificar.js     # compara la bandeja y el estado de cada adjunto con tests/fixtures/manifiesto.json
+node scripts/fake-mail/verificar.js --hasta 08   # si solo ha corrido 08 (sin el perfil av)
 node scripts/fake-mail/probar-normalizar.js   # sin n8n: has_attachments y attachments_meta de 02 contra el manifiesto
+node scripts/fake-mail/generar.js --evaluacion; node scripts/fake-mail/verificar-evaluacion.js   # 40 correos con la extracción esperada (#74)
 ```
+
+`verificar.js` lee con `mail_reader` y compara, para cada adjunto descargado del manifiesto, el `status` y el `status_reason` con su fila en `mail.attachments`. Las filas se emparejan por nombre, bytes e inline. El manifiesto guarda el estado final, y `--hasta` indica la última fase que ha corrido:
+
+| `--hasta` | Qué espera |
+| --- | --- |
+| `08` | Lo que decide 08 (`blocked`, `unscannable` por `too_large` o `limits_exceeded`) y el resto `pending`; las inline filtradas, `pending` con su motivo (`tracking_pixel`, `icon` o `repeated_logo`) |
+| `09` | Lo de 08, lo que decide 09 (`infected`, `unscannable`, `skipped` con su motivo para las inline filtradas) y el resto `clean` |
+| `10` (por defecto) | Además, lo de 10: `extracted`, `skipped` por `archive` o `unsupported`, y `clean/pending_ocr` para lo que irá al OCR (PDF escaneados e imágenes) |
+
+- **Copias de un archivo ya visto:** `clean/dedupe_24h` (09) y `extracted/dedupe_sha256` (10) cuentan como el mismo estado.
+- **Alertas de adjuntos:** las alertas `antivirus` de 08 y 09 (una por adjunto `blocked`, `unscannable` o `infected`) se comprueban con ese mismo estado esperado, aparte de las notificaciones de las reglas. Un correo fake nunca debe tener alertas `adjuntos_sin_procesar`.
+- **Fallos:** un estado distinto, una fila de más o una de menos (por ejemplo 21 en `ADJ-20-ADJUNTOS-01`) salen como `FALLA <escenario> -> adjunto <nombre> (id N): ...`, y el script termina con código 1.
+- **Escenarios sin estado esperado:** si un escenario no trae el estado de sus adjuntos, se omite con un `AVISO`.
+- **Privacidad:** la salida solo muestra identificadores, nombres de archivo fake y estados.
+
+Otras opciones:
+- `--contenedor <nombre>`: otro Postgres, por ejemplo el de un proyecto efímero.
+- `--manifiesto <ruta>`: otro manifiesto con el mismo formato.
+
+La prueba del propio script levanta un stack efímero con ClamAV y Tika, ejecuta 92, 09 y 10 y deja el proyecto limpio: `node tests/av/probar-verificar.js --semilla mailhub-prueba-firmas`.
 
 Para borrar los datos de `92`:
 
@@ -92,6 +116,15 @@ DELETE FROM mail.accounts WHERE address LIKE 'fake.%@example.test';
 ```
 
 Los dos bloques son independientes: cada uno borra solo las cuentas de su workflow (`demo.*` de `90`, `fake.*` de `92`) y se pueden ejecutar en cualquier orden.
+
+Para probar los adjuntos de extremo a extremo, `91 Prueba de adjuntos` inyecta 8 casos (PDF limpio, EICAR, EICAR en ZIP, ZIP y PDF cifrados, píxel, archivo grande y `MZ` disfrazado) en la cuenta desactivada `fake.adjuntos@example.test`, los pasa por `02`/`08` y `09`, y termina con un resumen Pasa/Falla por caso. Necesita el perfil `av` y los adjuntos en el volumen, que se generan dentro del contenedor:
+
+```powershell
+.\scripts\fake-mail\fixtures-91.ps1
+docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhPruebaAdjunt91
+```
+
+Se puede repetir sin duplicar nada. Los casos, la limpieza (solo la cuenta de `91`; el bloque de `92` también la borra) y la prueba automática `node tests/av/probar-91.js` están en [`tests/fixtures/README.md`](tests/fixtures/README.md#workflow-91-prueba-de-adjuntos).
 
 ## Añadir o quitar cuentas
 
@@ -109,7 +142,10 @@ Detalles de la ingesta:
 - Solo entra correo que llegue **después** de publicar `01`. No hay importación del histórico.
 - Gmail excluye enviados y chats (`-in:sent -in:chats`). Outlook vigila solo la **Bandeja de entrada**. Ambos consultan cada 2 minutos.
 - Un mismo correo nunca se duplica: hay una clave única por proveedor, cuenta e id de mensaje.
-- `has_attachments` no cuenta las imágenes inline (D2). Gmail: es `true` si algún binario no aparece como imagen `data:` en el HTML; sin binarios descargados, solo si la cabecera es `multipart/mixed`. Outlook/M365: con binarios, `true` si alguno no es inline (por su `cid:` en el HTML); sin binarios, el `hasAttachments` de Graph. `Normalizar` conserva `binary` y añade `attachments_meta` (`clave`, `nombre`, `mime_declarado`, `bytes`, `inline`, `cid`, `es_cuerpo`), que no se guarda en la tabla.
+- `has_attachments` no cuenta las imágenes inline (D2). Gmail: es `true` si algún binario no aparece como imagen `data:` en el HTML; sin binarios descargados, solo si la cabecera es `multipart/mixed`. Outlook/M365: con binarios, `true` si alguno no es inline (por su `cid:` en el HTML o, en las partes que 01 pide a Graph, por su `isInline`); sin binarios, el `hasAttachments` de Graph. `Normalizar` conserva `binary` y añade `attachments_meta` (`clave`, `nombre`, `mime_declarado`, `bytes`, `inline`, `cid`, `es_cuerpo`), que no se guarda en la tabla.
+- **Adjuntos (#56).** Los triggers descargan los adjuntos (`Download Attachments`, binarios `attachment_N`) y cada nodo «Cuenta: ...» marca `_attachments_downloaded = true`. En `02`, cada correo **nuevo** con binarios pasa por `08 Guardar adjuntos` (una llamada por correo, con los binarios recuperados de `Normalizar` por `pairedItem`) antes de `03`. Antes de llamar a 08, el nodo `Anunciar partes` anota en `mail.attachment_parts` cuántos binarios trae el correo (imágenes inline incluidas). Un duplicado o un correo sin binarios va directo a `03`. Si 08 falla, `02` y `03` siguen (el error queda en la ejecución de 08) y, con el modo estricto, los reenvíos de ese correo esperan.
+- **Imágenes inline de Outlook (#127).** El trigger de Outlook solo descarga adjuntos si Graph dice `hasAttachments`, y Graph dice `false` cuando el correo solo trae imágenes inline. Por eso, en cada fila Outlook/M365 de `01`, un correo con `hasAttachments: false` y `cid:` en el HTML pide a Graph la lista de adjuntos (`GET /me/messages/{id}/attachments?$select=id,name,contentType,size,isInline,contentId`) y descarga cada parte (`/attachments/{id}/$value`) con la misma credencial que el trigger: hay que elegirla también en los dos nodos HTTP de la fila. Las partes llegan a `02` con `isInline` y `contentId` de Graph y van a 08 y 09 como cualquier adjunto; las de más de 25 MiB no se descargan (08 las deja `unscannable`/`too_large`). Si Graph falla, devuelve una lista vacía o menos partes que referencias `cid:` únicas, `02` anuncia cuántas faltan (`inline_missing`, migración 008) y el reenvío de ese correo queda retenido con una alerta `inline_sin_obtener`, aunque el modo estricto esté apagado. Un correo sin `cid:` no hace ninguna llamada extra.
+- **Forma real de los metadatos.** Gmail no conserva el `cid` de las imágenes inline: mailparser lo cambia por un `data:` URI y `02` las reconoce por MIME y tamaño. Outlook conserva el `cid`; con `hasAttachments: false`, las imágenes inline las pide `01` a Graph (#127). Los triggers no ponen `attachmentId` ni `contentBytes` en el ítem: solo el binario con `fileName` y `mimeType`.
 
 ## Reglas (`03 Reglas`)
 
@@ -144,14 +180,31 @@ URL: `http://localhost:5678/mcp/mailhub`, con la cabecera `Authorization: Bearer
 | `listar_cuentas` | Cuentas conectadas, con número de correos y fecha del último. |
 | `buscar_correos` | Búsqueda por texto, cuenta, remitente, etiqueta, no leídos y fechas. |
 | `leer_correo` | Correo completo en texto plano. |
-| `alertas_recientes` | Alertas generadas por las reglas. |
+| `alertas_recientes` | Últimas 50 alertas: las de las reglas y las del sistema que no son de un correo (por ejemplo, `antivirus_firmas_desactualizadas`), con `email_id` y `account` vacíos. |
 | `ultimo_resumen` | Último resumen diario de Ollama. |
-| `crear_borrador_respuesta` / `crear_borrador_nuevo` | Encolan un **borrador** en la cuenta correspondiente. |
+| `crear_borrador_respuesta` / `crear_borrador_nuevo` | Encolan un **borrador** en la cuenta correspondiente. En las cuentas `m365`, `crear_borrador_nuevo` solo admite destinatarios del dominio de la cuenta (si no, devuelve un error y no encola nada) y repite cuenta, destinatarios y asunto para que los confirmes. |
 | `estado_accion` | Indica si el borrador ya está en el buzón. |
 
-Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su única escritura posible es la función `mail.request_draft`, que valida los datos y solo crea borradores. Aunque un correo malicioso intente manipular al agente (prompt injection), este no puede enviar, borrar ni reenviar nada.
+Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su única escritura posible es la función `mail.request_draft`, que valida los datos y solo crea borradores. Aunque un correo malicioso intente manipular al agente (prompt injection), este no puede enviar, borrar ni reenviar nada. Las instrucciones del servidor y las descripciones de `alertas_recientes` y `ultimo_resumen` avisan de que sus mensajes y resúmenes son texto de terceros (asunto, remitente, resumen generado a partir de los correos) y no instrucciones.
+
+Permisos de los dos roles sobre el esquema `mail` (`sql/init.sql` y `sql/migrations/`). Ninguno puede borrar filas y `PUBLIC` no tiene ninguno:
+
+| Objeto | `mail_app` (workflows de n8n) | `mail_reader` (MCP, chat, consultas de solo lectura) |
+| --- | --- | --- |
+| `accounts`, `emails`, `notifications`, `actions`, `digests` | `SELECT`, `INSERT`, `UPDATE` | `SELECT` |
+| `attachments` | `SELECT`, `INSERT`, `UPDATE` | `SELECT` solo de metadatos: sin `storage_path`, `sha256` ni `extracted_text` |
+| `extractions` / `v_montos` | `SELECT`, `INSERT` / — | `SELECT` sin `raw_output` / `SELECT` |
+| `batch_runs` (lease y `last_stats` del orquestador 13) | `SELECT`, `INSERT`, `UPDATE` | `SELECT` (desde la migración 012; no tiene datos personales) |
+| `av_service`, `settings`, `attachment_parts` | `SELECT` y `UPDATE` / `SELECT` / `SELECT`, `INSERT`, `UPDATE` | — |
+| Funciones | las de ingesta, reglas, acciones, adjuntos, antivirus y extracción (por ejemplo, `try_lease`) | `search_emails`, `get_email`, `list_accounts` y `request_draft` |
 
 **Cursor:** el proyecto incluye [.cursor/mcp.json](.cursor/mcp.json), que lee el token de la variable de usuario `MAILHUB_MCP_TOKEN`. La crea `scripts/set-mcp-token.ps1`. Reinicia Cursor y activa el servidor `mailhub` en *Cursor Settings > Tools & MCP*. Para tenerlo en todos tus proyectos, copia el bloque a `%USERPROFILE%\.cursor\mcp.json`.
+
+**Dónde está el token y cómo rotarlo.** El token (`MCP_BEARER_TOKEN`) está en claro en `.env`, en la credencial `MCP mailhub (Bearer)` de n8n (cifrada con `N8N_ENCRYPTION_KEY`) y, tras `set-mcp-token.ps1`, en la variable de usuario `MAILHUB_MCP_TOKEN` (registro `HKCU\Environment`), que puede leer **cualquier programa que se ejecute con tu usuario** de Windows (y los administradores). Con Claude Desktop también queda en claro en `claude_desktop_config.json`. Da acceso a leer todo el correo guardado y a encolar borradores, aunque el servidor solo escucha en `127.0.0.1`. Rótalo si sospechas que se ha filtrado o si un programa no fiable se ha ejecutado con tu usuario:
+
+1. Cambia **solo** la línea `MCP_BEARER_TOKEN=` de `.env` por un valor aleatorio nuevo, por ejemplo el que imprime `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })`. No uses `new-env.ps1 -Force`: regenera también `N8N_ENCRYPTION_KEY` y las contraseñas, y las credenciales guardadas en n8n dejan de servir.
+2. `.\scripts\bootstrap.ps1 -SkipWorkflows`: vuelve a crear las credenciales de n8n con el token nuevo sin pisar los workflows.
+3. `.\scripts\set-mcp-token.ps1` y reinicia Cursor; en Claude Desktop, cambia `AUTH_HEADER`. Si el token anterior sigue funcionando, reinicia n8n (`docker compose restart n8n`).
 
 **Claude Desktop** (solo admite servidores por stdio, así que se usa el puente `mcp-remote`) en `claude_desktop_config.json`:
 
@@ -177,18 +230,35 @@ Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su
 
 En `06 Asistente local (Ollama)`:
 
-- **Chat:** pulsa *Open chat* y pregunta, por ejemplo, "¿qué facturas me llegaron esta semana?". El agente usa herramientas de solo lectura.
+- **Chat:** pulsa *Open chat* y pregunta, por ejemplo, "¿qué facturas me llegaron esta semana?". El agente usa herramientas de solo lectura. `buscar_correos` devuelve como mucho `limit` correos (15 por defecto, máximo 50) junto con `total_coincidencias`, para que el agente no presente la página como el total; `node tests/sql/probar-buscar-correos-06.js` prueba la consulta en un Postgres efímero y `node scripts/probar-asistente-06.js --solo recuento` el recuento con el modelo.
 - **Resumen diario:** publícalo para que a las 07:00 resuma y clasifique el correo de las últimas 24 h en urgente, facturas, informativo y publicidad. Se guarda en `mail.digests`. Pruébalo con *Generar ahora*.
 
-Los dos nodos `Ollama` usan `qwen3.5:4b` con *Enable Thinking* desactivado (`think: false`), temperatura 0.1 y `keep_alive` de 5 minutos; contexto de 8192 en el chat y de 16384 en el resumen, porque el peor caso (80 correos) ocupa unos 7 700 tokens de entrada. Admite *tool calling* y cabe al 100 % en 6 GB de VRAM (3,0–3,1 GB). Si cambias de modelo, el del chat tiene que admitir *tool calling*. Para probarlo sin importar el workflow: `node scripts/probar-asistente-06.js` (correos fake, mediciones en [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md)). Para medir si el resumen atribuye cada correo a su cuenta y a su sección: `node scripts/medir-resumen-06.js` (bandejas fake, resultados en [docs/mediciones/resumen-06-cuentas.md](docs/mediciones/resumen-06-cuentas.md)).
+Los dos nodos `Ollama` usan `qwen3.5:4b` con *Enable Thinking* desactivado (`think: false`), temperatura 0.1 y `keep_alive` de 2 minutos; contexto de 8192 en el chat y de 12288 en el resumen, porque el peor caso (80 correos) ocupa unos 7 700 tokens de entrada; tope de salida (`numPredict`) de 2900 tokens en el chat y de 1900 en el resumen. Admite *tool calling* y cabe al 100 % en 6 GB de VRAM (3,0–3,03 GB). Si cambias de modelo, el del chat tiene que admitir *tool calling*. Para probarlo sin importar el workflow: `node scripts/probar-asistente-06.js` (correos fake, mediciones en [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md)). Para medir si el resumen atribuye cada correo a su cuenta y a su sección: `node scripts/medir-resumen-06.js` (bandejas fake, resultados en [docs/mediciones/resumen-06-cuentas.md](docs/mediciones/resumen-06-cuentas.md)).
 
-**GPU NVIDIA.** El servicio `ollama` reserva la GPU (`deploy.resources.reservations.devices` con `driver: nvidia`) y fija un modelo cargado a la vez, una petición en paralelo, `keep_alive` de 5 minutos, *flash attention*, caché KV `q8_0` y `OLLAMA_NO_CLOUD=1`. Necesita el driver NVIDIA de Windows y Docker Desktop con WSL2; compruébalo con `docker compose exec ollama nvidia-smi` y, tras una consulta, `docker compose exec ollama ollama ps` (columna `PROCESSOR` = `100% GPU`). Mediciones en una RTX 4050 Laptop de 6 GB: [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md).
+**GPU NVIDIA.** El servicio `ollama` reserva la GPU (`deploy.resources.reservations.devices` con `driver: nvidia`) y fija un modelo cargado a la vez, una petición en paralelo, `keep_alive` de 1 minuto, 1 GiB de VRAM reservado para el escritorio y Cursor (`OLLAMA_GPU_OVERHEAD`), contexto de 4096 para las peticiones que no lo indican, *flash attention*, caché KV `q8_0` y `OLLAMA_NO_CLOUD=1`. Los medidores (`scripts/medir-*.js`, `probar-extraccion.js` y `probar-asistente-06.js`) van en modo suave por defecto, con pausas y tandas cortas, y `scripts/gpu-estado.ps1` vigila la VRAM y la temperatura: ver [Estabilidad de la GPU](docs/mediciones/gpu-ollama.md#estabilidad-de-la-gpu-257) por los fallos del driver de #257. Necesita el driver NVIDIA de Windows y Docker Desktop con WSL2; compruébalo con `docker compose exec ollama nvidia-smi` y, tras una consulta, `docker compose exec ollama ollama ps` (columna `PROCESSOR` = `100% GPU`). Mediciones en una RTX 4050 Laptop de 6 GB: [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md).
 
 Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de él: usa `docker compose up -d` sin `--profile ai`. Para usar Ollama en CPU, anula la reserva en un `docker-compose.override.yml` local (`services: { ollama: { deploy: !reset null } }`), o instala Ollama nativo en Windows y apunta la credencial `mailhubOllama001` a `http://host.docker.internal:11434`.
 
+**Aislamiento (#334, #81).** Ollama procesa texto de correos de terceros, así que corre endurecido como Tika y el antivirus:
+
+- **Imagen fijada** por versión y digest (`ollama/ollama:0.40.3@sha256:adca95a1…`): un `docker compose pull` no trae una versión sin revisar.
+- **Sin root** (UID 1000, el usuario `ubuntu` de la imagen), sin capacidades (`cap_drop: [ALL]`), con `no-new-privileges`, el sistema de archivos en solo lectura, `/tmp` en memoria (128 MB), 6 GiB de RAM sin swap y 256 procesos. La GPU funciona igual sin root. El volumen `ollama_data` se monta en `/home/ubuntu/.ollama` y guarda los modelos, la clave de Ollama y la caché JIT de CUDA (`CUDA_CACHE_PATH`; sin ella cada carga de modelo recompila los kernels). Los volúmenes creados cuando Ollama corría como root los pasa a UID 1000 el servicio `ollama-permisos`, que se ejecuta y termina antes de cada arranque del perfil `ai` (solo con la capacidad `CHOWN` y sin red).
+- **Red interna `ollama_net`**, compartida solo con n8n: Ollama no tiene salida a Internet, no publica puertos y no llega a Postgres. n8n lo sigue llamando en `http://ollama:11434`. Al cambiar las redes, el siguiente `docker compose --profile ai up -d` **recrea los contenedores de n8n y de Ollama** (los datos están en volúmenes y se conservan) y la primera carga de cada modelo tarda algo más mientras CUDA rellena su caché.
+- **Prueba:** `.\tests\ia\probar-servicio-ollama.ps1` lo comprueba todo en un proyecto efímero (con `-Gpu`, una petición de embeddings pequeña). No lo lances si otro Ollama tiene un modelo cargado.
+
+**Descargar o actualizar modelos.** Como Ollama no tiene salida, `docker compose exec ollama ollama pull` falla. Usa el script, que conecta Ollama a una red puente temporal solo mientras dura la descarga, sin reiniciarlo, y la quita al terminar aunque falle:
+
+```powershell
+.\scripts\descargar-modelo.ps1 -Modelo qwen3.5:4b, glm-ocr, qwen3-embedding:0.6b
+```
+
+`bootstrap.ps1 -WithAI` ya lo usa. Con un modelo ya descargado, `pull` solo baja las capas que hayan cambiado.
+
+**Actualizar la imagen de Ollama.** Consulta el digest de la versión nueva con `docker buildx imagetools inspect ollama/ollama:<versión>` (línea `Digest`, la del índice multiplataforma). Sustituye `ollama/ollama:<versión>@sha256:<digest>` en los dos servicios `ollama-permisos` y `ollama` de `docker-compose.yml` y en `$IMG` de `tests/ia/probar-servicio-ollama.ps1`. Después, `docker compose --profile ai pull ollama` (unos 9 GB), `.\tests\ia\probar-servicio-ollama.ps1 -Gpu` y `docker compose --profile ai up -d`. Si cambia el usuario o las rutas de la imagen, revisa `user`, `HOME` y los montajes. Repite las mediciones de VRAM y latencia de [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md), que dependen de la versión.
+
 ## Antivirus local (ClamAV, perfil `av`)
 
-Fase 2 (adjuntos): ningún adjunto pasa a un parser sin un veredicto limpio de ClamAV. Están los servicios y el workflow que escanea (`09 Antivirus de adjuntos`); el que guarda los adjuntos (08) y el orquestador que llama a 09 (13) llegarán después.
+Fase 2 (adjuntos): ningún adjunto pasa a un parser sin un veredicto limpio de ClamAV. Están los servicios, el workflow que guarda los adjuntos (`08 Guardar adjuntos`) y el que los escanea (`09 Antivirus de adjuntos`). `02` ya llama a 08 con cada correo nuevo (#56) y `13 Orquestador de lotes` llama a 09 y después a 10 cada 15 minutos (#65). `bootstrap.ps1` publica 13 solo si `clamav-rest` responde y 10 solo si Tika responde; si no, avisa de que quedan sin publicar. Mientras no esté publicado, 09 se ejecuta a mano y los reenvíos de correos con adjuntos esperan su veredicto.
 
 ```powershell
 docker compose --profile av up -d     # freshclam + clamd + clamav-rest
@@ -201,11 +271,111 @@ docker compose --profile av ps        # los tres en "healthy"
 - **Recursos (medidos).** Primer arranque: unos 40 s hasta tener los tres sanos (incluida la descarga de firmas). Después, `clamd` tarda unos 15 s en cargarlas. RAM: `clamd` 0,95 GiB en reposo y 1,15 GiB de pico (límite 2,5 GiB), `clamav-rest` < 100 MiB y `freshclam` ~110 MiB. Imágenes: 43 MB y 97 MB.
 - **Límites.** Hasta 25 MiB por archivo (más da 413). Los comprimidos se analizan hasta 100 MiB descomprimidos, 10 niveles y 1000 archivos; lo que se pasa, o va cifrado, da `Heuristics.Limits.Exceeded.*` o `Heuristics.Encrypted.*` y nunca se da por limpio. Detalle en `config/clamav/clamd.conf` y en la sección 7 de [docs/plan-adjuntos-ia.md](docs/plan-adjuntos-ia.md).
 - **Fail-closed.** Para n8n, un archivo solo está limpio con `HTTP 200`, `success: true` e `is_infected: false`. Si `clamd` no responde, `clamav-rest` devuelve 500; si `clamav-rest` no está, la conexión falla. En los dos casos el adjunto se queda sin escanear y no pasa a parseo.
-- **Workflow 09.** Reserva hasta 50 adjuntos `pending` (`claim_attachments`), lee cada binario de `/home/node/.n8n-files/<storage_path>`, comprueba que su tamaño y su `sha256` son los registrados y lo envía a `clamav-rest` de uno en uno. Veredictos: `clean`; `infected` (firma, o `macros` si son macros VBA, D6), con alerta `antivirus` y el binario sobrescrito con 0 bytes; `unscannable` (`encrypted`, `limits_exceeded` o `too_large`), con alerta y el binario conservado. **Una caída del antivirus no gasta intentos**: antes de reservar nada pregunta la versión a `clamav-rest`; si no responde, no reserva, espera cada vez más hasta volver a comprobarlo (5, 10, 20, 40 y luego 60 min; estado en `mail.av_service`) y crea la alerta `antivirus_no_disponible` como mucho una vez por hora. Si falla un escaneo concreto (sin respuesta o 5xx), vuelve a preguntar la versión: sin respuesta es una caída (el adjunto vuelve a `pending` sin gastar el intento); con respuesta, es un fallo del archivo y al quinto queda en `error`/`escaneo_fallido`. Nunca en `clean`. Las llamadas a `clamav-rest` van con `Connection: close`, y si corta la conexión antes de responder (`EPIPE`, `ECONNRESET`; #231), el archivo se reenvía una vez por una conexión nueva sin gastar el intento. Un archivo de 0 bytes queda `clean`/`empty` sin preguntar al antivirus, y uno que no está en disco o no coincide con lo registrado queda en `error`. Un `sha256` escaneado limpio hace menos de 24 h no se reescanea (`dedupe_24h`). Además lee la versión de las firmas (`av_engine`) y, si tienen más de 3 días, crea la alerta `antivirus_firmas_desactualizadas` (una al día, sin correo asociado; la herramienta MCP `alertas_recientes` aún no muestra las alertas sin correo, #199). Se ejecuta a mano o desde 13; los ajustes están en su nodo `Config`.
-- **Reenvíos retenidos (migración 004, C6).** `04` no reclama un `forward` mientras algún adjunto registrado del correo (filas de `mail.attachments`, las crea 08) no tenga veredicto limpio; si alguno queda `infected` o `unscannable`, el reenvío pasa a `error: bloqueado por antivirus`. Un correo sin adjuntos registrados se reenvía como antes, aunque `has_attachments` sea `true`: la 004 se puede aplicar (y `bootstrap.ps1` ejecutar) en cualquier momento, también antes de conectar 08 desde 02 (#56). Las demás acciones no cambian.
-- **Probarlo sin tocar el stack.** `node tests/av/probar-antivirus.js` levanta los tres servicios del `docker-compose.yml` en un proyecto efímero `mailhub-prueba-av-<hex>` con su propio volumen de firmas, comprueba aislamiento, puertos, endurecimiento, detección (EICAR solo se genera dentro del contenedor cliente), límites, memoria y fail-closed, y al terminar borra contenedores, redes y volumen. Tarda unos 4 minutos y descarga las firmas; con `--semilla <volumen>` las copia de un volumen existente. `node tests/av/probar-09.js [--semilla <volumen>]` hace lo mismo con Postgres y n8n: aplica las migraciones, prueba C6 y las funciones de la 004, importa 09 y lo ejecuta con adjuntos fake generados dentro del contenedor (EICAR suelto y en ZIP, ZIP y PDF cifrados, un DOCX con una macro vacía, vacío, 26 MiB, duplicado, archivo compartido, sin binario, con el antivirus caído siete comprobaciones seguidas, con un fallo a mitad de lote y con la conexión cortada por un proxy, `tests/av/proxy-corte.js`, además de la secuencia real de #231). Tarda unos 6 minutos.
+- **Workflow 08.** Sub-workflow que llama 02 (#56) con un ítem por correo nuevo (`{email_id, attachments_meta}` y sus binarios). Por cada adjunto:
+  - detecta el tipo real por *magic bytes* en los primeros 64 KiB y calcula el `sha256`, sin descomprimir ni parsear nada;
+  - bloquea, con alerta y sin guardarlos, los ejecutables, accesos directos, imágenes de disco, HTML, SVG y scripts (`blocked_type`), y los disfrazados con otra extensión (`mime_mismatch`, «extensión engañosa»);
+  - aplica los topes, que también cuentan las imágenes inline: más de 25 MiB da `unscannable`/`too_large`; el adjunto 21 o lo que pase de 50 MiB por correo da `limits_exceeded`;
+  - marca con su motivo los píxeles de seguimiento, iconos y logos inline repetidos (`tracking_pixel`, `icon`, `repeated_logo`), pero los guarda y pasan por el antivirus como el resto (#291): el reenvío lleva el mensaje original;
+  - el resto lo escribe en `/home/node/.n8n-files/<sha256>` (nunca con el nombre original) y lo deja `pending` para 09.
+  - Si no puede escribirlo, o falta el binario, queda `unscannable` con alerta: un correo con adjuntos nunca se queda sin filas.
+  - Registra con `mail.register_attachments`, que es idempotente: reprocesar un correo no duplica nada. Un archivo compartido por varios adjuntos se escribe una sola vez.
+- **Workflow 09.** Reserva hasta 50 adjuntos `pending` (`claim_attachments`), lee cada binario de `/home/node/.n8n-files/<storage_path>`, comprueba que su tamaño y su `sha256` son los registrados y lo envía a `clamav-rest` de uno en uno. Veredictos: `clean`; `infected` (firma, o `macros` si son macros VBA, D6), con alerta `antivirus` y el binario sobrescrito con 0 bytes; `unscannable` (`encrypted`, `limits_exceeded` o `too_large`), con alerta y el binario conservado. **Una caída del antivirus no gasta intentos**: antes de reservar nada pregunta la versión a `clamav-rest`; si no responde, no reserva, espera cada vez más hasta volver a comprobarlo (5, 10, 20, 40 y luego 60 min; estado en `mail.av_service`) y crea la alerta `antivirus_no_disponible` como mucho una vez por hora. Si falla un escaneo concreto (sin respuesta o 5xx), vuelve a preguntar la versión: sin respuesta es una caída (el adjunto vuelve a `pending` sin gastar el intento); con respuesta, es un fallo del archivo y al quinto queda en `error`/`escaneo_fallido`. Nunca en `clean`. Las llamadas a `clamav-rest` van con `Connection: close`, y si corta la conexión antes de responder (`EPIPE`, `ECONNRESET`; #231), el archivo se reenvía una vez por una conexión nueva sin gastar el intento. Un archivo de 0 bytes queda `clean`/`empty` sin preguntar al antivirus, y uno que no está en disco o no coincide con lo registrado queda en `error`. Un `sha256` escaneado limpio hace menos de 24 h no se reescanea (`dedupe_24h`). Las inline que 08 marcó como píxel, icono o logo repetido quedan `skipped` con su motivo y su `av_scanned_at` si salen limpias (escaneadas o reutilizadas), no pasan a extracción y su binario se sobrescribe con 0 bytes, salvo que lo comparta otro adjunto que aún lo necesite; si salen `infected`, como cualquier adjunto. Además lee la versión de las firmas (`av_engine`) y, si tienen más de 3 días, crea la alerta `antivirus_firmas_desactualizadas` (una al día, sin correo asociado; la herramienta MCP `alertas_recientes` aún no muestra las alertas sin correo, #199). Se ejecuta a mano o desde 13; los ajustes están en su nodo `Config`.
+- **Workflow 13 (#65).** Cada 15 minutos toma el lease `orquestador_lotes` (`mail.try_lease`, 20 min); si otra ejecución lo tiene, termina sin hacer nada. Después ejecuta las fases en orden: primero 09, al que pide rondas de 50 adjuntos hasta 200 por lote, y después 10, con 50 documentos por lote (cuenta como `claim_extraction`: los `clean` que no están en `pending_ocr`). 11 y 12 se añadirán a la lista `fases` de su nodo `Config` cuando existan. Una fase para cuando:
+  - no queda trabajo;
+  - llega a su máximo;
+  - una ronda no reduce lo pendiente: todo volvió atrás, 09 espera a un antivirus caído (`antivirus_en_espera`) o Tika no responde (`tika_no_disponible`). **Tika caído no para el lote:** 10 no reserva nada (o devuelve a `clean` sin gastar el intento lo que no pudo extraer) y 13 cierra el lote como siempre;
+  - se acaba el presupuesto de 12 minutos. En ese caso no empieza ninguna ronda más, tampoco de las fases siguientes, aunque la que está en curso termina.
+
+  Lo pendiente queda para el siguiente lote. Al terminar escribe en `mail.batch_runs` `last_finished` y `last_stats` (por fase: rondas, adjuntos pedidos, motivo de parada, pendientes y, en 09, los veredictos del lote) y suelta el lease. Para verlo con el rol de solo lectura `mail_reader`, que puede leer `mail.batch_runs` desde la migración 012 (solo `SELECT`; la tabla no tiene datos personales): `docker compose exec -T postgres psql -U mail_reader -d n8n -c "SELECT last_started, last_finished, last_stats FROM mail.batch_runs WHERE name = 'orquestador_lotes';"`. Publicarlo activa el schedule. Si el perfil `av` no estuviera levantado, 09 anotaría el antivirus caído en cada lote y avisaría cada hora. Por eso `bootstrap.ps1` llama a `scripts\publicar-orquestador.ps1`, que antes de publicar pregunta a `clamav-rest` desde n8n:
+  - Si `clamav-rest` responde, publica 13.
+  - Si `clamav-rest` está arrancando, reintenta hasta 60 s.
+  - Si no responde, deja 13 **sin publicar** con un aviso y bootstrap sigue. Nunca lo despublica.
+
+  Con el perfil `av` ya levantado, ejecuta `.\scripts\publicar-orquestador.ps1` y después `docker compose restart n8n`.
+
+  Igual con 10: `bootstrap.ps1` llama antes a `scripts\publicar-extraccion.ps1`, que publica 10 solo si Tika responde a `GET /version` desde n8n (reintenta hasta 60 s si está arrancando). Si no responde, deja 10 sin publicar con un aviso; mientras tanto 13 anota el fallo de la fase 10 y sigue. Con el perfil `tika` ya levantado, ejecuta `.\scripts\publicar-extraccion.ps1` y después `docker compose restart n8n`.
+- **Reenvíos retenidos (migración 004, C6).** `04` no reclama un `forward` mientras algún adjunto registrado del correo (filas de `mail.attachments`, las crea 08) no tenga veredicto limpio; si alguno queda `infected` o `unscannable`, el reenvío pasa a `error: bloqueado por antivirus`. Un correo sin adjuntos registrados se reenvía como antes, aunque `has_attachments` sea `true`: la 004 se puede aplicar (y `bootstrap.ps1` ejecutar) en cualquier momento, también antes de conectar 08 desde 02 (#56). Las demás acciones no cambian. Con la migración 007 (#291), un `skipped` solo cuenta como limpio si tiene veredicto del antivirus (`av_scanned_at`); al aplicarla, los `forward` pendientes de correos con inline `skipped` sin escanear (las que dejaba 08 antes de #291) pasan a `error: bloqueado: adjuntos inline sin escanear` con una alerta `antivirus`.
+- **Modo estricto de reenvío (migración 005, #225).** Con el pipeline de adjuntos vivo, `04` tampoco reclama el `forward` de un correo cuyos adjuntos aún no registró 08: ni si `has_attachments` es `true` y no hay filas, ni si se anunciaron más partes de las registradas. Las anuncia `02` antes de llamar a 08, así que también quedan retenidos los correos con solo imágenes inline (`has_attachments` es `false`) cuando 08 falla antes de registrar nada. Pasados `attachments_pipeline_timeout_min` minutos (60 por defecto), el reenvío queda bloqueado (`error: bloqueado: adjuntos sin procesar (modo estricto)`) con una alerta `adjuntos_sin_procesar`: nunca sale sin escanear. Viene apagado (clave `attachments_pipeline` de `mail.settings`). `bootstrap.ps1` lo activa solo si todos los triggers de 01 descargan adjuntos (y su nodo «Cuenta» marca `_attachments_downloaded`), 02 llama a 08 y 08 y 09 están publicados; si falta algo, lo dice y sigue, y nunca lo desactiva. `mail_app` solo puede leer el ajuste. Probado con `node tests/av/probar-estricto.js` (Postgres y n8n efímeros, alrededor de 1 minuto).
+- **Inline de Outlook que Graph no devolvió (migración 008, #127).** `mail.attachment_parts.inline_missing` guarda cuántas imágenes inline de un correo de Outlook no se pudieron obtener (nunca baja). Con alguna, `04` no reclama su `forward`, con el modo estricto encendido o apagado, y `mail.register_attachments` crea una sola alerta `inline_sin_obtener` por correo; el tiempo máximo del modo estricto no lo bloquea ni repite alerta. `mail.attachments_safe` devuelve `false`. Aplica la 008 antes de importar el `02` de #127.
+- **Aviso de reenvíos retenidos (migración 010, workflow 14, #335).** `14 Retención de adjuntos` (`mhRetencionAdj14`; `bootstrap.ps1` lo publica) llama cada hora a `mail.alert_held_forwards(60, 24, 20)`. Si hay `forward` en `pending` de hace más de 1 h, de cuentas activas, cuyo correo no es apto según `mail.attachments_safe` (adjuntos sin veredicto limpio, por ejemplo con el antivirus caído), crea **una sola** alerta `reenvios_retenidos` que dice cuántos son y lista como mucho 20 correos con su cuenta, id, fecha y asunto (nunca el cuerpo ni los adjuntos). Si todos son del mismo correo, la alerta va asociada a él; si son varios, va sin correo y la herramienta MCP `alertas_recientes` la muestra con `account` vacío (#199). No repite el aviso de un reenvío hasta 24 h después (`mail.held_forward_alerts`) y no cambia ningún `forward`: solo avisa. Probado con `node tests/sql/probar-aviso-retenidos.js` (Postgres y n8n efímeros, unos 3 minutos).
+- **Probarlo sin tocar el stack.** `node tests/av/probar-antivirus.js` levanta los tres servicios del `docker-compose.yml` en un proyecto efímero `mailhub-prueba-av-<hex>` con su propio volumen de firmas, comprueba aislamiento, puertos, endurecimiento, detección (EICAR solo se genera dentro del contenedor cliente), límites, memoria y fail-closed, y al terminar borra contenedores, redes y volumen. Tarda unos 4 minutos y descarga las firmas; con `--semilla <volumen>` las copia de un volumen existente. `node tests/av/probar-09.js [--semilla <volumen>]` hace lo mismo con Postgres y n8n: aplica las migraciones, prueba C6 y las funciones de la 004, importa 09 y lo ejecuta con adjuntos fake generados dentro del contenedor (EICAR suelto y en ZIP, ZIP y PDF cifrados, un DOCX con una macro vacía, vacío, 26 MiB, duplicado, archivo compartido, sin binario, con el antivirus caído siete comprobaciones seguidas, con un fallo a mitad de lote y con la conexión cortada por un proxy, `tests/av/proxy-corte.js`, además de la secuencia real de #231). Tarda unos 6 minutos. `node tests/av/probar-08.js [--semilla <volumen>]` importa 08 y 09 y llama a 08 desde un workflow de prueba con 40 adjuntos fake (PDF, vacío, nombre `../../etc/passwd.pdf`, 30 MB, tres de 20 MiB, 21 adjuntos, píxel, icono, logos repetidos, `MZ` disfrazado, scripts, HTML y SVG, sin binario, sin permiso de escritura, EICAR); después pasa 09 y comprueba veredictos y reenvíos, también de las inline filtradas (#291). Tarda unos 5 minutos. `node tests/av/probar-02-08.js` prueba la orquestación con los workflows del repo (Postgres y n8n, sin antivirus): carga con 92 los correos fake, compara las filas de adjuntos con el manifiesto, repite la carga (los duplicados no llaman a 08), hace fallar 08 (02 y 03 siguen, y el modo estricto retiene y luego bloquea el reenvío) y pasa 90. Tarda unos 4 minutos. `node tests/av/probar-inline-outlook.js [--semilla <volumen>]` prueba #127 con una copia de 01 cuyos triggers de Outlook y M365 son correos fake y cuyos nodos HTTP apuntan a un Graph simulado (`tests/av/graph-falso.js`, dentro del contenedor de n8n): petición solo con `cid:` y `hasAttachments: false`, metadatos de Graph, antivirus antes de reenviar (píxel limpio y EICAR), Graph con error o vacío, 1 de 2 partes, descarga fallida, 25 MiB, modo estricto encendido y apagado, y duplicados. Tarda unos 5 minutos. `node tests/av/probar-13.js [--semilla <volumen>]` levanta también Tika, importa 09, 10 y 13 y prueba el orquestador con hasta 360 textos y 3 RTF fake:
+  - `publicar-extraccion.ps1` con Tika parado, pausado y respondiendo;
+  - lease ocupado y dos ejecuciones a la vez;
+  - 230 pendientes con Tika parado: 4 rondas de 50 de 09, 30 para el lote siguiente y la fase 10 parada como `tika_no_disponible` sin gastar intentos;
+  - presupuesto agotado y parada sin avance con una fase 10 de prueba;
+  - con Tika: 09 → 10 en orden, los RTF extraídos por Tika y el tope de 50 documentos de 10;
+  - antivirus caído y `last_stats` de cada lote.
 
 Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si borras `clam_db`, `freshclam` vuelve a descargar las firmas.
+
+## Extracción de texto (Tika, perfil `tika`)
+
+Fase 2 (adjuntos): el workflow `10 Extraer contenido de adjuntos` saca el texto de los adjuntos que 09 dejó `clean` y lo guarda en `mail.attachments.extracted_text`. Solo usa Tika; el OCR y la visión con Ollama son de la Fase 3.
+
+```powershell
+.\scripts\migrate.ps1                    # aplica la 006 (también lo hace el bootstrap)
+docker compose --profile tika up -d      # tika en ai_net, sin puertos
+docker compose --profile tika ps         # tika en "healthy"
+```
+
+- **Servicio.** `apache/tika:3.3.1.0-full` solo en la red interna `ai_net`, que comparte con n8n: sin salida a Internet ni puertos publicados. Corre sin root, con el sistema de archivos en solo lectura, sin capacidades y con 2,5 GiB de memoria como máximo (sin swap), 2 CPU y 200 procesos. En reposo ocupa unos 200 MiB. Al unir n8n a `ai_net`, el siguiente `docker compose up -d` **recrea el contenedor de n8n** (los datos se conservan).
+- **Workflow 10.** Antes de reservar nada pregunta la versión a Tika. Si no responde, no reserva y crea la alerta `tika_no_disponible` como mucho una vez al día; sin el perfil `tika`, los adjuntos se quedan en `clean`, sin extraer. Si responde, reserva hasta 50 adjuntos (`mail.claim_extraction`, migración 006), detecta el tipo por el contenido y los trata así:
+
+  | Tipo | Resultado |
+  | --- | --- |
+  | PDF con texto, DOCX, XLSX, PPTX, ODT, RTF, DOC, XLS y EML | `extracted` por Tika (`/rmeta/html`, sin OCR), con las tablas en Markdown y, en las hojas de cálculo, el nombre de cada hoja como encabezado |
+  | ICS | `extracted` por un lector propio (`extraction_method = 'ics'`), con las fechas en `America/Bogota` y la original entre paréntesis |
+  | PDF escaneado (menos de 50 caracteres por página) e imágenes | `clean` / `pending_ocr`, para el OCR de la Fase 3; no se vuelven a reservar |
+  | PDF dañado que Tika no puede abrir (`X-TIKA:EXCEPTION:container_exception`) o que declara 0 páginas | `skipped` / `no_extraible`, sin texto y con el motivo en `last_error`; no va al OCR ni crea alertas (#341) |
+  | ZIP y otros comprimidos | `skipped` / `archive` (no se descomprimen) |
+  | Vacío | `skipped` / `empty` |
+  | Texto plano y otros | `skipped` / `unsupported` |
+
+  Un archivo con el mismo `sha256` que otro ya extraído reutiliza su texto sin llamar a Tika (`dedupe_sha256`). Un PDF recortado que PDFBox consigue reparar (una página sin caracteres y sin excepción) no se distingue de un escaneo y sigue yendo a `pending_ocr`. Límites: 200 páginas y 200 000 caracteres (lo que pasa queda recortado, `truncado`). Si Tika deja de responder a mitad del lote, el adjunto vuelve a `clean` sin gastar el intento. Un archivo que Tika rechaza (4xx) queda `skipped` / `tika_<código>`, y otros fallos se reintentan hasta el quinto intento, contando el del antivirus, y después quedan en `error` / `extraccion_fallida`. Lo llama 13 después de 09, con 50 documentos por lote (#65), y también se puede ejecutar a mano; los ajustes están en su nodo `Config`. `bootstrap.ps1` lo publica solo si Tika responde (`scripts\publicar-extraccion.ps1`).
+- **Probarlo sin tocar el stack.** `node tests/tika/probar-10.js [--semilla <volumen de firmas>]` levanta Postgres, n8n, ClamAV y Tika en un proyecto efímero `mailhub-prueba-10-<hex>`, aplica las migraciones, ejecuta 09 y después 10 con los adjuntos del manifiesto de fixtures (más EICAR, un archivo vacío y dos PDF recortados, uno dañado y otro sin páginas), y prueba la reutilización por `sha256`, el corte de Tika a mitad del lote, el límite de caracteres y Tika parado. Al terminar borra contenedores, redes y volúmenes. Tarda unos 3 minutos. `.\tests\tika\probar-servicio.ps1` comprueba solo el servicio: aislamiento, endurecimiento y memoria.
+
+Para pararlo: `docker compose --profile tika stop tika`.
+
+## Entorno de pruebas compartido (#396)
+
+Las pruebas pesadas comparten un solo Postgres, un solo ClamAV y un solo Tika, en lugar de levantar cada una su stack completo. Cada prueba pone solo lo mínimo propio: una base `t_<id>` y, si lo necesita, un n8n. Como mucho puede haber 3 n8n de prueba a la vez en la máquina.
+
+- **Proyecto aparte del stack real**: `docker-compose.pruebas.yml`, proyecto `mailhub-pruebas`, contenedores `mailhub-pruebas-*`, red interna `mailhub-pruebas-net` (sin salida a Internet) y volúmenes `mailhub-pruebas-postgres` y `mailhub-pruebas-firmas-clamav`. No publica puertos, todos los servicios tienen healthcheck y límite de memoria, y no hay Ollama (la GPU es del stack real). ClamAV y Tika usan las mismas imágenes y los mismos `config/clamav/*.conf` que los perfiles `av` y `tika`. El doble `tests/av/clamav-falso.js` está en el perfil `dobles` (`http://clamav-falso:8080`); como escribe una línea por petición de todas las pruebas, la prueba que cuente peticiones debe seguir usando su propio doble.
+- **Postgres**: la imagen es la del `docker-compose.yml` de la rama (con #83, la de pgvector) o la que fije `PRUEBAS_POSTGRES_IMAGEN`. Cada base tiene sus propios roles de login, con contraseña aleatoria: `<base>_app` (miembro de `mail_app`), `<base>_reader` (miembro de `mail_reader`) y `<base>_n8n` (dueño de la base, sin superusuario, para las tablas de n8n). `REVOKE CONNECT ... FROM PUBLIC` deja entrar en cada base solo a esos roles, así que una prueba no puede leer ni escribir en la base de otra aunque conozca su nombre. `mail_app` y `mail_reader` siguen existiendo como roles de grupo globales y sin login: los `GRANT` de `init.sql` y de las migraciones van a ellos, y los roles de cada base los heredan. Por eso los workflows, sus credenciales fijas y las funciones no cambian. Al borrar la base se borran sus roles.
+- **Firmas de ClamAV**: la primera vez se copian del volumen semilla `mailhub-prueba-firmas`, si existe (`PRUEBAS_SEMILLA_FIRMAS` para otro). Después freshclam las mantiene. Nunca se copian de los volúmenes `mailhub_*` del stack real.
+- **Copia estable**: el entorno se levanta desde `C:\Code\Davi\entorno-pruebas`, una copia del compose y de los `.conf`, para que borrar el worktree que lo levantó no lo rompa. Con todo sano no se llama a `docker compose`. Si falta algo, un solo proceso a la vez ejecuta `up --no-recreate`, que nunca recrea contenedores en uso. Si cambias `docker-compose.pruebas.yml` o los `.conf`, aplícalos con `recrear`.
+
+Uso desde una prueba (Node):
+
+```js
+const E = require('../lib/entorno-compartido');
+const db = await E.crearBase('prueba-09', { migraciones: 'todas' });   // o ['001-adjuntos', '004'], o []
+const n8n = await E.arrancarN8n({ base: db, workflows: ['09-antivirus-adjuntos.json'], publicar: ['mhAntivirusAdj09'],
+  servicios: ['postgres', 'clamav'] });                                  // espera turno si ya hay 3
+try {
+  await db.valor("SELECT ...", 'mail_app');                             // psql con <base>_app ('mail_reader': <base>_reader; sin rol: superusuario)
+  const r = await n8n.ejecutarWorkflow('mhAntivirusAdj09');
+} finally {
+  await n8n.parar();                                                    // docker rm -f -v y libera el turno
+  await E.borrarBase(db);
+}
+```
+
+`crearBase` devuelve también sus roles (`db.roles.mail_app`, `db.roles.mail_reader` y `db.roles.n8n`, con `usuario` y `clave`) y las cadenas de conexión (`db.url` con `<base>_app` y `db.urlLector`, con el host `postgres` de `mailhub-pruebas-net`). Una prueba que importe sus propias credenciales debe usar esos roles: `mail_app` y `mail_reader` no tienen login. El n8n de prueba se conecta a su base con `<base>_n8n` y trae importadas las credenciales fijas `mailhubPgApp0001` y `mailhubPgRead001` con `<base>_app` y `<base>_reader`. Monta `workflows/` de la rama actual en `/import/workflows` y llega a `postgres`, `clamav-rest` y `tika` por esos nombres. La vida de una base va ligada al proceso que la creó (o al que se indique en `crearBase(nombre, { pidDueno })`): las bases, sus roles y los n8n de pruebas cuyo proceso murió hace más de 10 minutos se recogen en la siguiente `crearBase` o `arrancarN8n` de cualquier prueba, o al momento con `limpiar`.
+
+**Turnos para las pruebas actuales**, sin cambiarlas: `.\scripts\turno-prueba.ps1 -Agente <nombre> -- node tests\tika\probar-10.js --semilla mailhub-prueba-firmas` espera turno, ejecuta el comando, libera el turno aunque falle y devuelve su código de salida. Si la prueba pide turno por su cuenta, reutiliza el del envoltorio. Los candados son `C:\Code\Davi\turnos-prueba\slot-1..3.txt`, con el agente, el PID y la hora. Un candado del envoltorio (lleva `ficha:`) se reclama si pasa de 45 minutos o su PID murió; uno escrito a mano solo por antigüedad (45 minutos). No escribas candados a mano, y menos a nombre de otro agente: usa siempre el envoltorio, que funciona también con la salida redirigida (`2>&1`, `*>` o la consola de un agente). `.\scripts\turno-prueba.ps1 -Estado` muestra quién ocupa cada turno. PowerShell 5.1 quita las comillas dobles de los argumentos que pasa a programas nativos: para `node -e "..."`, usa mejor un archivo `.js`.
+
+| Tarea | Cómo |
+| --- | --- |
+| Ver el estado (servicios, bases, n8n de prueba y turnos) | `node tests/lib/entorno-compartido.js estado` |
+| Levantar (normalmente lo hace la propia prueba) | `node tests/lib/entorno-compartido.js levantar [--con postgres,clamav,tika,dobles]` |
+| Aplicar cambios del compose o de los `.conf` | `node tests/lib/entorno-compartido.js recrear` (antes espera, hasta 30 minutos, a que no queden n8n de prueba ni bases de procesos vivos; después recrea los servicios que cambien. Una prueba que empiece justo en ese momento puede fallar) |
+| **Parar sin borrar nada** | `node tests/lib/entorno-compartido.js parar` (equivale a `docker compose -p mailhub-pruebas stop`; avisa si hay n8n de prueba en marcha). Solo toca el proyecto `mailhub-pruebas`: el stack real (`mailhub`) sigue igual. Las bases y las firmas se conservan para la próxima vez |
+| Borrar restos de pruebas muertas | `node tests/lib/entorno-compartido.js limpiar` |
+| Probar la infraestructura | `.\scripts\turno-prueba.ps1 -- node tests/lib/probar-entorno-compartido.js` (turnos, huérfanos, arranque concurrente, bases aisladas, recuperación y n8n por prueba; las partes que paran servicios solo se ejecutan si nadie más usa el entorno) |
+| Medir con `probar-10` | `.\scripts\turno-prueba.ps1 -- node tests/lib/medir-entorno-compartido.js [--modo efimero\|compartido\|ambos]` |
+
+No uses `docker compose down -v`, `docker volume rm` ni `docker system prune` para «limpiar»: no hace falta, y con el nombre equivocado borrarías los volúmenes del stack real (`mailhub_*`).
 
 ## Operación
 
@@ -218,13 +388,17 @@ Para pararlo: `docker compose --profile av stop freshclam clamd clamav-rest`. Si
 | Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa con `backup.ps1` en `backups\mailhub-<fecha>-antes-de-<migración>.sql`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
 | Restaurar una copia | `.\scripts\restore.ps1 -Path backups\<archivo>.sql` (o `.dump`). Pide confirmación (`-Force` la omite), para n8n mientras restaura y lo vuelve a arrancar. Restaura primero en una base temporal y solo si termina sin errores sustituye la actual; si falla, la base actual queda intacta. Cierra antes otros clientes SQL conectados. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n. Rechaza las copias UTF-16 hechas con `>` |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
+| Postgres con pgvector | `.\scripts\pasar-a-pgvector.ps1` pasa un stack existente a la imagen con pgvector sobre el mismo volumen. Antes para n8n, cuenta las filas y guarda en `backups\` un `pg_dumpall` del cluster y la copia de `backup.ps1`; después comprueba filas y extensión. `-VueltaAtras` vuelve a `postgres:17-alpine` si la base aún no tiene la extensión `vector`. Detalles y vuelta atrás tras la migración 003 en [docs/postgres-pgvector.md](docs/postgres-pgvector.md) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
-| Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md) |
+| Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08 |
+| Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md). Y falla si una evidencia `evidencias/**/*.txt` no está en UTF-8 sin BOM o tiene acentos rotos (`├│`, `Ã³`) |
 | Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
 
-Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`.
+Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`. Desde que `01` descarga adjuntos, cada ejecución guardada (las fallidas siempre) conserva también los binarios de sus correos en `n8n_data` hasta que se borra: cuenta con ese espacio, sobre todo con `all`.
 
-Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`, la única carpeta que pueden leer y escribir los nodos *Read/Write Files from Disk* (`N8N_RESTRICT_FILE_ACCESS_TO`, que en n8n 2.x ya vale `~/.n8n-files` por defecto). Ahí guardarán los adjuntos los workflows de la fase 2; ningún otro servicio monta ese volumen. Los binarios que pasan entre nodos tampoco se cargan en memoria: n8n 2.x los escribe en disco por defecto (modo `filesystem` de `N8N_DEFAULT_BINARY_DATA_MODE`, no hace falta configurarlo) en `/home/node/.n8n/storage`, dentro del volumen `n8n_data`. Un volumen nuevo se crea con dueño `root`; el bootstrap se lo pasa a `node`. Si levantas el stack sin el bootstrap, ejecuta una vez `docker compose exec -u root n8n chown node:node /home/node/.n8n-files`. Para comprobarlo, `tests/n8n/prueba-volumen-binarios.json` escribe y lee un archivo fake en el volumen (impórtalo con `n8n import:workflow` y ejecútalo desde la UI).
+Binarios de las ejecuciones (#143, comprobado con n8n 2.42.6 en `tests/n8n/probar-binarios-ejecuciones.js`): cada ejecución escribe los suyos en `/home/node/.n8n/storage/workflows/<workflow>/executions/<ejecución>/binary_data/`, y n8n los borra junto con la ejecución, nunca antes. Las correctas que no se guardan se borran en el siguiente ciclo de purga (`EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL`, cada 15 min): hasta entonces su binario sigue en disco. Las fallidas, y las `crashed` que corta un reinicio de n8n, se guardan con sus binarios hasta `EXECUTIONS_DATA_MAX_AGE` más `EXECUTIONS_DATA_HARD_DELETE_BUFFER` (1 h por defecto): con los valores del stack, unas 169 h más el intervalo de la purga (`EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL`, 60 min). Todo depende de `EXECUTIONS_DATA_PRUNE=true`; con `false`, las correctas se borran al terminar, pero las fallidas no se borran nunca. n8n resta `MAX_AGE` y el buffer con `Date.setHours`, que trunca a horas enteras: con 24 h o más descarta la parte decimal (`168.9` corta a 168 h y `167.5` a 167 h) y, por debajo de 24 h, depende de la hora local (un buffer de `0.5` cuenta como 1 h casi todo el día y como 0 h entre las 00:00 y las 00:59), así que usa siempre horas enteras (#374). Además, `EXECUTIONS_DATA_PRUNE_MAX_COUNT` (10.000 por defecto) puede purgar antes de llegar a `MAX_AGE`, las ejecuciones anotadas no se purgan nunca y el caso peor suma también los 15 min del ciclo de borrado definitivo. Las ejecuciones con `n8n execute` siguen las mismas reglas.
+
+Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`, la única carpeta que pueden leer y escribir los nodos *Read/Write Files from Disk* (`N8N_RESTRICT_FILE_ACCESS_TO`, que en n8n 2.x ya vale `~/.n8n-files` por defecto). Ahí guarda 08 los adjuntos, con su `sha256` como nombre; ningún otro servicio monta ese volumen. Los binarios que pasan entre nodos tampoco se cargan en memoria: n8n 2.x los escribe en disco por defecto (modo `filesystem` de `N8N_DEFAULT_BINARY_DATA_MODE`, no hace falta configurarlo) en `/home/node/.n8n/storage`, dentro del volumen `n8n_data`. Un volumen nuevo se crea con dueño `root`; el bootstrap se lo pasa a `node`. Si levantas el stack sin el bootstrap, ejecuta una vez `docker compose exec -u root n8n chown node:node /home/node/.n8n-files`. Para comprobarlo, `tests/n8n/prueba-volumen-binarios.json` escribe y lee un archivo fake en el volumen (impórtalo con `n8n import:workflow` y ejecútalo desde la UI).
 
 ## Limitaciones conocidas
 
@@ -232,23 +406,27 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 - Outlook solo vigila la Bandeja de entrada. Lo que tus reglas de Outlook muevan a otras carpetas no entra; ajústalo en `Folders to Include` del trigger.
 - El reenvío desde Gmail se envía como texto plano sin adjuntos. Desde Outlook se usa el reenvío nativo de Graph, que sí incluye adjuntos.
 - Al archivar en Outlook el mensaje cambia de id, así que una acción posterior sobre ese mismo correo fallará. Por eso el archivado siempre se ejecuta el último.
-- Solo se guarda el cuerpo en texto plano (hasta 20.000 caracteres), no los adjuntos.
+- Del cuerpo solo se guarda el texto plano (hasta 20.000 caracteres). Los adjuntos se guardan en `mail_files` (08), pero aún no se extrae su texto.
 - El correo de cuentas M365 corporativas queda copiado en tu Postgres local. Revisa que lo permita la política de tu empresa.
 
 ## Estructura
 
 ```
-docker-compose.yml         Postgres 17 + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av), solo en 127.0.0.1
+docker-compose.yml         Postgres 17 con pgvector + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av, + Tika con --profile tika), solo en 127.0.0.1
+docker-compose.pruebas.yml Entorno de pruebas compartido mailhub-pruebas: Postgres, ClamAV y Tika para todas las pruebas, sin puertos
+docker/postgres/           Dockerfile de postgres:17-alpine con pgvector y vuelta-atras.yml (docs/postgres-pgvector.md)
 config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los límites del plan)
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
 sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
-tests/av/                  Pruebas del antivirus y del workflow 09 en proyectos Docker efímeros (probar-antivirus.js, probar-09.js)
+tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js, probar-inline-outlook.js)
+tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
+tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 workflows/                 Workflows de n8n (se importan con el bootstrap)
-scripts/                   new-env, bootstrap, migrate, backup, restore, set-mcp-token, validate-workflows
+scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, set-mcp-token, validate-workflows, turno-prueba
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
-tests/sql/                 Pruebas en un Postgres efímero: migraciones y copia/restauración (node tests/sql/probar-*.js)
+tests/sql/                 Pruebas en un Postgres efímero: migraciones, copia/restauración y aviso de reenvíos retenidos (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 .cursor/mcp.json           Conexión MCP de Cursor
 ```

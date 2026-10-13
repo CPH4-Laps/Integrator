@@ -1,0 +1,78 @@
+# QA 4 de PR #406 (HU #84): revision estatica, reglas y mezcla con develop
+Commit evaluado: 7c43c477b1332e162b28cf1a32d83f813e528d1b (feat/84-migracion-003-trozos, apilado sobre #381 50311e2).
+develop actual: 84d04ff. Pruebas ejecutadas sobre develop 716674d + #406 mezclado en local (sin commit ni push).
+Fecha: 2026-10-12 21:03 (hora local). Stack real no tocado: sigue en postgres:17-alpine y sin la 003. Solo datos fake.
+
+$ commits propios de #406 (git log origin/feat/83-postgres-pgvector..origin/feat/84-migracion-003-trozos)
+7c43c47 test(sql): evidencias de #84 (probar-trozos-003, probar-pasar-a-pgvector y pruebas SQL con la 003)
+2db0b5a docs: mail.chunks y como deshacer la migracion 003 (#84)
+55f9f03 test(sql): pruebas de la migracion 003 y vuelta atras con mail.chunks (#84)
+7cafdd7 feat(sql): migracion 003 mail.chunks con halfvec, HNSW y texto completo sin acentos (#84)
+
+$ git diff --stat origin/feat/83-postgres-pgvector origin/feat/84-migracion-003-trozos (solo lo de #406)
+ README.md                                          |   3 +-
+ docs/postgres-pgvector.md                          |  63 ++++-
+ .../84/20261012-1814-02-probar-trozos-003.txt      |  69 ++++++
+ .../84/20261012-1815-03-probar-migraciones.txt     |  97 ++++++++
+ .../84/20261012-1816-04-probar-extracciones.txt    |  78 ++++++
+ .../84/20261012-1816-05-probar-alertas-05.txt      |  32 +++
+ .../20261012-1824-01-probar-pasar-a-pgvector.txt   | 118 +++++++++
+ scripts/pasar-a-pgvector.ps1                       |   7 +-
+ sql/deshacer/003-trozos-pgvector.sql               |  11 +
+ sql/migrations/003-trozos-pgvector.sql             |  81 +++++++
+ tests/sql/probar-alertas-05.js                     |   2 +-
+ tests/sql/probar-extracciones.js                   |   2 +-
+ tests/sql/probar-pasar-a-pgvector.js               |  77 ++++--
+ tests/sql/probar-trozos-003.js                     | 267 +++++++++++++++++++++
+ 14 files changed, 866 insertions(+), 41 deletions(-)
+
+$ git merge-tree --write-tree origin/develop (PR) (un solo hash = sin conflictos)
+d95b1b20e8384415a7447cf8c33ab67df94d622d
+
+$ migraciones resultantes tras la mezcla
+sql/migrations/001-adjuntos.sql
+sql/migrations/002-extracciones.sql
+sql/migrations/003-trozos-pgvector.sql
+sql/migrations/004-antivirus-reenvios.sql
+sql/migrations/005-modo-estricto-reenvios.sql
+sql/migrations/006-extraccion-tika.sql
+sql/migrations/010-aviso-reenvios-retenidos.sql
+
+$ archivos .cursor/ o .env en el diff (vacio = ninguno)
+
+$ atribuciones en commits (vacio = ninguna)
+
+$ correos no fake anadidos (vacio = ninguno)
+
+$ workflows tocados (vacio = ninguno)
+
+## Criterios en el codigo (sql/migrations/003-trozos-pgvector.sql del PR)
+$ lineas clave
+003:12: IF NOT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') THEN
+003:18: CREATE EXTENSION IF NOT EXISTS vector;
+003:19: CREATE EXTENSION IF NOT EXISTS unaccent;
+003:23: CREATE TEXT SEARCH CONFIGURATION mail.es_unaccent (COPY = pg_catalog.spanish);
+003:24: ALTER TEXT SEARCH CONFIGURATION mail.es_unaccent
+003:25: ALTER MAPPING FOR hword, hword_part, word WITH public.unaccent, pg_catalog.spanish_stem;
+003:35: account        text NOT NULL,
+003:36: received_at    timestamptz NOT NULL,
+003:41: embedding      halfvec(1024) NOT NULL,                                  -- qwen3-embedding:0.6b
+003:43: tsv            tsvector GENERATED ALWAYS AS (to_tsvector('mail.es_unaccent'::regconfig, content)) STORED,
+003:47: UNIQUE NULLS NOT DISTINCT (email_id, source, attachment_id, chunk_index, model)
+003:50: CREATE INDEX chunks_embedding_hnsw      ON mail.chunks USING hnsw (embedding halfvec_cosine_ops);
+003:51: CREATE INDEX chunks_tsv_idx             ON mail.chunks USING gin (tsv);
+003:72: REVOKE EXECUTE ON FUNCTION mail.chunks_fill() FROM PUBLIC;
+003:77: GRANT SELECT, INSERT, DELETE ON mail.chunks TO mail_app;
+003:78: GRANT USAGE ON SEQUENCE mail.chunks_id_seq TO mail_app;
+003:81: REVOKE ALL ON mail.chunks FROM mail_reader;
+
+## Pruebas de develop que arrancan Postgres con postgres:17-alpine fijo
+Si aplicaran todas las migraciones, se pararian en la 003. Ninguna lo hace: solo usan init.sql o un directorio de migraciones propio.
+$ git grep -n (init.sql|MigrationsDir|migrate.ps1) en esas pruebas
+origin/develop:tests/sql/probar-backup.js: sin migraciones (solo init.sql o ninguna)
+origin/develop:tests/sql/probar-buscar-correos-06.js: sin migraciones (solo init.sql o ninguna)
+origin/develop:tests/sql/probar-salida-redirigida.js:2:// Prueba de #229 y #364: backup.ps1, restore.ps1, migrate.ps1, fake-mail/eicar.ps1 y fake-mail/fixtures-91.ps1 con su salida redirigida a un log
+origin/develop:tests/sql/probar-salida-redirigida.js:158:  console.log('\n## migrate.ps1 con la salida redirigida (con correos: copia previa con backup.ps1)');
+origin/develop:tests/sql/probar-salida-redirigida.js:163:  r = ps('archivo', 'migrate.ps1', '-MigrationsDir', migraciones, '-BackupDir', copias);
+origin/develop:tests/n8n/probar-binarios-ejecuciones.js: sin migraciones (solo init.sql o ninguna)
+

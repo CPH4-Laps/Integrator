@@ -1,0 +1,111 @@
+# QA #221 (CP-44-11 paso 4): 08 importado y publicado en el stack real y regresion de 90 Prueba sin cuentas
+# Commit de 08: 47697220839efb8d6ed62f50e85bc3bbac8cd171. Stack: develop 1a6d05d (migraciones 001-004). 2026-10-12 13:16
+
+PS> # Paso 1: estado antes (mail_reader)
+SET
+       k        | v  
+----------------+----
+ cuentas        | 6
+ correos        | 38
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       | 0
+(5 rows)
+
+
+PS> git show 47697220839efb8d6ed62f50e85bc3bbac8cd171:workflows/08-guardar-adjuntos.json > %TEMP%\wf08.json; docker cp ... mailhub-n8n-1:/tmp/wf08.json
+PS> docker exec mailhub-n8n-1 n8n import:workflow --input=/tmp/wf08.json
+Acquiring database migration lock...
+Importing 1 workflows...
+Successfully imported 1 workflow.
+exit=0
+PS> docker exec mailhub-n8n-1 n8n publish:workflow --id=mhAdjGuardar0008
+Acquiring database migration lock...
+Publishing workflow with ID: mhAdjGuardar0008 (current version)
+Note: Changes will not take effect if n8n is running.
+Please restart n8n for changes to take effect if n8n is currently running.
+exit=0
+rm: can't remove '/tmp/wf08.json': Operation not permitted
+PS> docker exec mailhub-n8n-1 n8n list:workflow --active=true
+Acquiring database migration lock...
+mhServidorMcp005|05 Servidor MCP
+mhNormalizarGua2|02 Normalizar y guardar
+mhReglasCorreo03|03 Reglas
+mhAdjGuardar0008|08 Guardar adjuntos
+mhResumenOllama6|06 Asistente local (Ollama)
+
+PS> docker exec -e N8N_RUNNERS_BROKER_PORT=5690 mailhub-n8n-1 n8n execute --id mhPruebaSinCta90
+exit=0
+Execution was successful:
+  "status": "success",
+
+PS> # Paso 2: regresion de 90 (mail_reader)
+SET
+ account | correos | etiquetas 
+---------+---------+-----------
+(0 rows)
+
+ action | status | count 
+--------+--------+-------
+(0 rows)
+
+ m365_forward 
+--------------
+            0
+(1 row)
+
+ERROR:  column "active" does not exist
+LINE 1: SELECT address, kind, active FROM mail.accounts WHERE addres...
+                              ^
+
+PS> # Paso 3: estado despues (08 no se llama: 02 no lo invoca hasta #56, asi que adjuntos no cambia)
+SET
+       k        | v  
+----------------+----
+ cuentas        | 6
+ correos        | 38
+ acciones       | 16
+ notificaciones | 12
+ adjuntos       | 0
+(5 rows)
+
+
+PS> # Salud
+n8n /healthz=200 {"status":"ok"}
+mailhub-ollama-1 Up About an hour
+mailhub-n8n-1 Up 2 hours
+mailhub-postgres-1 Up 2 hours (healthy)
+
+PS> # Paso 2 (bis): regresion de 90 con las cuentas que usa hoy (demo.*@example.test; la columna es enabled)
+SET
+          account          | correos |      etiquetas      
+---------------------------+---------+---------------------
+ demo.gmail@example.test   |       2 | {factura,reenviado}
+ demo.m365@example.test    |       1 | {reenviado}
+ demo.outlook@example.test |       1 | {boletin}
+(3 rows)
+
+          account          |   action   | status  | count 
+---------------------------+------------+---------+-------
+ demo.gmail@example.test   | add_labels | pending |     1
+ demo.gmail@example.test   | forward    | pending |     1
+ demo.outlook@example.test | archive    | pending |     1
+ demo.outlook@example.test | mark_read  | pending |     1
+(4 rows)
+
+ m365_forward 
+--------------
+            0
+(1 row)
+
+          address          |   kind   | enabled 
+---------------------------+----------+---------
+ demo.gmail@example.test   | personal | f
+ demo.m365@example.test    | m365     | f
+ demo.outlook@example.test | personal | f
+(3 rows)
+
+ERROR:  column "created_at" does not exist
+LINE 1: SELECT max(received_at) AS ultimo_demo, max(created_at) AS u...
+                                                    ^
+HINT:  Perhaps you meant to reference the column "emails.updated_at".

@@ -1,0 +1,71 @@
+PS> node <tmp>\qa433-extra.js <repo> <salida> --solo turnos    (sin Docker, carpetas de turnos temporales)
+# QA #396 / PR #433: casos adicionales (2026-10-13T01:34:18.452Z, commit b5476bb94871cdbd27b480de41d93b059f0571ff)
+
+## QA-T1: 8 procesos a la vez (6 con turnos.js y 2 con scripts/turno-prueba.ps1), 3 turnos
+CUMPLE    los 8 terminan y devuelven el codigo de su comando (impares 3, pares 0) en 7.9 s: 3,0,3,0,3,0,3,0
+CUMPLE    nunca mas de 3 dentro (maximo observado 3; 8 ejecuciones)
+CUMPLE    al terminar no queda ningun candado (tambien con salida 3)
+
+## QA-T2: 3 candados huerfanos (PID muerto) y 6 procesos reclamando a la vez
+CUMPLE    los 6 terminan; nunca mas de 3 dentro (maximo 3): 0,0,0,0,0,0
+CUMPLE    cada huerfano se reclama una sola vez (muerto-1, muerto-2, muerto-3)
+
+## QA-T3: candados escritos a mano (texto libre y formato real de los agentes)
+CUMPLE    sin PID, hora local reciente: no se reclama: motivo=ninguno; pid leido=NaN
+CUMPLE    sin PID, hora local de hace 44 min: no se reclama: motivo=ninguno; pid leido=NaN
+CUMPLE    sin PID, hora reciente aunque el archivo tenga 50 min: no se reclama: motivo=ninguno; pid leido=NaN
+CUMPLE    sin PID, hora local de hace 46 min: se reclama: motivo=mas de 45 min (sin PID legible); pid leido=15916
+CUMPLE    sin PID ni hora, archivo de hace 50 min: se reclama: motivo=mas de 45 min (sin PID legible); pid leido=15916
+CUMPLE    sin PID ni hora, archivo reciente: no se reclama: motivo=ninguno; pid leido=NaN
+CUMPLE    formato real clave: valor (hora con 7 decimales, PID vivo, sin ficha): no se reclama: motivo=ninguno; pid leido=15916
+CUMPLE    formato real clave: valor con PID muerto: se reclama: motivo=pid muerto; pid leido=15916
+CUMPLE    texto libre "PID: n" vivo: no se reclama: motivo=ninguno; pid leido=15916
+CUMPLE    texto libre "pid=n" (no legible): reciente: no se reclama: motivo=ninguno; pid leido=NaN
+
+Resultado: todo CUMPLE (40.5 s)
+
+
+PS> powershell -NoProfile -File .\scripts\turno-prueba.ps1 -Agente qa-mailhub-433 -- node <tmp>\qa433-extra.js <repo> <salida> --solo arranque,recuperacion,aislamiento,limpieza
+# QA #396 / PR #433: casos adicionales (2026-10-13T01:39:14.249Z, commit b5476bb94871cdbd27b480de41d93b059f0571ff)
+
+## QA-A1: 3 procesos piden el entorno a la vez con todo sano
+CUMPLE    ninguno ejecuta docker compose up; cada uno resuelve con un docker inspect: [{"l":false,"ms":128},{"l":false,"ms":149},{"l":false,"ms":132}]
+CUMPLE    ningun contenedor del entorno recreado ni reiniciado (mismo id y arranque)
+
+## QA-R1: arranque concurrente y recuperacion con un servicio que nadie usa (clamav-falso, perfil dobles)
+           estado inicial de mailhub-pruebas-clamav-falso-1: ausente
+CUMPLE    ausente: dos procesos a la vez; solo uno ejecuta compose up y los dos acaban sano (6.7 s): [{"l":false,"ms":6562,"s":true},{"l":true,"ms":5703,"s":true}]
+CUMPLE    docker rm -f: se recrea, una sola vez, y queda sano (5.2 s): [{"l":true,"ms":4505,"s":true},{"l":false,"ms":5083,"s":true}]
+CUMPLE    docker kill (exited): vuelve a estar sano en 4.6 s
+CUMPLE    postgres, freshclam, clamd, clamav-rest y tika no se recrean ni se reinician
+           mailhub-pruebas-clamav-falso-1 retirado para dejar el entorno como estaba (no existia): ok
+
+## QA-I1: dos pruebas concurrentes: datos y roles
+CUMPLE    bases creadas a la vez: t_qa433_aisl_a_ae48e31c y t_qa433_aisl_b_31bb717c: |
+CUMPLE    cada prueba ve solo sus datos en su base: t_qa433_aisl_a_ae48e31c: qa-a@example.test / t_qa433_aisl_b_31bb717c: qa-b@example.test
+CUMPLE    un rol ajeno no entra en t_qa433_aisl_a_ae48e31c (permiso por base): psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  permission denied for database "t_qa433_aisl_a_ae48e31c"
+NO CUMPLE la credencial mail_app de la prueba B (db.url de t_qa433_aisl_b_31bb717c) NO entra en la base de la prueba A (t_qa433_aisl_a_ae48e31c): entra: mail_app lee qa-a@example.test
+NO CUMPLE la prueba B no puede escribir en la base de A con mail_app: escribe: intruso-b@example.test
+           INSERT 0 1
+NO CUMPLE la credencial mail_reader de la prueba B NO entra en la base de A: entra: count=2
+NO CUMPLE el usuario de base de datos del n8n de una prueba no es superusuario del servidor compartido: DB_POSTGRESDB_USER=prueba -> rolsuper=t
+           datos de t_qa433_aisl_a_ae48e31c tras los intentos de B: intruso-b@example.test,qa-a@example.test
+CUMPLE    borrarBase de las dos: no quedan: 0
+
+## QA-L1: la prueba falla al arrancar su n8n (workflow inexistente) y muere sin borrar su base
+CUMPLE    arrancarN8n lanza el error de import y la prueba termina con error (30.5 s): 1 N8N_ERROR import:workflow no-existe-qa433.json: Acquiring database migration lock...
+CUMPLE    su n8n se borra al fallar el arranque (parar en el catch)
+           su base t_qa433_fallo_33b4bea7 queda huerfana (sin finally): existe=1
+
+## QA-L2: kill -9 (taskkill /F) de una prueba con base y n8n en marcha
+CUMPLE    prueba con base y n8n listos en 25.2 s (t_qa433_kill_d69b15cc, mailhub-pruebas-n8n-80811083): LISTO t_qa433_kill_d69b15cc mailhub-pruebas-n8n-80811083
+CUMPLE    proceso 19704 matado sin limpiar (no corre ni finally ni el evento exit)
+           justo tras el kill: n8n sigue, base existe=1
+CUMPLE    limpiar con el margen por defecto (10 min) no toca restos recientes de una prueba recien muerta: nada
+CUMPLE    pasado el margen, limpiar recoge las dos bases huerfanas y el n8n del proceso muerto: t_qa433_fallo_33b4bea7, t_qa433_kill_d69b15cc, mailhub-pruebas-n8n-80811083
+CUMPLE    sin restos: 0 n8n de prueba, 0 bases, 0 volumenes anonimos del n8n (1 tenia): n8n=[] bases=0 vols=[]
+           volumenes nuevos en la maquina durante el caso (de cualquier proyecto): ninguno
+
+Resultado: 4 NO CUMPLE (94.4 s)
+
+Fuente de los casos: 20261012-2055-09-qa-fuente-casos-adicionales.js.txt
