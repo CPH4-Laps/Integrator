@@ -424,7 +424,7 @@ Va en el mismo Postgres, sin extensiones ni servicios nuevos ([ADR 001](docs/adr
 
 Las extracciones `rejected` no generan entidades. Devuelve los contadores del lote y los `pendientes`. `mail_reader` solo tiene `SELECT` sobre las tablas y vistas nuevas.
 
-La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entidades distintas. Prueba: `node tests/sql/probar-entidades.js`, en un Postgres efímero.
+La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entidades distintas. Prueba: `node tests/sql/probar-entidades.js`, en una base propia del entorno de pruebas compartido (con `--efimero`, en un Postgres efímero).
 
 **Consulta por entidad (#92, migración 015).** `SELECT mail.entity_info('{"nombre": "Acme SAS", "tipo": "", "limit": 10}');` (rol `mail_reader`, la usa la herramienta MCP `entidad` del workflow 05) busca el nombre normalizado. Las referencias se encuentran también por su valor (`FE-123`) y los remitentes por su dirección. Si hay varias coincidencias elige la de más correos y lista las demás en `otras_coincidencias`; si no hay ninguna, sugiere `parecidas` con `pg_trgm`. Devuelve:
 
@@ -432,7 +432,7 @@ La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entida
 - **Montos por mes.** Mes (hora de Bogotá), moneda y tipo, sumados desde la extracción de cada mención (`extraction_id`), así que un correo reprocesado no cuenta dos veces y las `rejected` no cuentan.
 - **Relacionadas.** Hasta 25 entidades: primero hasta 15 directas, luego las de 2 saltos y, si sobra sitio, más directas. Las referencias van detrás de organizaciones, personas y remitentes. Una entidad con más de max(200, 1 % de los correos derivados) correos es un hub: sale como relacionada, pero no se usa como paso intermedio.
 
-Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba con el conjunto fake de 30 000 correos del spike: `node tests/sql/probar-entidad-mcp.js` (cada consulta tarda menos de 125 ms).
+Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba con el conjunto fake de 30 000 correos del spike: `node tests/sql/probar-entidad-mcp.js`, también en el entorno compartido o con `--efimero` (objetivo: menos de 500 ms por consulta; en el entorno compartido, menos de 170 ms).
 
 ## Operación
 
@@ -445,7 +445,7 @@ Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba c
 | Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa con `backup.ps1` en `backups\mailhub-<fecha>-antes-de-<migración>.sql`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
 | Restaurar una copia | `.\scripts\restore.ps1 -Path backups\<archivo>.sql` (o `.dump`). Pide confirmación (`-Force` la omite), para n8n mientras restaura y lo vuelve a arrancar. Restaura primero en una base temporal y solo si termina sin errores sustituye la actual; si falla, la base actual queda intacta. Cierra antes otros clientes SQL conectados. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n. Rechaza las copias UTF-16 hechas con `>` |
 | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
-| Postgres con pgvector | `.\scripts\pasar-a-pgvector.ps1` pasa un stack existente a la imagen con pgvector sobre el mismo volumen. Antes para n8n, cuenta las filas y guarda en `backups\` un `pg_dumpall` del cluster y la copia de `backup.ps1`; después comprueba filas y extensión. `-VueltaAtras` vuelve a `postgres:17-alpine` si la base aún no tiene la extensión `vector`. Detalles y vuelta atrás tras la migración 003 en [docs/postgres-pgvector.md](docs/postgres-pgvector.md) |
+| Postgres con pgvector | `.\scripts\pasar-a-pgvector.ps1` pasa un stack existente a la imagen con pgvector sobre el mismo volumen. Antes para n8n, cuenta las filas y guarda en `backups\` un `pg_dumpall` del cluster y la copia de `backup.ps1`; después comprueba filas y extensión. `-VueltaAtras` vuelve a `postgres:17-alpine` si la base aún no tiene la extensión `vector`. La migración 003 la necesita: crea `mail.chunks` (trozos con embedding `halfvec(1024)` y texto completo sin acentos, para la búsqueda de #86) y `migrate.ps1` se detiene en ella si falta pgvector. Detalles y vuelta atrás tras la 003 en [docs/postgres-pgvector.md](docs/postgres-pgvector.md) |
 | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
 | Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08 |
 | Tipo de cuenta (política M365) | `.\scripts\tipo-cuenta.ps1` lista las cuentas y su tipo. `-Cuenta <dirección> -Tipo m365` la sube a `m365` (cancela sus reenvíos pendientes con una alerta). `-Tipo personal -Confirmar` la rebaja como superusuario: `mail_app` no puede. Ver `docs/setup-oauth.md`, 2.3 |
@@ -477,6 +477,7 @@ config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los
 .env.example               Variables; .env se genera con scripts/new-env.ps1
 sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
 sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
+sql/deshacer/              Cómo deshacer a mano una migración que lo necesita (la 003, para volver a postgres:17-alpine)
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js, probar-inline-outlook.js)
 tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js, probar-10b-ocr.js, probar-10c-vision.js)

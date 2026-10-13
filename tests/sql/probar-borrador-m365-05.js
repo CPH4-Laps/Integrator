@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
+const IMAGEN = require('./imagen-postgres')();
 const NOMBRE = `mailhub-prueba-borrador-${crypto.randomBytes(4).toString('hex')}`;
 let fallos = 0;
 
