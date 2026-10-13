@@ -109,7 +109,8 @@ services:
       NODE_ENV: production
       APP_PORT: "8080"
       APP_FORM_KEY: FILES
-      APP_MAX_FILE_SIZE: "26214400"
+      # El mismo que docker-compose.yml: busboy corta al alcanzar el limite, asi que el maximo aceptado es 25 MiB exactos.
+      APP_MAX_FILE_SIZE: "26214401"
       APP_MAX_FILES_NUMBER: "1"
       CLAMD_IP: clamd
       CLAMD_PORT: "3310"
