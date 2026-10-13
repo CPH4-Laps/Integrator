@@ -1,0 +1,148 @@
+QA 4 (qa-mailhub) - PR #406 (#84, #475, #574), tercera pasada, head 6929d7bbfa8737108fb1daa4ced6a9753ae6b495
+Arbol probado: develop a6c540a + #406 (merge local sin push; base del autor d799950). Stack real no tocado.
+
+==== git range-diff 070feaa..91e99c3 (2.a pasada) d799950..6929d7b
+ 1:  1219f5a =  1:  1ab5692 feat(sql): migracion 003 mail.chunks con halfvec, HNSW y texto completo sin acentos (#84)
+ 2:  90302b1 !  2:  491ca0d test(sql): pruebas de la migracion 003 y vuelta atras con mail.chunks (#84)
+    @@ Commit message
+         vuelta atras se niega y la recorre por la copia previa de migrate.ps1 y por los comandos documentados.
+         probar-extracciones y probar-alertas-05 usan la imagen del servicio postgres porque aplican todas las migraciones.
+     
+    - ## tests/sql/probar-alertas-05.js ##
+    -@@ tests/sql/probar-alertas-05.js: const fs = require('fs');
+    - const path = require('path');
+    - 
+    - const RAIZ = path.resolve(__dirname, '..', '..');
+    --const IMAGEN = 'postgres:17-alpine';
+    -+const IMAGEN = require('./imagen-postgres')();
+    - const NOMBRE = `mailhub-prueba-alertas-${crypto.randomBytes(4).toString('hex')}`;
+    - let fallos = 0;
+    - 
+    -
+    - ## tests/sql/probar-extracciones.js ##
+    -@@ tests/sql/probar-extracciones.js: const os = require('os');
+    - const path = require('path');
+    - 
+    - const RAIZ = path.resolve(__dirname, '..', '..');
+    --const IMAGEN = 'postgres:17-alpine';
+    -+const IMAGEN = require('./imagen-postgres')();
+    - const NOMBRE = `mailhub-prueba-ext-${crypto.randomBytes(4).toString('hex')}`;
+    - const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-ext-'));
+    - let fallos = 0;
+    -
+      ## tests/sql/probar-pasar-a-pgvector.js ##
+     @@ tests/sql/probar-pasar-a-pgvector.js: const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, dumpall: `${
+      const VIEJA = 'postgres:17-alpine';
+ 3:  47013a2 !  3:  3869385 docs: mail.chunks y como deshacer la migracion 003 (#84)
+    @@ Commit message
+         docs: mail.chunks y como deshacer la migracion 003 (#84)
+     
+      ## README.md ##
+    -@@ README.md: No uses `docker compose down -v`, `docker volume rm` ni `docker system prune` pa
+    +@@ README.md: Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba c
+      | Migraciones SQL | `.\scripts\migrate.ps1` aplica, en orden y una sola vez, las migraciones pendientes de `sql/migrations` (el bootstrap también lo hace; `-List` muestra cuáles faltan). Si la bandeja ya tiene correos, antes guarda una copia completa con `backup.ps1` en `backups\mailhub-<fecha>-antes-de-<migración>.sql`. `sql/init.sql` solo se ejecuta con el volumen vacío: no lo edites para cambiar una base existente |
+      | Restaurar una copia | `.\scripts\restore.ps1 -Path backups\<archivo>.sql` (o `.dump`). Pide confirmación (`-Force` la omite), para n8n mientras restaura y lo vuelve a arrancar. Restaura primero en una base temporal y solo si termina sin errores sustituye la actual; si falla, la base actual queda intacta. Cierra antes otros clientes SQL conectados. Se pierde todo lo posterior a la copia, también lo que haya hecho n8n. Rechaza las copias UTF-16 hechas con `>` |
+      | Actualizar n8n | Cambia `N8N_VERSION` en `.env` y ejecuta `docker compose up -d` (haz copia de seguridad antes) |
+    @@ README.md: No uses `docker compose down -v`, `docker volume rm` ni `docker syste
+     +| Postgres con pgvector | `.\scripts\pasar-a-pgvector.ps1` pasa un stack existente a la imagen con pgvector sobre el mismo volumen. Antes para n8n, cuenta las filas y guarda en `backups\` un `pg_dumpall` del cluster y la copia de `backup.ps1`; después comprueba filas y extensión. `-VueltaAtras` vuelve a `postgres:17-alpine` si la base aún no tiene la extensión `vector`. La migración 003 la necesita: crea `mail.chunks` (trozos con embedding `halfvec(1024)` y texto completo sin acentos, para la búsqueda de #86) y `migrate.ps1` se detiene en ella si falta pgvector. Detalles y vuelta atrás tras la 003 en [docs/postgres-pgvector.md](docs/postgres-pgvector.md) |
+      | Reimportar workflows | `.\scripts\bootstrap.ps1` (sobrescribe los cambios hechos en la UI; exporta antes los que hayas editado) |
+      | Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08 |
+    - | Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md). Y falla si una evidencia `evidencias/**/*.txt` no está en UTF-8 sin BOM o tiene acentos rotos (`<U+251C U+2502>`, `<U+00C3 U+00B3>`) |
+    + | Tipo de cuenta (política M365) | `.\scripts\tipo-cuenta.ps1` lista las cuentas y su tipo. `-Cuenta <dirección> -Tipo m365` la sube a `m365` (cancela sus reenvíos pendientes con una alerta). `-Tipo personal -Confirmar` la rebaja como superusuario: `mail_app` no puede. Ver `docs/setup-oauth.md`, 2.3 |
+     @@ README.md: config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los
+      .env.example               Variables; .env se genera con scripts/new-env.ps1
+      sql/init.sql               Esquema mail, roles mail_app / mail_reader y funciones
+    @@ README.md: config/clamav/             clamd.conf y freshclam.conf (los de la ima
+     +sql/deshacer/              Cómo deshacer a mano una migración que lo necesita (la 003, para volver a postgres:17-alpine)
+      tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
+      tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js, probar-inline-outlook.js)
+    - tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
+    + tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js, probar-10b-ocr.js)
+     
+      ## docs/postgres-pgvector.md ##
+     @@ docs/postgres-pgvector.md: Desde #83 el servicio `postgres` usa `mailhub-postgres:17-pgvector0.8.7`: la mis
+ 4:  5b57ba7 =  4:  400a961 test(sql): evidencias de #84 (probar-trozos-003, probar-pasar-a-pgvector y pruebas SQL con la 003)
+ 5:  52eb9f6 =  5:  5c49435 fix(pruebas): probar-borrador-m365-05 usa la imagen con pgvector para aplicar la 003 (#475)
+ 6:  b0071bf =  6:  19aedb9 test(sql): probar-trozos-003 y probar-migraciones en el Postgres compartido (#84)
+ 7:  91e99c3 =  7:  c430ec3 test(sql): evidencias de #84 y #475 en el Postgres compartido sobre develop 070feaa
+ -:  ------- >  8:  54c4f0a fix(pruebas): probar-entidades y probar-entidad-mcp usan la imagen con pgvector para aplicar la 003 (#574)
+ -:  ------- >  9:  a75f68a test(sql): probar-entidades y probar-entidad-mcp en el entorno compartido (#574)
+ -:  ------- > 10:  8faa5a5 fix(pruebas): probar-entidad-mcp crea las cuentas fake con kind personal (#574)
+ -:  ------- > 11:  6929d7b test(sql): evidencias de #574 y README de probar-entidades y probar-entidad-mcp en el entorno compartido
+
+Lectura: 1, 4, 5, 6 y 7 identicos; 2 ya no toca probar-alertas-05 ni probar-extracciones porque develop ya usa
+require('./imagen-postgres')() en las dos (linea 15 de cada una); 3 solo cambia contexto del README. Nuevos: 54c4f0a,
+a75f68a y 8faa5a5 (#574) y 6929d7b (evidencias).
+
+==== Arreglo de #574 (54c4f0a y 8faa5a5)
+54c4f0a fix(pruebas): probar-entidades y probar-entidad-mcp usan la imagen con pgvector para aplicar la 003 (#574)
+
+diff --git a/tests/sql/probar-entidad-mcp.js b/tests/sql/probar-entidad-mcp.js
+index 26c5c59..298bb50 100644
+--- a/tests/sql/probar-entidad-mcp.js
++++ b/tests/sql/probar-entidad-mcp.js
+@@ -12,7 +12,7 @@ const crypto = require('crypto');
+ const path = require('path');
+ 
+ const RAIZ = path.resolve(__dirname, '..', '..');
+-const IMAGEN = 'postgres:17-alpine';
++const IMAGEN = require('./imagen-postgres')();
+ const NOMBRE = `mailhub-prueba-entmcp-${crypto.randomBytes(4).toString('hex')}`;
+ const N = Math.max(1000, parseInt(process.argv[2] || '30000', 10));
+ const MARCAS = ['MARCA-CUERPO-NO-SALE', 'MARCA-EXTRACTO-NO-SALE', 'MARCA-CITA-NO-SALE'];
+diff --git a/tests/sql/probar-entidades.js b/tests/sql/probar-entidades.js
+index 8f46662..4426865 100644
+--- a/tests/sql/probar-entidades.js
++++ b/tests/sql/probar-entidades.js
+@@ -13,7 +13,7 @@ const os = require('os');
+ const path = require('path');
+ 
+ const RAIZ = path.resolve(__dirname, '..', '..');
+-const IMAGEN = 'postgres:17-alpine';
++const IMAGEN = require('./imagen-postgres')();
+ const NOMBRE = `mailhub-prueba-ent-${crypto.randomBytes(4).toString('hex')}`;
+ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-ent-'));
+ let fallos = 0;
+@@ -112,8 +112,13 @@ function main() {
+       to_regclass('mail.entity_edges'), to_regclass('mail.entity_degree'), to_regprocedure('mail.derive_entities(int)'));`)
+     === 'mail.entities, mail.entity_mentions, mail.entity_derivations, mail.entity_edges, mail.entity_degree, mail.derive_entities(integer)',
+   'existen las tablas, las dos vistas materializadas y mail.derive_entities(int)');
+-  ok(valor("SELECT string_agg(extname, ',' ORDER BY extname) FROM pg_extension;") === 'pg_trgm,plpgsql',
+-    'sin extensiones nuevas: solo pg_trgm (init.sql) y plpgsql');
++  const extensionesDe = (f) => [...fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', f), 'utf8')
++    .matchAll(/CREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)/gi)].map((m) => m[1].toLowerCase());
++  const migraciones = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) => /^\d{3}-.*\.sql$/.test(f));
++  const esperadas = [...new Set(['pg_trgm', 'plpgsql', ...migraciones.filter((f) => !f.startsWith('013-')).flatMap(extensionesDe)])].sort().join(',');
++  const extensiones = valor("SELECT string_agg(extname, ',' ORDER BY extname) FROM pg_extension;");
++  ok(extensionesDe('013-grafo-entidades.sql').length === 0 && extensiones === esperadas,
++    `la 013 no añade extensiones: solo pg_trgm (init.sql), plpgsql y las de otras migraciones (${extensiones})`, `esperadas: ${esperadas}`);
+ 
+   console.log('\n## Permisos');
+   const priv = (rol, obj, p) => valor(`SELECT has_table_privilege('${rol}', '${obj}', '${p}');`);
+8faa5a5 fix(pruebas): probar-entidad-mcp crea las cuentas fake con kind personal (#574)
+
+diff --git a/tests/sql/probar-entidad-mcp.js b/tests/sql/probar-entidad-mcp.js
+index c985296..0469f79 100644
+--- a/tests/sql/probar-entidad-mcp.js
++++ b/tests/sql/probar-entidad-mcp.js
+@@ -54,7 +54,7 @@ function cargarDatos() {
+   valor(`
+ SELECT setseed(0.42);
+ SELECT (${N} / 5)::int AS n_orgs, (${N} / 4)::int AS n_pers, (${N} * 4 / 10)::int AS n_refs \\gset
+-INSERT INTO mail.accounts (provider, address) VALUES ('gmail', 'fake.gmail@example.test'), ('outlook', 'fake.outlook@example.test');
++INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'fake.gmail@example.test', 'personal'), ('outlook', 'fake.outlook@example.test', 'personal');
+ 
+ CREATE TEMP TABLE g AS
+ SELECT i,
+
+==== Pruebas de develop que aplican migraciones con una imagen sin pgvector (arbol integrado)
+Ninguna: las que fijan postgres:17-alpine (probar-backup, probar-buscar-correos-06, probar-pasar-a-pgvector como imagen
+vieja, probar-salida-redirigida con -MigrationsDir) no aplican sql/migrations. 011 y 017, nuevas en develop, no tocan
+chunks, vector, halfvec, unaccent ni privilegios por defecto.
+
+==== Estaticos
+- node scripts/validate-workflows.js en develop a6c540a + #406: ok (sin EICAR; evidencias UTF-8 sin BOM ni mojibake)
+- archivos fuera de evidencias: README.md, docs/postgres-pgvector.md, scripts/pasar-a-pgvector.ps1,
+  sql/deshacer/003-trozos-pgvector.sql, sql/migrations/003-trozos-pgvector.sql y tests/sql (sin workflows)
+- sin atribuciones en los commits; solo direcciones @example.test; sin claves ni tokens
+- git merge-tree con develop a6c540a: sin conflictos
