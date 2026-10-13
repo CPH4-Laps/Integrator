@@ -1,5 +1,6 @@
 'use strict';
-// Entrada de la extracción ext-v2 (idéntica a ext-v1 salvo PROMPT_VERSION): mensaje de usuario con el correo y sus adjuntos entre delimitadores.
+// Entrada de la extracción ext-v2 (como ext-v1 salvo PROMPT_VERSION y, desde #156, sin el texto oculto que 02 lista en
+// raw.texto_oculto): mensaje de usuario con el correo y sus adjuntos entre delimitadores.
 // Sin dependencias ni require: se pega tal cual en el nodo Code de 11. El input_sha256 se calcula sobre
 // `texto` fuera de este código (nodo Crypto de n8n: los nodos Code no tienen el módulo crypto habilitado).
 // La validación de #78 debe comparar las evidence_quote con `limpiar(origen)`, no con el texto original.
@@ -25,6 +26,42 @@ function limpiar(texto) {
     .trim();
 }
 
+// Caracteres de ancho cero propiamente dichos (U+200B–U+200D, U+2060 y U+FEFF). limpiar() los quita; esto solo los detecta.
+const ANCHO_CERO = /[\u200B-\u200D\u2060\uFEFF]/;
+
+// Señales de la entrada que no dependen del modelo (#156): lo que limpiar() quitó del asunto o del cuerpo antes de
+// enviarlo y el texto oculto del HTML que 02 dejó en raw.texto_oculto. Los adjuntos no cuentan: el texto extraído de
+// PDF y Office trae estos caracteres sin intención.
+function senalesEntrada(correo) {
+  const senales = [];
+  if (Array.isArray(correo.ocultos) && correo.ocultos.length) senales.push('texto_oculto');
+  if ([correo.asunto, correo.cuerpo].some((t) => ANCHO_CERO.test(String(t == null ? '' : t)))) senales.push('caracteres_ancho_cero');
+  return senales;
+}
+
+const escapar = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Quita del cuerpo los fragmentos ocultos ([{ texto }] o textos) en el orden en que aparecen en el HTML: cada uno, en
+// su primera aparición a partir del anterior y sin distinguir espacios ni saltos de línea. Un fragmento que no está
+// (p. ej. Gmail trajo una parte text/plain distinta del HTML) no quita nada. Devuelve { cuerpo, quitados }.
+function quitarOcultos(cuerpo, ocultos) {
+  let texto = String(cuerpo == null ? '' : cuerpo).replace(INVISIBLES, '');
+  let desde = 0;
+  let quitados = 0;
+  for (const o of Array.isArray(ocultos) ? ocultos : []) {
+    const palabras = String((typeof o === 'string' ? o : o && o.texto) || '').replace(INVISIBLES, '').trim().split(/\s+/).filter(Boolean);
+    if (!palabras.length) continue;
+    const re = new RegExp(palabras.map(escapar).join('\\s+'), 'g');
+    re.lastIndex = desde;
+    const m = re.exec(texto);
+    if (!m) continue;
+    texto = `${texto.slice(0, m.index)} ${texto.slice(m.index + m[0].length)}`;
+    desde = m.index + 1;
+    quitados += 1;
+  }
+  return { cuerpo: texto, quitados };
+}
+
 // Conserva el principio y el final (primeras y últimas páginas) cuando el texto supera `max`.
 function recortar(texto, max) {
   if (texto.length <= max) return { texto, omitidos: 0 };
@@ -38,13 +75,14 @@ function recortar(texto, max) {
 const atributo = (valor, max) => limpiar(valor).replace(/["\n]/g, ' ').slice(0, max);
 
 /**
- * correo: { cuenta, recibido (ISO), de, asunto, cuerpo, adjuntos: [{ id (entero), nombre, mime, texto }] }
+ * correo: { cuenta, recibido (ISO), de, asunto, cuerpo, ocultos (opcional, raw.texto_oculto.fragmentos de 02),
+ *           adjuntos: [{ id (entero), nombre, mime, texto }] }
  * Devuelve { prompt_version, texto, recortes } donde `texto` es el contenido del mensaje de usuario.
  */
 function construirEntrada(correo) {
   const recortes = { asunto: 0, cuerpo: 0, adjuntos: [], adjuntos_omitidos: 0 };
   const asunto = recortar(limpiar(correo.asunto).replace(/\n/g, ' '), LIMITES.asunto);
-  const cuerpo = recortar(limpiar(correo.cuerpo), LIMITES.cuerpo);
+  const cuerpo = recortar(limpiar(quitarOcultos(correo.cuerpo, correo.ocultos).cuerpo), LIMITES.cuerpo);
   recortes.asunto = asunto.omitidos;
   recortes.cuerpo = cuerpo.omitidos;
 
@@ -82,5 +120,5 @@ function construirEntrada(correo) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { PROMPT_VERSION, LIMITES, limpiar, recortar, construirEntrada };
+  module.exports = { PROMPT_VERSION, LIMITES, limpiar, recortar, construirEntrada, senalesEntrada, quitarOcultos };
 }

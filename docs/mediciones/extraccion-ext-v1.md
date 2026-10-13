@@ -32,7 +32,7 @@ Cuerpo:
 - Limpieza: se eliminan los caracteres de ancho cero, de control bidi (U+200B–U+200F, U+202A–U+202E, U+2066–U+2069), U+2060–U+2064, BOM y guion blando, y los controles C0. `<<<` y `>>>` dentro del contenido pasan a `‹‹‹` y `›››`, así que un correo no puede cerrar su bloque ni abrir otro.
 - Límites: asunto 300 caracteres, cuerpo 12 000, cada adjunto 8 000, como mucho 5 adjuntos y 24 000 caracteres de contenido en total (unos 6 000 tokens). Al recortar se conserva el 70 % del principio y el 30 % del final, con la marca `[... N caracteres omitidos ...]`.
 - `input_sha256` se calcula sobre el texto devuelto. En `11` se hará con el nodo Crypto, porque los nodos Code no tienen el módulo `crypto` (no hay `NODE_FUNCTION_ALLOW_BUILTIN`).
-- El texto oculto en HTML (`display:none`) no se trata aquí: es #156.
+- El texto oculto en HTML (`display:none`) no se trata aquí: es #156, resuelto en `ext-v2` (lo detecta `02` en `raw.texto_oculto` y `11` lo quita del prompt; ver la sección 6.1 del plan).
 - **Para #78:** las `evidence_quote` se comparan con `limpiar(origen)`, que es lo que vio el modelo, no con el texto original.
 
 ## Qué fuerza la gramática de Ollama
