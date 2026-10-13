@@ -22,6 +22,7 @@ const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
 // Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
 const REENVIOS = require('../lib/reenvios');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -288,6 +289,7 @@ const pasos = {
       const p = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
       if (r.status || p.status) errores.push(`${archivo}: ${r.err}${p.err}`);
     }
+    if (!errores.length) await esperarPublicacion((q) => valor(q), [ID.w02, ID.w03, ID.w08, ID.w09]).catch((e) => errores.push(e.message));
     ok(errores.length === 0, '02, 03, 08 y 09 importados del repo y publicados', errores.join('\n'));
     await docker(['exec', C.n8n, 'mkdir', '-p', '/tmp/t/tests/av', '/tmp/t/scripts/fake-mail', GRAPH.dir]);
     for (const f of ['tests/av/archivos-08.js', 'tests/av/graph-falso.js', 'scripts/fake-mail/binarios.js', 'scripts/fake-mail/eicar.js']) {

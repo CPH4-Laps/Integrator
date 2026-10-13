@@ -1,0 +1,23 @@
+# QA #656 (PR #703) head 1e22c61 - node evidencias/656/20261013-1420-qa-01-helper-negativo.js.txt --sin-real 
+ 
+## A. Unitarias con consultar() falso
+OK    A1 id con comillas o SQL: se rechaza sin consultar la base
+      id de workflow no valido: abc'; DROP TABLE workflow_entity; --
+OK    A2 sin workflow_published_version (servicio desactivado): no espera
+      {"ms":0,"estado":null}
+OK    A3 id inexistente: falla enseguida (0 ms) con mensaje claro
+      n8n no ha publicado qaNoExiste000001 tras 0.0 s (el nodo Execute Workflow no podria llamarlos): qaNoExiste000001: no existe en n8n. El n8n de la prueba debe seguir en marcha: es quien escribe workflow_published_version.
+OK    A4 importado sin publicar: falla enseguida (0 ms)
+      n8n no ha publicado mhReglasCorreo03 tras 0.0 s (el nodo Execute Workflow no podria llamarlos): mhReglasCorreo03: sin publicar (activeVersionId vacio). El n8n de la prueba debe seguir en marcha: es quien escribe workflow_published_version.
+OK    A5 fila que no llega, tope 2 s: falla a los 2011 ms y solo nombra el pendiente
+      n8n no ha publicado mhReglasCorreo03 tras 2.0 s (el nodo Execute Workflow no podria llamarlos): mhReglasCorreo03: activeVersionId v2, workflow_published_version v1, outbox pending. El n8n de la prueba debe seguir en marcha: es quien escribe workflow_published_version.
+OK    A6 la fila llega en la 4.a consulta: resuelve a los 1525 ms, sondeo cada 0,5 s
+      5 consultas
+OK    A7 lista vacia: no consulta nada
+OK    A8 el SQL de estado es una sola SELECT, sin escritura
+OK    A9 tope por defecto 120000 ms
+OK    A10 tope por defecto real: falla a los 120.3 s
+      n8n no ha publicado mhReglasCorreo03 tras 120.3 s (el nodo Execute Workflow no podria llamarlos): mhReglasCorreo03: activeVersionId v2, workflow_published_version sin fila, outbox sin registros. El n8n de la prueba debe seguir en marcha: es quien escribe workflow_published_version.
+
+Resultado: ok
+exit 0

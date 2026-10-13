@@ -1,0 +1,116 @@
+#!/usr/bin/env node
+// Arnes de QA de #656 (PR #703): pruebas negativas de tests/lib/publicacion-n8n.js.
+// Uso, desde la raiz del repo: node evidencias/656/20261013-1420-qa-01-helper-negativo.js.txt [--sin-tope-largo] [--sin-real | --solo-real]
+//   Parte A (sin servicios): un consultar() falso que simula las respuestas de la base de n8n.
+//   Parte B (entorno compartido): SQL real en una base t_* clonada de la plantilla de n8n 2.42.6, en sesion READ ONLY,
+//   con un id inexistente. Borra la base al terminar, tambien si falla. Sin n8n ni datos de correo.
+'use strict';
+
+const path = require('path');
+const RAIZ = path.resolve(__dirname, '..', '..');
+const { esperarPublicacion, sqlEstado, TIEMPO_POR_DEFECTO } = require(path.join(RAIZ, 'tests', 'lib', 'publicacion-n8n'));
+
+let fallos = 0;
+const ok = (c, txt, det = '') => { if (!c) fallos++; console.log(`${c ? 'OK   ' : 'FALLO'} ${txt}${det ? `\n      ${det}` : ''}`); };
+const fila = (id, o) => ({ id, existe: true, activa: 'v2', publicada: 'v2', outbox: null, ...o });
+
+// consultar falso: responde a la tabla y, para el estado, a lo que devuelva estadoEn(n).
+function falso(estadoEn, { tabla = true } = {}) {
+  const sqls = [];
+  let n = 0;
+  const f = async (sql) => {
+    sqls.push(sql);
+    if (sql.includes('to_regclass')) return tabla ? 't' : 'f';
+    return JSON.stringify(estadoEn(n++));
+  };
+  f.sqls = sqls;
+  return f;
+}
+async function capturar(p) {
+  const t = Date.now();
+  try { const r = await p; return { ms: Date.now() - t, r }; } catch (e) { return { ms: Date.now() - t, e }; }
+}
+
+async function parteA(topeLargo) {
+  console.log('## A. Unitarias con consultar() falso');
+  let c = falso(() => []);
+  let x = await capturar(esperarPublicacion(c, ["abc'; DROP TABLE workflow_entity; --"]));
+  ok(x.e && /id de workflow no valido/.test(x.e.message) && c.sqls.length === 0, 'A1 id con comillas o SQL: se rechaza sin consultar la base',
+    x.e ? x.e.message : 'no fallo');
+
+  c = falso(() => { throw new Error('no deberia consultar el estado'); }, { tabla: false });
+  x = await capturar(esperarPublicacion(c, ['mhReglasCorreo03']));
+  ok(!x.e && x.r.estado === null && c.sqls.length === 1, 'A2 sin workflow_published_version (servicio desactivado): no espera', JSON.stringify(x.r || x.e.message));
+
+  c = falso(() => [fila('qaNoExiste000001', { existe: false, activa: null, publicada: null })]);
+  x = await capturar(esperarPublicacion(c, ['qaNoExiste000001']));
+  ok(x.e && /qaNoExiste000001: no existe en n8n/.test(x.e.message) && x.ms < 1000, `A3 id inexistente: falla enseguida (${x.ms} ms) con mensaje claro`,
+    x.e ? x.e.message : 'no fallo');
+
+  c = falso(() => [fila('mhReglasCorreo03', { activa: null, publicada: null })]);
+  x = await capturar(esperarPublicacion(c, ['mhReglasCorreo03']));
+  ok(x.e && /sin publicar \(activeVersionId vacio\)/.test(x.e.message) && x.ms < 1000, `A4 importado sin publicar: falla enseguida (${x.ms} ms)`,
+    x.e ? x.e.message : 'no fallo');
+
+  c = falso(() => [fila('mhNormalizarGua2'), fila('mhReglasCorreo03', { publicada: 'v1', outbox: 'pending' })]);
+  x = await capturar(esperarPublicacion(c, ['mhNormalizarGua2', 'mhReglasCorreo03'], { tiempoMs: 2000 }));
+  ok(x.e && x.ms >= 2000 && x.ms < 3500 && /n8n no ha publicado mhReglasCorreo03 tras/.test(x.e.message)
+    && /activeVersionId v2, workflow_published_version v1, outbox pending/.test(x.e.message) && !/mhNormalizarGua2:/.test(x.e.message),
+  `A5 fila que no llega, tope 2 s: falla a los ${x.ms} ms y solo nombra el pendiente`, x.e ? x.e.message : 'no fallo');
+
+  c = falso((n) => [fila('mhReglasCorreo03', n < 3 ? { publicada: null } : {})]);
+  x = await capturar(esperarPublicacion(c, ['mhReglasCorreo03']));
+  ok(!x.e && x.r.ms >= 1400 && x.r.ms < 2500 && c.sqls.length === 5, `A6 la fila llega en la 4.a consulta: resuelve a los ${x.r && x.r.ms} ms, sondeo cada 0,5 s`,
+    x.e ? x.e.message : `${c.sqls.length} consultas`);
+
+  c = falso(() => []);
+  x = await capturar(esperarPublicacion(c, []));
+  ok(!x.e && x.r.ms === 0 && c.sqls.length === 0, 'A7 lista vacia: no consulta nada');
+
+  const sql = sqlEstado(['mhNormalizarGua2', 'mhReglasCorreo03']);
+  ok(/^\s*SELECT/i.test(sql) && !/\b(INSERT|UPDATE|DELETE|MERGE|CREATE|ALTER|DROP|TRUNCATE|GRANT|COPY|CALL|DO)\b/i.test(sql),
+    'A8 el SQL de estado es una sola SELECT, sin escritura');
+
+  ok(TIEMPO_POR_DEFECTO === 120000, `A9 tope por defecto ${TIEMPO_POR_DEFECTO} ms`);
+  if (topeLargo) {
+    c = falso(() => [fila('mhReglasCorreo03', { publicada: null })]);
+    x = await capturar(esperarPublicacion(c, ['mhReglasCorreo03']));
+    ok(x.e && x.ms >= 120000 && x.ms < 122000 && /tras 120\.\d s/.test(x.e.message) && /sin fila, outbox sin registros/.test(x.e.message),
+      `A10 tope por defecto real: falla a los ${(x.ms / 1000).toFixed(1)} s`, x.e ? x.e.message : 'no fallo');
+  }
+}
+
+async function parteB() {
+  console.log('\n## B. SQL real en el Postgres compartido (base clonada de la plantilla de n8n, sesion READ ONLY)');
+  process.env.MAILHUB_AGENTE = process.env.MAILHUB_AGENTE || 'qa-mailhub';
+  const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido'));
+  let db = null;
+  try {
+    db = await E.crearBase('qa-656-helper', { migraciones: [] });
+    ok(Boolean(db.plantilla), `base ${db.base} de la plantilla ${db.plantilla}`);
+    const lecturas = [];
+    const consultar = async (sql) => { lecturas.push(sql); return db.valor(`SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY;\n${sql}`); };
+    const tablas = await consultar("SELECT string_agg(c, ',' ORDER BY c) FROM (SELECT to_regclass(t)::text c FROM unnest(ARRAY['workflow_entity','workflow_published_version','workflow_publication_outbox']) t) s;");
+    ok(tablas.trim() === 'workflow_entity,workflow_publication_outbox,workflow_published_version', `B1 tablas de n8n presentes: ${tablas.trim()}`);
+    const x = await capturar(esperarPublicacion(consultar, ['qaNoExiste000001', 'qaNoExiste000002']));
+    ok(x.e && x.ms < 5000 && /no existe en n8n/.test(x.e.message) && /qaNoExiste000001/.test(x.e.message) && /qaNoExiste000002/.test(x.e.message),
+      `B2 ids inexistentes con el SQL real: falla en ${x.ms} ms (consultas en sesion READ ONLY sin error)`, x.e ? x.e.message : 'no fallo');
+    const escritura = await db.sql("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY;\nCREATE TABLE qa_656_control (x int);");
+    ok(!escritura.ok && /read-only transaction/.test(escritura.err), 'B3 control: en esa sesion READ ONLY una escritura si falla', escritura.err.trim());
+  } finally {
+    if (db) {
+      await db.borrar();
+      const r = require('child_process').spawnSync('docker', ['exec', '-i', E.contenedor('postgres'), 'psql', '-X', '-q', '-At', '-U', E.SUPERUSUARIO,
+        '-d', 'postgres', '-c', `SELECT count(*) FROM pg_database WHERE datname = '${db.base}';`], { encoding: 'utf8' });
+      ok(r.status === 0 && r.stdout.trim() === '0', `B4 base ${db.base} borrada`, r.stderr.trim());
+    }
+  }
+}
+
+(async () => {
+  const args = process.argv.slice(2);
+  if (!args.includes('--solo-real')) await parteA(!args.includes('--sin-tope-largo'));
+  if (!args.includes('--sin-real')) await parteB();
+  console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+  process.exit(fallos ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

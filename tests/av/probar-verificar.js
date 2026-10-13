@@ -18,6 +18,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -177,6 +178,7 @@ const pasos = {
       r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
       if (r.status !== 0) errores.push(`${id}: ${r.err}`);
     }
+    if (!errores.length) await esperarPublicacion((q) => valor(q), [ID.w02, ID.w03, ID.w08]).catch((e) => errores.push(e.message));
     ok(errores.length === 0, '02, 03, 08, 09, 10 y 92 importados del repo; 02, 03 y 08 publicados', errores.join('\n'));
   },
 

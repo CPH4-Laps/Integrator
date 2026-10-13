@@ -1,0 +1,35 @@
+# #656 antes del arreglo: node evidencias\656\20261013-1205-01-medir-carrera-publicacion.js.txt 10 (develop 18256d6 + solo el arnes), entorno compartido con turno
+turno: esperando (slot-1.txt hilde-31528, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt qa-mailhub, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt qa-mailhub, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt qa-mailhub, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt qa-mailhub, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt qa-mailhub, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: esperando (slot-1.txt hilde-23684, slot-2.txt desarrollador-mailhub-656, slot-3.txt desarrollador-ia-649)
+turno: slot-1.txt tras 411.4 s
+[17:18:04] base t_dev_656_carrera_b4b02b2a creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 5.2 s
+[17:18:27] n8n de prueba mailhub-pruebas-n8n-d2850698 listo en 22.5 s, respondio en 15.0 s (slot-1.txt heredado)
+{"vuelta":1,"publicados_con_fila_antes_de_ejecutar":"1/2","espera_s":null,"s_desde_publicar":"20.7","error":"Workflow is not active and cannot be executed.","demo":4}
+{"vuelta":2,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":null,"s_desde_publicar":"19.7","error":null,"demo":4}
+{"vuelta":3,"publicados_con_fila_antes_de_ejecutar":"0/2","espera_s":null,"s_desde_publicar":"19.5","error":null,"demo":4}
+{"vuelta":4,"publicados_con_fila_antes_de_ejecutar":"0/2","espera_s":null,"s_desde_publicar":"21.0","error":null,"demo":4}
+{"vuelta":5,"publicados_con_fila_antes_de_ejecutar":"1/2","espera_s":null,"s_desde_publicar":"25.3","error":null,"demo":4}
+{"vuelta":6,"publicados_con_fila_antes_de_ejecutar":"1/2","espera_s":null,"s_desde_publicar":"26.3","error":null,"demo":4}
+{"vuelta":7,"publicados_con_fila_antes_de_ejecutar":"1/2","espera_s":null,"s_desde_publicar":"23.8","error":null,"demo":4}
+{"vuelta":8,"publicados_con_fila_antes_de_ejecutar":"0/2","espera_s":null,"s_desde_publicar":"24.1","error":null,"demo":4}
+{"vuelta":9,"publicados_con_fila_antes_de_ejecutar":"1/2","espera_s":null,"s_desde_publicar":"26.3","error":null,"demo":4}
+{"vuelta":10,"publicados_con_fila_antes_de_ejecutar":"1/2","espera_s":null,"s_desde_publicar":"23.2","error":null,"demo":4}
+
+Sin esperarPublicacion: 10 vueltas, 1 con error (9 con 02 o 03 aun sin fila al ejecutar 90)
+[17:25:55] n8n de prueba parado: true
+[17:25:57] base borrada: true
+
+Resultado: ok
+turno: slot-1.txt liberado (889.1 s)
