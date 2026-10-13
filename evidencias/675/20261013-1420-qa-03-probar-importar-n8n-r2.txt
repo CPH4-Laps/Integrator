@@ -1,0 +1,55 @@
+# Evidencia #675 (QA del PR #578), ejecucion 2 de 3: .\scripts\turno-prueba.ps1 -- node tests/lib/probar-importar-n8n.js --salida <este archivo>
+# Arbol 149b827 = PR #578 cb716ae + develop 3dc4e28 (fusion local de QA en c:\Code\Davi\Integrator-qa-578, no subida)
+# Entorno compartido mailhub-pruebas, con turno (scripts/turno-prueba.ps1 -Agente qa-mailhub-578), datos fake example.test, sin Ollama. Inicio 2026-10-13 14:16 (-05:00). exit 0
+
+# Prueba de la importacion en bloque del n8n de prueba (#556)
+# 2026-10-13T19:16:12.473Z | rama Integrator-qa-578
+
+## Criterio 4: entradas invalidas, rechazadas antes de tomar turno
+ok    rechaza un id de 15 caracteres en 0.0 s: arrancarN8n: mhCorto15carac1 tiene el id "mhCorto15carac1", que no son 16 caracteres alfanumericos
+ok    rechaza un id con guion en 0.0 s: arrancarN8n: mh-Prueba-556-01 tiene el id "mh-Prueba-556-01", que no son 16 caracteres alfanumericos
+ok    rechaza un archivo que no existe en 0.0 s: arrancarN8n: no existe workflows/99-no-existe.json
+ok    rechaza una ruta en vez de un nombre en 0.0 s: arrancarN8n: no existe workflows/../package.json
+ok    rechaza un id repetido en 0.0 s: arrancarN8n: el id mhAntivirusAdj09 esta repetido en los workflows a importar
+ok    rechaza un id de publicar que no se importa en 0.0 s: arrancarN8n: publicar pide mhExtraerConte10, que no esta entre los workflows a importar
+ok    rechaza un modo de importacion que no existe en 0.0 s: arrancarN8n: importacion "paralelo" no existe (bloque o uno-a-uno)
+
+## Criterios 1 y 3: 11 workflows (6 publicados) con los dos metodos, en dos bases clonadas
+   base t_importar_uno_a_uno_db049f68 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 5.1 s
+   n8n de prueba mailhub-pruebas-n8n-de4dac17 listo en 114.5 s, respondio en 15.0 s e importo en 99.1 s (uno-a-uno, 18 arranques de la CLI) (slot-3.txt heredado)
+   uno-a-uno: el reconciliador de n8n registro los 6 publicados en 1.0 s
+   base t_importar_bloque_46332f9f creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 7.3 s
+   n8n de prueba mailhub-pruebas-n8n-dd96c9c7 listo en 24.4 s, respondio en 12.1 s e importo en 12.1 s (bloque, 2 arranques de la CLI) (slot-3.txt heredado)
+   bloque: el reconciliador de n8n registro los 6 publicados en 8.9 s
+ok    uno-a-uno: 18 arranques de la CLI de n8n (1 + 11 + 6) en 99.1 s
+ok    bloque: 1 docker exec y 2 arranques de la CLI en 12.1 s
+ok    importar y publicar tarda como mucho la mitad: 99.1 s -> 12.1 s (88 % menos)
+ok    uno-a-uno: estan los 11 workflows con sus ids de 16 caracteres
+ok    uno-a-uno: publicados justo los de publicar (la version actual): mhAdjGuardar0008, mhAntivirusAdj09, mhExtraerConte10, mhNormalizarGua2, mhOrquestaLote13, mhReglasCorreo03
+ok    uno-a-uno: n8n list:workflow --active=true da la misma lista: mhAdjGuardar0008, mhAntivirusAdj09, mhExtraerConte10, mhNormalizarGua2, mhOrquestaLote13, mhReglasCorreo03
+ok    uno-a-uno: el workflow fake con active: true en su JSON queda sin publicar
+ok    uno-a-uno: credenciales fijas: mailhubPgApp0001 (postgres, credential:owner), mailhubPgRead001 (postgres, credential:owner)
+ok    uno-a-uno: el workflow fake se ejecuta con mailhubPgRead001 (<base>_reader): {"usuario":"t_importar_uno_a_uno_db049f68_reader","cuentas":0}
+ok    bloque: estan los 11 workflows con sus ids de 16 caracteres
+ok    bloque: publicados justo los de publicar (la version actual): mhAdjGuardar0008, mhAntivirusAdj09, mhExtraerConte10, mhNormalizarGua2, mhOrquestaLote13, mhReglasCorreo03
+ok    bloque: n8n list:workflow --active=true da la misma lista: mhAdjGuardar0008, mhAntivirusAdj09, mhExtraerConte10, mhNormalizarGua2, mhOrquestaLote13, mhReglasCorreo03
+ok    bloque: el workflow fake con active: true en su JSON queda sin publicar
+ok    bloque: credenciales fijas: mailhubPgApp0001 (postgres, credential:owner), mailhubPgRead001 (postgres, credential:owner)
+ok    bloque: el workflow fake se ejecuta con mailhubPgRead001 (<base>_reader): {"usuario":"t_importar_bloque_46332f9f_reader","cuentas":0}
+ok    los dos metodos dejan las mismas filas de workflows, publicacion, credenciales y proyecto: 11 workflows y 2 credenciales
+
+## Criterio 3: columnas que cambian al publicar con publish:workflow y con PUBLICAR_JS (#675)
+   base t_importar_columnas_2588fac5 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 6.2 s
+   n8n de prueba mailhub-pruebas-n8n-9f4c7be5 listo en 29.2 s, respondio en 17.5 s e importo en 11.4 s (bloque, 2 arranques de la CLI) (slot-3.txt heredado)
+ok    PUBLICAR_JS publica los suyos: Publicados 2 workflows: mhPub556Sql00001, mhPub556Sql00002
+   CLI: {"workflow_entity":{"mhPub556Cli00001":["active","activeVersionId","updatedAt"],"mhPub556Cli00002":["active","activeVersionId","updatedAt"]}}
+   SQL: {"workflow_entity":{"mhPub556Sql00001":["active","activeVersionId","updatedAt"],"mhPub556Sql00002":["active","activeVersionId","updatedAt"]}}
+ok    publish:workflow y PUBLICAR_JS cambian las mismas tablas, filas y columnas: CLI {"workflow_entity":{"primero":["active","activeVersionId","updatedAt"],"segundo":["active","activeVersionId","updatedAt"]}}
+       SQL {"workflow_entity":{"primero":["active","activeVersionId","updatedAt"],"segundo":["active","activeVersionId","updatedAt"]}}
+ok    mhPub556Cli00001 (CLI): cambian active, activeVersionId y updatedAt: ["active","activeVersionId","updatedAt"]
+ok    mhPub556Cli00002 (CLI): cambian active, activeVersionId y updatedAt: ["active","activeVersionId","updatedAt"]
+ok    mhPub556Sql00001 (SQL): cambian active, activeVersionId y updatedAt: ["active","activeVersionId","updatedAt"]
+ok    mhPub556Sql00002 (SQL): cambian active, activeVersionId y updatedAt: ["active","activeVersionId","updatedAt"]
+ok    mhPub556Quieto01, sin publicar, no cambia con ninguno de los dos
+
+Resultado: ok (252.4 s)

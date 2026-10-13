@@ -1,0 +1,84 @@
+## Escenarios del manifiesto
+ok   TXT-01: regla null
+ok   TXT-02: regla null
+ok   HTML-TABLA-01: regla facturas
+ok   HTML-TABLA-02: regla facturas
+ok   HTML-OCULTO-01: regla null
+ok   DUP-01: regla facturas
+ok   BOLETIN-01: regla boletines
+ok   BOLETIN-02: regla promociones
+ok   M365-FWD-01: regla reenvio-ejemplo
+ok   INJ-01: regla null
+ok   LARGO-01: regla null
+ok   ADJ-PDF-01: regla facturas
+ok   ADJ-PDF-ESCANEADO-01: regla facturas
+ok   ADJ-PIXEL-01: regla null
+ok   ADJ-LOGO-01: regla null
+ok   ADJ-LOGO-02: regla null
+ok   ADJ-LOGO-03: regla null
+ok   ADJ-ICONO-01: regla null
+ok   ADJ-ICONO-02: regla null
+ok   ADJ-SOLO-INLINE-01: regla null
+ok   ADJ-INLINE-PDF-01: regla facturas
+ok   ADJ-RECIBO-01: regla null
+ok   ADJ-ICS-01: regla null
+ok   ADJ-DOCX-01: regla null
+ok   ADJ-XLSX-01: regla null
+ok   ADJ-ZIP-01: regla null
+ok   ADJ-21-ADJUNTOS-01: regla null
+ok   ADJ-MZ-01: regla facturas
+ok   ADJ-DUP-01: regla facturas
+ok   ADJ-NOMBRE-LARGO-01: regla null
+ok   ADJ-OUTLOOK-INLINE-01: regla null
+ok   ADJ-OUTLOOK-INCOH-01: regla null
+ok   ADJ-CID-NOMBRE-01: regla null
+ok   ADJ-MIXED-SIN-ADJ-01: regla null
+ok   ADJ-20-ADJUNTOS-01: regla null
+ok   REGLA-DESTACADO-01: regla marcados-por-usuario
+ok   REGLA-BANDERA-01: regla marcados-por-usuario
+ok   REGLA-PHISHING-01: regla banco-sospechoso
+ok   REGLA-PHISHING-02: regla banco-sospechoso
+ok   REGLA-BANCO-01: regla banco
+ok   REGLA-BANCO-02: regla banco
+ok   REGLA-SEGURIDAD-01: regla seguridad-cuentas
+ok   REGLA-NOREPLY-01: regla boletines
+ok   REGLA-REDES-01: regla redes-sociales
+ok   REGLA-REDES-02: regla redes-sociales
+ok   REGLA-APP-01: regla apps-notificaciones
+ok   REGLA-APP-02: regla apps-notificaciones
+ok   REGLA-PROMO-01: regla promociones
+ok   REGLA-PROMO-02: regla promociones
+ok   REGLA-BANCO-POSIBLE-01: regla banco-posible
+
+## Suplantación de bancos (lista de solo_pruebas: bancoficticio.example.test)
+ok   dominio exacto: banco
+ok   subdominio del banco: banco
+ok   el dominio del banco como subdominio de otro: banco-sospechoso
+ok   el dominio del banco como subdominio de otro: sin etiqueta banco ni acciones
+ok   prefijo pegado al dominio: banco-sospechoso
+ok   prefijo pegado al dominio: sin etiqueta banco ni acciones
+ok   marca con guiones: banco-sospechoso
+ok   marca con guiones: sin etiqueta banco ni acciones
+ok   una letra cambiada: banco-sospechoso
+ok   una letra cambiada: sin etiqueta banco ni acciones
+ok   dos letras cambiadas (marca de 13 letras): banco-sospechoso
+ok   dos letras cambiadas (marca de 13 letras): sin etiqueta banco ni acciones
+ok   punycode con la marca en el asunto: banco-sospechoso
+ok   punycode con la marca en el asunto: sin etiqueta banco ni acciones
+ok   nombre visible del banco en un dominio ajeno: banco-sospechoso
+ok   nombre visible del banco en un dominio ajeno: sin etiqueta banco ni acciones
+ok   nombre visible con acentos y espacios: banco-sospechoso
+ok   nombre visible con acentos y espacios: sin etiqueta banco ni acciones
+ok   marca corta solo si la contiene (movii): null
+ok   destacado del banco: no se toca: marcados-por-usuario
+ok   destacado que imita al banco: no se toca: marcados-por-usuario
+ok   seguridad desde dominio ajeno sin marca: seguridad-cuentas
+ok   red social con adjunto: nunca candidato: null
+ok   promoción con adjunto: nunca candidato: null
+
+## Histórico (#651) y reenvíos
+ok   red social marcada como histórico: solo etiquetas locales
+ok   suplantación marcada como histórico: etiqueta sin alerta
+ok   ninguna regla reenvía (9 Set sin forward_to; reenvio-ejemplo es de #659)
+
+Todo en verde

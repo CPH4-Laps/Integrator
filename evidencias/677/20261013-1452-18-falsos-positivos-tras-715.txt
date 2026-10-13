@@ -1,0 +1,6 @@
+# Script de evidencias/677/20261013-1353-08-falsos-positivos-remitentes-comunes.js.txt, sin cambios, sobre la rama con el arreglo de #715 
+ 
+80 remitentes legítimos comunes; sospechosos: 3
+  avisos@neque.com.co -> sospechoso (Nequi)
+  avisos@daviplaza.com.co -> sospechoso (DaviPlata)
+  avisos@movii-ficticio.com.co -> sospechoso (MOVii)

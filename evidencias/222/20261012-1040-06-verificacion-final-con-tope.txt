@@ -1,0 +1,23 @@
+# Evidencia issue #222 paso 06
+# Comando: #222 Verificacion final con numPredict 1900 (2 repeticiones)
+# Fecha: 2026-10-12 10:40:31 -05:00
+# Rama: feat/222-resumen-por-cuenta  Commit: 0430815 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+#222 Verificacion posterior de la configuracion final (solo_remitente, numPredict 1900): 2 repeticiones, commit 0430815 sin cambios en workflow ni scripts.
+Comando: node scripts/medir-resumen-06.js --anterior origin/develop --variantes actual --repeticiones 1 --mostrar B1,B2,B3,B4 (x2)
+La repeticion 1 compartio Ollama con otra medicion en B1-B3 (cola de OLLAMA_NUM_PARALLEL=1); B4 de las dos repeticiones corrio sin otros clientes.
+
+== Repeticion 1
+B1: correos 12, cuenta 100 % / 100 %, seccion 83 %, degradados 0, llamadas 3, tokens por llamada 210 281 170, cortadas 0, total 50.8 s, 27.6 tok/s
+B2: correos 20, cuenta 100 % / 100 %, seccion 95 %, degradados 0, llamadas 3, tokens por llamada 279 413 199, cortadas 0, total 72.5 s, 27.8 tok/s
+B3: correos 30, cuenta 100 % / 100 %, seccion 97 %, degradados 0, llamadas 3, tokens por llamada 441 312 263, cortadas 0, total 67.3 s, 27.2 tok/s
+B4: correos 40, cuenta 100 % / 100 %, seccion 90 %, degradados 0, llamadas 3, tokens por llamada 417 387 402, cortadas 0, total 44.7 s, 27.4 tok/s
+RESUMEN [{"variante":"actual","repeticiones":1,"correos":102,"citados":100,"cobertura_sin_publicidad":"75/77","con_cuenta":100,"cuenta_ok":100,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"92 %","citado_fuera":9,"degradados":0}]
+
+== Repeticion 2
+B1: correos 12, cuenta 100 % / 100 %, seccion 83 %, degradados 0, llamadas 3, tokens por llamada 290 279 170, cortadas 0, total 27.8 s, 27.7 tok/s
+B2: correos 20, cuenta 100 % / 100 %, seccion 95 %, degradados 0, llamadas 3, tokens por llamada 275 394 183, cortadas 0, total 32.2 s, 27.3 tok/s
+B3: correos 30, cuenta 100 % / 100 %, seccion 97 %, degradados 0, llamadas 3, tokens por llamada 462 315 304, cortadas 0, total 40.3 s, 27.2 tok/s
+B4: correos 40, cuenta 100 % / 100 %, seccion 95 %, degradados 0, llamadas 3, tokens por llamada 426 378 398, cortadas 0, total 45.9 s, 26.8 tok/s
+RESUMEN [{"variante":"actual","repeticiones":1,"correos":102,"citados":100,"cobertura_sin_publicidad":"75/77","con_cuenta":100,"cuenta_ok":100,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"94 %","citado_fuera":7,"degradados":0}]

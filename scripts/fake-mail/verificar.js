@@ -180,7 +180,8 @@ function main() {
     const c = filas[0];
     if (c) {
       if (c.subject !== e.asunto) problemas.push('asunto distinto del manifiesto');
-      if (c.from_addr !== e.remitente.toLowerCase()) problemas.push('from_addr distinto del manifiesto');
+      // Un remitente vacío en el manifiesto es NULL en mail.emails: 02 no guarda una dirección vacía (REGLA-PHISHING-10).
+      if ((c.from_addr ?? '') !== e.remitente.toLowerCase()) problemas.push('from_addr distinto del manifiesto');
       if (c.has_attachments !== esperado.has_attachments) problemas.push(`has_attachments ${c.has_attachments}`);
       if (c.is_read !== esperado.is_read) problemas.push(`is_read ${c.is_read}`);
       if (!igual(ordenar(c.tags), ordenar(esperado.tags))) problemas.push(`tags ${JSON.stringify(c.tags)}`);
