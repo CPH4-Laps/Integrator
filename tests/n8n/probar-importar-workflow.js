@@ -105,7 +105,7 @@ const pasos = {
     log('\n## Reglas de publicacion en un solo sitio (criterio 6)');
     const leer = (n) => fs.readFileSync(path.join(RAIZ, 'scripts', n), 'utf8');
     const [boot, reglas, imp] = [leer('bootstrap.ps1'), leer('publicar-workflows.ps1'), leer('importar-workflow.ps1')];
-    ok(/^\$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14'$/m.test(reglas)
+    ok(/^\$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14', 'mhEmbeddings0012'$/m.test(reglas)
       && /'publicar-extraccion\.ps1'/.test(reglas) && /'publicar-orquestador\.ps1'/.test(reglas) && /'modo-estricto\.ps1'\) -Activar -SiProcede/.test(reglas),
     'publicar-workflows.ps1 tiene la lista de publicacion automatica y llama a modo-estricto, publicar-extraccion y publicar-orquestador');
     const fuera = (t) => ['$autoPublishIds', 'publish:workflow', "'publicar-extraccion.ps1'", "'publicar-orquestador.ps1'", "'modo-estricto.ps1'", 'mhAdjGuardar0008', 'mhRetencionAdj14']

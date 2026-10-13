@@ -6,7 +6,7 @@
 .DESCRIPTION
   n8n import:workflow despublica el workflow que importa y n8n 2.x solo deja llamar a sub-workflows publicados, asi
   que despues de importar hay que volver a publicar. Reglas:
-    - $autoPublishIds (02, 03, 05, 08, 09 y 14): solo usan credenciales que crea bootstrap.ps1; se publican siempre.
+    - $autoPublishIds (02, 03, 05, 08, 09, 12 y 14): solo usan credenciales que crea bootstrap.ps1; se publican siempre.
     - Con 01, 02, 08 o 09: modo-estricto.ps1 -Activar -SiProcede, que lo activa si el pipeline de adjuntos esta
       completo y nunca lo desactiva.
     - 10 Extraer contenido: solo si tika responde (publicar-extraccion.ps1).
@@ -40,7 +40,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
 # Workflows que solo usan credenciales creadas por bootstrap.ps1, asi que pueden publicarse ya.
-$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14'
+$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14', 'mhEmbeddings0012'
 # Los que decide modo-estricto.ps1: los triggers de 01, que 02 llame a 08 y que 08 y 09 esten publicados.
 $estrictoIds = 'mhIngestaCorreo1', 'mhNormalizarGua2', 'mhAdjGuardar0008', 'mhAntivirusAdj09'
 $extraccionId = 'mhExtraerConte10'
