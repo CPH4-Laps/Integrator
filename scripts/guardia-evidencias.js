@@ -36,6 +36,15 @@ const CODIFICACIONES = [
   { nombre: 'cp1252', bytes: tabla(CP1252 + [...Array(96)].map((_, i) => String.fromCharCode(0xa0 + i)).join('')) },
 ];
 
+// Carácter que una salida de consola puede contener y que, roto, da la secuencia: en 3 bytes, puntuación general,
+// flechas, símbolos técnicos, bordes de caja y símbolos (U+2000–U+2BFF: "—" → "ÔÇö", "→" → "ÔåÆ") y el BOM de un
+// archivo concatenado (U+FEFF); en 4 bytes, emoji. Una lista de vocales acentuadas como "õúù" (U+48D7) o "ÚÜÑ"
+// (U+96A5) no cuenta (#497).
+const plausible = (c) => {
+  const cp = c.codePointAt(0);
+  return cp <= 0xff || (cp >= 0x2000 && cp <= 0x2bff) || cp === 0xfeff || (cp >= 0x1f000 && cp <= 0x1faff);
+};
+
 // Busca la primera secuencia de caracteres que, vuelta a los bytes de la codificación, forma un carácter UTF-8 válido
 // de varios bytes. En las de 2 bytes solo se aceptan C2 y C3 (U+0080–U+00FF): así los bordes de tabla legítimos como
 // "─┐" (C4 BF en cp850) no cuentan como mojibake.
@@ -54,12 +63,17 @@ function buscarMojibake(texto, { nombre, bytes }) {
     }
     if (seq.length !== n + 1) continue;
     const correcto = Buffer.from(seq).toString('utf8');
-    if (correcto.includes('\uFFFD') || [...correcto].length !== 1) continue;
+    if (correcto.includes('\uFFFD') || [...correcto].length !== 1 || !plausible(correcto)) continue;
     const antes = cs.slice(0, i).join('');
     return { codificacion: nombre, roto: cs.slice(i, i + n + 1).join(''), correcto, linea: antes.split('\n').length };
   }
   return null;
 }
+
+// La secuencia rota se cita con escapes (\u251C\u2502): así la salida de la guardia también se puede guardar como
+// evidencia .txt sin que la guardia la rechace.
+const escapar = (t) => [...t].map((c) => (c.charCodeAt(0) < 0x80 ? c
+  : `\\u${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`)).join('');
 
 function sinExcepciones(texto, ruta) {
   const aplicables = EXCEPCIONES.filter((e) => !e.ruta || e.ruta === ruta);
@@ -77,7 +91,8 @@ function revisarArchivo(contenido, ruta) {
   for (const codificacion of CODIFICACIONES) {
     const m = buscarMojibake(revisable, codificacion);
     if (m) {
-      return `línea ${m.linea}: "${m.roto}" es "${m.correcto}" en UTF-8 leído como ${m.codificacion} (mojibake); `
+      const correcto = /^[\p{L}\p{N}\p{P}\p{S}]$/u.test(m.correcto) ? m.correcto : escapar(m.correcto);
+      return `línea ${m.linea}: "${escapar(m.roto)}" es "${correcto}" en UTF-8 leído como ${m.codificacion} (mojibake); `
         + 'repara el archivo o vuelve a generarlo leyendo la salida como UTF-8';
     }
   }
@@ -118,7 +133,7 @@ function revisar(directorio) {
 
 const mensaje = (h) => `${h.ruta}: ${h.motivo}.`;
 
-module.exports = { revisar, revisarArchivo, mensaje };
+module.exports = { revisar, revisarArchivo, mensaje, escapar };
 
 if (require.main === module) {
   const directorio = process.argv[2] ? path.resolve(process.argv[2]) : null;
