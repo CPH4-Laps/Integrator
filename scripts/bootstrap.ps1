@@ -106,7 +106,7 @@ try {
 if (-not $SkipWorkflows) {
     Invoke-Docker compose exec -T n8n n8n import:workflow --separate --input=/import/workflows
     # n8n 2.x solo deja llamar a sub-workflows publicados e import:workflow despublica. Las reglas de publicacion
-    # estan en publicar-workflows.ps1, que tambien usa importar-workflow.ps1: 02, 03, 05, 08, 09 y 14 siempre; modo
+    # estan en publicar-workflows.ps1, que tambien usa importar-workflow.ps1: 02, 03, 05, 08, 09, 12 y 14 siempre; modo
     # estricto de reenvio si el pipeline de adjuntos esta completo (nunca lo desactiva); 10 si tika responde; 13 si
     # clamav-rest responde. Los que tienen triggers con OAuth se publican desde la UI con sus credenciales.
     & (Join-Path $PSScriptRoot 'publicar-workflows.ps1')

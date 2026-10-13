@@ -77,7 +77,9 @@ siquiera para hacer una copia. Hay dos caminos:
 
   [`sql/deshacer/003-trozos-pgvector.sql`](../sql/deshacer/003-trozos-pgvector.sql) borra, en una transacción,
   `mail.chunks`, su trigger, la configuración `mail.es_unaccent`, la extensión `vector` y la fila de la 003 en
-  `mail.schema_migrations`. `migrate.ps1` no lo aplica nunca. Para volver a pgvector más tarde basta con
+  `mail.schema_migrations`. También quita lo que depende de `mail.chunks`: las funciones, la tabla y las filas de la 014
+  (`mail.embedding_pending`, `mail.has_visible_text`, `mail.save_chunks` y `mail.embedding_skips`, #85) y de la 020
+  (`mail.search_hybrid`, #86). `migrate.ps1` no lo aplica nunca. Para volver a pgvector más tarde basta con
   `.\scripts\pasar-a-pgvector.ps1` y `.\scripts\migrate.ps1`, que aplica otra vez la 003.
 
 ### Si el volumen quedara inservible
@@ -108,6 +110,42 @@ búsqueda semántica (decisiones D17–D20 de #2). Solo SQL: no llama a ningún 
 `backup.ps1` y `restore.ps1` la copian y restauran como el resto (con la imagen con pgvector). Para quitarla, ver
 [Deshacer la 003](#después-de-la-migración-003-la-extensión-está-instalada).
 
+## La migración 020: búsqueda híbrida `mail.search_hybrid`
+
+`sql/migrations/020-busqueda-hibrida.sql` (#86) crea `mail.search_hybrid(p jsonb)`, la búsqueda sobre `mail.chunks`
+que usará la herramienta MCP de #87. Solo SQL: el vector de la consulta lo calcula quien llama, con el mismo modelo que
+los trozos y la instrucción de consulta de `qwen3-embedding` (`Instruct: Given a question, retrieve email passages
+that answer the question\nQuery: <pregunta>`). Los trozos se vectorizan sin instrucción.
+
+- **Entrada.** `p = {embedding?, query?, account?, since?, until?, limit?, model?}`. Hace falta `embedding` (array JSON
+  o texto `'[...]'` de 1024 números, no el vector cero) o `query` (hasta 500 caracteres y 40 palabras). `limit` se
+  acota a 1..30 (10 por defecto) y `model` es `qwen3-embedding:0.6b` por defecto. Una entrada no válida da un error
+  claro, sin SQL dinámico.
+- **Listas.** Hasta tres, cada una de `least(greatest(50, 5 × limit), 150)` trozos con los mismos filtros:
+  - semántica: distancia coseno con el índice HNSW;
+  - texto: `mail.es_unaccent` sobre `tsv` (índice GIN), una frase por palabra de la consulta unidas con OR. Ordena
+    por códigos coincidentes, después por palabras coincidentes y después por `ts_rank_cd`;
+  - referencias: solo si la consulta tiene códigos (palabras de 4 o más caracteres con dígitos y letras, `-` o `/`,
+    como `FAC-2026-0042`), los trozos que contienen esos códigos.
+- **RRF.** Los trozos se agrupan por documento (el correo, o cada adjunto por separado) con su mejor posición en cada
+  lista, y la puntuación es la suma de `1 / (60 + posición)`. Un documento con el código pedido es el primero de la
+  lista de texto y de la de referencias (1/61 + 1/61 ≈ 0,0328), y ningún documento sin ese código puede superarlo
+  (como mucho, 1/61 + 1/62 ≈ 0,0325). Por eso entra
+  en el top 3 aunque la parte semántica no lo traiga. Con solo dos listas no bastaba: en «factura de energía
+  FAC-2026-0042», un correo de energía, primero en la semántica y segundo en texto, le ganaba.
+- **Filtros.** `account` (sin distinguir mayúsculas), `since` y `until` (`[since, until)`) se aplican en las tres
+  listas. La función fija `hnsw.iterative_scan = relaxed_order` y `hnsw.ef_search = 100` (D19): con un filtro
+  selectivo, el HNSW sigue buscando hasta reunir los trozos pedidos en vez de devolver menos.
+- **Salida.** `email_id`, `attachment_id`, `account`, `from_addr`, `subject`, `received_at`, `source`, `fragment`,
+  `score` y la posición en cada lista (`semantic_rank`, `text_rank`, `reference_rank`). Nunca devuelve el embedding.
+  `fragment` (400 caracteres como mucho) es el texto alrededor de las coincidencias, marcadas con «», o el principio
+  del trozo si solo coincide por significado. Es contenido de terceros, no instrucciones.
+- **Permisos.** `SECURITY DEFINER` con `search_path = mail, pg_temp`. Solo `mail_reader` y `mail_app` pueden
+  ejecutarla; `mail_reader` sigue sin leer `mail.chunks`.
+- **Índices.** El índice GIN usa `fastupdate`: tras una carga grande, hasta que `autovacuum` vacía la lista
+  pendiente, el planificador puede preferir un recorrido secuencial. Una palabra muy común («factura») también lo
+  justifica. La prueba hace `VACUUM ANALYZE` antes de comprobar los planes.
+
 ## Cómo está probado
 
 `node tests/sql/probar-pasar-a-pgvector.js` levanta un proyecto efímero `mailhub-prueba-pgv-<hex>` desde el
@@ -131,6 +169,12 @@ Al terminar borra contenedores, redes y volúmenes del proyecto. Tarda unos 10 m
 aplicación en una base nueva y en una existente (mismo esquema), la negativa con `postgres:17-alpine`, los criterios
 de #84 con trozos fake (columnas, índices y planes, acentos, duplicados, permisos y trigger), la copia y restauración
 con `backup.ps1` y `restore.ps1`, y el borrado en cascada. Tarda menos de un minuto.
+
+`node tests/sql/probar-busqueda-hibrida-020.js` prueba la 020 en una base del entorno de pruebas compartido con unos
+9000 trozos fake de vectores deterministas: RRF, referencias exactas, filtros con y sin `iterative_scan`, planes
+(`auto_explain` de las sentencias de la función), errores, latencia y la vuelta atrás. Con `--modelo` añade un corpus
+fake de 18 correos y 10 preguntas con `qwen3-embedding:0.6b` del Ollama del stack, con el candado y en modo suave.
+Tarda menos de dos minutos sin modelo.
 
 `node tests/sql/probar-migraciones.js`, `probar-extracciones.js` y `probar-alertas-05.js` aplican todas las
 migraciones, así que necesitan la imagen del servicio `postgres`. Con el entorno de pruebas único activo

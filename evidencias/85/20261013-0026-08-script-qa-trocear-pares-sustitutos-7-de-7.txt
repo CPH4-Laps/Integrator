@@ -1,0 +1,13 @@
+# Evidencia issue #85 paso 08
+# Comando: node <script de QA evidencias/85/20261012-qa-fuente-trocear-pares-sustitutos.txt> workflows/12-embeddings.json (head 822635e)
+# Fecha: 2026-10-13 00:26:27 -05:00
+# Rama: feat/85-embeddings-workflow-12  Commit: 753e0af (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+ok     asunto de 199 letras + emoji (corte del titulo en 200): 1 trozos, 0 con un par sustituto suelto
+ok     asunto «a» + 150 emojis: 1 trozos, 0 con un par sustituto suelto
+ok     asunto de 150 emojis (alineado): 1 trozos, 0 con un par sustituto suelto
+ok     cuerpo «a» + 1500 emojis sin espacios: 3 trozos, 0 con un par sustituto suelto
+ok     cuerpo de 1500 emojis sin espacios (alineado): 3 trozos, 0 con un par sustituto suelto
+ok     cuerpo con emojis separados por espacios: 4 trozos, 0 con un par sustituto suelto
+ok     asunto de 250 caracteres con acentos (BMP): 1 trozos, 0 con un par sustituto suelto

@@ -4,17 +4,39 @@ Todos los cambios relevantes de mailhub se anotan en este archivo.
 
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/). Cada versión es un despliegue en el stack real (proyecto compose `mailhub`): una etiqueta anotada `vX.Y.Z` sobre el commit de `develop` desplegado, con fecha de la hora del despliegue y su [release en GitHub](https://github.com/CPH4-Laps/Integrator/releases). Las promociones de `develop` a `stg` no tienen versión. Criterio y procedimiento: [docs/flujo-de-ramas.md](docs/flujo-de-ramas.md#versionado). La última versión desplegada está en [`VERSION`](VERSION).
 
-Cada versión indica la ventana de despliegue, lo aplicado en el stack (migraciones, workflows importados o publicados, contenedores), la copia de seguridad previa y los issues resueltos en el código desplegado desde la versión anterior (los PR `Closes #N` fusionados entre las dos etiquetas). Hasta `v0.10.0` hubo despliegues que aplicaron una migración o importaron un workflow desde la rama de su PR minutos antes de fusionarse; su etiqueta va sobre el merge en `develop`, que es el primer commit de `develop` con ese cambio. Los números de migración 014 y 020 no existen.
+Cada versión indica la ventana de despliegue, lo aplicado en el stack (migraciones, workflows importados o publicados, contenedores), la copia de seguridad previa y los issues resueltos en el código desplegado desde la versión anterior (los PR `Closes #N` fusionados entre las dos etiquetas). Hasta `v0.10.0` hubo despliegues que aplicaron una migración o importaron un workflow desde la rama de su PR minutos antes de fusionarse; su etiqueta va sobre el merge en `develop`, que es el primer commit de `develop` con ese cambio. Las migraciones 014 y 020 llegaron después de la 023 y se aplicaron en `v0.15.0`; la 024 no existe todavía (reservada para #669).
 
 ## [Sin publicar]
 
-Lo fusionado en `develop` después de `v0.14.1` y aún no desplegado en el stack real.
+Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack real. Nada por ahora.
+
+## [0.15.0] - 2026-10-13
+
+Embeddings con el workflow 12 (historia #85, migración 014) y búsqueda híbrida RRF (historia #86, migración 020). Reglas de correo de la fase A, solo etiquetar (historia #677), aplicadas en el 03 del usuario con 7 días de simulacro, límite de 50 correos por ejecución y freno (migración 025, parte de #670). En pruebas, el n8n de prueba importa y publica en un solo paso (#556) y probar-migraciones usa el entorno compartido (#541). MENOR porque entran historias. Despliegue en el stack real: 13-oct-2026 (ventana 6), MENOR. Por decisión del usuario, los PR #492, #565, #578 y #736 se fusionaron sin completar QA; lo pendiente está en cada PR.
+
+### Desplegado
+
+- Registro de la ventana 6 (migraciones 014, 020 y 025, workflows importados, reglas de la fase A y simulacro en el 03 del usuario, copias y sha256): se completa al terminarla.
+- Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).
 
 ### Issues resueltos
 
+- [#85](https://github.com/CPH4-Laps/Integrator/issues/85) Workflow 12 de embeddings con qwen3-embedding:0.6b (PR [#492](https://github.com/CPH4-Laps/Integrator/pull/492))
+- [#86](https://github.com/CPH4-Laps/Integrator/issues/86) Búsqueda híbrida RRF (semántica + texto completo) con filtros (PR [#565](https://github.com/CPH4-Laps/Integrator/pull/565))
 - [#677](https://github.com/CPH4-Laps/Integrator/issues/677) reglas de correo fase A: solo etiquetar (destacados intocables, bancos protegidos, promociones, redes y apps) (PR [#683](https://github.com/CPH4-Laps/Integrator/pull/683))
+- [#556](https://github.com/CPH4-Laps/Integrator/issues/556) el n8n de prueba importa y publica credenciales y workflows en un solo paso (PR [#578](https://github.com/CPH4-Laps/Integrator/pull/578))
+- [#718](https://github.com/CPH4-Laps/Integrator/issues/718) con la importación en bloque de #578, arrancarN8n devuelve antes de que n8n registre lo publicado y probar-02-texto-oculto falla de forma intermitente (PR [#578](https://github.com/CPH4-Laps/Integrator/pull/578))
+- [#541](https://github.com/CPH4-Laps/Integrator/issues/541) Fase B (3): probar-migraciones en el entorno compartido (PR [#553](https://github.com/CPH4-Laps/Integrator/pull/553))
+- [#656](https://github.com/CPH4-Laps/Integrator/issues/656) probar-aviso-retenidos falla a veces en '90 sin errores' (03 no activo tras import + publish por CLI) (PR [#703](https://github.com/CPH4-Laps/Integrator/pull/703))
+- [#720](https://github.com/CPH4-Laps/Integrator/issues/720) Registrar v0.14.0 (ventana 4) en CHANGELOG y VERSION (PR [#722](https://github.com/CPH4-Laps/Integrator/pull/722))
+- [#726](https://github.com/CPH4-Laps/Integrator/issues/726) CHANGELOG del PR #722: [Sin publicar] no recoge #677 (PR #683) ni las evidencias fusionadas tras v0.14.1 (PR [#722](https://github.com/CPH4-Laps/Integrator/pull/722))
+- [#737](https://github.com/CPH4-Laps/Integrator/issues/737) Registrar v0.15.0 (ventana 6) en CHANGELOG y VERSION (este cambio)
 
-PR de evidencias de QA: [#723](https://github.com/CPH4-Laps/Integrator/pull/723), [#725](https://github.com/CPH4-Laps/Integrator/pull/725).
+### PR sin issue enlazado
+
+- [#736](https://github.com/CPH4-Laps/Integrator/pull/736) feat(reglas): simulacro, límite y freno de las reglas de 03 (migración 025). Parte de [#670](https://github.com/CPH4-Laps/Integrator/issues/670), que sigue abierta (papelera)
+
+PR de evidencias de QA: [#723](https://github.com/CPH4-Laps/Integrator/pull/723), [#725](https://github.com/CPH4-Laps/Integrator/pull/725), [#727](https://github.com/CPH4-Laps/Integrator/pull/727), [#730](https://github.com/CPH4-Laps/Integrator/pull/730), [#733](https://github.com/CPH4-Laps/Integrator/pull/733), [#734](https://github.com/CPH4-Laps/Integrator/pull/734), [#735](https://github.com/CPH4-Laps/Integrator/pull/735).
 
 ## [0.14.1] - 2026-10-13
 
@@ -383,7 +405,8 @@ Instalación inicial de mailhub en el stack real: docker-compose con Postgres 17
 - En la misma instalación entraron, desde sus ramas de trabajo y antes de fusionarse en develop, el volumen `mail_files` (#31) y el workflow 92 Cargar correos fake (#8).
 - Copia previa: No aplica: instalación nueva sobre volúmenes vacíos.
 
-[Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.1...HEAD
+[Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.1...v0.15.0
 [0.14.1]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...v0.13.0

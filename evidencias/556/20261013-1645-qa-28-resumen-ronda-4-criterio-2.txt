@@ -1,0 +1,55 @@
+QA del PR #578 (cuarta ronda), head a34eeb2 (rebasado sobre develop b632859, con #703 y el arreglo de #718)
+Entorno: mailhub-pruebas (n8n 2.42.6), siempre con scripts/turno-prueba.ps1 (agente qa-mailhub-578), en serie,
+sin Ollama, datos fake (example.test). Sin tocar el stack real ni el checkout principal.
+
+1. Criterio 2 de #556 con medir-entorno-compartido.js --modo compartido (2 workflows, 2 publicados: 09 y 10)
+   "importar credenciales y workflows y publicarlos" (importacion.ms, que desde #718 incluye la espera al reconciliador):
+
+   modo                 ejecucion   importar y publicar   docker exec / arranques CLI   probar-10
+   uno-a-uno (antes)    r1 (*)      30.2 s                5 / 5                         ok
+   uno-a-uno (antes)    r2          30.3 s                5 / 5                         ok  (qa-26)
+   bloque (despues)     r1          21.0 s                1 / 2                         ok  (qa-23)
+   bloque (despues)     r2          19.8 s                1 / 2                         ok  (qa-24)
+   bloque (despues)     r3          19.9 s                1 / 2                         ok  (qa-25)
+
+   (*) r1 de uno-a-uno: el proceso se corto desde fuera despues de imprimir la medicion y antes de "Resultado";
+       se repitio entero (r2).
+   Mitad de 30.3 s = 15.2 s. Bloque: 19.8-21.0 s, un 31-35 % menos. NO CUMPLE "baja al menos a la mitad".
+
+2. Por que: la espera al reconciliador de publicacion (#718) es bimodal
+   espera en modo bloque (importacion.msEspera), de las lineas "esperando la publicacion" de arrancarN8n:
+     probar-02-texto-oculto r1: 0.8 s y 1.4 s    -> importar 9.6 / 9.7 s
+     probar-02-texto-oculto r2: 10.3 s y 10.4 s  -> importar 19.7 / 19.8 s
+     probar-02-texto-oculto r3: 0.9 s y 0.3 s    -> importar 9.9 / 9.3 s
+     probar-importar-n8n (11 wf, 6 publicados): 9.9 s -> importar 19.9 s
+     medir-entorno-compartido bloque r1-r3: importar 21.0 / 19.8 / 19.9 s (sin la espera serian ~10 s)
+   El import y la publicacion en bloque tardan ~9-10 s; si la publicacion cae justo despues de una vuelta del
+   reconciliador (cada 10 s, publicationReconcileIntervalSeconds = 10), arrancarN8n espera una vuelta entera.
+   En medir-entorno-compartido ocurre en las 3 ejecuciones.
+   Con uno-a-uno la espera es corta (2.7-4.3 s) porque la CLI tarda mucho mas que una vuelta.
+
+3. Configuracion disponible en la imagen docker.n8n.io/n8nio/n8n:2.42.6
+   /usr/local/lib/node_modules/n8n/node_modules/@n8n/config/dist/configs/workflows.config.js:89-91
+     (0, decorators_1.Env)('N8N_WORKFLOW_PUBLICATION_RECONCILE_INTERVAL_SECONDS', schemas_1.positiveIntSchema),
+     ...
+     ], WorkflowsConfig.prototype, "publicationReconcileIntervalSeconds", void 0);
+   Arreglo propuesto (solo en el n8n de prueba de tests/lib/entorno-compartido.js, nunca en el stack real):
+   N8N_WORKFLOW_PUBLICATION_RECONCILE_INTERVAL_SECONDS=1 en el env por defecto de arrancarN8n y volver a medir.
+   QA intento comprobarlo (cambio temporal sin commit) dos veces, pero las dos veces otro proceso de la maquina corto
+   la prueba a mitad (tambien murio a la vez una prueba de otro agente); no hay resultado. El cambio se restauro y
+   el worktree quedo limpio.
+
+4. Resto (todo en verde)
+   - probar-02-texto-oculto, modo bloque: 3 de 3 ok, 6 de 6 cargas sin "Workflow is not active" (qa-17, -18, -19).
+   - probar-02-texto-oculto, PRUEBAS_N8N_IMPORTAR_UNO_A_UNO=1: ok (qa-20), 8 arranques de la CLI por carga.
+   - probar-importar-n8n.js: ok (qa-21); 18 -> 2 arranques de la CLI, 90.2 s -> 19.9 s (78 % menos con 11
+     workflows), al devolver arrancarN8n los 6 publicados ya estan en workflow_published_version, diff por
+     columnas CLI = SQL, 7 entradas invalidas rechazadas en 0.0 s.
+   - Mutacion temporal (sin commit, restaurada): sin "updatedAt" = CURRENT_TIMESTAMP en PUBLICAR_JS y sin la espera
+     del modo bloque (const espera = { ms: 0 }) -> probar-importar-n8n da 5 FALLO (qa-22): la comprobacion de #718
+     (los 6 publicados sin workflow_published_version al devolver), la comparacion de filas, el diff por columnas y
+     mhPub556Sql00001/00002 sin updatedAt. La verificacion detecta las dos regresiones.
+   - node scripts/validate-workflows.js: ok (qa-27).
+   - Diff del PR: solo tests/lib, README y evidencias; sin bootstrap.ps1, workflows, SQL ni compose; sin secretos.
+
+Veredicto: DEVUELTO A DESARROLLO (criterio 2 de #556 NO CUMPLE con la espera de #718). #718 en si: CUMPLE.

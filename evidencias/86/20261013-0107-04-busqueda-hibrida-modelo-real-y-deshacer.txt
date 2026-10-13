@@ -1,0 +1,42 @@
+# Evidencia issue #86 paso 04
+# Comando: node tests/sql/probar-busqueda-hibrida-020.js --modelo (4/4: qwen3-embedding:0.6b real, VRAM, aciertos y deshacer)
+# Fecha: 2026-10-13 01:07:03 -05:00
+# Rama: feat/86-busqueda-hibrida-rrf  Commit: abcc74f
+# Secretos y correos fuera de example.* enmascarados.
+
+## Modelo real: qwen3-embedding:0.6b en el Ollama unico del stack (mailhub-ollama-1), con candado y modo suave
+ok    qwen3-embedding:0.6b ya esta descargado en el stack (sin ollama pull): qwen3-embedding:0.6b    ac6da0dfba84    639 MB    34 hours ago
+ok    puente mailhub-pruebas-puente20-eec36bdf (modo real) en mailhub-pruebas-net y mailhub_ollama_net solo para llegar a mailhub-ollama-1
+      espera: candado ajeno (otros agentes de IA) o qwen3.5:4b cargado: 84 reintentos cada 30 s, lineas resumidas
+      candado tomado tras 2642.4 s; GPU antes: 151 MiB de 6141, 65 °C
+      candado soltado; el modelo se descarga solo al minuto (keep_alive 1m)
+ok    12 llamadas a /api/embed (2 de 9 correos y 10 consultas), 1024 dimensiones, una a la vez y con pausa
+      latencia /api/embed: correos 7373, 374 ms (9 por llamada); consultas 41, 108, 158, 150, 81, 158, 83, 157, 84, 86 ms (1 por llamada)
+      ollama ps:
+      NAME                    ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL               
+      qwen3-embedding:0.6b    ac6da0dfba84    2.0 GB    100% GPU     2048       llamacpp    58 seconds from now
+ok    VRAM total de la GPU: pico 2174 MiB (umbral 5632), temperatura maxima 66 °C (umbral 85): antes 151 MiB; 23 muestras
+ok    solo el modelo de embeddings cargado (ni glm-ocr ni qwen3.5 a la vez): qwen3-embedding:0.6b    ac6da0dfba84    2.0 GB    100% GPU     2048       llamacpp    58 seconds from now
+      «¿Cuánto debo pagar de luz este mes?» (esperado energia): hibrida 2, semantica 1, texto -
+      «¿Cuándo tengo cita con el dentista?» (esperado cita): hibrida 1, semantica 1, texto 1
+      «información de mi vuelo a España» (esperado vuelo): hibrida 1, semantica 1, texto 1
+ok    criterio 3 con el modelo real: «FAC-2026-0042» -> Reserva confirmada en Cartagena en la posicion 1: Reserva confirmada en Cartagena [s2 t1 r1 0.04892] | Factura FAC-2026-0043 de papelería [s1 t- r- 0.01639] | Pedido de tóner confirmado [s3 t- r- 0.01587]
+      «FAC-2026-0042» (esperado hotel): hibrida 1, semantica 2, texto 1
+      «saldo de la cuenta de ahorros» (esperado banco): hibrida 1, semantica 1, texto 1
+      «¿quién me pagó el arriendo?» (esperado transferencia): hibrida 2, semantica 1, texto 3
+      «resultados del examen de sangre» (esperado examen): hibrida 1, semantica 1, texto 1
+      «cuándo vence el seguro del carro» (esperado seguro): hibrida 1, semantica 1, texto 2
+      «cuánto cuesta la pensión del colegio el próximo año» (esperado colegio): hibrida 1, semantica 1, texto 1
+      «pruebas de resistencia del concreto en la obra» (esperado obra): hibrida 1, semantica 1, texto 1
+      aciertos en top 1 / top 3 / top 5 (de 10): hibrida 8/10/10; semantica 9/10/10; texto 7/9/9
+      search_hybrid con el corpus real: 24.4, 14.9, 21.9, 17.4, 16.4, 25.6, 20.9, 16.7, 22.5, 24.2 ms
+ok    la hibrida acierta en el top 5 10 de 10 (objetivo de #88: 8), al menos tanto como cada lista sola
+
+## Deshacer la 003 tambien quita la 020 (y la 014); se vuelven a aplicar en orden
+ok    sql/deshacer/003 borra mail.chunks, mail.search_hybrid y las filas de la 003, la 014 y la 020
+ok    003, 014 y 020 se vuelven a aplicar (como migrate.ps1) y la busqueda responde sin trozos
+
+## Limpieza
+ok    base t_probar_020_2e84a17b, sus roles y el puente eliminados
+
+TODO OK (2758.0 s)

@@ -1,0 +1,14 @@
+Resultado: probar-12 --modelo (arrancada a las 16:36) INTERRUMPIDA POR ORDEN DEL USUARIO a las 16:36 (no es un fallo; sin veredicto).
+La prueba se corto a mitad y no escribio su archivo de --salida; este es solo el registro de la GPU hasta el corte.
+# nvidia-smi cada 3 s durante probar-12 --modelo (QA #85, head 43e0b83): hora, memoria usada MiB, total MiB, uso %, temperatura C
+16:36:05 63 MiB, 6141 MiB, 0 %, 56
+16:36:09 63 MiB, 6141 MiB, 0 %, 57
+16:36:12 67 MiB, 6141 MiB, 0 %, 57
+16:36:15 67 MiB, 6141 MiB, 0 %, 57
+16:36:19 63 MiB, 6141 MiB, 3 %, 56
+16:36:22 63 MiB, 6141 MiB, 0 %, 56
+16:36:25 63 MiB, 6141 MiB, 0 %, 56
+16:36:29 63 MiB, 6141 MiB, 5 %, 56
+16:36:32 63 MiB, 6141 MiB, 0 %, 56
+16:36:35 89 MiB, 6141 MiB, 0 %, 56
+16:36:38 89 MiB, 6141 MiB, 0 %, 56

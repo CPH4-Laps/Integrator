@@ -1,0 +1,73 @@
+# QA del PR #553 (#541), head 99e3fd1 sobre develop b632859. Entorno compartido mailhub-pruebas con turno (scripts/turno-prueba.ps1),
+# en serie, sin Ollama, solo datos fake example.test. Stack real mailhub sin tocar.
+# Fuente de los ayudantes de QA (fuera del repo, en <tmp>).
+
+## qa553-negativa.js
+// Precargador de QA (#553, solo datos fake). node -r <este> tests/sql/probar-migraciones.js
+//   QA553_CASO=resto:   antes de retirar la primera base, crea un rol fake <base>_sobrante_qa553 (NOLOGIN) que
+//                       borrarBase no quita: la comprobación final debe dar FALLO y la suite salir con 1.
+//   QA553_CASO=sinbase: prepararBase falla antes de crear nada: la comprobación final no debe dar ok en vacío.
+'use strict';
+const path = require('path');
+const { spawnSync } = require('child_process');
+const P = require(path.join(process.env.QA553_RAIZ, 'tests', 'sql', 'base-prueba.js'));
+const original = P.prepararBase;
+const caso = process.env.QA553_CASO;
+let primera = true;
+P.prepararBase = async (nombre, opciones) => {
+  if (caso === 'sinbase') throw new Error('fallo simulado por QA antes de crear la base');
+  const pg = await original(nombre, opciones);
+  if (caso === 'resto' && primera) {
+    primera = false;
+    const retirar = pg.retirar;
+    pg.retirar = async () => {
+      const rol = `${pg.base}_sobrante_qa553`;
+      const r = spawnSync('docker', ['exec', 'mailhub-pruebas-postgres-1', 'psql', '-U', 'prueba', '-d', 'postgres', '-At', '-c',
+        `CREATE ROLE ${rol} NOLOGIN;`], { encoding: 'utf8' });
+      console.log(`QA553: rol fake ${rol} creado (status ${r.status}) antes de retirar ${pg.base}`);
+      return retirar();
+    };
+  }
+  return pg;
+};
+
+## comparar.js
+// Compara las comprobaciones (lineas ok/FALLO) de dos salidas de probar-migraciones, normalizadas.
+'use strict';
+const fs = require('fs');
+const norm = (l) => l
+  .replace(/t_migraciones(_nueva)?_[0-9a-f]{8}/g, 't_<id>')
+  .replace(/mailhub-(pruebas-cliente|prueba-sql)-[0-9a-f]{8}/g, '<contenedor>')
+  .replace(/\d{8}-\d{6}/g, '<fecha>')
+  .replace(/\(\d+ bytes\)/g, '(<n> bytes)')
+  .replace(/\d+ ms/g, '<n> ms')
+  .replace(/sesiones .*$/, 'sesiones <...>');
+const lineas = (f) => fs.readFileSync(f, 'utf8').split(/\r?\n/).filter((l) => /^(ok   |FALLO)/.test(l)).map(norm);
+const [a, b, etiquetaA, etiquetaB] = process.argv.slice(2);
+const la = lineas(a);
+const lb = lineas(b);
+const resta = (x, y) => { const c = [...y]; return x.filter((l) => { const i = c.indexOf(l); if (i >= 0) { c.splice(i, 1); return false; } return true; }); };
+console.log(`${etiquetaA}: ${la.length} comprobaciones; ${etiquetaB}: ${lb.length}`);
+console.log(`solo en ${etiquetaA} (${resta(la, lb).length}):`);
+for (const l of resta(la, lb)) console.log(`  ${l}`);
+console.log(`solo en ${etiquetaB} (${resta(lb, la).length}):`);
+for (const l of resta(lb, la)) console.log(`  ${l}`);
+
+## vigia.ps1
+$ev = "$env:TEMP\qa553"
+$sql = "SELECT 'bd ' || datname FROM pg_database WHERE datname LIKE 't\_migraciones%' UNION SELECT 'con ' || coalesce(datname,'-') || ' ' || usename || ' ' || application_name FROM pg_stat_activity WHERE application_name IN ('psql','pg_dump','pg_restore','dropdb','createdb') AND pid <> pg_backend_pid();"
+$visto = @{}
+while (-not (Test-Path "$ev\parar-vigia")) {
+    $l = docker exec mailhub-pruebas-postgres-1 psql -U prueba -d postgres -At -c $sql 2>$null
+    foreach ($x in $l) { if ($x -and -not $visto.ContainsKey($x)) { $visto[$x] = 1; Add-Content "$ev\vigia.txt" "$(Get-Date -Format HH:mm:ss) $x" } }
+    foreach ($c in (docker ps --filter label=mailhub.pruebas=cliente-sql --format "{{.Names}}")) {
+        $k = "red $c"
+        if (-not $visto.ContainsKey($k)) {
+            $visto[$k] = 1
+            $redes = docker inspect -f "{{range `$k, `$v := .NetworkSettings.Networks}}{{`$k}} {{end}}|{{range .Config.Env}}{{.}} {{end}}" $c
+            $redes = ($redes -replace 'PGPASSWORD=\S+', 'PGPASSWORD=***') -replace 'POSTGRES_PASSWORD=\S+', 'POSTGRES_PASSWORD=***'
+            Add-Content "$ev\vigia.txt" "$(Get-Date -Format HH:mm:ss) cliente $c redes/entorno: $redes"
+        }
+    }
+    Start-Sleep -Milliseconds 700
+}

@@ -24,7 +24,7 @@ const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
 const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, rest: `${PROYECTO}-clamav-rest-1`, tika: `${PROYECTO}-tika-1` };
 const ID = { w01: 'mhIngestaCorreo1', w02: 'mhNormalizarGua2', w03: 'mhReglasCorreo03', w04: 'mhEjecutorAcc004', w05: 'mhServidorMcp005',
   w06: 'mhResumenOllama6', w07: 'mhAsistGemini007', w08: 'mhAdjGuardar0008', w09: 'mhAntivirusAdj09', w10: 'mhExtraerConte10',
-  w13: 'mhOrquestaLote13', w14: 'mhRetencionAdj14', w90: 'mhPruebaSinCta90', w91: 'mhPruebaAdjunt91', w92: 'mhCargaFake00092' };
+  w12: 'mhEmbeddings0012', w13: 'mhOrquestaLote13', w14: 'mhRetencionAdj14', w90: 'mhPruebaSinCta90', w91: 'mhPruebaAdjunt91', w92: 'mhCargaFake00092' };
 
 const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
 const SEMILLA = argumento('--semilla');
@@ -105,7 +105,7 @@ const pasos = {
     log('\n## Reglas de publicacion en un solo sitio (criterio 6)');
     const leer = (n) => fs.readFileSync(path.join(RAIZ, 'scripts', n), 'utf8');
     const [boot, reglas, imp] = [leer('bootstrap.ps1'), leer('publicar-workflows.ps1'), leer('importar-workflow.ps1')];
-    ok(/^\$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14'$/m.test(reglas)
+    ok(/^\$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14', 'mhEmbeddings0012'$/m.test(reglas)
       && /'publicar-extraccion\.ps1'/.test(reglas) && /'publicar-orquestador\.ps1'/.test(reglas) && /'modo-estricto\.ps1'\) -Activar -SiProcede/.test(reglas),
     'publicar-workflows.ps1 tiene la lista de publicacion automatica y llama a modo-estricto, publicar-extraccion y publicar-orquestador');
     const fuera = (t) => ['$autoPublishIds', 'publish:workflow', "'publicar-extraccion.ps1'", "'publicar-orquestador.ps1'", "'modo-estricto.ps1'", 'mhAdjGuardar0008', 'mhRetencionAdj14']
@@ -174,9 +174,9 @@ const pasos = {
     ok(r.status === 0 && (await publicados()).length === 0, 'todos los workflows del repo importados y ninguno publicado', r.err);
     const p = await ps('publicar-workflows.ps1', []);
     const pub = await publicados();
-    const esperados = [ID.w02, ID.w03, ID.w05, ID.w08, ID.w09, ID.w10, ID.w13, ID.w14].sort();
+    const esperados = [ID.w02, ID.w03, ID.w05, ID.w08, ID.w09, ID.w10, ID.w12, ID.w13, ID.w14].sort();
     ok(p.status === 0 && JSON.stringify(pub) === JSON.stringify(esperados),
-      'publicar-workflows.ps1 sin -Ids: 02, 03, 05, 08, 09, 14, 10 (tika responde) y 13 (clamav-rest responde); 01, 04, 06, 07 y 90-92 no', `${pub.join(', ')} | ${p.texto}`);
+      'publicar-workflows.ps1 sin -Ids: 02, 03, 05, 08, 09, 12, 14, 10 (tika responde) y 13 (clamav-rest responde); 01, 04, 06, 07 y 90-92 no', `${pub.join(', ')} | ${p.texto}`);
     ok(await estricto() === 'on' && /Modo estricto de reenvio: on/.test(p.texto) && !/SIN PUBLICAR/.test(p.texto),
       'modo estricto activado (pipeline completo) y sin avisos de workflows sin publicar', p.texto);
   },
