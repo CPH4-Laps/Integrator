@@ -256,7 +256,10 @@ async function arrancarN8n(pg, opciones = {}) {
   return n;
 }
 
-const LISTO = "fetch('http://127.0.0.1:5678/healthz').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))";
+// Como tests/lib: /healthz/readiness (base conectada y migraciones de n8n hechas); /healthz responde antes y un
+// import o publish en ese hueco puede perderse.
+const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').then((r)=>r.status===404?fetch(u):r)"
+  + '.then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))';
 async function esperarN8n(nombre, exec, ms = 300000) {
   const limite = Date.now() + ms;
   for (;;) {
