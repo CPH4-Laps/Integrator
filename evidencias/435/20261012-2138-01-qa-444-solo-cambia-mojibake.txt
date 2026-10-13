@@ -1,0 +1,27 @@
+# Evidencia issue #435 paso 01
+# Comando: #444: verificador propio, solo cambian las secuencias de mojibake (17 archivos)
+# Fecha: 2026-10-12 21:38:02 -05:00
+# Rama: qa/evidencias-lote-qay  Commit: 2d0e537
+# Secretos y correos fuera de example.* enmascarados.
+
+ok   evidencias/151/01-argumentos-invalidos.txt: 1 secuencias cp850 reparadas, 33 líneas, CRLF 0
+ok   evidencias/199/20261012-1604-01-probar-alertas-05.txt: 2 secuencias cp850 reparadas, 30 líneas, CRLF 0
+ok   evidencias/199/20261012-1658-04-qa-probar-alertas-05.txt: 2 secuencias cp850 reparadas, 37 líneas, CRLF 0
+ok   evidencias/225/20261012-0230-02-validate-workflows.txt: UTF-16 LE con BOM -> UTF-8 sin BOM; texto idéntico tras CRLF->LF: true
+ok   evidencias/229/20261012-1555-03-regresion-probar-backup.txt: 26 secuencias cp850 reparadas, 50 líneas, CRLF 0
+       conserva mojibake en :8: ok    reproducido: los acentos quedan corruptos (p. ej. "1    gmail    fake.gmail@example.test    bk-1    \N    \N    facturaci├
+ok   evidencias/229/20261012-1555-04-regresion-probar-eicar.txt: 14 secuencias cp850 reparadas, 49 líneas, CRLF 0
+ok   evidencias/229/20261012-1555-05-regresion-probar-migraciones.txt: 25 secuencias cp850 reparadas, 94 líneas, CRLF 0
+ok   evidencias/229/20261012-1729-09-qa-regresion-probar-backup.txt: 26 secuencias cp850 reparadas, 57 líneas, CRLF 0
+       conserva mojibake en :14: ok    reproducido: los acentos quedan corruptos (p. ej. "1    gmail    fake.gmail@example.test    bk-1    \N  
+ok   evidencias/229/20261012-1729-10-qa-regresion-probar-migraciones.txt: 25 secuencias cp850 reparadas, 101 líneas, CRLF 0
+ok   evidencias/229/20261012-1730-11-qa-regresion-probar-eicar.txt: 14 secuencias cp850 reparadas, 56 líneas, CRLF 0
+ok   evidencias/23/02-medicion-api.txt: 1553 secuencias cp850 reparadas, 42 líneas, CRLF 0
+ok   evidencias/23/03-ollama-run-verbose.txt: 4 secuencias cp850 reparadas, 18 líneas, CRLF 0
+ok   evidencias/307/20261012-1555-02-qa-probar-extracciones-volumenes.txt: 32 secuencias cp850 reparadas, 99 líneas, CRLF 0
+ok   evidencias/48/20261012-1204-07-probar-migraciones-rebase.txt: 22 secuencias cp850 reparadas, 91 líneas, CRLF 0
+ok   evidencias/56/20261012-0247-02-validate-workflows.txt: UTF-16 LE con BOM -> UTF-8 sin BOM; texto idéntico tras CRLF->LF: true
+ok   evidencias/60/20261012-1336-03-regresion-migraciones-y-09.txt: 33 secuencias cp850 reparadas, 260 líneas, CRLF 0
+ok   evidencias/60/20261012-1342-05-regresion-sql-tras-rebase.txt: 52 secuencias cp850 reparadas, 174 líneas, CRLF 0
+
+17 evidencias .txt modificadas; 0 con cambios distintos de reparar mojibake
