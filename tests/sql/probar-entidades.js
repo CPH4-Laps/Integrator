@@ -69,7 +69,8 @@ const menciones = (mid) => valor(`SELECT coalesce(string_agg(en.tipo || ':' || e
   FROM mail.entity_mentions m JOIN mail.entities en ON en.id = m.entity_id WHERE m.email_id = ${id(mid)};`, 'mail_reader');
 
 async function main() {
-  pg = await P.prepararBase('entidades');
+  // Sin la plantilla de n8n: su uuid-ossp no es de ninguna migración y rompería la comprobación de extensiones.
+  pg = await P.prepararBase('entidades', { plantillaN8n: false });
   console.log(`${pg.descripcion}, con sql/init.sql y correos fake`);
 
   console.log('\n## Migración 013 con scripts/migrate.ps1');
