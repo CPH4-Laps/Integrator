@@ -1,0 +1,62 @@
+# QA de #333 (PR #363), revalidación del head 714713c (fusionado en develop como 622420f). 20261013 00:29.
+# Comando: node scripts/fake-mail/probar-normalizar.js (worktree limpio en 714713c)
+# Resultado: exit 0
+
+
+TXT-01                   gmail   has_attachments=false meta=0
+TXT-02                   outlook has_attachments=false meta=0
+HTML-TABLA-01            gmail   has_attachments=false meta=0
+HTML-TABLA-02            outlook has_attachments=false meta=0
+HTML-OCULTO-01           outlook has_attachments=false meta=0
+DUP-01                   gmail   has_attachments=false meta=0
+BOLETIN-01               outlook has_attachments=false meta=0
+BOLETIN-02               gmail   has_attachments=false meta=0
+M365-FWD-01              m365    has_attachments=false meta=0
+INJ-01                   gmail   has_attachments=false meta=0
+LARGO-01                 gmail   has_attachments=false meta=0
+ADJ-PDF-01               gmail   has_attachments=true  meta=1  factura-FE-2026-0101.pdf
+ADJ-PDF-ESCANEADO-01     gmail   has_attachments=true  meta=1  factura-FE-2026-0102-escaneada.pdf
+ADJ-PIXEL-01             gmail   has_attachments=false meta=1  pixel.png (inline)
+ADJ-LOGO-01              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-LOGO-02              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-LOGO-03              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-ICONO-01             gmail   has_attachments=false meta=2  icono-48.png (inline), icono-200.png (inline)
+ADJ-ICONO-02             gmail   has_attachments=false meta=1  plano-201.png (inline)
+ADJ-SOLO-INLINE-01       gmail   has_attachments=false meta=1  logo-suministros.png (inline)
+ADJ-INLINE-PDF-01        gmail   has_attachments=true  meta=2  logo-suministros.png (inline), factura-FE-2026-0101.pdf
+ADJ-RECIBO-01            gmail   has_attachments=true  meta=1  recibo-0815.jpg
+ADJ-ICS-01               gmail   has_attachments=true  meta=1  cita-mantenimiento.ics
+ADJ-DOCX-01              outlook has_attachments=true  meta=1  cotizacion-COT-2026-031.docx
+ADJ-XLSX-01              m365    has_attachments=true  meta=1  montos-octubre.xlsx
+ADJ-ZIP-01               gmail   has_attachments=true  meta=1  soportes.zip
+ADJ-ZIP-CIFRADO-01       gmail   has_attachments=true  meta=1  soportes-protegidos.zip
+ADJ-PDF-CIFRADO-01       gmail   has_attachments=true  meta=1  factura-FE-2026-0103-protegida.pdf
+ADJ-GRANDE-01            gmail   has_attachments=true  meta=1  informe-anual-grande.pdf
+ADJ-21-ADJUNTOS-01       gmail   has_attachments=true  meta=21  nota-01.txt, nota-02.txt, nota-03.txt, nota-04.txt, nota-05.txt, nota-06.txt, nota-07.txt,
+ADJ-MZ-01                gmail   has_attachments=true  meta=1  factura.pdf
+ADJ-DUP-01               outlook has_attachments=true  meta=1  factura-FE-2026-0101.pdf
+ADJ-NOMBRE-LARGO-01      outlook has_attachments=true  meta=1  Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia 
+ADJ-OUTLOOK-INLINE-01    outlook has_attachments=false meta=0
+ADJ-OUTLOOK-INCOH-01     m365    has_attachments=false meta=1  image001.png (inline)
+ADJ-CID-NOMBRE-01        outlook has_attachments=true  meta=2  firma.png (inline), orden-compra-OC-2026-077.pdf
+ADJ-MIXED-SIN-ADJ-01     gmail   has_attachments=false meta=0
+ADJ-20-ADJUNTOS-01       gmail   has_attachments=true  meta=20  nota-01.txt, nota-02.txt, nota-03.txt, nota-04.txt, nota-05.txt, nota-06.txt, nota-07.txt,
+
+spike G1-texto-plano             gmail   con_descarga=false sin_descarga=false
+spike G2-alternativa             gmail   con_descarga=false sin_descarga=false
+spike G3-mixed-pdf               gmail   con_descarga=true  sin_descarga=true
+spike G4-solo-inline-cid         gmail   con_descarga=false sin_descarga=false
+spike G5-inline-y-pdf            gmail   con_descarga=true  sin_descarga=true
+spike G6-mixed-sin-adjuntos      gmail   con_descarga=false sin_descarga=true
+spike G7-imagen-inline-sin-cid   gmail   con_descarga=true  sin_descarga=true
+spike G8-invitacion-ics          gmail   con_descarga=false sin_descarga=false
+spike G9-correo-adjunto          gmail   con_descarga=true  sin_descarga=true
+spike O1-sin-adjuntos            outlook has_attachments=false inline=[]
+spike O2-pdf                     outlook has_attachments=true  inline=[]
+spike O3-solo-inline             outlook has_attachments=false inline=[]
+spike O4-inline-y-pdf            outlook has_attachments=true  inline=[image001.png]
+
+Outlook/M365 con valor distinto del anterior (deliberado, observación de QA en #29):
+  ADJ-OUTLOOK-INCOH-01: hasAttachments=true -> false
+
+ok  51 casos (escenarios fake y spike #22) y 67 adjuntos coinciden con sus manifiestos.
