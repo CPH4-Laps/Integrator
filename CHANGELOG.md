@@ -8,16 +8,36 @@ Cada versión indica la ventana de despliegue, lo aplicado en el stack (migracio
 
 ## [Sin publicar]
 
-Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack real. Nada por ahora.
+Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack real.
+
+### PR sin issue enlazado
+
+- [#741](https://github.com/CPH4-Laps/Integrator/pull/741) test(sql): base-prueba admite plantillaN8n: false para probar-entidades y probar-trozos-003 (#396)
+
+PR de evidencias de QA: [#739](https://github.com/CPH4-Laps/Integrator/pull/739).
 
 ## [0.15.0] - 2026-10-13
 
-Embeddings con el workflow 12 (historia #85, migración 014) y búsqueda híbrida RRF (historia #86, migración 020). Reglas de correo de la fase A, solo etiquetar (historia #677), aplicadas en el 03 del usuario con 7 días de simulacro, límite de 50 correos por ejecución y freno (migración 025, parte de #670). En pruebas, el n8n de prueba importa y publica en un solo paso (#556) y probar-migraciones usa el entorno compartido (#541). MENOR porque entran historias. Despliegue en el stack real: 13-oct-2026 (ventana 6), MENOR. Por decisión del usuario, los PR #492, #565, #578 y #736 se fusionaron sin completar QA; lo pendiente está en cada PR.
+Embeddings con el workflow 12 (historia #85, migración 014) y búsqueda híbrida RRF (historia #86, migración 020). Reglas de correo de la fase A, solo etiquetar (historia #677), aplicadas en el 03 del usuario con 7 días de simulacro, límite de 50 correos por ejecución y freno (migración 025, parte de #670). En pruebas, el n8n de prueba importa y publica en un solo paso (#556) y probar-migraciones usa el entorno compartido (#541). MENOR porque entran historias. Despliegue en el stack real: 13-oct-2026, 16:52–17:01 (ventana 6), MENOR; commit `b96e57e`. Por decisión del usuario, los PR #492, #565, #578 y #736 se fusionaron sin completar QA; lo pendiente está en cada PR.
 
 ### Desplegado
 
-- Registro de la ventana 6 (migraciones 014, 020 y 025, workflows importados, reglas de la fase A y simulacro en el 03 del usuario, copias y sha256): se completa al terminarla.
-- Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).
+- Migraciones `014-embeddings-pendientes`, `020-busqueda-hibrida` y `025-simulacro-reglas` aplicadas en ese orden a las 16:54 con `migrate.ps1 -NoBackup` (#85, #86, #670); ninguna pendiente (24 aplicadas).
+- Workflows 92 (sin publicar, como antes) y 12 Embeddings (nuevo, publicado) importados a las 16:56 con `importar-workflow.ps1 -SinReiniciar`; 13 con la fase 12 importado y publicado a las 16:59, con reinicio de n8n (25 s). El 06 no se reimportó y sigue publicado.
+- 03 del usuario con las reglas de la fase A (#677) a las 16:58, sin reimportar el del repo:
+  - Se partió de su exportación viva, que era idéntica nodo a nodo a una versión anterior del repo, sin ajustes propios. Se le pusieron los nodos y conexiones de `develop`, con el mismo id, sus ajustes y su credencial. Se importó y publicó.
+  - Solo etiquetan e ignoran los destacados o con bandera. `banco` solo etiqueta, con los 10 dominios confirmados. Los `probable` quedan sin efecto.
+  - `forward` solo con `forwards_enabled`.
+- Simulacro de las reglas hasta el 2026-10-20 23:59 (UTC-5), con `reglas-modo.ps1 -Simulacro` (#670, PR #736):
+  - Hasta entonces, 03 solo anota en `mail.rule_log`.
+  - Después aplica las reglas, con como mucho 50 correos con acciones por ejecución, y el freno de 300 acciones en 24 h o el 50 % de un lote.
+- Publicados al terminar: 02, 03, 05, 06, 08, 09, 10, 12, 13 y 14. No se reimportaron 01, 03 ni 04 desde el repo, ni el 11 (`workflows/pendientes/`).
+- Comprobaciones:
+  - Reenvíos automáticos desactivados (D35).
+  - `diagnostico.ps1` sin fallos (un aviso: sin cuentas); lote del 13 tras el reinicio sin error, con la fase 12 `sin_trabajo`.
+  - En n8n solo cambia `updatedAt` de 03, 12 (nuevo), 13 y 92; credenciales iguales.
+  - Logs sin errores; `healthz` 200.
+- Copia previa: `backups\mailhub-20261013-1653-antes-ventana6.sql` (2 958 702 bytes, sha256 `3e363df5e0567764c204b1dc3e28a2bcdf3875c097e93fbb562d79dad026e153`); copia final `backups\mailhub-20261013-1701-despues-ventana6.sql` (3 655 817 bytes, sha256 `10b1cb55d25b1fa31660b90a745eb4219541da1018e8d81b7e34c6a99a13fff1`). Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).
 
 ### Issues resueltos
 
@@ -30,7 +50,7 @@ Embeddings con el workflow 12 (historia #85, migración 014) y búsqueda híbrid
 - [#656](https://github.com/CPH4-Laps/Integrator/issues/656) probar-aviso-retenidos falla a veces en '90 sin errores' (03 no activo tras import + publish por CLI) (PR [#703](https://github.com/CPH4-Laps/Integrator/pull/703))
 - [#720](https://github.com/CPH4-Laps/Integrator/issues/720) Registrar v0.14.0 (ventana 4) en CHANGELOG y VERSION (PR [#722](https://github.com/CPH4-Laps/Integrator/pull/722))
 - [#726](https://github.com/CPH4-Laps/Integrator/issues/726) CHANGELOG del PR #722: [Sin publicar] no recoge #677 (PR #683) ni las evidencias fusionadas tras v0.14.1 (PR [#722](https://github.com/CPH4-Laps/Integrator/pull/722))
-- [#737](https://github.com/CPH4-Laps/Integrator/issues/737) Registrar v0.15.0 (ventana 6) en CHANGELOG y VERSION (este cambio)
+- [#737](https://github.com/CPH4-Laps/Integrator/issues/737) Registrar v0.15.0 (ventana 6) en CHANGELOG y VERSION (PR [#738](https://github.com/CPH4-Laps/Integrator/pull/738))
 
 ### PR sin issue enlazado
 
