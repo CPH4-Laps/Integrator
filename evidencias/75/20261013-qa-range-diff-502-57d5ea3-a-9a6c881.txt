@@ -1,0 +1,45 @@
+bases c55b931 b240d66
+ 1:  6833ef3 =  1:  352587c feat(sql): migración 012 con la cola de OCR (claim_ocr, finish_ocr y alerta ocr_no_disponible)
+ 2:  4db9fa4 =  2:  b90a094 test(ocr): escaneos fake y Ollama falso para la fase de OCR
+ 3:  3dfc34e =  3:  c061fda feat(10): fase de OCR local con glm-ocr para escaneos y fotos
+ 4:  c358cd8 !  4:  f6282c3 docs: OCR local con glm-ocr en el README y el plan de adjuntos
+    @@ README.md: docker compose --profile tika ps         # tika en "healthy"
+     @@ README.md: sql/init.sql               Esquema mail, roles mail_app / mail_reader y funcione
+      sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los aplica scripts/migrate.ps1
+      tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
+    - tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js)
+    + tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js, probar-inline-outlook.js)
+     -tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
+     +tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js, probar-10b-ocr.js)
+      tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
+ 5:  2aa3d12 =  5:  7d626d6 fix(10): OCR página a página con stop para glm-ocr
+ 6:  ab69c6b =  6:  bc7b14b test(ocr): concurrencia, cortes, tiempo máximo y medición real con stop
+ 7:  d02a7bd =  7:  d08f4be docs: OCR página a página y stop de glm-ocr
+ 8:  539eccf =  8:  2457b13 fix(sql): la migración de OCR pasa de 012 a 016
+ 9:  8e0d22a =  9:  2657baf test(ocr): la medición real llega a Ollama por su red interna
+10:  57d5ea3 = 10:  1a93afb test(ocr): medición real con la migración 016 y el Ollama de #405
+ -:  ------- > 11:  9a6c881 docs: el SELECT de mail_reader sobre mail.batch_runs viene de la migración 012
+
+DISTINTO  README.md
+   solo antes: -| `batch_runs` (lease y `last_stats` del orquestador 13) | `SELECT`, `INSERT`, `UPDATE` | `SELECT` (desde la migración 012; no tiene datos personales) |
+   solo antes: +| `batch_runs` (lease y `last_stats` del orquestador 13) | `SELECT`, `INSERT`, `UPDATE` | `SELECT` (desde la migración 016; no tiene datos personales) |
+   solo antes: -  Lo pendiente queda para el siguiente lote. Al terminar escribe en `mail.batch_runs` `last_finished` y `last_stats` (por fase: rondas, adjuntos pedidos, motivo de parada, pendientes y, en 09, los veredictos del lote) y suelta el
+   solo antes: +  Lo pendiente queda para el siguiente lote. Al terminar escribe en `mail.batch_runs` `last_finished` y `last_stats` (por fase: rondas, adjuntos pedidos, motivo de parada, pendientes y, en 09, los veredictos del lote) y suelta el
+igual     docs/plan-adjuntos-ia.md
+igual     evidencias/75/20261012-experimento-stop-glm-ocr.txt
+igual     evidencias/75/20261012-medicion-glm-ocr-real-primera-carga-tras-405.txt
+igual     evidencias/75/20261012-medicion-glm-ocr-real-sin-stop.txt
+igual     evidencias/75/20261012-medicion-glm-ocr-real.txt
+igual     evidencias/75/20261012-probar-10b-ocr.txt
+igual     scripts/fake-mail/binarios.js
+igual     sql/migrations/016-ocr-glm.sql
+igual     tests/tika/archivos-ocr.js
+igual     tests/tika/ollama-falso.js
+igual     tests/tika/probar-10b-ocr.js
+igual     workflows/10-extraer-contenido.json
+merge-tree con origin/develop 22bcfce limpio
+migraciones en develop: 001 002 004 005 006 007 008 010 012 018
+migraciones del PR: sql/migrations/016-ocr-glm.sql
+README de develop y del PR en las líneas de batch_runs:
+  origin/develo: migración 012 | migración 012
+  9a6c881e541d6: migración 012 | migración 012
