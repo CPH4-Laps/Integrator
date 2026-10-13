@@ -50,7 +50,7 @@ if (-not $Levantar) {
     $okc = $s.user -eq '1000:1000' -and $s.read_only -eq $true -and @($s.cap_drop) -contains 'ALL' -and @($s.security_opt) -contains 'no-new-privileges:true' -and
         $s.pids_limit -eq 256 -and "$($s.mem_limit)" -eq '6442450944' -and "$($s.memswap_limit)" -eq '6442450944' -and -not $s.ports
     L ("{0}    user={1}, read_only={2}, cap_drop={3}, security_opt={4}, pids_limit={5}, mem_limit={6}, puertos={7}" -f (Ok $okc),
-        $s.user, $s.read_only, (@($s.cap_drop) -join ','), (@($s.security_opt) -join ','), $s.pids_limit, $s.mem_limit, @($s.ports).Count)
+        $s.user, $s.read_only, (@($s.cap_drop) -join ','), (@($s.security_opt) -join ','), $s.pids_limit, $s.mem_limit, @($s.ports | Where-Object { $_ }).Count)
     $dep = $s.depends_on.'ollama-permisos'.condition
     L ("{0}    ollama-permisos: sin red (network_mode={1}), read_only={2}; ollama espera a que termine ({3})" -f (Ok ($perm.network_mode -eq 'none' -and $perm.read_only -eq $true -and $dep -eq 'service_completed_successfully')), $perm.network_mode, $perm.read_only, $dep)
     $redesOllama = @($s.networks | Get-Member -MemberType NoteProperty | ForEach-Object { $_.Name }) -join ','

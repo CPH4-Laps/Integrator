@@ -39,7 +39,7 @@ if (-not $Levantar) {
         "$($s.mem_limit)" -eq '2684354560' -and "$($s.memswap_limit)" -eq '2684354560' -and $s.pids_limit -eq 200 -and
         @($s.tmpfs) -contains '/tmp:size=256m' -and -not $s.ports -and -not $s.volumes -and $s.healthcheck
     L ("{0}    compose: read_only={1}, cap_drop={2}, security_opt={3}, mem_limit={4}, pids_limit={5}, tmpfs={6}, puertos={7}, volumenes={8}" -f (Ok $okc),
-        $s.read_only, (@($s.cap_drop) -join ','), (@($s.security_opt) -join ','), $s.mem_limit, $s.pids_limit, (@($s.tmpfs) -join ','), @($s.ports).Count, @($s.volumes).Count)
+        $s.read_only, (@($s.cap_drop) -join ','), (@($s.security_opt) -join ','), $s.mem_limit, $s.pids_limit, (@($s.tmpfs) -join ','), @($s.ports | Where-Object { $_ }).Count, @($s.volumes | Where-Object { $_ }).Count)
     L ("{0}    compose: tika solo en ai_net y ai_net internal={1}" -f (Ok (($redesCfg -join ',') -eq 'ai_net' -and $cfg.networks.ai_net.internal -eq $true)), $cfg.networks.ai_net.internal)
     $conTika = @($cfg.services.PSObject.Properties | Where-Object { $_.Value.networks -and ($_.Value.networks | Get-Member -Name ai_net) } | ForEach-Object { $_.Name } | Sort-Object) -join ','
     L ("info    servicios en ai_net segun el compose: {0}" -f $conTika)
