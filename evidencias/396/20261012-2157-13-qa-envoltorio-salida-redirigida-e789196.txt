@@ -1,0 +1,22 @@
+# Evidencia issue #396 paso 13
+# Comando: scripts/turno-prueba.ps1 en la misma sesion de PowerShell 5.1 con 2>&1, *>, Tee-Object y -Estado (PR #433 e789196)
+# Fecha: 2026-10-12 21:57:21 -05:00
+# Rama: qa/396-repeticion-evidencias  Commit: bd90eea
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA #396 / PR #433: repeticion de #462 (scripts/turno-prueba.ps1 con la salida redirigida en la misma sesion)
+PowerShell 5.1.26100.9444, ErrorActionPreference del llamador = Stop, MAILHUB_TURNOS_DIR = <tmp>\turnos
+Comando envuelto: node hijo.js <marca> (escribe la marca, una linea en stderr y sale con 7)
+
+CUMPLE    2>&1 | Out-String: sin excepcion=True, comando ejecutado=True, codigo=7 (esperado 7), candados al terminar=0, 334 ms
+           salida: node.exe : turno: slot-1.txt tras 0.0 s | En C:\Code\Davi\Integrator-qa-433\scripts\turno-prueba.ps1: 62 Carácter: 5 |     + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException | linea de stderr del comando
+CUMPLE    *> archivo: sin excepcion=True, comando ejecutado=True, codigo=7 (esperado 7), candados al terminar=0, 208 ms
+           salida: node.exe : turno: slot-1.txt tras 0.0 s | En C:\Code\Davi\Integrator-qa-433\scripts\turno-prueba.ps1: 62 Carácter: 5 |     + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException | linea de stderr del comando
+CUMPLE    2>&1 | Tee-Object -FilePath: sin excepcion=True, comando ejecutado=True, codigo=7 (esperado 7), candados al terminar=0, 190 ms
+           salida: node.exe : turno: slot-1.txt tras 0.0 s | En C:\Code\Davi\Integrator-qa-433\scripts\turno-prueba.ps1: 62 Carácter: 5 |     + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException | linea de stderr del comando
+CUMPLE    2>&1 sin -Agente, en try/catch: sin excepcion=True, comando ejecutado=True, codigo=7 (esperado 7), candados al terminar=0, 186 ms
+           salida: node.exe : turno: slot-1.txt tras 0.0 s | En C:\Code\Davi\Integrator-qa-433\scripts\turno-prueba.ps1: 62 Carácter: 5 |     + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException | linea de stderr del comando
+CUMPLE    -Estado con 2>&1: sin excepcion=True, comando ejecutado=True, codigo=0 (esperado 0), candados al terminar=0, 100 ms
+           salida: slot-1.txt: libre | slot-2.txt: libre | slot-3.txt: libre
+
+Resultado: todo CUMPLE

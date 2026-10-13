@@ -1,0 +1,46 @@
+# Evidencia issue #396 paso 15
+# Comando: turno-prueba.ps1 ... *> archivo -- node qa433-rep.js (casos independientes de QA, e789196 + develop bd90eea)
+# Fecha: 2026-10-12 21:59:02 -05:00
+# Rama: qa/396-repeticion-evidencias  Commit: bd90eea
+# Secretos y correos fuera de example.* enmascarados.
+
+Lanzado con: & scripts\turno-prueba.ps1 -Agente qa-mailhub-433 -- node qa433-rep.js ... *> rep433.consola.txt (misma sesion de PowerShell 5.1)
+Lineas del envoltorio: turno: esperando (slot-1.txt desarrollador-6, slot-2.txt git-devops-306-310, slot-3.txt desarrollador-ia-4) | turno: slot-2.txt tras 19.2 s | turno: slot-2.txt liberado (65.1 s)
+
+# QA #396 / PR #433: repeticion de #459 y #463 (2026-10-13T02:54:52.165Z, commit d0340e16ea603de6415c780f59a0baf839202beb)
+
+## QA-I2 (#459): dos pruebas concurrentes con roles propios por base
+CUMPLE    bases creadas a la vez en dos procesos: t_qa433_rep_a_ec7a0198 y t_qa433_rep_b_fb913098 (1.5 s)
+           roles de A: t_qa433_rep_a_ec7a0198_app, t_qa433_rep_a_ec7a0198_reader, t_qa433_rep_a_ec7a0198_n8n; de B: t_qa433_rep_b_fb913098_app, t_qa433_rep_b_fb913098_reader, t_qa433_rep_b_fb913098_n8n
+CUMPLE    control: cada prueba escribe en SU base con su <base>_app por TCP y con clave: t_qa433_rep_a_ec7a0198_app -> qa-a@example.test
+           INSERT 0 1 | t_qa433_rep_b_fb913098_app -> qa-b@example.test
+           INSERT 0 1
+CUMPLE    control: <A>_reader lee su base (solo qa-a): t_qa433_rep_a_ec7a0198_reader lee qa-a@example.test
+CUMPLE    t_qa433_rep_b_fb913098_app (rol mail_app de B, con su clave) NO entra en la base de A: psql: error: connection to server at "postgres" (172.28.0.3), port 5432 failed: FATAL:  permission denied for database "t_qa433_rep_a_ec7a0198"
+CUMPLE    t_qa433_rep_b_fb913098_reader (rol mail_reader de B, con su clave) NO entra en la base de A: psql: error: connection to server at "postgres" (172.28.0.3), port 5432 failed: FATAL:  permission denied for database "t_qa433_rep_a_ec7a0198"
+CUMPLE    t_qa433_rep_b_fb913098_n8n (rol n8n de B, con su clave) NO entra en la base de A: psql: error: connection to server at "postgres" (172.28.0.3), port 5432 failed: FATAL:  permission denied for database "t_qa433_rep_a_ec7a0198"
+CUMPLE    el usuario <A>_app con la clave de <B>_app no entra: psql: error: connection to server at "postgres" (172.28.0.3), port 5432 failed: FATAL:  password authentication failed for user "t_qa433_rep_a_ec7a0198_app"
+CUMPLE    mail_app (rol de grupo) no entra con la clave antigua del entorno: psql: error: connection to server at "postgres" (172.28.0.3), port 5432 failed: FATAL:  password authentication failed for user "mail_app"
+CUMPLE    mail_reader (rol de grupo) no entra con la clave antigua del entorno: psql: error: connection to server at "postgres" (172.28.0.3), port 5432 failed: FATAL:  password authentication failed for user "mail_reader"
+CUMPLE    los 6 roles de A y B: sin superusuario, CREATEDB ni CREATEROLE y con login; mail_app y mail_reader sin login: mail_app:ffff mail_reader:ffff t_qa433_rep_a_ec7a0198_app:ffft t_qa433_rep_a_ec7a0198_n8n:ffft t_qa433_rep_a_ec7a0198_reader:ffft t_qa433_rep_b_fb913098_app:ffft t_qa433_rep_b_fb913098_n8n:ffft t_qa433_rep_b_fb913098_reader:ffft  (super,createdb,createrole,login)
+CUMPLE    ACL de cada base: dueño <base>_n8n, sin PUBLIC, sin mail_app/mail_reader y sin roles de la otra prueba: t_qa433_rep_a_ec7a0198 dueño=t_qa433_rep_a_ec7a0198_n8n acl={t_qa433_rep_a_ec7a0198_n8n=CTc/t_qa433_rep_a_ec7a0198_n8n,t_qa433_rep_a_ec7a0198_app=Tc/t_qa433_rep_a_ec7a0198_n8n,t_qa433_rep_a_ec7a0198_reader=Tc/t_qa433_rep_a_ec7a0198_n8n}
+           t_qa433_rep_b_fb913098 dueño=t_qa433_rep_b_fb913098_n8n acl={t_qa433_rep_b_fb913098_n8n=CTc/t_qa433_rep_b_fb913098_n8n,t_qa433_rep_b_fb913098_app=Tc/t_qa433_rep_b_fb913098_n8n,t_qa433_rep_b_fb913098_reader=Tc/t_qa433_rep_b_fb913098_n8n}
+CUMPLE    <B>_n8n (dueño de B) no puede borrar la base de A: ERROR:  must be owner of database t_qa433_rep_a_ec7a0198
+CUMPLE    <B>_n8n no puede crear roles: ERROR:  permission denied to create role
+           bases a las que <B>_app puede conectarse: postgres, t_backup_7e7fd1ad, t_qa433_rep_b_fb913098, template1
+CUMPLE    <B>_app no tiene CONNECT en la base de A (t_qa433_rep_a_ec7a0198)
+           OBSERVACION: <B>_app puede conectarse a otras bases t_* abiertas a PUBLIC, creadas fuera de crearBase: t_backup_7e7fd1ad
+CUMPLE    los datos de A siguen intactos tras los intentos de B: qa-a@example.test
+CUMPLE    borrarBase de las dos: no quedan bases ni roles: 0 bases, 0 roles
+
+## QA-N1 (#459): el n8n de una prueba usa <base>_n8n, sin superusuario
+CUMPLE    n8n de prueba listo en 25.6 s (mailhub-pruebas-n8n-9bc79f0f)
+CUMPLE    DB_POSTGRESDB_USER del contenedor = t_qa433_rep_n8n_dad312b8_n8n (el <base>_n8n de su base)
+CUMPLE    en pg_stat_activity de su base solo aparece <base>_n8n, sin superusuario: t_qa433_rep_n8n_dad312b8_n8n:super=false
+CUMPLE    al terminar no quedan su base ni su n8n: bases=0 n8n=[]
+
+## QA-U1 (#463): usuariosActivos (lo que espera recrear) ve las pruebas vivas de otros procesos
+CUMPLE    con la prueba viva (PID 24520), usuariosActivos incluye su base t_qa433_rep_activo_4c692105: mailhub-pruebas-n8n-a2dc2829, t_qa433_rep_activo_4c692105, t_probar_10_ef322637
+CUMPLE    tras matar la prueba, su base ya no cuenta como activa (recrear no esperaria por ella): mailhub-pruebas-n8n-a2dc2829, t_probar_10_ef322637
+
+Resultado: todo CUMPLE (45.7 s)
