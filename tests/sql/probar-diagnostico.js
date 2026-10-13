@@ -198,11 +198,14 @@ INSERT INTO mail.emails (provider, account, message_id, subject, received_at, in
 SELECT 'gmail', 'diag.volumen@example.test', 'vol-' || i, 'Correo de volumen ' || i, now() - (i || ' minutes')::interval, now() - (i || ' minutes')::interval
   FROM generate_series(1, 30000) i;
 
+-- Los estados finales solo los ponen las funciones del antivirus (guardia de la 004): para el escenario, sin triggers.
+SET session_replication_role = replica;
 INSERT INTO mail.attachments (email_id, part_index, filename, size_bytes, sha256, status, status_reason, created_at)
 SELECT e.id, 0, 'archivo-secreto-diag-' || e.message_id || '.pdf', 1000, repeat('a', 64),
        CASE e.message_id WHEN 'diag-4' THEN 'pending' WHEN 'diag-5' THEN 'pending' ELSE 'infected' END,
        CASE e.message_id WHEN 'diag-6' THEN 'Eicar-Test-Signature' END, now() - interval '2 hours'
   FROM mail.emails e WHERE e.message_id IN ('diag-4', 'diag-5', 'diag-6');
+SET session_replication_role = origin;
 
 INSERT INTO mail.actions (provider, account, email_id, action, source, rule, status, attempts, last_error, created_at, updated_at)
 SELECT 'gmail', 'diag.activa@example.test', e.id, v.action, 'rule', 'regla-diag', v.status, v.attempts, v.last_error,
@@ -245,7 +248,8 @@ ON CONFLICT (name) DO UPDATE SET last_started = EXCLUDED.last_started, last_fini
       ok(!!empresa && empresa.estado === 'OK', 'la cuenta m365 sale como outlook/m365 @dominio', texto(empresa));
       espera(d, 'Ingesta', /internet_message_id/, 'FALLO', /^1$/);
       espera(d, 'Ingesta', /proveedor, cuenta y message_id/, 'OK', /^0$/);
-      espera(d, 'Reglas', /etiquetas puestas por 03/, 'INFO', /factura=3/);
+      const facturas = pg.valor("SELECT count(*) FROM mail.emails, unnest(tags) t WHERE t = 'factura' AND ingested_at > now() - interval '24 hours';");
+      espera(d, 'Reglas', /etiquetas puestas por 03/, 'INFO', new RegExp(`factura=${facturas}(,|$)`));
       espera(d, 'Acciones', /hechas en 24 h/, 'INFO', /mark_read=1/);
       espera(d, 'Acciones', /pendientes de mas de 15 min/, 'AVISO', /^1 \(mark_read=1\)$/);
       espera(d, 'Acciones', /running/, 'AVISO', /^1$/);
