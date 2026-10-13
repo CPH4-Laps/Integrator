@@ -54,7 +54,7 @@ function cargarDatos() {
   valor(`
 SELECT setseed(0.42);
 SELECT (${N} / 5)::int AS n_orgs, (${N} / 4)::int AS n_pers, (${N} * 4 / 10)::int AS n_refs \\gset
-INSERT INTO mail.accounts (provider, address) VALUES ('gmail', 'fake.gmail@example.test'), ('outlook', 'fake.outlook@example.test');
+INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'fake.gmail@example.test', 'personal'), ('outlook', 'fake.outlook@example.test', 'personal');
 
 CREATE TEMP TABLE g AS
 SELECT i,
