@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Prueba de #229 y #364: backup.ps1, restore.ps1, migrate.ps1, fake-mail/eicar.ps1 y fake-mail/fixtures-91.ps1 con su salida redirigida a un log
-// (*> log, 2>&1 | Tee-Object, $x = ... 2>&1). Usa un proyecto de docker compose efimero (mailhub-prueba-229-*,
-// sin red, Postgres en tmpfs) para que los scripts sigan su camino real de "docker compose cp/stop/start", que es
-// el que escribe el progreso en stderr. No toca el stack: COMPOSE_FILE y COMPOSE_PROJECT_NAME apuntan al efimero.
-// Uso (Windows, Docker Desktop): node tests/sql/probar-salida-redirigida.js [--scripts <carpeta scripts>]
+// (*> log, 2>&1 | Tee-Object, $x = ... 2>&1). Usa un proyecto de docker compose efimero (mailhub-prueba-229-*) para
+// que los scripts sigan su camino real de "docker compose cp/exec/stop/start", que es el que escribe el progreso en
+// stderr. Su servicio postgres es solo un cliente (sleep) que comparte la red del cliente de tests/sql/base-prueba.js
+// (network_mode container:, sin alias "postgres" en ninguna red) y apunta con PGHOST/POSTGRES_DB a la base de la
+// prueba: por defecto en el Postgres compartido de mailhub-pruebas (#396); con --efimero, en un Postgres propio en
+// tmpfs. n8n esta dormido y sin red. No toca el stack: COMPOSE_FILE y COMPOSE_PROJECT_NAME apuntan al efimero.
+// Uso (Windows, Docker Desktop): node tests/sql/probar-salida-redirigida.js [--efimero] [--scripts <carpeta scripts>]
 'use strict';
 
 const { spawnSync } = require('child_process');
@@ -11,6 +14,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const P = require('./base-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const i = process.argv.indexOf('--scripts');
@@ -19,6 +23,7 @@ const PROYECTO = `mailhub-prueba-229-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-229-'));
 const COMPOSE = path.join(TMP, 'compose.yml');
 const ENV = { ...process.env, COMPOSE_FILE: COMPOSE, COMPOSE_PROJECT_NAME: PROYECTO };
+let pg = null;
 let fallos = 0;
 
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -31,24 +36,20 @@ function ok(condicion, texto, detalle) {
   console.log(`${condicion ? 'ok   ' : 'FALLO'} ${texto}${!condicion && detalle ? `\n      ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
 }
 
-const yaml = `name: ${PROYECTO}
+// El cliente de base-prueba.js tiene PGHOST, PGUSER, PGPASSWORD y PGDATABASE; el de compose usa los mismos valores.
+const yaml = (imagen) => `name: ${PROYECTO}
 services:
   postgres:
-    image: postgres:17-alpine
-    network_mode: none
+    image: ${imagen}
+    network_mode: ${JSON.stringify(`container:${pg.contenedor}`)}
+    entrypoint: ["sleep", "900"]
     environment:
-      POSTGRES_USER: n8n
-      POSTGRES_PASSWORD: prueba-no-secreta
-      POSTGRES_DB: n8n
-      MAIL_APP_PASSWORD: prueba-no-secreta-app
-      MAIL_READER_PASSWORD: prueba-no-secreta-reader
-    tmpfs:
-      - /var/lib/postgresql/data
-    volumes:
-      - type: bind
-        source: ${JSON.stringify(path.join(RAIZ, 'sql', 'init.sql'))}
-        target: /docker-entrypoint-initdb.d/10-init.sql
-        read_only: true
+      PGHOST: postgres
+      PGUSER: ${P.SUPERUSUARIO}
+      PGPASSWORD: ${P.CLAVE.prueba}
+      PGDATABASE: ${pg.base}
+      POSTGRES_USER: ${P.SUPERUSUARIO}
+      POSTGRES_DB: ${pg.base}
   n8n:
     image: docker.n8n.io/n8nio/n8n:2.42.6
     network_mode: none
@@ -76,22 +77,23 @@ function ps(forma, script, ...args) {
 }
 
 const mostrar = (r) => console.log(r.log.split(/\r?\n/).filter(Boolean).map((l) => `      > ${l}`).join('\n').split(TMP).join('%TEMP%\\...'));
-const sql = (texto) => docker(['compose', 'exec', '-T', 'postgres', 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n', '-At', '-f', '-'], texto);
+const sql = (texto) => docker(['compose', 'exec', '-T', 'postgres', 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-f', '-'], texto);
 const n8nEnMarcha = () => compose('ps', '-q', '--status', 'running', 'n8n').stdout.trim() !== '';
 const tmpPostgresLimpio = () => !/mailhub-/.test(compose('exec', '-T', 'postgres', 'ls', '/tmp').stdout);
 const progreso = /Copying|Copied|Stopping|Stopped|Starting|Started/;
 
-function arrancar() {
-  fs.writeFileSync(COMPOSE, yaml);
+async function arrancar() {
+  pg = await P.prepararBase('salida-229');
+  const imagen = docker(['inspect', '-f', '{{.Config.Image}}', pg.contenedor]).stdout.trim();
+  fs.writeFileSync(COMPOSE, yaml(imagen));
   let r = compose('up', '-d');
   if (r.status !== 0) throw new Error(`docker compose up fallo: ${salida(r)}`);
-  const limite = Date.now() + 90000;
-  while (Date.now() < limite) {
-    const logs = compose('logs', 'postgres');
-    if (/PostgreSQL init process complete/.test(salida(logs)) && sql('SELECT 1;').status === 0) break;
+  const limite = Date.now() + 30000;
+  while (sql('SELECT 1;').status !== 0) {
+    if (Date.now() > limite) throw new Error(`el cliente de Postgres del proyecto no conecta con ${pg.base}: ${salida(sql('SELECT 1;'))}`);
     dormir(1000);
   }
-  if (sql('SELECT 1;').status !== 0) throw new Error('Postgres efimero no arranco en 90 s');
+  if (sql('SELECT current_database();').stdout.trim() !== pg.base) throw new Error('el servicio postgres del proyecto no apunta a la base de la prueba');
   // Salvaguarda: los scripts tienen que ver los contenedores efimeros, no los del stack.
   const ids = compose('ps', '-q').stdout.trim().split(/\s+/);
   const nombres = docker(['inspect', '-f', '{{.Name}}', ...ids]).stdout;
@@ -116,10 +118,11 @@ function retirar() {
   return { contenedores: ids.length, vols, quedan };
 }
 
-function main() {
-  console.log(`Proyecto compose efimero ${PROYECTO} (postgres:17-alpine en tmpfs y n8n 2.42.6 dormido, sin red)`);
+async function main() {
+  await arrancar();
+  console.log(`Proyecto compose efimero ${PROYECTO} (cliente de Postgres y n8n 2.42.6 dormido, sin red)`);
+  console.log(`  ${pg.descripcion}`);
   console.log(`Scripts: ${path.relative(RAIZ, SCRIPTS) || SCRIPTS}`);
-  arrancar();
 
   console.log('\n## backup.ps1 con la salida redirigida');
   for (const forma of ['archivo', 'tee', 'variable']) {
@@ -143,11 +146,13 @@ function main() {
   r = ps('archivo', 'restore.ps1', '-Path', base, '-Force');
   mostrar(r);
   ok(r.status === 0 && /Restaurada/.test(r.log), 'archivo: restaura', r.log);
+  if (r.status === 0) pg.restablecerBase();
   ok(/Stopping|Stopped/.test(r.log) && /Starting|Started/.test(r.log) && !/EXCEPCION|NativeCommandError/.test(r.log), 'archivo: el progreso de "compose stop/start n8n" va al log');
   ok(sql("SELECT count(*) FROM mail.emails WHERE message_id = 'r229-1';").stdout.trim() === '1', 'el correo fake borrado despues de la copia vuelve a estar');
   ok(n8nEnMarcha(), 'n8n vuelve a estar en marcha');
   r = ps('tee', 'restore.ps1', '-Path', base, '-Force');
   ok(r.status === 0 && /Restaurada/.test(r.log) && n8nEnMarcha(), 'tee: restaura y n8n vuelve a estar en marcha', r.log);
+  if (r.status === 0) pg.restablecerBase();
   const rota = path.join(TMP, 'rota.sql');
   fs.writeFileSync(rota, Buffer.concat([fs.readFileSync(base).subarray(0, 400), Buffer.from('\nESTO NO ES SQL;\n')]));
   r = ps('archivo', 'restore.ps1', '-Path', rota, '-Force');
@@ -194,16 +199,22 @@ function main() {
   ok(r.status !== 0 && /Fallo: docker/.test(r.log), 'un error de verdad sigue abortando con la salida redirigida (contenedor inexistente)', r.log);
 }
 
-try {
-  main();
-} catch (error) {
-  fallos++;
-  console.log(`FALLO ${error.message}`);
-} finally {
-  const r = retirar();
-  ok(r.quedan.length === 0, `sin contenedores, volumenes ni redes del proyecto (${r.contenedores} contenedores con docker rm -f -v, ${r.vols.length} volumenes)`,
-    `quedan: ${r.quedan.join(', ')}`);
-  fs.rmSync(TMP, { recursive: true, force: true });
-  console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
-  process.exitCode = fallos ? 1 : 0;
-}
+(async () => {
+  try {
+    await main();
+  } catch (error) {
+    fallos++;
+    console.log(`FALLO ${error.message}`);
+  } finally {
+    const r = retirar();
+    ok(r.quedan.length === 0, `sin contenedores, volumenes ni redes del proyecto (${r.contenedores} contenedores con docker rm -f -v, ${r.vols.length} volumenes)`,
+      `quedan: ${r.quedan.join(', ')}`);
+    if (pg) {
+      const b = await pg.retirar();
+      ok(b.quedan.length === 0, 'sin restos de la base de la prueba ni de su cliente', `quedan: ${b.quedan.join(', ')}`);
+    }
+    fs.rmSync(TMP, { recursive: true, force: true });
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();
