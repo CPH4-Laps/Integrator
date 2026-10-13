@@ -168,6 +168,8 @@ Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta 
 
 Además, las reglas de la fase A (#677) **solo etiquetan**: ignoran los correos destacados (Gmail) o con bandera (Outlook); marcan `banco` el correo de un dominio exacto de los bancos protegidos y `sospechoso-banco` (con alerta) el que los imita, también con tildes, letras de otros alfabetos o punycode (#691); alertan de los avisos de seguridad; y marcan como `candidato-papelera` las promociones y las notificaciones de redes sociales y apps sin adjuntos (con `Mailhub-revisar` en el buzón para redes y apps). Las listas de bancos, redes y apps están en `config/reglas-correo.json`: tras editarlo, ejecuta `node scripts/reglas-config.js`. Tabla completa y pasos para aplicarlo a mano en [docs/guia-prueba-real.md](docs/guia-prueba-real.md) (sección 4.2).
 
+Simulacro, límite y freno (#670, migración 025): con `.\scripts\reglas-modo.ps1 -Simulacro` (7 días por defecto), `03` solo anota en `mail.rule_log` lo que haría, sin etiquetas, alertas ni acciones; al vencer, aplica las reglas. Activas, encolan acciones para como mucho 50 correos por ejecución, y el freno las pausa (alerta `freno_reglas`) con más de 300 acciones en 24 h en una cuenta o una regla con acciones en más del 50 % de un lote de más de 20 correos. Estado e informe: `.\scripts\reglas-modo.ps1` y `-Informe`; reactivar: `-Activar`. Detalle en [docs/guia-prueba-real.md](docs/guia-prueba-real.md) (sección 4.2.2).
+
 ### Reenvíos automáticos (D35)
 
 mailhub **nunca reenvía correos por su cuenta**: reenviar es una decisión personal tuya. La migración 023 ([#659](https://github.com/CPH4-Laps/Integrator/issues/659)) crea el ajuste `forwards_enabled` de `mail.settings` con el valor `off`:
