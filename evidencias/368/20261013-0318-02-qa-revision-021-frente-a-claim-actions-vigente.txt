@@ -1,0 +1,112 @@
+# #368 (PR #586): la 021 parte de la claim_actions vigente en develop y no pierde la política M365 (009)
+# PR #586 @ fd1acc05e67f3a75d6ae39ba5cf78ff0df65250b; develop 10a0e46. Revisión estática con git (sin bases ni n8n).
+
+## Commits del PR (sin trailers de herramientas)
+fd1acc0 test: evidencias de #368 (probar-bloqueo-inline-368) y #369 (enlaces internos) | trailers=[]
+8817eff docs: bloqueo de la 021 y retención del reenvío por cualquier cid: del HTML (#368, #369) | trailers=[]
+eaa002f test(av): probar-inline-outlook espera el bloqueo de la 021 a los 60 min (#368) | trailers=[]
+7a45a35 fix(sql): la 021 bloquea a los 60 min los reenvíos retenidos por imágenes inline sin obtener (#368) | trailers=[]
+
+## Archivos del PR
+README.md                                          |  11 +-
+ docs/guia-prueba-real.md                           |   3 +-
+ docs/plan-adjuntos-ia.md                           |   5 +-
+ .../20261013-0135-01-probar-bloqueo-inline-368.txt |  66 ++++++
+ .../369/20261013-0135-01-enlaces-internos.txt      |   6 +
+ sql/migrations/021-bloqueo-inline-sin-obtener.sql  | 105 +++++++++
+ tests/av/probar-inline-outlook.js                  |   8 +-
+ tests/sql/probar-bloqueo-inline-368.js             | 251 +++++++++++++++++++++
+ 8 files changed, 447 insertions(+), 8 deletions(-)
+
+## Mezcla con develop 10a0e46
+git merge-tree --write-tree: 8399b9bd92f4d9d885dcb75649fe3e07bcc5e4e0 (sin conflictos)
+
+## Migraciones de develop
+sql/migrations/001-adjuntos.sql
+sql/migrations/002-extracciones.sql
+sql/migrations/003-trozos-pgvector.sql
+sql/migrations/004-antivirus-reenvios.sql
+sql/migrations/005-modo-estricto-reenvios.sql
+sql/migrations/006-extraccion-tika.sql
+sql/migrations/007-escanear-inline-filtradas.sql
+sql/migrations/008-inline-outlook-sin-obtener.sql
+sql/migrations/009-politica-m365.sql
+sql/migrations/010-aviso-reenvios-retenidos.sql
+sql/migrations/011-retencion-adjuntos.sql
+sql/migrations/012-lector-batch-runs.sql
+sql/migrations/013-grafo-entidades.sql
+sql/migrations/015-consultas-entidad.sql
+sql/migrations/016-ocr-glm.sql
+sql/migrations/017-vision-qwen.sql
+sql/migrations/018-rol-ia-y-borradores-m365.sql
+
+## Migraciones de develop que definen mail.claim_actions (la última es la 008: 009-018 no la redefinen)
+origin/develop:sql/migrations/004-antivirus-reenvios.sql:12:CREATE OR REPLACE FUNCTION mail.claim_actions(p_limit int DEFAULT 20)
+origin/develop:sql/migrations/005-modo-estricto-reenvios.sql:112:CREATE OR REPLACE FUNCTION mail.claim_actions(p_limit int DEFAULT 20)
+origin/develop:sql/migrations/007-escanear-inline-filtradas.sql:144:CREATE OR REPLACE FUNCTION mail.claim_actions(p_limit int DEFAULT 20)
+origin/develop:sql/migrations/008-inline-outlook-sin-obtener.sql:124:CREATE OR REPLACE FUNCTION mail.claim_actions(p_limit int DEFAULT 20)
+
+## PR abiertos con migraciones: ninguno redefine claim_actions ni usa inline_missing
+#621 fix/599-retencion-colas-pendientes @ 856d534: sql/migrations/022-retencion-sin-colas.sql -> claim_actions 0, inline_missing 0
+#586 fix/368-bloqueo-inline-sin-obtener @ fd1acc0: sql/migrations/021-bloqueo-inline-sin-obtener.sql -> claim_actions 2, inline_missing 3
+#565 feat/86-busqueda-hibrida-rrf @ 326c294: sql/migrations/003-trozos-pgvector.sql -> claim_actions 0, inline_missing 0
+#565 feat/86-busqueda-hibrida-rrf @ 326c294: sql/migrations/014-embeddings-pendientes.sql -> claim_actions 0, inline_missing 0
+#565 feat/86-busqueda-hibrida-rrf @ 326c294: sql/migrations/020-busqueda-hibrida.sql -> claim_actions 0, inline_missing 0
+#531 fix/337-guardia-adjuntos-clean @ d0c21b6: sql/migrations/019-veredicto-antivirus-protegido.sql -> claim_actions 0, inline_missing 0
+#492 feat/85-embeddings-workflow-12 @ dc9afe4: sql/migrations/003-trozos-pgvector.sql -> claim_actions 0, inline_missing 0
+#492 feat/85-embeddings-workflow-12 @ dc9afe4: sql/migrations/014-embeddings-pendientes.sql -> claim_actions 0, inline_missing 0
+
+## claim_actions: 008 (develop) -> 021 (PR). Solo añade el bloque de inline_missing tras BEGIN; el resto es idéntico
+diff --git a/ev-008.sql b/ev-021.sql
+index 21bb28f..c5350e4 100644
+--- a/ev-008.sql
++++ b/ev-021.sql
+@@ -6,6 +6,32 @@ DECLARE
+     v_strict  boolean := coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'attachments_pipeline'), false);
+     v_timeout int := coalesce((SELECT s.value::int FROM mail.settings s WHERE s.key = 'attachments_pipeline_timeout_min'), 60);
+ BEGIN
++    -- Bloquea también la fila de attachment_parts del correo: dos llamadas simultáneas no crean dos alertas (la otra
++    -- salta esos forward y los bloquea en la siguiente llamada, cuando ya ve la alerta).
++    WITH vencidas AS (
++        SELECT a.id
++          FROM mail.actions a
++          JOIN mail.attachment_parts x ON x.email_id = a.email_id AND x.inline_missing > 0
++         WHERE a.action = 'forward'
++           AND (a.status = 'pending' OR (a.status = 'error' AND a.attempts < 3))
++           AND a.created_at < now() - make_interval(mins => v_timeout)
++         FOR UPDATE OF a, x SKIP LOCKED
++    ), bloqueadas AS (
++        UPDATE mail.actions a
++           SET status = 'error', attempts = 99, last_error = 'bloqueado: imágenes inline sin obtener de Outlook',
++               updated_at = now()
++          FROM vencidas v
++         WHERE a.id = v.id
++        RETURNING a.email_id
++    )
++    INSERT INTO mail.notifications (email_id, rule, message)
++    SELECT e.id, 'inline_bloqueado',
++           format('Reenvío BLOQUEADO: "%s" tiene imágenes inline que no se pudieron obtener de Outlook y siguen sin escanear tras %s min. No se reenviará: reenvíalo a mano si es de confianza.',
++                  left(coalesce(e.subject, '(sin asunto)'), 100), v_timeout)
++      FROM (SELECT DISTINCT b.email_id FROM bloqueadas b) b
++      JOIN mail.emails e ON e.id = b.email_id
++     WHERE NOT EXISTS (SELECT 1 FROM mail.notifications n WHERE n.email_id = e.id AND n.rule = 'inline_bloqueado');
++
+     IF v_strict THEN
+         WITH vencidas AS (
+             SELECT a.id
+
+## Triggers de la 009 (política M365): no dependen de claim_actions y siguen intactos
+109: CREATE TRIGGER actions_m365_guard
+110:     BEFORE INSERT OR UPDATE ON mail.actions
+111:     FOR EACH ROW EXECUTE FUNCTION mail.actions_m365_guard();
+114: CREATE TRIGGER actions_m365_close
+115:     AFTER UPDATE ON mail.actions
+116:     FOR EACH STATEMENT EXECUTE FUNCTION mail.actions_m365_close();
+172: CREATE TRIGGER accounts_kind_guard
+173:     BEFORE UPDATE OF kind ON mail.accounts
+174:     FOR EACH ROW EXECUTE FUNCTION mail.accounts_kind_guard();
+177: CREATE TRIGGER accounts_kind_changed
+178:     AFTER UPDATE OF kind ON mail.accounts
+179:     FOR EACH ROW WHEN (OLD.kind IS DISTINCT FROM 'm365' AND NEW.kind = 'm365')
+
+La comparación en la base (prosrc con y sin la 021, huella del resto del catálogo y triggers) está en la evidencia 04.
