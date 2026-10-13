@@ -170,6 +170,18 @@ const pasos = {
     ok(/heredado=true slot-1\.txt/.test(r.out), 'una prueba envuelta que pide turno reutiliza el del envoltorio (no pide un segundo)', r.out);
     ok(/turno: slot-1\.txt tras/.test(r.err) && /turno: slot-1\.txt liberado/.test(r.err), 'informa del turno tomado y liberado', r.err);
     ok(T.estado({ dir }).every((s) => s.libre), 'turno liberado aunque el comando fallara');
+
+    // Como lo llaman los agentes: en la misma sesion de PowerShell 5.1 y con la salida redirigida (2>&1 y *>).
+    for (const redir of ['2>&1', `*> '${path.join(TMP, 'envoltorio-redirigido.txt')}'`]) {
+      const orden = `& '${path.join(RAIZ, 'scripts', 'turno-prueba.ps1')}' -Agente envoltorio-redirigido -- node '${hijo}' ${redir}; exit $LASTEXITCODE`;
+      const s = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', orden],
+        { env: sinTurnoHeredado({ MAILHUB_TURNOS_DIR: dir }) });
+      // Con 2>&1, PowerShell 5.1 puede sacar por stderr la ultima linea de node (la del turno liberado).
+      const salida = redir === '2>&1' ? `${s.out}\n${s.err}` : fs.readFileSync(path.join(TMP, 'envoltorio-redirigido.txt'), 'utf8').replace(/\0/g, '');
+      ok(s.status === 7 && /heredado=true slot-1\.txt/.test(salida) && /turno: slot-1\.txt liberado/.test(salida) && T.estado({ dir }).every((x) => x.libre),
+        `con ${redir.split(' ')[0]} en la misma sesion: ejecuta el comando, devuelve su codigo (7) y libera el turno`,
+        `codigo ${s.status}; ${salida.trim().split('\n').slice(0, 4).join(' | ')}${s.err ? ` | ${s.err.trim().slice(0, 300)}` : ''}`);
+    }
   },
 
   async entornoSeparado() {
@@ -228,7 +240,7 @@ const pasos = {
     const codigo = `const E=require(${JSON.stringify(ENTORNO_JS)});const L=process.argv[1];(async()=>{const db=await E.crearBase('concurrente '+L);`
       + "await db.valor(\"INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'cuenta-\"+L+\"@example.test', 'personal')\");"
       + "const ve=await db.valor('SELECT string_agg(address, \\',\\' ORDER BY address) FROM mail.accounts','mail_reader');"
-      + 'console.log(JSON.stringify({base:db.base,url:String(db),ve,mig:db.migraciones,ms:db.ms}))})().catch((e)=>{console.error(e.message);process.exit(1)})';
+      + 'console.log(JSON.stringify({base:db.base,url:String(db),roles:db.roles,ve,mig:db.migraciones,ms:db.ms}))})().catch((e)=>{console.error(e.message);process.exit(1)})';
     const t = Date.now();
     const rs = await Promise.all(['a', 'b'].map((l) => nodo(codigo, [l])));
     const [A, B] = rs.map((r) => { try { return JSON.parse(r.out.trim().split('\n').pop()); } catch { return null; } });
@@ -237,19 +249,50 @@ const pasos = {
     const migraciones = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) => /^\d{3}-.*\.sql$/.test(f));
     ok(A.base !== B.base && /^t_concurrente_a_[0-9a-f]{8}$/.test(A.base) && /^t_concurrente_b_[0-9a-f]{8}$/.test(B.base), `bases distintas: ${A.base} y ${B.base}`);
     ok(A.mig.length === migraciones.length && B.mig.length === migraciones.length, `init.sql y las ${migraciones.length} migraciones en cada una (${(A.ms / 1000).toFixed(1)} s y ${(B.ms / 1000).toFixed(1)} s)`);
-    ok(/^postgresql:\/\/mail_app:[^@]+@postgres:5432\/t_concurrente_a_/.test(A.url), `devuelve la cadena de conexion (${A.url.replace(/:[^:@]+@/, ':***@')})`);
+    ok(new RegExp(`^postgresql://${A.base}_app:[^@]+@postgres:5432/${A.base}$`).test(A.url), `devuelve la cadena de conexion con el rol de la base (${A.url.replace(/:[^:@]+@/, ':***@')})`);
     ok(A.ve === 'cuenta-a@example.test' && B.ve === 'cuenta-b@example.test', 'cada una ve solo sus datos', `${A.ve} / ${B.ve}`);
     const pg = (base, q) => docker(['exec', E.contenedor('postgres'), 'psql', '-X', '-At', '-U', 'prueba', '-d', base, '-c', q]).then((r) => r.out.trim());
-    ok(await pg('postgres', "SELECT count(*) FROM pg_roles WHERE rolname IN ('mail_app', 'mail_reader')") === '2', 'mail_app y mail_reader existen una sola vez (globales)');
-    const acl = await pg('postgres', `SELECT datname || ' ' || datacl::text FROM pg_database WHERE datname IN ('${A.base}', '${B.base}') ORDER BY 1`);
-    ok(acl.split('\n').length === 2 && acl.split('\n').every((l) => /mail_app=Tc\//.test(l) && /mail_reader=Tc\//.test(l) && !/[{,]=/.test(l)),
-      'GRANT por base: CONNECT y TEMP solo para mail_app y mail_reader (PUBLIC sin acceso)', acl);
+    ok(await pg('postgres', "SELECT count(*) FROM pg_roles WHERE rolname IN ('mail_app', 'mail_reader')") === '2', 'mail_app y mail_reader existen una sola vez (roles de grupo globales)');
+    const roles = await pg('postgres', `SELECT string_agg(r.rolname || ':' || r.rolsuper || ':' || r.rolcanlogin || ':' || coalesce((SELECT string_agg(g.rolname, '+') `
+      + `FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid WHERE m.member = r.oid), '-'), ' ' ORDER BY r.rolname) FROM pg_roles r WHERE r.rolname LIKE '${A.base}\\_%'`);
+    ok(roles === `${A.base}_app:false:true:mail_app ${A.base}_n8n:false:true:- ${A.base}_reader:false:true:mail_reader`,
+      'roles propios de la base: _app (miembro de mail_app), _reader (de mail_reader) y _n8n, ninguno superusuario', roles);
+    const acl = await pg('postgres', `SELECT datname || ' ' || pg_get_userbyid(datdba) || ' ' || datacl::text FROM pg_database WHERE datname IN ('${A.base}', '${B.base}') ORDER BY 1`);
+    ok(acl.split('\n').length === 2 && acl.split('\n').every((l) => {
+      const base = l.split(' ')[0];
+      return l.split(' ')[1] === `${base}_n8n` && l.includes(`${base}_app=Tc/`) && l.includes(`${base}_reader=Tc/`) && !/[{,]=/.test(l)
+        && !/[{,]mail_(app|reader)=/.test(l) && (l.match(/=/g) || []).length === 3;
+    }), 'GRANT por base: dueño <base>_n8n y CONNECT/TEMP solo para <base>_app y <base>_reader (ni PUBLIC ni mail_app ni mail_reader)', acl);
     const priv = "SELECT has_table_privilege('mail_app', 'mail.emails', 'INSERT') || ' ' || has_table_privilege('mail_reader', 'mail.emails', 'INSERT') || ' ' || has_table_privilege('mail_reader', 'mail.emails', 'SELECT')";
     ok(await pg(A.base, priv) === 'true false true' && await pg(B.base, priv) === 'true false true', 'en cada base: mail_app escribe y mail_reader solo lee (permisos de init.sql)');
+
+    // Aislamiento con credenciales reales por TCP, desde otro contenedor de mailhub-pruebas-net (como un n8n de prueba).
+    const caso = (n, rol, clave, base) => `printf '%s|' '${n}'; PGPASSWORD='${clave}' PGCONNECT_TIMEOUT=10 psql -X -h postgres -U ${rol} -d ${base} -Atc `
+      + "'SELECT current_user || chr(47) || (SELECT string_agg(address, chr(44)) FROM mail.accounts)' 2>&1 | head -1";
+    const casos = [
+      caso('A_app en A', A.roles.mail_app.usuario, A.roles.mail_app.clave, A.base),
+      caso('B_app en A', B.roles.mail_app.usuario, B.roles.mail_app.clave, A.base),
+      caso('B_reader en A', B.roles.mail_reader.usuario, B.roles.mail_reader.clave, A.base),
+      caso('B_n8n en A', B.roles.n8n.usuario, B.roles.n8n.clave, A.base),
+      caso('A_app con clave de B', A.roles.mail_app.usuario, B.roles.mail_app.clave, A.base),
+      caso('mail_app en A', 'mail_app', 'prueba-no-secreta-app', A.base),
+      caso('mail_reader en A', 'mail_reader', 'prueba-no-secreta-reader', A.base),
+    ];
+    const ataque = await docker(['run', '--rm', '--network', E.RED, '--entrypoint', 'sh', E.imagenPostgres(), '-c', casos.join('; ')], { tiempo: 120000 });
+    const res = Object.fromEntries(ataque.out.split('\n').filter((l) => l.includes('|')).map((l) => [l.slice(0, l.indexOf('|')), l.slice(l.indexOf('|') + 1).trim()]));
+    log(`      ${Object.entries(res).map(([k, v]) => `${k}: ${v.replace(/^psql: error: connection to server at \S+ \([\d.]+\), port 5432 failed: /, '')}`).join('\n      ')}`);
+    ok(res['A_app en A'] === `${A.base}_app/cuenta-a@example.test`, 'control: el rol de A entra en A por TCP y lee sus datos', res['A_app en A']);
+    ok(['B_app en A', 'B_reader en A', 'B_n8n en A'].every((k) => /permission denied for database/.test(res[k] || '')),
+      'con las credenciales de B (app, reader y n8n) no se entra en la base de A: permission denied for database');
+    ok(/password authentication failed/.test(res['A_app con clave de B'] || ''), 'las contraseñas se comprueban por TCP (la de B no sirve para el rol de A)');
+    ok(['mail_app en A', 'mail_reader en A'].every((k) => res[k] && !res[k].startsWith('mail_')), 'mail_app y mail_reader (globales) no entran en la base de A');
+
     await E.borrarBase(A.base);
     const quedan = await pg('postgres', `SELECT string_agg(datname, ',') FROM pg_database WHERE datname IN ('${A.base}', '${B.base}')`);
     ok(quedan === B.base && await pg(B.base, 'SELECT address FROM mail.accounts') === 'cuenta-b@example.test', 'borrarBase(A) borra solo A; B sigue con sus datos', quedan);
-    ok(await pg('postgres', "SELECT count(*) FROM pg_roles WHERE rolname IN ('mail_app', 'mail_reader')") === '2', 'los roles siguen tras borrar una base');
+    ok(await pg('postgres', "SELECT count(*) FROM pg_roles WHERE rolname IN ('mail_app', 'mail_reader')") === '2', 'los roles de grupo siguen tras borrar una base');
+    ok(await pg('postgres', `SELECT count(*) FROM pg_roles WHERE rolname LIKE '${A.base}\\_%'`) === '0'
+      && await pg('postgres', `SELECT count(*) FROM pg_roles WHERE rolname LIKE '${B.base}\\_%'`) === '3', 'borrarBase(A) borra los 3 roles de A y ninguno de B');
     let negado = null;
     try { await E.borrarBase('postgres'); } catch (e) { negado = e.message; }
     ok(/negado/.test(negado || ''), 'borrarBase se niega con una base que no es t_<id>', negado);
@@ -315,6 +358,16 @@ const pasos = {
       const r = await n8n.ejecutarWorkflow('mhAntivirusAdj09');
       const [a] = await db.filas(`SELECT status, av_engine FROM mail.attachments WHERE email_id = ${email}`);
       ok(!r.error && a?.status === 'clean' && /^ClamAV \d/.test(a.av_engine || ''), `09 escanea con el ClamAV compartido en ${(r.ms / 1000).toFixed(1)} s: ${a?.status} (${a?.av_engine})`, r.error || '');
+      const env = (await docker(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', n8n.contenedor])).out;
+      const conexiones = await db.valor(`SELECT string_agg(DISTINCT a.usename || ':' || r.rolsuper, ',' ORDER BY a.usename || ':' || r.rolsuper) FROM pg_stat_activity a
+        JOIN pg_roles r ON r.rolname = a.usename WHERE a.datname = current_database() AND a.pid <> pg_backend_pid()`);
+      ok(env.includes(`DB_POSTGRESDB_USER=${db.roles.n8n.usuario}\n`) && conexiones.split(',').every((c) => c.endsWith(':false'))
+        && conexiones.includes(`${db.roles.n8n.usuario}:false`),
+      `n8n usa ${db.roles.n8n.usuario} (dueño de su base, sin superusuario); ninguna conexion de la prueba es de superusuario`, conexiones);
+      const creds = await n8n.exec(['n8n', 'export:credentials', '--all', '--decrypted', '--output=/tmp/c.json']);
+      const usuarios = (await n8n.exec(['node', '-e', "const c=require('/tmp/c.json');console.log(c.map((x)=>x.id+'='+x.data.user).sort().join(','));require('fs').rmSync('/tmp/c.json')"])).out.trim();
+      ok(creds.status === 0 && usuarios === `mailhubPgApp0001=${db.roles.mail_app.usuario},mailhubPgRead001=${db.roles.mail_reader.usuario}`,
+        'las credenciales fijas usan los roles de la base (_app y _reader)', usuarios || creds.err);
       const c = T.leer(path.join(process.env.MAILHUB_TURNOS_DIR || T.DIR_POR_DEFECTO, n8n.turno));
       ok(c && T.pidVivo(c.pid), `ocupa un turno real de la maquina: ${n8n.turno} (${c?.agente}, pid ${c?.pid})`);
     } finally {

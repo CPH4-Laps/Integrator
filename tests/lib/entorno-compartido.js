@@ -29,12 +29,18 @@ const VOLUMEN_FIRMAS = 'mailhub-pruebas-firmas-clamav';
 const SEMILLA_POR_DEFECTO = 'mailhub-prueba-firmas';
 const IMAGEN_CLAMAV = 'clamav/clamav:1.5.4_base';
 const IMAGEN_N8N = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
+// Superusuario del servidor (contraseña fija en docker-compose.pruebas.yml): solo lo usa esta librería, con docker exec,
+// para preparar y borrar bases y roles (y las pruebas, para inspeccionar). Los n8n de prueba y sus credenciales no lo usan.
 const SUPERUSUARIO = 'prueba';
-// Contraseñas fijas de prueba (las mismas que usan las pruebas efímeras): el servidor no publica puertos.
-const CLAVE = { prueba: 'prueba-no-secreta', mail_app: 'prueba-no-secreta-app', mail_reader: 'prueba-no-secreta-reader' };
+// Cada base tiene sus propios roles de login, con contraseña aleatoria y CONNECT solo en ella:
+//   <base>_app    miembro de mail_app (hereda los GRANT de init.sql y las migraciones)
+//   <base>_reader miembro de mail_reader
+//   <base>_n8n    dueño de la base, sin superusuario: lo usa el n8n de la prueba para sus propias tablas
+// mail_app y mail_reader son roles de grupo globales sin CONNECT en ninguna base de prueba.
+const SUFIJOS = { mail_app: 'app', mail_reader: 'reader', n8n: 'n8n' };
 const CREDENCIALES = [
-  { id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', user: 'mail_app' },
-  { id: 'mailhubPgRead001', name: 'Postgres mailhub (solo lectura)', user: 'mail_reader' },
+  { id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', rol: 'mail_app' },
+  { id: 'mailhubPgRead001', name: 'Postgres mailhub (solo lectura)', rol: 'mail_reader' },
 ];
 const dirTurnos = () => process.env.MAILHUB_TURNOS_DIR || turnos.DIR_POR_DEFECTO;
 // Copia estable de los archivos que el compose monta por ruta: si fuera la del worktree que lo levantó, borrar ese
@@ -189,14 +195,30 @@ async function valor(base, texto, usuario) {
   return r.out;
 }
 
-// mail_app y mail_reader son globales del servidor: se crean una vez, serializado con un candado consultivo.
+// mail_app y mail_reader son roles de grupo globales del servidor (los GRANT de init.sql van a ellos): se crean una vez,
+// sin login, serializado con un candado consultivo. Nadie se conecta con ellos: cada base da CONNECT solo a sus roles.
 async function asegurarRoles() {
   await valor('postgres', `SELECT pg_advisory_lock(396396);
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mail_app') THEN CREATE ROLE mail_app LOGIN PASSWORD '${CLAVE.mail_app}'; END IF;
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mail_reader') THEN CREATE ROLE mail_reader LOGIN PASSWORD '${CLAVE.mail_reader}'; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mail_app') THEN CREATE ROLE mail_app NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mail_reader') THEN CREATE ROLE mail_reader NOLOGIN; END IF;
+  -- Entornos creados antes de los roles por base: mail_app y mail_reader tenían login. Se les quita en cuanto no queda
+  -- ninguna base antigua que les dé CONNECT (las pruebas en marcha con el código anterior terminan antes).
+  IF NOT EXISTS (SELECT FROM pg_database WHERE datname LIKE 't\\_%'
+                 AND (has_database_privilege('mail_app', oid, 'CONNECT') OR has_database_privilege('mail_reader', oid, 'CONNECT'))) THEN
+    ALTER ROLE mail_app NOLOGIN PASSWORD NULL;
+    ALTER ROLE mail_reader NOLOGIN PASSWORD NULL;
+  END IF;
 END $$;
 SELECT pg_advisory_unlock(396396);`);
+}
+
+const rolesDe = (base) => Object.fromEntries(Object.entries(SUFIJOS).map(([k, s]) => [k, `${base}_${s}`]));
+
+// Borra los roles de una base (ya borrada o a punto de borrarse). Sin objetos fuera de su base, DROP ROLE basta.
+async function borrarRoles(base) {
+  const roles = Object.values(rolesDe(base));
+  await valor('postgres', roles.map((r) => `DROP ROLE IF EXISTS ${r};`).join('\n'));
 }
 
 // sql/init.sql de la rama sin los CREATE ROLE (globales; fallarían en la segunda base) ni los \getenv de sus contraseñas.
@@ -233,7 +255,10 @@ const nombreBase = (b) => {
 /**
  * Crea una base t_<nombre>_<hex> con sql/init.sql y las migraciones indicadas ('todas' por defecto, [] ninguna, o una
  * lista: ['001-adjuntos', '004'] ...), registradas en mail.schema_migrations como hace scripts/migrate.ps1.
- * Devuelve { base, url (mail_app), urlLector, urlSuperusuario, sql(), valor(), borrar() }; String(db) es la url.
+ * Crea también sus roles <base>_app, <base>_reader y <base>_n8n (ver SUFIJOS), que borrarBase elimina.
+ * opciones: migraciones, pidDueno (proceso del que depende la vida de la base; por defecto este), semilla, log.
+ * Devuelve { base, roles, url (<base>_app), urlLector, urlN8n, sql(), valor(), filas(), borrar() }; String(db) es la url.
+ * En sql/valor/filas, 'mail_app' y 'mail_reader' se traducen a los roles de la base; sin usuario, superusuario.
  * Las url usan el host "postgres" de mailhub-pruebas-net (para n8n u otros contenedores de la red).
  */
 async function crearBase(nombre = 'prueba', opciones = {}) {
@@ -246,14 +271,22 @@ async function crearBase(nombre = 'prueba', opciones = {}) {
   const init = initSinRoles();
   const slug = String(nombre).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'prueba';
   const base = `t_${slug}_${crypto.randomBytes(4).toString('hex')}`;
-  const meta = JSON.stringify({ pid: process.pid, agente: process.env.MAILHUB_AGENTE || os.userInfo().username, creada: new Date().toISOString(),
-    nombre: String(nombre).slice(0, 80), rama: RAIZ.split(path.sep).pop() }).replace(/'/g, "''");
+  // pidDueno: el proceso que vive mientras se usa la base (por defecto este); si muere, limpiarHuerfanas la recoge.
+  const meta = JSON.stringify({ pid: Number(opciones.pidDueno) || process.pid, agente: process.env.MAILHUB_AGENTE || os.userInfo().username,
+    creada: new Date().toISOString(), nombre: String(nombre).slice(0, 80), rama: RAIZ.split(path.sep).pop() }).replace(/'/g, "''");
+  const roles = rolesDe(base);
+  const claves = Object.fromEntries(Object.values(roles).map((r) => [r, crypto.randomBytes(18).toString('base64url')]));
+  // La base antes que sus roles: limpiarHuerfanas solo borra roles cuya base ya no existe.
   await valor('postgres', `CREATE DATABASE ${base};`);
   try {
-    // Permisos por base: nadie más que los dos roles de la aplicación (y el superusuario) se conecta a ella.
+    // Permisos por base: solo sus tres roles (y el superusuario) se conectan a ella; ni PUBLIC ni mail_app/mail_reader.
     await valor('postgres', `COMMENT ON DATABASE ${base} IS '${meta}';
+CREATE ROLE ${roles.n8n} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '${claves[roles.n8n]}';
+CREATE ROLE ${roles.mail_app} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT PASSWORD '${claves[roles.mail_app]}' IN ROLE mail_app;
+CREATE ROLE ${roles.mail_reader} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION INHERIT PASSWORD '${claves[roles.mail_reader]}' IN ROLE mail_reader;
+ALTER DATABASE ${base} OWNER TO ${roles.n8n};
 REVOKE ALL ON DATABASE ${base} FROM PUBLIC;
-GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO mail_app, mail_reader;`);
+GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO ${roles.mail_app}, ${roles.mail_reader};`);
     let r = await psql(base, init);
     if (!r.ok) throw new Error(`sql/init.sql: ${r.err}`);
     if (migraciones.length) {
@@ -269,27 +302,32 @@ GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO mail_app, mail_reader;`);
     throw e;
   }
   log(`base ${base} creada con init.sql${migraciones.length ? ` y ${migraciones.length} migraciones` : ''} en ${((Date.now() - t) / 1000).toFixed(1)} s`);
-  const url = (u) => `postgresql://${u}:${CLAVE[u]}@postgres:5432/${base}`;
+  const url = (rol) => `postgresql://${rol}:${claves[rol]}@postgres:5432/${base}`;
+  // 'mail_app' y 'mail_reader' (los nombres que usan las pruebas) se traducen a los roles de esta base.
+  const rol = (u) => (u === 'mail_app' || u === 'mail_reader' ? roles[u] : u);
   return {
     base, migraciones, ms: Date.now() - t,
-    url: url('mail_app'), urlLector: url('mail_reader'), urlSuperusuario: url(SUPERUSUARIO),
-    sql: (texto, usuario) => psql(base, texto, { usuario }),
-    valor: (texto, usuario) => valor(base, texto, usuario),
-    filas: async (texto, usuario) => JSON.parse(await valor(base, `SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, usuario)),
+    // { mail_app: { usuario, clave }, mail_reader: {...}, n8n: {...} } para credenciales y conexiones propias.
+    roles: Object.fromEntries(Object.entries(roles).map(([k, r]) => [k, { usuario: r, clave: claves[r] }])),
+    url: url(roles.mail_app), urlLector: url(roles.mail_reader), urlN8n: url(roles.n8n),
+    sql: (texto, usuario) => psql(base, texto, { usuario: rol(usuario) }),
+    valor: (texto, usuario) => valor(base, texto, rol(usuario)),
+    filas: async (texto, usuario) => JSON.parse(await valor(base, `SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, rol(usuario))),
     borrar: () => borrarBase(base),
     toString() { return this.url; },
   };
 }
 
-/** Borra una base de prueba (acepta el objeto de crearBase, su nombre o su url). Cierra sus conexiones. */
+/** Borra una base de prueba y sus roles (acepta el objeto de crearBase, su nombre o su url). Cierra sus conexiones. */
 async function borrarBase(b) {
   const base = nombreBase(b);
   await valor('postgres', `DROP DATABASE IF EXISTS ${base} WITH (FORCE);`);
+  await borrarRoles(base);
   return base;
 }
 
 /**
- * Restos de pruebas que murieron sin limpiar: bases t_* y n8n de prueba cuyo proceso ya no existe (y con más de
+ * Restos de pruebas que murieron sin limpiar: bases t_* (con sus roles) y n8n de prueba cuyo proceso ya no existe (y con más de
  * edadMinMs, 10 min por defecto, por si el PID es de un proceso intermedio).
  */
 async function limpiarHuerfanas({ edadMinMs = 10 * 60000, log = () => {} } = {}) {
@@ -303,6 +341,12 @@ async function limpiarHuerfanas({ edadMinMs = 10 * 60000, log = () => {} } = {})
     if (!turnos.pidVivo(Number(meta.pid)) && Date.now() - Date.parse(meta.creada) > edadMinMs) {
       await borrarBase(base).then(() => borradas.push(base), () => {});
     }
+  }
+  // Roles de bases que ya no existen (una prueba murió entre borrar su base y sus roles).
+  const huerfanos = await psql('postgres', `SELECT r.rolname FROM pg_roles r WHERE r.rolname ~ '^t_[a-z0-9_]+_(app|reader|n8n)$'
+  AND NOT EXISTS (SELECT FROM pg_database d WHERE d.datname = regexp_replace(r.rolname, '_(app|reader|n8n)$', ''));`);
+  for (const r of huerfanos.ok ? huerfanos.out.split('\n').filter(Boolean) : []) {
+    if ((await psql('postgres', `DROP ROLE IF EXISTS ${r};`)).ok) borradas.push(r);
   }
   const n8n = await docker(['ps', '-a', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}}|{{.Label "mailhub.pruebas.pid"}}|{{.Label "mailhub.pruebas.creado"}}']);
   for (const l of n8n.out.split('\n').filter(Boolean)) {
@@ -325,14 +369,17 @@ const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').the
 /**
  * Arranca un n8n para una base de prueba, tras esperar turno (máximo 3 en la máquina). Unido a mailhub-pruebas-net
  * (llega a postgres, clamav-rest y tika por esos nombres), sin puertos publicados, con workflows/ de la rama actual en
- * /import/workflows y las credenciales fijas de mail_app y mail_reader apuntando a su base.
- * opciones: base (obligatoria), workflows (archivos a importar), publicar (ids), servicios (por defecto ['postgres']),
+ * /import/workflows. n8n guarda lo suyo con <base>_n8n (dueño de la base, sin superusuario) y las credenciales fijas
+ * mailhubPgApp0001 y mailhubPgRead001 usan <base>_app y <base>_reader (miembros de mail_app y mail_reader).
+ * opciones: base (obligatoria: el objeto de crearBase), workflows (archivos a importar), publicar (ids), servicios (por defecto ['postgres']),
  * credenciales (true), env (variables extra), memoria ('1536m'), agente, log.
  * Devuelve { contenedor, base, exec(), copiar(), importarWorkflow(), ejecutarWorkflow(), parar() }. Llama a parar() en
  * un finally: borra el contenedor con docker rm -f -v (también sus volúmenes anónimos) y libera el turno.
  */
 async function arrancarN8n(opciones = {}) {
   const base = nombreBase(opciones.base);
+  const roles = opciones.base?.roles;
+  if (!roles) throw new Error('arrancarN8n necesita el objeto que devuelve crearBase (con sus roles), no solo el nombre de la base');
   const log = opciones.log || (() => {});
   await asegurarEntorno({ servicios: opciones.servicios || ['postgres'], log, semilla: opciones.semilla });
   await limpiarHuerfanas({ log }).catch(() => {});
@@ -378,7 +425,7 @@ async function arrancarN8n(opciones = {}) {
     const t = Date.now();
     const env = {
       DB_TYPE: 'postgresdb', DB_POSTGRESDB_HOST: 'postgres', DB_POSTGRESDB_PORT: '5432', DB_POSTGRESDB_DATABASE: base,
-      DB_POSTGRESDB_USER: SUPERUSUARIO, DB_POSTGRESDB_PASSWORD: CLAVE.prueba, N8N_ENCRYPTION_KEY: '0'.repeat(32),
+      DB_POSTGRESDB_USER: roles.n8n.usuario, DB_POSTGRESDB_PASSWORD: roles.n8n.clave, N8N_ENCRYPTION_KEY: '0'.repeat(32),
       GENERIC_TIMEZONE: 'America/Bogota', TZ: 'America/Bogota', N8N_DIAGNOSTICS_ENABLED: 'false',
       N8N_VERSION_NOTIFICATIONS_ENABLED: 'false', N8N_PERSONALIZATION_ENABLED: 'false', N8N_HIRING_BANNER_ENABLED: 'false',
       EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'none', EXECUTIONS_DATA_PRUNE: 'true', ...(opciones.env || {}),
@@ -403,7 +450,7 @@ async function arrancarN8n(opciones = {}) {
     if (opciones.credenciales !== false) {
       const local = path.join(tmp, 'credenciales.json');
       fs.writeFileSync(local, JSON.stringify(CREDENCIALES.map((c) => ({ id: c.id, name: c.name, type: 'postgres',
-        data: { host: 'postgres', port: 5432, database: base, user: c.user, password: CLAVE[c.user], ssl: 'disable' } }))));
+        data: { host: 'postgres', port: 5432, database: base, user: roles[c.rol].usuario, password: roles[c.rol].clave, ssl: 'disable' } }))));
       await copiar(local, '/tmp/credenciales-prueba.json');
       fs.rmSync(local, { force: true });
       const r = await exec(['n8n', 'import:credentials', '--input=/tmp/credenciales-prueba.json'], { tiempo: 120000 });
@@ -427,6 +474,18 @@ async function arrancarN8n(opciones = {}) {
   };
 }
 
+/** Pruebas en marcha de otros procesos: n8n de prueba y bases t_* cuyo PID dueño sigue vivo. */
+async function usuariosActivos() {
+  const n8n = (await docker(['ps', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}} {{.Label "mailhub.pruebas.pid"}}'])).out
+    .split('\n').filter(Boolean).filter((l) => { const pid = Number(l.split(' ')[1]); return pid !== process.pid && turnos.pidVivo(pid); })
+    .map((l) => l.split(' ')[0]);
+  const b = await psql('postgres', "SELECT datname || '|' || coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname LIKE 't\\_%';");
+  const bases = (b.ok ? b.out.split('\n').filter(Boolean) : []).filter((l) => {
+    try { const pid = Number(JSON.parse(l.slice(l.indexOf('|') + 1)).pid); return pid !== process.pid && turnos.pidVivo(pid); } catch { return false; }
+  }).map((l) => l.split('|')[0]);
+  return [...n8n, ...bases];
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------------------------------------------
@@ -438,7 +497,14 @@ async function cli([orden, ...resto]) {
     const r = await asegurarEntorno({ servicios, log });
     log(r.levantado ? 'entorno levantado' : 'entorno ya estaba sano');
   } else if (orden === 'recrear') {
-    // Aplica la copia de esta rama (compose y .conf) y deja que compose recree lo que haya cambiado.
+    // Aplica la copia de esta rama (compose y .conf) y deja que compose recree lo que haya cambiado. Antes espera
+    // (hasta 30 min) a que no haya pruebas en marcha: recrear el Postgres cortaría sus conexiones.
+    const t = Date.now();
+    for (let activos = await usuariosActivos(); activos.length; activos = await usuariosActivos()) {
+      if (Date.now() - t > 30 * 60000) throw new Error(`recrear: sigue habiendo pruebas en marcha tras 30 min (${activos.join(', ')}); no se recrea nada`);
+      log(`esperando a que terminen las pruebas en marcha: ${activos.join(', ')}`);
+      await dormir(15000);
+    }
     await turnos.conCandado(path.join(dirTurnos(), 'entorno.lock'), async () => {
       prepararDirEntorno(true, log);
       const grupos = normalizarGrupos(servicios);
@@ -471,7 +537,7 @@ async function cli([orden, ...resto]) {
 }
 
 module.exports = {
-  asegurarEntorno, crearBase, borrarBase, arrancarN8n, limpiarHuerfanas, imagenPostgres, estadoContenedores,
+  asegurarEntorno, crearBase, borrarBase, arrancarN8n, limpiarHuerfanas, imagenPostgres, estadoContenedores, usuariosActivos,
   PROYECTO, RED, contenedor, DIR_ENTORNO, VOLUMEN_FIRMAS,
 };
 

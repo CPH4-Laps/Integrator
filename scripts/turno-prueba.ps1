@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   Como mucho 3 pruebas con n8n a la vez en toda la maquina: candados C:\Code\Davi\turnos-prueba\slot-1..3.txt con el
-  agente, el PID y la hora (tests/lib/turnos.js). Un candado de mas de 45 minutos o con el PID muerto se reclama.
+  agente, el PID y la hora (tests/lib/turnos.js). Un candado de este envoltorio se reclama si pasa de 45 minutos o
+  su PID murio; uno escrito a mano, solo por antiguedad. Funciona tambien con la salida redirigida (2>&1, *>).
   Sirve para envolver las pruebas actuales sin cambiarlas. El turno se libera aunque el comando falle o se
   interrumpa con Ctrl+C, y el script devuelve el codigo de salida del comando. Si el comando pide turno por su
   cuenta (tests/lib/entorno-compartido.js), reutiliza este en lugar de pedir otro.
@@ -39,6 +40,7 @@ $Comando = @()
 if ($i -lt $args.Count) { $Comando = @($args[$i..($args.Count - 1)] | ForEach-Object { [string]$_ }) }
 
 if ($Estado) {
+    $ErrorActionPreference = 'Continue'
     & node $turnos estado
     exit $LASTEXITCODE
 }
@@ -51,5 +53,15 @@ $nodeArgs = @($turnos, 'ejecutar')
 if ($Agente) { $nodeArgs += @('--agente', $Agente) }
 $nodeArgs += '--'
 $nodeArgs += $Comando
-& node @nodeArgs
-exit $LASTEXITCODE
+# turnos.js toma el turno, ejecuta el comando y libera el turno en su propio finally (tambien con Ctrl+C). Con la salida
+# redirigida (2>&1, *>, consola de un agente), PowerShell 5.1 convierte cada linea de stderr de node en un error: con
+# 'Stop' abortaria el script en la primera ("turno: slot-1.txt tras ...") sin ejecutar el comando.
+$codigo = 1
+try {
+    $ErrorActionPreference = 'Continue'
+    & node @nodeArgs
+    $codigo = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = 'Stop'
+}
+exit $codigo
