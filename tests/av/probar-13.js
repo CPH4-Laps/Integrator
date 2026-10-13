@@ -150,13 +150,19 @@ const pasos = {
     const cron = nodo('Cada 15 minutos')?.parameters?.rule?.interval?.[0];
     ok(W.id === ID.w13 && cron?.field === 'minutes' && cron?.minutesInterval === 15 && nodo('Ejecutar ahora')?.type === 'n8n-nodes-base.manualTrigger',
       `${ID.w13}: schedule cada 15 min y Ejecutar ahora`, JSON.stringify(cron));
-    const cfg = nodo('Config').parameters.jsCode;
-    ok(/lease: 'orquestador_lotes'/.test(cfg) && /lease_min: 20,/.test(cfg) && /presupuesto_min: 12,/.test(cfg)
-      && /\{ fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 \},\s*\{ fase: '10', workflow: 'mhExtraerConte10', desde: 'clean', hacia: 'extracting', excluir_motivo: 'pending_ocr', lote: 50, max: 50 \},\s*\]/.test(cfg),
-    'Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200 y despues fase 10 con 50 documentos (plan, seccion 8.1)');
+    const cfg = new Function(nodo('Config').parameters.jsCode)()[0].json;
+    const fc = (f) => cfg.fases.find((x) => x.fase === f) ?? {};
+    const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    ok(cfg.lease === 'orquestador_lotes' && cfg.lease_min === 20 && cfg.presupuesto_min === 12
+      && igual(cfg.fases.map((x) => x.fase), ['09', '10', '10b', '10c'])
+      && igual(fc('09'), { fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 })
+      && fc('10').lote === 50 && fc('10').max === 50 && !fc('10').modo
+      && igual([fc('10b').modo, fc('10b').lote, fc('10b').max, fc('10c').modo, fc('10c').lote, fc('10c').max], ['ocr', 5, 15, 'vision', 5, 15]),
+    'Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200, fase 10 con 50 documentos y despues 10b (OCR) y 10c (vision) con rondas de 5 hasta 15 (plan, seccion 8.1; #554)');
     const contar = nodo('Contar trabajo').parameters.query;
-    ok(/a\.status_reason IS DISTINCT FROM f\.fase->>'excluir_motivo'/.test(contar) && /f\.fase->>'excluir_motivo' IS NULL/.test(contar),
-      'Contar trabajo cuenta como claim_extraction (006): clean sin pending_ocr, y como antes en 09');
+    ok(/= ANY \(m\.excluir\)/.test(contar) && /f\.fase->'solo_motivo' IS NULL/.test(contar) && /to_regprocedure/.test(contar) && /AS gpu_ocupada/.test(contar)
+      && igual(fc('10').excluir_motivo, ['pending_ocr', 'pending_vision', 'ocr_en_curso', 'vision_en_curso']),
+    'Contar trabajo cuenta como cada claim: 10 sin las colas de OCR y vision (claim_extraction, 017), 10b y 10c con su motivo, gpu_ocupada y no_instalado; 09 como antes (#554)');
     ok(/'alertado' in j/.test(nodo('Tras la fase').parameters.jsCode) && /tika_no_disponible/.test(nodo('Decidir').parameters.jsCode),
       'Tras la fase reconoce la salida de 10 sin Tika (Avisar sin Tika) y Decidir para la fase como tika_no_disponible');
     const fase = nodo('Ejecutar fase');
