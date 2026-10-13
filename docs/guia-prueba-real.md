@@ -312,7 +312,7 @@ Las reglas de ejemplo de `03 Reglas`, por orden (gana la primera que coincide):
 | `marcados-por-usuario` | Destacado en Gmail (`STARRED`) o con bandera en Outlook | **Ninguna**: el resto de reglas no lo ve, **tampoco `banco-sospechoso`**: un destacado que imita a un banco no recibe alerta |
 | `banco-sospechoso` | No es de un dominio de la lista de bancos, pero lo imita: la marca en el dominio o en el nombre visible, 1–2 letras de diferencia, tildes o eñes (`bancofictício`), letras de otros alfabetos (cirílico, griego), dígitos por letras, punycode (`xn--`) o un remitente vacío, sin `@` o mal formado que cita al banco | Etiqueta `sospechoso-banco` y alerta (nunca `banco`) |
 | `seguridad-cuentas` | Códigos de verificación, inicios de sesión, cambios de contraseña, 2FA | Etiqueta `seguridad` y alerta (sin el código: ver abajo) |
-| `banco` | Dominio o subdominio **exacto** de un banco de `config/reglas-correo.json`, comparado en ASCII (minúsculas y sin punto final). Un dominio con tildes, eñes, letras de otros alfabetos o etiquetas `xn--` **nunca** lo es | Etiqueta `banco` (sin archivar hasta verificar la autenticación del remitente) |
+| `banco` | Dominio o subdominio **exacto** de un banco de `config/reglas-correo.json`, comparado en ASCII (minúsculas y sin punto final). Un dominio con tildes, eñes, letras de otros alfabetos o etiquetas `xn--` **nunca** lo es. Los de estado `probable` (`colpatria.com`, `fundaciongruposocial.co`, `nequi.com`) no cuentan ni como banco ni como sospechoso hasta confirmarlos con la cuenta real | Etiqueta `banco` (sin archivar hasta verificar la autenticación del remitente) |
 | `facturas` | Asunto con «factura», «invoice» o «cuenta de cobro» | Etiqueta local `factura`, alerta, `IMPORTANT` en Gmail y categoría `Facturas` en Outlook |
 | `reenvio-ejemplo` | Remitente `@banco.example.test` | Etiqueta `reenviado` y alerta. **No reenvía**: `forward_to` está vacío (D35) |
 | `banco-posible` | Remitente con aspecto bancario (banco, bank, cooperativa, tarjeta…) y asunto de extracto, pago o transferencia, fuera de la lista | Etiqueta `banco-posible` y alerta para que añadas el dominio |
@@ -376,6 +376,30 @@ Si tu `03` es anterior a #677, aplícalo desde la interfaz de n8n (<http://local
 7. **Comprueba** con los correos que vayan llegando: R-1 (etiquetas `banco`, `promocion`, `candidato-papelera`…), R-2 (alertas `banco-sospechoso`, `seguridad-cuentas`, `banco-posible`) y R-3 (solo `add_labels`; ningún `mark_read`, `archive` ni `forward` de las reglas nuevas).
 
 Para volver atrás, importa en la interfaz el archivo del paso 1 o repite el paso 3 con él.
+
+Desde #670, el nodo `Guardar resultado` del `03` de `develop` llama a `mail.apply_rules_guarded`: aplica antes la migración 025 con `.\scripts\migrate.ps1` (sección 4.2.2). Sin ella, el `03` falla en cada correo.
+
+#### 4.2.2 Simulacro, límite y freno de las reglas (#670)
+
+La migración 025 crea el ajuste `rules_mode` de `mail.settings` (`activo` por defecto) y el registro `mail.rule_log`, donde `03` anota cada correo: regla, etiquetas, reglas de las alertas (sin su texto) y acciones.
+
+| Modo | Qué hace `03` |
+| --- | --- |
+| `simulacro` (hasta `rules_simulation_until`) | Solo anota lo que haría: **ni etiquetas, ni alertas, ni acciones** en el buzón. Al vencer pasa solo a `activo` |
+| `pausado` | Lo mismo, hasta que lo reactives. Lo pone el freno |
+| `activo` | Aplica las reglas. Como mucho **50 correos con acciones** en el buzón por ejecución de `03`: al resto se le ponen las etiquetas y las alertas, sin acciones (`limite` en el registro) |
+
+**Freno automático** (solo en `activo`): si una cuenta supera **300 acciones de reglas en 24 h**, o una regla tiene acciones en **más del 50 % de un lote de más de 20 correos**, las reglas pasan a `pausado` con **una** alerta `freno_reglas` que dice el motivo. El correo que lo dispara tampoco se aplica. n8n solo puede pausar: reactivar es cosa tuya.
+
+```powershell
+.\scripts\reglas-modo.ps1                          # estado
+.\scripts\reglas-modo.ps1 -Simulacro               # simulacro de 7 días desde ahora (-Dias N o -Hasta '2026-10-20 23:59')
+.\scripts\reglas-modo.ps1 -Informe                 # por regla, cuenta y modo, dominios de remitente y lo que habría frenado
+.\scripts\reglas-modo.ps1 -Pausar                  # sin confirmación
+.\scripts\reglas-modo.ps1 -Activar                 # pide escribir ACTIVAR; lo anotado en simulacro o pausa no se aplica
+```
+
+El informe no muestra asuntos ni cuerpos. Para deshacer la 025: `sql/deshacer/025-simulacro-reglas.sql`, a mano y como superusuario, **después** de volver a poner `mail.apply_rule_result` en `Guardar resultado` y publicar `03`.
 
 ### 4.3 Reenvíos (desactivados por defecto; M365 nunca reenvía)
 
