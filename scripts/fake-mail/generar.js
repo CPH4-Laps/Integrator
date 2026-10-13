@@ -569,7 +569,7 @@ function workflow92(items) {
         position: [220, 0],
         parameters: {
           operation: 'executeQuery',
-          query: `INSERT INTO mail.accounts (provider, address, kind, enabled)\nVALUES ${cuentas}\n`
+          query: `INSERT INTO mail.accounts (provider, address, kind, enabled)\nVALUES ${cuentas}\n` // nosemgrep: mailhub.sql-concatenado -- cuentas sale de la lista fija de cuentas fake del generador, no de datos externos
             + 'ON CONFLICT (provider, address) DO UPDATE SET kind = EXCLUDED.kind, enabled = false\n'
             + 'RETURNING provider, address, kind, enabled;',
           options: { queryBatching: 'single' },
