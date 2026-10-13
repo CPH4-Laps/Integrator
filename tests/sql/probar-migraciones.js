@@ -36,9 +36,10 @@ function docker(args, opciones = {}) {
   return spawnSync('docker', args, { encoding: 'utf8', ...opciones });
 }
 
-// El contenedor de base-prueba.js tiene PGUSER y PGDATABASE de la base de la prueba.
-const argsPsql = (tuplas) => ['exec', '-i', pg.contenedor, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1',
-  ...(tuplas ? ['-At'] : []), '-f', '-'];
+// El contenedor de base-prueba.js tiene PGUSER y PGDATABASE de la base de la prueba. UTF8 como en base-prueba.js:
+// la suite compara mensajes con acentos.
+const argsPsql = (tuplas) => ['exec', '-i', '-e', 'PGCLIENTENCODING=UTF8', pg.contenedor, 'psql', '-X', '-q',
+  '-v', 'ON_ERROR_STOP=1', ...(tuplas ? ['-At'] : []), '-f', '-'];
 const conRol = (sql, rol) => (rol ? `SET ROLE ${pg.rolDe(rol)};\n` : '') + sql;
 
 function psql(sql, rol) {
@@ -86,8 +87,8 @@ async function retirar() {
   pg = null;
 }
 
-async function arrancar() {
-  pg = await P.prepararBase('migraciones');
+async function arrancar(nombre = 'migraciones') {
+  pg = await P.prepararBase(nombre);
   console.log(pg.descripcion);
 }
 
@@ -425,7 +426,7 @@ async function main() {
 
   console.log('\n## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)');
   await retirar();
-  await arrancar();
+  await arrancar('migraciones-nueva');
   const copiasNueva = path.join(TMP, 'backups-nueva');
   const anteriores = path.join(TMP, 'antes-de-007');
   fs.mkdirSync(anteriores);
@@ -476,7 +477,9 @@ main()
   .finally(async () => {
     await retirar();
     const quedan = retirados.flatMap((r) => r.quedan);
-    ok(quedan.length === 0, `sin restos de la prueba: ${retirados.length} bases (${retirados.map((r) => r.base).join(', ')}) con su contenedor, `
+    // Sin ninguna base retirada (la prueba no llegó a arrancar), «sin restos» no demuestra nada.
+    ok(retirados.length > 0 && quedan.length === 0,
+      `sin restos de la prueba: ${retirados.length} bases (${retirados.map((r) => r.base).join(', ')}) con su contenedor, `
       + 'volúmenes, bases y roles retirados', `quedan: ${quedan.join(', ')}`);
     fs.rmSync(TMP, { recursive: true, force: true });
     console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
