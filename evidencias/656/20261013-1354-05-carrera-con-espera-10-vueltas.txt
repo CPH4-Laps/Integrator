@@ -1,0 +1,21 @@
+# #656 tras el arreglo: node evidencias\656\20261013-1205-01-medir-carrera-publicacion.js.txt 10 --esperar (rama a6c9695), entorno compartido con turno
+turno: slot-3.txt tras 0.0 s
+[18:45:34] base t_dev_656_carrera_f2b3efad creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 6.5 s
+[18:46:02] n8n de prueba mailhub-pruebas-n8n-50e710bb listo en 27.5 s, respondio en 19.2 s (slot-3.txt heredado)
+{"vuelta":1,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"8.0","s_desde_publicar":"30.4","error":null,"demo":4}
+{"vuelta":2,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"7.1","s_desde_publicar":"28.6","error":null,"demo":4}
+{"vuelta":3,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"5.4","s_desde_publicar":"31.2","error":null,"demo":4}
+{"vuelta":4,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"4.5","s_desde_publicar":"26.5","error":null,"demo":4}
+{"vuelta":5,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"4.4","s_desde_publicar":"28.8","error":null,"demo":4}
+{"vuelta":6,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"4.5","s_desde_publicar":"27.7","error":null,"demo":4}
+{"vuelta":7,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"2.3","s_desde_publicar":"21.3","error":null,"demo":4}
+{"vuelta":8,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"4.9","s_desde_publicar":"31.2","error":null,"demo":4}
+{"vuelta":9,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"9.9","s_desde_publicar":"28.8","error":null,"demo":4}
+{"vuelta":10,"publicados_con_fila_antes_de_ejecutar":"2/2","espera_s":"1.5","s_desde_publicar":"22.1","error":null,"demo":4}
+
+Con esperarPublicacion: 10 vueltas, 0 con error (0 con 02 o 03 aun sin fila al ejecutar 90)
+[18:54:03] n8n de prueba parado: true
+[18:54:04] base borrada: true
+
+Resultado: ok
+turno: slot-3.txt liberado (516.8 s)
