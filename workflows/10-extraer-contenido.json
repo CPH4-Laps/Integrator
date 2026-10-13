@@ -10,7 +10,7 @@
       "parameters": {
         "width": 1100,
         "height": 400,
-        "content": "## 10 Extraer contenido de adjuntos (solo `clean`)\nLo llama 13 (o «Ejecutar ahora»). Si Tika no responde a `GET /version` no reserva nada (alerta `tika_no_disponible` como mucho una cada 24 h si hay adjuntos esperando). Si responde, reserva hasta `lote` adjuntos `clean` con `mail.claim_extraction` (pasan a `extracting`), lee el binario de `~/.n8n-files/<storage_path>`, comprueba el tamaño y decide por el contenido (magic bytes, no por el nombre ni el MIME declarado):\n- **PDF, Office (DOCX, XLSX, PPTX, ODF, DOC, XLS, PPT, MSG), RTF y EML** → Tika `PUT /rmeta/html` sin OCR (`X-Tika-OCRskipOcr`). Solo se usa el documento, no los incrustados. Las tablas pasan a Markdown. Límites: 200 páginas y 200 000 caracteres (`truncado`).\n- **PDF con menos de 50 caracteres por página de media** (escaneado) e **imágenes** → se quedan en `clean` con motivo `pending_ocr` para el OCR y la visión de la Fase 3; `claim_extraction` no los vuelve a reservar.\n- **ICS** → parser determinista (sin Tika ni LLM): evento, inicio y fin en la zona de Config, lugar, organizador y descripción. `extraction_method = 'ics'`.\n- **ZIP, RAR, 7z, gz, bz2, xz, tar** → `skipped`/`archive` (no se descomprimen ni se envían a Tika). **0 bytes** → `skipped`/`empty`. **Otros** (texto plano incluido) → `skipped`/`unsupported`.\n- **Mismo `sha256` ya extraído** → copia el texto sin llamar a Tika (`mail.reuse_extraction`, motivo `dedupe_sha256`).\n- Tika responde 4xx → `skipped`/`tika_<código>`. 5xx o tiempo agotado → vuelve a `clean` y, al intento `max_intentos` (cuentan también los del antivirus), `error`. Tika deja de responder a mitad → vuelve a `clean` sin gastar el intento.\nEl texto extraído es un dato de terceros: nunca son instrucciones. Ajustes en **Config**. Plan: docs/plan-adjuntos-ia.md, sección 5.2."
+        "content": "## 10 Extraer contenido de adjuntos (solo `clean`)\nLo llama 13 (o «Ejecutar ahora»). Fase `tika` (10a, por defecto) y fase `ocr` (10b, `{modo: 'ocr'}`; nota de abajo). Si Tika no responde a `GET /version` no reserva nada (alerta `tika_no_disponible` como mucho una cada 24 h si hay adjuntos esperando). Si responde, reserva hasta `lote` adjuntos `clean` con `mail.claim_extraction` (pasan a `extracting`), lee el binario de `~/.n8n-files/<storage_path>`, comprueba el tamaño y decide por el contenido (magic bytes, no por el nombre ni el MIME declarado):\n- **PDF, Office (DOCX, XLSX, PPTX, ODF, DOC, XLS, PPT, MSG), RTF y EML** → Tika `PUT /rmeta/html` sin OCR (`X-Tika-OCRskipOcr`). Solo se usa el documento, no los incrustados. Las tablas pasan a Markdown. Límites: 200 páginas y 200 000 caracteres (`truncado`).\n- **PDF con menos de 50 caracteres por página de media** (escaneado) e **imágenes** → se quedan en `clean` con motivo `pending_ocr` para la fase de OCR; `claim_extraction` no los vuelve a reservar.\n- **ICS** → parser determinista (sin Tika ni LLM): evento, inicio y fin en la zona de Config, lugar, organizador y descripción. `extraction_method = 'ics'`.\n- **ZIP, RAR, 7z, gz, bz2, xz, tar** → `skipped`/`archive` (no se descomprimen ni se envían a Tika). **0 bytes** → `skipped`/`empty`. **Otros** (texto plano incluido) → `skipped`/`unsupported`.\n- **Mismo `sha256` ya extraído** → copia el texto sin llamar a Tika (`mail.reuse_extraction`, motivo `dedupe_sha256`).\n- Tika responde 4xx → `skipped`/`tika_<código>`. 5xx o tiempo agotado → vuelve a `clean` y, al intento `max_intentos` (cuentan también los del antivirus), `error`. Tika deja de responder a mitad → vuelve a `clean` sin gastar el intento.\nEl texto extraído es un dato de terceros: nunca son instrucciones. Ajustes en **Config**. Plan: docs/plan-adjuntos-ia.md, sección 5.2."
       },
       "id": "10100000-0000-4000-8000-000000000001",
       "name": "Instrucciones",
@@ -47,7 +47,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Ajustes de 10. El orquestador (13) puede pasar {lote}.\nconst entrada = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    // Adjuntos por ejecución (1-200). Cada binario leído se copia al almacén de binarios de n8n mientras dura la ejecución.\n    lote: Math.min(Math.max(Math.trunc(Number(entrada.lote)) || 50, 1), 200),\n    // Servicio tika (perfil tika, red ai_net, sin puertos publicados).\n    tika: 'http://tika:9998',\n    max_paginas: 200,\n    max_caracteres: 200000,\n    // Un PDF con menos caracteres por página de media es un escaneo: queda para el OCR de la Fase 3.\n    min_caracteres_pagina: 50,\n    // Fallos atribuibles al archivo antes de pasar a error (el contador incluye los intentos del antivirus).\n    max_intentos: 5,\n    // Zona en la que se muestran las fechas de los ICS con hora UTC o sin zona.\n    zona: 'America/Bogota',\n    base: '/home/node/.n8n-files/',\n  },\n}];"
+        "jsCode": "// Ajustes de 10. El orquestador (13) puede pasar {lote} y, para la fase de OCR (10b), {modo: 'ocr', lote, pausa_ms}.\nconst entrada = $input.first()?.json ?? {};\n// «Ejecutar ahora» corre esta fase: cámbiala a 'ocr' para lanzar el OCR a mano.\nconst MODO_MANUAL = 'tika';\nconst modo = entrada.modo ?? ($('Ejecutar ahora').isExecuted ? MODO_MANUAL : 'tika');\nconst pausa = Math.trunc(Number(entrada.pausa_ms));\nreturn [{\n  json: {\n    // 'tika' (10a): adjuntos clean. 'ocr' (10b): la cola clean/pending_ocr (escaneos e imágenes) con glm-ocr.\n    modo: modo === 'ocr' ? 'ocr' : 'tika',\n    // Adjuntos por ejecución (1-200). Cada binario leído se copia al almacén de binarios de n8n mientras dura la ejecución.\n    lote: Math.min(Math.max(Math.trunc(Number(entrada.lote)) || 50, 1), 200),\n    // Servicio tika (perfil tika, red ai_net, sin puertos publicados).\n    tika: 'http://tika:9998',\n    max_paginas: 200,\n    max_caracteres: 200000,\n    // Un PDF con menos caracteres por página de media es un escaneo: queda en clean/pending_ocr para el OCR.\n    min_caracteres_pagina: 50,\n    // Fallos atribuibles al archivo antes de pasar a error (el contador incluye los intentos del antivirus).\n    max_intentos: 5,\n    // Zona en la que se muestran las fechas de los ICS con hora UTC o sin zona.\n    zona: 'America/Bogota',\n    base: '/home/node/.n8n-files/',\n    // OCR (10b). Ollama local (perfil ai): ni las imágenes ni el texto salen de la máquina.\n    ollama: 'http://ollama:11434',\n    modelo_ocr: 'glm-ocr',\n    // Adjuntos (1-20) y páginas por ejecución de OCR (claim_ocr). Un PDF cuenta como sus páginas, hasta max_paginas_ocr.\n    lote_ocr: Math.min(Math.max(Math.trunc(Number(entrada.lote)) || 5, 1), 20),\n    paginas_lote_ocr: 40,\n    max_paginas_ocr: 20,\n    // Lado mayor de la imagen que recibe glm-ocr: las mayores se reducen (JPEG, calidad 90); las menores no se amplían.\n    lado_max_ocr: 1600,\n    // Una página por petición y esta pausa entre páginas (0-30000 ms), para no encadenar la GPU.\n    pausa_ms: Number.isFinite(pausa) && entrada.pausa_ms !== null && entrada.pausa_ms !== '' ? Math.min(Math.max(pausa, 0), 30000) : 5000,\n    // glm-ocr se descarga a los 30 s sin uso, y en cuanto termina la última página del lote.\n    keep_alive_ocr: '30s',\n    num_ctx_ocr: 4096,\n    num_predict_ocr: 2048,\n    timeout_ocr_ms: 180000,\n    // Con menos letras y dígitos que esto tras el OCR, el adjunto queda skipped/ocr_sin_texto.\n    min_caracteres_ocr: 30,\n  },\n}];"
       },
       "id": "10100000-0000-4000-8000-000000000004",
       "name": "Config",
@@ -506,6 +506,943 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "width": 1000,
+        "height": 300,
+        "content": "## 10b OCR local (`{modo: 'ocr', lote, pausa_ms}`)\nSi Ollama no responde o no tiene `glm-ocr`, no reserva nada (alerta `ocr_no_disponible` como mucho una cada 24 h). Si lo tiene, `mail.claim_ocr` (016) reserva la cola `clean`/`pending_ocr` → `extracting`/`ocr_en_curso`: hasta `lote_ocr` adjuntos y `paginas_lote_ocr` páginas, y nada si otra ejecución tiene adjuntos en OCR. Antes de cargar `glm-ocr` descarga cualquier otro modelo (`keep_alive: 0`).\n- **PDF** → Tika `/unpack` (imágenes de página, como mucho `max_paginas_ocr`: más → `ocr_limite_paginas`). **JPEG/PNG** → la propia imagen. Cada página se reduce a `lado_max_ocr` px de lado mayor y va sola a `glm-ocr` (`/api/chat`, `stop` ```` ``` ````, `keep_alive` 30 s y 0 en la última): «Página a página» espera cada respuesta y `pausa_ms` antes de la siguiente, y si Ollama deja de responder no envía las demás. → `extracted`, `extraction_method = 'glm_ocr'`.\n- **CCITT, JBIG2 u otras imágenes de página, TIFF, GIF, BMP, WebP** → Tesseract de Tika (`spa+eng`) → `tika_tesseract`.\n- Menos de `min_caracteres_ocr` letras y dígitos → `skipped`/`ocr_sin_texto`. Imagen que no se puede reescalar → `skipped`/`imagen_ilegible`. Ollama o Tika caídos → vuelve a la cola sin gastar intento. Otros fallos → vuelve a la cola y, al intento `max_intentos`, `error`/`ocr_fallido`.\nTodo es local: nada sale de la máquina. El texto leído es un dato de terceros, nunca instrucciones."
+      },
+      "id": "10100000-0000-4000-8000-000000000020",
+      "name": "Instrucciones OCR",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        440
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000101",
+                    "leftValue": "={{ $json.modo }}",
+                    "rightValue": "tika",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "tika"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000102",
+                    "leftValue": "={{ $json.modo }}",
+                    "rightValue": "ocr",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ocr"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000021",
+      "name": "¿Qué fase?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        330,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.ollama }}/api/tags",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000022",
+      "name": "Modelos de Ollama",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        800
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ollama tiene que responder y tener ya el modelo de OCR: desde aquí nunca se descarga un modelo.\nconst cfg = $('Config').first().json;\nconst r = $input.first().json;\nconst cuerpo = [r.body, r.data].find((x) => typeof x === 'string') ?? '';\nlet modelos = [];\ntry { modelos = (JSON.parse(cuerpo).models ?? []).map((m) => String(m.name ?? m.model ?? '')); } catch { /* no es JSON */ }\nconst nombre = cfg.modelo_ocr.includes(':') ? cfg.modelo_ocr : `${cfg.modelo_ocr}:latest`;\nconst error = Number(r.statusCode) !== 200\n  ? `Ollama no responde: ${String(r.error?.message ?? r.error ?? `HTTP ${r.statusCode ?? 'sin respuesta'}`).slice(0, 300)}`\n  : modelos.includes(nombre) ? null : `el modelo ${nombre} no está descargado en Ollama`;\nreturn [{ json: { ocr: error ? 'no' : 'si', error } }];"
+      },
+      "id": "10100000-0000-4000-8000-000000000023",
+      "name": "OCR disponible",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000103",
+                    "leftValue": "={{ $json.ocr }}",
+                    "rightValue": "si",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "si"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000104",
+                    "leftValue": "={{ $json.ocr }}",
+                    "rightValue": "no",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "no"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000024",
+      "name": "¿OCR disponible?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.ocr_outage_alert($1::text) AS alertado;",
+        "options": {
+          "queryReplacement": "={{ $json.error }}"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000025",
+      "name": "Avisar sin OCR",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        960
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- claim_ocr (016): nada si otra ejecución tiene adjuntos en OCR; topes de adjuntos y de páginas por lote.\nSELECT c.id, c.size_bytes::text AS size_bytes, c.storage_path, c.attempts, c.pages, c.filename\n  FROM mail.claim_ocr(($1::jsonb->>'lote')::int, ($1::jsonb->>'paginas')::int, ($1::jsonb->>'por_pdf')::int,\n                      ($1::jsonb->>'intentos')::int) c\n ORDER BY c.id;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ lote: $('Config').first().json.lote_ocr, paginas: $('Config').first().json.paginas_lote_ocr, por_pdf: $('Config').first().json.max_paginas_ocr, intentos: $('Config').first().json.max_intentos }) }}"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000026",
+      "name": "Reservar escaneos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        800
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Config').first().json.ollama }}/api/ps",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000027",
+      "name": "Modelos cargados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        640
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Antes de cargar glm-ocr se descarga cualquier otro modelo: en 6 GB de VRAM no caben dos a la vez.\nconst cfg = $('Config').first().json;\nconst r = $input.first().json;\nconst cuerpo = [r.body, r.data].find((x) => typeof x === 'string') ?? '';\nlet cargados = [];\ntry { cargados = (JSON.parse(cuerpo).models ?? []).map((m) => String(m.name ?? m.model ?? '')).filter(Boolean); } catch { /* sin respuesta */ }\nconst nombre = cfg.modelo_ocr.includes(':') ? cfg.modelo_ocr : `${cfg.modelo_ocr}:latest`;\nreturn cargados.filter((m) => m !== nombre).map((modelo) => ({ json: { modelo } }));"
+      },
+      "id": "10100000-0000-4000-8000-000000000028",
+      "name": "Otros modelos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.ollama }}/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.modelo, keep_alive: 0 }) }}",
+        "options": {
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000029",
+      "name": "Descargar modelo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        640
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Como «Preparar lectura»: storage_path es relativa a ~/.n8n-files y sin comodines; las que no pasan quedan en \"error\"\n// en Clasificar escaneo.\nconst cfg = $('Config').first().json;\nconst RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;\nreturn $('Reservar escaneos').all()\n  .filter((item) => item.json.id && RUTA.test(item.json.storage_path ?? ''))\n  .map((item) => ({ json: { id: item.json.id, ruta: cfg.base + item.json.storage_path } }));"
+      },
+      "id": "10100000-0000-4000-8000-000000000030",
+      "name": "Preparar lectura OCR",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        800
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.ruta || '/home/node/.n8n-files/.10-sin-adjuntos' }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000031",
+      "name": "Leer escaneo",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        800
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Tipo real de cada adjunto de la cola (magic bytes, no el nombre ni el MIME declarado). Todos los que admiten OCR pasan\n// por Tika /unpack: de un PDF saca las imágenes de página; de una imagen no saca nada y la página es la propia imagen.\n// Todo adjunto reservado sale de aquí con una acción: nunca se queda en OCR.\nfunction tipo(b) {\n  const es = (off, ...bytes) => b.length >= off + bytes.length && bytes.every((x, i) => b[off + i] === x);\n  const txt = (off, s) => b.length >= off + s.length && b.toString('latin1', off, off + s.length) === s;\n  if (txt(0, '%PDF-')) return 'pdf';\n  if (es(0, 0xff, 0xd8, 0xff)) return 'jpeg';\n  if (es(0, 0x89, 0x50, 0x4e, 0x47)) return 'png';\n  // glm-ocr (Ollama) solo recibe JPEG y PNG: estas van a Tesseract.\n  if (txt(0, 'GIF8') || (txt(0, 'RIFF') && txt(8, 'WEBP')) || es(0, 0x49, 0x49, 0x2a, 0) || es(0, 0x4d, 0x4d, 0, 0x2a) || txt(0, 'BM')) return 'imagen';\n  return 'otro';\n}\n\nconst leidos = new Map();\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  let origen;\n  try { origen = $('Preparar lectura OCR').itemMatching(i)?.json; } catch { origen = null; }\n  if (!origen?.id) continue;\n  if (items[i].binary?.data) {\n    leidos.set(String(origen.id), { buffer: await this.helpers.getBinaryDataBuffer(i, 'data'), binary: items[i].binary });\n  } else if (!leidos.has(String(origen.id))) {\n    const error = items[i].json.error;\n    leidos.set(String(origen.id), { error: String(error?.message ?? error ?? 'no se pudo leer').slice(0, 300) });\n  }\n}\n\nconst cerrar = (fila, status, extra = {}) => ({ json: { accion: 'cerrar', cierre: { id: fila.id, status, ...extra } } });\nconst salida = [];\nfor (const { json: fila } of $('Reservar escaneos').all()) {\n  if (!fila.id) continue;\n  const leido = leidos.get(String(fila.id));\n  if (!leido?.buffer) {\n    salida.push(cerrar(fila, 'error', { reason: 'sin_binario', error: leido?.error ?? 'el binario no está en disco o storage_path no es válida' }));\n    continue;\n  }\n  if (leido.buffer.length !== Number(fila.size_bytes)) {\n    salida.push(cerrar(fila, 'error', { reason: 'integridad', error: `en disco ${leido.buffer.length} bytes; registrado ${fila.size_bytes}` }));\n    continue;\n  }\n  const t = tipo(leido.buffer);\n  if (t === 'otro') salida.push(cerrar(fila, 'skipped', { reason: 'unsupported' }));\n  else salida.push({ json: { accion: 'ocr', id: fila.id, attempts: fila.attempts, pages: fila.pages, tipo: t }, binary: leido.binary });\n}\nreturn salida;"
+      },
+      "id": "10100000-0000-4000-8000-000000000032",
+      "name": "Clasificar escaneo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000105",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ocr",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ocr"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000106",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cerrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cerrar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000033",
+      "name": "¿Qué escaneo?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1980,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Config').first().json.tika }}/unpack",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/x-tar"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            },
+            {
+              "name": "X-Tika-PDFextractInlineImages",
+              "value": "true"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000034",
+      "name": "Separar páginas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        760
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Respuesta de Tika /unpack (TAR). PDF: sus imágenes de página, en orden, hasta max_paginas_ocr. Si alguna no es JPEG\n// ni PNG (CCITT, JBIG2, JPEG 2000...) o no hay ninguna, el PDF entero va a Tesseract (D12). JPEG y PNG sueltos: la\n// página es la propia imagen, responda lo que responda Tika. Otras imágenes: Tesseract.\nconst cfg = $('Config').first().json;\nconst enviados = $('¿Qué escaneo?').all(0);\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  if (typeof v.message === 'string') return v.message;\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nconst cadena = (b, desde, largo) => b.toString('utf8', desde, desde + largo).replace(/\\0[\\s\\S]*$/, '');\n\nfunction tar(b) {\n  const entradas = [];\n  for (let p = 0; p + 512 <= b.length;) {\n    const cabecera = b.subarray(p, p + 512);\n    if (cabecera.every((x) => x === 0)) break;\n    const tam = parseInt(cadena(b, p + 124, 12).trim() || '0', 8) || 0;\n    const prefijo = cadena(b, p + 345, 155);\n    const nombre = (prefijo ? `${prefijo}/` : '') + cadena(b, p, 100);\n    const clase = String.fromCharCode(b[p + 156]);\n    p += 512;\n    if (clase === '0' || clase === '\\0') entradas.push({ nombre, datos: b.subarray(p, Math.min(p + tam, b.length)) });\n    p += Math.ceil(tam / 512) * 512;\n  }\n  return entradas;\n}\nconst formato = (d) => (d[0] === 0xff && d[1] === 0xd8 && d[2] === 0xff ? 'jpeg'\n  : d.length >= 8 && d.readUInt32BE(0) === 0x89504e47 ? 'png' : null);\nconst numero = (nombre) => Number(/(\\d+)(?=\\.[^./]*$|$)/.exec(nombre)?.[1] ?? Infinity);\n\nconst cerrar = (meta, status, extra = {}) => ({ json: { accion: 'cerrar', cierre: { id: meta.id, status, ...extra } } });\nconst fallo = (meta, error) => (Number(meta.attempts) >= cfg.max_intentos\n  ? cerrar(meta, 'error', { reason: 'ocr_fallido', error: `${error} (intento ${meta.attempts})`.slice(0, 500) })\n  : cerrar(meta, 'clean', { error: error.slice(0, 500) }));\nconst tesseract = (k, meta) => ({ json: { accion: 'tesseract', id: meta.id, attempts: meta.attempts, pages: meta.pages, tipo: meta.tipo }, binary: enviados[k].binary });\n\nconst salida = [];\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const k = items[i].pairedItem?.item ?? i;\n  const meta = enviados[k]?.json;\n  if (!meta?.id) continue;\n  if (meta.tipo === 'jpeg' || meta.tipo === 'png') {\n    salida.push({ json: { accion: 'pagina', id: meta.id, attempts: meta.attempts, pages: meta.pages, tipo: meta.tipo, pagina: 1, paginas_ocr: 1, limite: false },\n      binary: enviados[k].binary });\n    continue;\n  }\n  if (meta.tipo !== 'pdf') { salida.push(tesseract(k, meta)); continue; }\n\n  const r = items[i].json;\n  const http = Number(r.statusCode ?? 0);\n  if (http === 204) { salida.push(tesseract(k, meta)); continue; }\n  if (http !== 200 || !items[i].binary?.data) {\n    const detalle = (http ? `HTTP ${http}` : describir(r.error) || 'sin respuesta').slice(0, 450);\n    // Tika no responde (no es culpa del archivo): vuelve a la cola sin gastar el intento.\n    if (!http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH/i.test(detalle)) salida.push(cerrar(meta, 'deferred', { error: `Tika no responde: ${detalle}` }));\n    else if (http >= 400 && http < 500) salida.push(cerrar(meta, 'skipped', { reason: `tika_${http}`, error: `Tika /unpack: ${detalle}` }));\n    else salida.push(fallo(meta, `Tika /unpack: ${detalle}`));\n    continue;\n  }\n  const imagenes = tar(await this.helpers.getBinaryDataBuffer(i, 'data'))\n    .filter((e) => e.datos.length > 0)\n    .sort((a, b) => numero(a.nombre) - numero(b.nombre) || a.nombre.localeCompare(b.nombre));\n  const usadas = imagenes.slice(0, cfg.max_paginas_ocr);\n  if (!usadas.length || usadas.some((e) => !formato(e.datos))) { salida.push(tesseract(k, meta)); continue; }\n  const limite = Math.max(imagenes.length, Number(meta.pages) || 0) > cfg.max_paginas_ocr;\n  usadas.forEach((e, n) => {\n    const f = formato(e.datos);\n    salida.push({\n      json: { accion: 'pagina', id: meta.id, attempts: meta.attempts, pages: meta.pages, tipo: meta.tipo, pagina: n + 1, paginas_ocr: usadas.length, limite },\n      binary: { data: { data: e.datos.toString('base64'), mimeType: `image/${f}`, fileName: `pagina-${n + 1}.${f === 'jpeg' ? 'jpg' : 'png'}` } },\n    });\n  });\n}\nreturn salida;"
+      },
+      "id": "10100000-0000-4000-8000-000000000035",
+      "name": "Leer páginas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000107",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "pagina",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pagina"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000108",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "tesseract",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "tesseract"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000109",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cerrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "cerrar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000036",
+      "name": "Según las páginas",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2640,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "resize",
+        "dataPropertyName": "data",
+        "width": "={{ $('Config').first().json.lado_max_ocr }}",
+        "height": "={{ $('Config').first().json.lado_max_ocr }}",
+        "resizeOption": "onlyIfLarger",
+        "options": {
+          "format": "jpeg",
+          "quality": 90
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000037",
+      "name": "Reescalar",
+      "type": "n8n-nodes-base.editImage",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        700
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Una petición a /api/chat por página. La imagen es un dato de terceros: el prompt es fijo, glm-ocr no tiene\n// herramientas y su respuesta solo se guarda como texto. La última página del lote lleva keep_alive 0 (descarga el\n// modelo al terminar).\nconst cfg = $('Config').first().json;\nconst paginas = $('Según las páginas').all(0);\n\nfunction medidas(b) {\n  if (b[0] === 0xff && b[1] === 0xd8) {\n    for (let p = 2; p + 9 < b.length;) {\n      if (b[p] !== 0xff) break;\n      const marca = b[p + 1];\n      if (marca >= 0xc0 && marca <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marca)) return { ancho: b.readUInt16BE(p + 7), alto: b.readUInt16BE(p + 5) };\n      p += 2 + b.readUInt16BE(p + 2);\n    }\n  }\n  if (b.length >= 24 && b.readUInt32BE(0) === 0x89504e47) return { ancho: b.readUInt32BE(16), alto: b.readUInt32BE(20) };\n  return { ancho: null, alto: null };\n}\n\nconst salida = [];\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const meta = paginas[items[i].pairedItem?.item ?? i]?.json;\n  if (!meta?.id) continue;\n  if (!items[i].binary?.data) {\n    const error = items[i].json.error;\n    salida.push({ json: { ...meta, accion: 'ilegible', error: `no se pudo reescalar la página ${meta.pagina}: ${String(error?.message ?? error ?? 'sin imagen')}`.slice(0, 300) } });\n    continue;\n  }\n  const b = await this.helpers.getBinaryDataBuffer(i, 'data');\n  salida.push({\n    json: {\n      ...meta, accion: 'ocr', ...medidas(b), bytes: b.length,\n      cuerpo: {\n        model: cfg.modelo_ocr, stream: false, keep_alive: cfg.keep_alive_ocr,\n        // Sin parada, glm-ocr en Ollama repite el texto en bloques ``` hasta num_predict (ollama#17113).\n        options: { temperature: 0, num_ctx: cfg.num_ctx_ocr, num_predict: cfg.num_predict_ocr, stop: ['```', '<|user|>'] },\n        messages: [{ role: 'user', content: 'Text Recognition:', images: [b.toString('base64')] }],\n      },\n    },\n  });\n}\nconst ultima = salida.filter((x) => x.json.accion === 'ocr').pop();\nif (ultima) ultima.json.cuerpo.keep_alive = 0;\nreturn salida;"
+      },
+      "id": "10100000-0000-4000-8000-000000000038",
+      "name": "Preparar OCR",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000110",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ocr",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ocr"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000111",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ilegible",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ilegible"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000039",
+      "name": "¿Página legible?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3300,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000040",
+      "name": "Página a página",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3520,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Si Ollama dejó de responder en una página anterior de esta ejecución, las demás no se envían (vuelven a la cola sin\n// gastar el intento) en vez de esperar el tiempo máximo en cada una.\nconst previa = $('Anotar página').isExecuted ? $('Anotar página').last().json : null;\nif (previa?.ollama_caido) {\n  const { cuerpo, ...meta } = $json;\n  return { json: { ...meta, accion: 'saltar', omitida: true, ollama_caido: true,\n    respuesta: { error: { message: `página no enviada: Ollama no respondió en la anterior (${previa.respuesta?.error?.message ?? ''})`.slice(0, 300) } } } };\n}\nreturn { json: { ...$json, accion: 'enviar' } };"
+      },
+      "id": "10100000-0000-4000-8000-000000000041",
+      "name": "Antes de enviar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000112",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "enviar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "enviar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000113",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "saltar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "saltar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000042",
+      "name": "¿Enviar?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3960,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.ollama }}/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.cuerpo) }}",
+        "options": {
+          "timeout": "={{ $('Config').first().json.timeout_ocr_ms }}",
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000043",
+      "name": "OCR con glm-ocr",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4180,
+        400
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Une la respuesta de glm-ocr con los datos de su página (sin la imagen) para «Juntar texto».\nconst { cuerpo, accion, ...meta } = $('Antes de enviar').item.json;\nconst r = $json;\nconst http = Number(r.statusCode ?? 0);\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  const partes = [v.code, v.cause?.code, typeof v.message === 'string' ? v.message : null].filter(Boolean);\n  if (partes.length) return partes.join(' ');\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nconst error = !http ? { message: describir(r.error) || 'sin respuesta' } : undefined;\nconst ollama_caido = !http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ECONNRESET|ETIMEDOUT|ECONNABORTED|timeout|socket hang up/i.test(error.message);\nreturn { json: { ...meta, respuesta: { statusCode: http || null, body: r.body ?? r.data, error }, ollama_caido } };"
+      },
+      "id": "10100000-0000-4000-8000-000000000044",
+      "name": "Anotar página",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Config').first().json.pausa_ms / 1000 }}",
+        "unit": "seconds"
+      },
+      "id": "10100000-0000-4000-8000-000000000045",
+      "name": "Pausa entre páginas",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4620,
+        400
+      ],
+      "webhookId": "10100000-0000-4000-8000-0000000009a1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Une el texto de las páginas de cada adjunto. Es un dato de terceros (puede traer instrucciones): solo se guarda.\n// Se quitan los caracteres de ancho cero, de dirección (bidi) y de control. Una página fallida hace fallar el adjunto.\nconst cfg = $('Config').first().json;\n// Los que tienen alguna página ilegible los cierra «Página ilegible».\nconst ilegibles = new Set($('¿Página legible?').all(1).map((x) => String(x.json.id)));\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  if (typeof v.message === 'string') return v.message;\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nconst limpiar = (s) => String(s ?? '').normalize('NFC')\n  .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]/g, '')\n  .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, '')\n  .replace(/\\r\\n?/g, '\\n').split('\\n').map((l) => l.replace(/[ \\t\\u00a0]+/g, ' ').trim()).join('\\n')\n  .replace(/\\n{3,}/g, '\\n\\n').trim();\nconst sinConexion = (p) => !p.http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH/i.test(p.error);\n\nconst grupos = new Map();\nfor (const item of $input.all()) {\n  const meta = item.json;\n  if (!meta?.id || ilegibles.has(String(meta.id))) continue;\n  if (!grupos.has(String(meta.id))) grupos.set(String(meta.id), { meta, paginas: [] });\n  const r = meta.respuesta ?? {};\n  const http = Number(r.statusCode ?? 0);\n  let cuerpo = r.body;\n  if (typeof cuerpo === 'string') { try { cuerpo = JSON.parse(cuerpo); } catch { /* no es JSON */ } }\n  const texto = http === 200 ? cuerpo?.message?.content : undefined;\n  grupos.get(String(meta.id)).paginas.push({\n    pagina: meta.pagina, http, texto: typeof texto === 'string' ? texto : null, corte: cuerpo?.done_reason === 'length', omitida: meta.omitida === true,\n    error: (http ? `HTTP ${http} ${describir(cuerpo?.error ?? cuerpo).slice(0, 200)}` : describir(r.error) || 'sin respuesta').slice(0, 400),\n  });\n}\n\nconst cerrar = (meta, status, extra = {}) => ({ json: { cierre: { id: meta.id, status, ...extra } } });\nreturn [...grupos.values()].map(({ meta, paginas }) => {\n  const malas = paginas.filter((p) => p.texto === null);\n  // Un fallo de la propia página (HTTP 5xx, tiempo máximo) gasta el intento aunque otras no se enviaran.\n  const propia = malas.find((p) => !p.omitida && !sinConexion(p) && p.http !== 404);\n  if (propia) {\n    const error = `glm-ocr, página ${propia.pagina}: ${propia.error}`;\n    return Number(meta.attempts) >= cfg.max_intentos\n      ? cerrar(meta, 'error', { reason: 'ocr_fallido', error: `${error} (intento ${meta.attempts})`.slice(0, 500) })\n      : cerrar(meta, 'clean', { error: error.slice(0, 500) });\n  }\n  // Ollama no responde o ya no tiene el modelo (no es culpa del archivo): vuelve a la cola sin gastar el intento.\n  if (malas.some((p) => p.http === 404)) return cerrar(meta, 'deferred', { error: `${cfg.modelo_ocr} no está en Ollama: ${malas[0].error}`.slice(0, 500) });\n  if (malas.length) return cerrar(meta, 'deferred', { error: `Ollama no responde: ${malas[0].error}`.slice(0, 500) });\n  // glm-ocr en Ollama a veces cierra la página con una línea «thought» que se le escapa al parser del modelo.\n  let texto = paginas.sort((a, b) => a.pagina - b.pagina).map((p) => limpiar(p.texto).replace(/(^|\\n)thought$/, '').trim()).filter(Boolean).join('\\n\\n');\n  let reason = meta.limite ? 'ocr_limite_paginas' : null;\n  if (texto.length > cfg.max_caracteres) { texto = texto.slice(0, cfg.max_caracteres); reason ??= 'truncado'; }\n  const cortes = paginas.filter((p) => p.corte).map((p) => p.pagina);\n  const comun = { extraction_method: 'glm_ocr', extracted_text: texto || null, pages: meta.tipo === 'pdf' ? (Number(meta.pages) || meta.paginas_ocr) : null,\n    error: cortes.length ? `glm-ocr llegó a num_predict en la página ${cortes.join(', ')}` : null };\n  if ((texto.match(/[\\p{L}\\p{N}]/gu) ?? []).length < cfg.min_caracteres_ocr) return cerrar(meta, 'skipped', { ...comun, reason: 'ocr_sin_texto' });\n  return cerrar(meta, 'extracted', { ...comun, reason });\n});"
+      },
+      "id": "10100000-0000-4000-8000-000000000046",
+      "name": "Juntar texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// No se pudo reescalar alguna página (imagen dañada): reintentarlo no cambiaría nada.\nconst vistos = new Set();\nreturn $input.all().flatMap(({ json: m }) => {\n  if (vistos.has(String(m.id))) return [];\n  vistos.add(String(m.id));\n  return [{ json: { cierre: { id: m.id, status: 'skipped', reason: 'imagen_ilegible', error: m.error } } }];\n});"
+      },
+      "id": "10100000-0000-4000-8000-000000000047",
+      "name": "Página ilegible",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        860
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Config').first().json.tika }}/rmeta/html",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/octet-stream"
+            },
+            {
+              "name": "X-Tika-PDFOcrStrategy",
+              "value": "ocr_only"
+            },
+            {
+              "name": "X-Tika-OCRLanguage",
+              "value": "spa+eng"
+            },
+            {
+              "name": "writeLimit",
+              "value": "400000"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 300000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000048",
+      "name": "OCR con Tesseract",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        960
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Respuesta de Tika con Tesseract (spa+eng) para lo que glm-ocr no recibe. Como mucho max_paginas_ocr páginas\n// (<div class=\"page\">); Tesseract las lee todas, pero solo se guardan esas.\nconst cfg = $('Config').first().json;\nconst enviados = $('Según las páginas').all(1);\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  if (typeof v.message === 'string') return v.message;\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nfunction entidades(s) {\n  const nombres = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ' };\n  return s.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, e) => {\n    const l = e.toLowerCase();\n    if (l[0] !== '#') return nombres[l] ?? m;\n    const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10);\n    return n > 0 && n < 0x110000 && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : '';\n  });\n}\nconst limpiar = (s) => s.normalize('NFC')\n  .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]/g, '')\n  .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, '')\n  .split('\\n').map((l) => l.replace(/[ \\t\\u00a0]+/g, ' ').trim()).join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n\nconst cerrar = (meta, status, extra = {}) => ({ json: { cierre: { id: meta.id, status, ...extra } } });\nreturn $input.all().map((item, i) => {\n  const meta = enviados[item.pairedItem?.item ?? i].json;\n  const r = item.json;\n  const http = Number(r.statusCode ?? 0);\n  let cuerpo = r.body ?? r.data;\n  if (typeof cuerpo === 'string' && http === 200) { try { cuerpo = JSON.parse(cuerpo); } catch { /* no es JSON */ } }\n  const doc = http === 200 && Array.isArray(cuerpo) ? cuerpo[0] : null;\n  if (doc && typeof doc === 'object') {\n    let html = String(doc['X-TIKA:content'] ?? '').replace(/<head[\\s\\S]*?<\\/head>/i, '').replace(/<(script|style)\\b[\\s\\S]*?<\\/\\1>/gi, '');\n    const partes = html.split(/<div class=\"page\">/i);\n    const limite = partes.length - 1 > cfg.max_paginas_ocr;\n    if (limite) html = partes.slice(0, cfg.max_paginas_ocr + 1).join('<div class=\"page\">');\n    let texto = limpiar(entidades(html.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/?(p|div|li|h[1-6])\\b[^>]*>/gi, '\\n').replace(/<[^>]*>/g, '')));\n    let reason = limite ? 'ocr_limite_paginas' : null;\n    if (texto.length > cfg.max_caracteres) { texto = texto.slice(0, cfg.max_caracteres); reason ??= 'truncado'; }\n    const paginas = Number(doc['xmpTPg:NPages']) || Number(meta.pages) || null;\n    const comun = { extraction_method: 'tika_tesseract', extracted_text: texto || null, pages: meta.tipo === 'pdf' ? paginas : null,\n      error: String(doc['X-TIKA:EXCEPTION:container_exception'] ?? '').split('\\n')[0].slice(0, 500) || null };\n    if ((texto.match(/[\\p{L}\\p{N}]/gu) ?? []).length < cfg.min_caracteres_ocr) return cerrar(meta, 'skipped', { ...comun, reason: 'ocr_sin_texto' });\n    return cerrar(meta, 'extracted', { ...comun, reason });\n  }\n  const detalle = (http ? `HTTP ${http} ${describir(cuerpo).slice(0, 300)}` : describir(r.error) || 'sin respuesta').slice(0, 450);\n  if (!http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH/i.test(detalle)) return cerrar(meta, 'deferred', { error: `Tika no responde: ${detalle}` });\n  if (http >= 400 && http < 500) return cerrar(meta, 'skipped', { reason: `tika_${http}`, error: `Tesseract: ${detalle}` });\n  const error = `Tesseract: ${detalle}`;\n  return Number(meta.attempts) >= cfg.max_intentos\n    ? cerrar(meta, 'error', { reason: 'ocr_fallido', error: `${error} (intento ${meta.attempts})`.slice(0, 500) })\n    : cerrar(meta, 'clean', { error: error.slice(0, 500) });\n});"
+      },
+      "id": "10100000-0000-4000-8000-000000000049",
+      "name": "Leer Tesseract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- finish_ocr (016): \"deferred\" vuelve a la cola sin gastar intento; \"clean\", gastándolo; el resto, finish_attachment.\nSELECT mail.finish_ocr($1::jsonb);",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json.cierre) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "id": "10100000-0000-4000-8000-000000000050",
+      "name": "Cerrar OCR",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        3960,
+        800
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -535,7 +1472,7 @@
       "main": [
         [
           {
-            "node": "Versión de Tika",
+            "node": "¿Qué fase?",
             "type": "main",
             "index": 0
           }
@@ -707,6 +1644,364 @@
         [
           {
             "node": "Cerrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Qué fase?": {
+      "main": [
+        [
+          {
+            "node": "Versión de Tika",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Modelos de Ollama",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelos de Ollama": {
+      "main": [
+        [
+          {
+            "node": "OCR disponible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR disponible": {
+      "main": [
+        [
+          {
+            "node": "¿OCR disponible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿OCR disponible?": {
+      "main": [
+        [
+          {
+            "node": "Reservar escaneos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar sin OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservar escaneos": {
+      "main": [
+        [
+          {
+            "node": "Modelos cargados",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Preparar lectura OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modelos cargados": {
+      "main": [
+        [
+          {
+            "node": "Otros modelos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Otros modelos": {
+      "main": [
+        [
+          {
+            "node": "Descargar modelo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar lectura OCR": {
+      "main": [
+        [
+          {
+            "node": "Leer escaneo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer escaneo": {
+      "main": [
+        [
+          {
+            "node": "Clasificar escaneo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar escaneo": {
+      "main": [
+        [
+          {
+            "node": "¿Qué escaneo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Qué escaneo?": {
+      "main": [
+        [
+          {
+            "node": "Separar páginas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cerrar OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar páginas": {
+      "main": [
+        [
+          {
+            "node": "Leer páginas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer páginas": {
+      "main": [
+        [
+          {
+            "node": "Según las páginas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Según las páginas": {
+      "main": [
+        [
+          {
+            "node": "Reescalar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "OCR con Tesseract",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cerrar OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reescalar": {
+      "main": [
+        [
+          {
+            "node": "Preparar OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar OCR": {
+      "main": [
+        [
+          {
+            "node": "¿Página legible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Página legible?": {
+      "main": [
+        [
+          {
+            "node": "Página a página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Página ilegible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Página a página": {
+      "main": [
+        [
+          {
+            "node": "Juntar texto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Antes de enviar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Antes de enviar": {
+      "main": [
+        [
+          {
+            "node": "¿Enviar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Enviar?": {
+      "main": [
+        [
+          {
+            "node": "OCR con glm-ocr",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Página a página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR con glm-ocr": {
+      "main": [
+        [
+          {
+            "node": "Anotar página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anotar página": {
+      "main": [
+        [
+          {
+            "node": "Pausa entre páginas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pausa entre páginas": {
+      "main": [
+        [
+          {
+            "node": "Página a página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar texto": {
+      "main": [
+        [
+          {
+            "node": "Cerrar OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Página ilegible": {
+      "main": [
+        [
+          {
+            "node": "Cerrar OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR con Tesseract": {
+      "main": [
+        [
+          {
+            "node": "Leer Tesseract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer Tesseract": {
+      "main": [
+        [
+          {
+            "node": "Cerrar OCR",
             "type": "main",
             "index": 0
           }
