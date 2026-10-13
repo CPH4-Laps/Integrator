@@ -373,6 +373,7 @@ Cómo se retiene un reenvío en `develop`:
 - **Con adjuntos registrados** (migración 004): `04` no toma el `forward` mientras algún adjunto del correo no esté en `clean`, `extracting`, `extracted` o `skipped`. Si alguno queda `infected` o `unscannable`, pasa a `error: bloqueado por antivirus`. Esta espera **no caduca**: el reenvío sale cuando `09` deja los adjuntos en `clean`, en el siguiente lote de `13` o al ejecutarlo a mano (sección 4.4). Desde la migración 007 ([#291](https://github.com/CPH4-Laps/Integrator/issues/291)), un adjunto `skipped` solo cuenta como apto si tiene veredicto del antivirus.
 - **Aviso de reenvíos retenidos** (migración 010, [#335](https://github.com/CPH4-Laps/Integrator/issues/335)): `14 Retención de adjuntos`, que publica el bootstrap, llama cada hora a `mail.alert_held_forwards(60, 24, 20)`. Si hay `forward` en `pending` de hace más de 1 hora, de cuentas activas, cuyo correo no es apto, crea **una sola** alerta `reenvios_retenidos` con cuántos son y como mucho 20 correos (cuenta, id, fecha y asunto, nunca el cuerpo ni los adjuntos). No repite el aviso de un mismo reenvío hasta 24 horas después y no cambia ningún `forward`: solo avisa. Detalle con F-1.
 - **Con el modo estricto activo** (migración 005): tampoco sale el `forward` de un correo cuyos adjuntos aún no registró `08`. A los 60 minutos (`attachments_pipeline_timeout_min`) pasa a `error: bloqueado: adjuntos sin procesar (modo estricto)`, con la alerta `adjuntos_sin_procesar`.
+- **Imágenes inline** ([#369](https://github.com/CPH4-Laps/Integrator/issues/369)): cualquier imagen inline, aunque sea un logo o un píxel, retiene el `forward` hasta que `09` la escanea, con el modo estricto encendido o apagado. En Outlook y M365, si Graph no devuelve alguna imagen `cid:` (o el `cid:` está en el texto o en un enlace), hay una alerta `inline_sin_obtener` y, a los 60 minutos, el `forward` pasa a `error: bloqueado: imágenes inline sin obtener de Outlook` con la alerta `inline_bloqueado` (migración 021, [#368](https://github.com/CPH4-Laps/Integrator/issues/368)).
 - La política M365 está en `03` (nodo `Construir acciones`): para cuentas con `kind = 'm365'` no se encola ningún `forward`. En `develop`, `04` no la repite. Por eso es importante que el `kind` sea correcto (sección 3.3). **[PR abierto]** [#363](https://github.com/CPH4-Laps/Integrator/pull/363) ([#333](https://github.com/CPH4-Laps/Integrator/issues/333)) la aplica también en la base, en `02` y en `04` (migración 009).
 
 ### 4.4 Adjuntos: guardado, antivirus, modo estricto y retención
@@ -402,7 +403,7 @@ SELECT a.id, e.account, left(a.filename, 40) AS archivo, a.detected_mime, a.size
 
 -- A-3: alertas de adjuntos, antivirus y Tika (incluidas las que no tienen correo asociado)
 SELECT rule, left(message, 80) AS mensaje, created_at FROM mail.notifications
- WHERE rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar', 'reenvios_retenidos', 'tika_no_disponible')
+ WHERE rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar', 'inline_sin_obtener', 'inline_bloqueado', 'reenvios_retenidos', 'tika_no_disponible')
  ORDER BY id DESC LIMIT 20;
 ```
 
