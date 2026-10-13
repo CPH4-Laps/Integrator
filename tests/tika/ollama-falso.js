@@ -3,14 +3,19 @@
 // keep_alive 0) y /api/chat. En /api/chat «lee» la imagen por su ancho x alto (JPEG o PNG) con la tabla de /__config.
 // No descarga un modelo al cargar otro, a diferencia de Ollama con OLLAMA_MAX_LOADED_MODELS=1: así se ve si 10 descarga
 // los demás antes de usar glm-ocr. Con OLLAMA_UPSTREAM hace de proxy hacia un Ollama real y solo mide.
-// Control: POST /__config {modelos, cargados, textos: {"AxB": texto}, errores: {"AxB": código}}, GET /__registro.
+// Cada /api/chat anota cuántas peticiones había en vuelo al llegar (`simultaneas`) y cuándo terminó (`fin`); con
+// retraso_ms tarda eso en responder, para ver si 10 espera cada respuesta antes de la pausa y la página siguiente.
+// Con cortar: N, corta la conexión de las N siguientes peticiones sin responder (como un Ollama que se cae o se cuelga).
+// Control: POST /__config {modelos, cargados, textos: {"AxB": texto}, errores: {"AxB": código}, retraso_ms, cortar}, GET /__registro.
 // Uso: node ollama-falso.js  (escucha en 0.0.0.0:11434)
 const http = require('http');
 
 const UPSTREAM = process.env.OLLAMA_UPSTREAM || '';
-let config = { modelos: ['glm-ocr:latest', 'qwen3.5:4b', 'qwen3-embedding:0.6b'], cargados: [], textos: {}, errores: {} };
+let config = { modelos: ['glm-ocr:latest', 'qwen3.5:4b', 'qwen3-embedding:0.6b'], cargados: [], textos: {}, errores: {}, retraso_ms: 0, cortar: 0 };
 let cargados = new Set();
 let registro = [];
+let enVuelo = 0;
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function medidas(b) {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8) {
@@ -42,6 +47,7 @@ async function proxy(req, res, cuerpoBruto) {
   let cuerpo = {};
   try { cuerpo = JSON.parse(cuerpoBruto.toString('utf8') || '{}'); } catch { /* GET */ }
   const destino = new URL(req.url, UPSTREAM);
+  const simultaneas = req.url.startsWith('/api/chat') ? ++enVuelo : 0;
   const r = await new Promise((ok) => {
     const p = http.request(destino, { method: req.method, headers: { 'Content-Type': 'application/json' } }, (resp) => {
       leer(resp).then((datos) => ok({ status: resp.statusCode, datos }));
@@ -50,10 +56,11 @@ async function proxy(req, res, cuerpoBruto) {
     if (cuerpoBruto.length) p.write(cuerpoBruto);
     p.end();
   });
+  if (simultaneas) enVuelo--;
   let respuesta = {};
   try { respuesta = JSON.parse(r.datos?.toString('utf8') || '{}'); } catch { /* no es JSON */ }
   if (req.url.startsWith('/api/chat') || req.url.startsWith('/api/generate')) {
-    registro.push({ t, ms: Date.now() - t, ruta: req.url, status: r.status, error: r.error, ...resumen(cuerpo),
+    registro.push({ t, fin: Date.now(), ms: Date.now() - t, simultaneas, ruta: req.url, status: r.status, error: r.error, ...resumen(cuerpo),
       done_reason: respuesta.done_reason, load_ms: respuesta.load_duration / 1e6, prompt_eval_count: respuesta.prompt_eval_count,
       eval_count: respuesta.eval_count, eval_ms: respuesta.eval_duration / 1e6, total_ms: respuesta.total_duration / 1e6,
       texto: respuesta.message?.content });
@@ -87,7 +94,12 @@ const servidor = http.createServer(async (req, res) => {
   if (ruta === '/api/chat') {
     const r = resumen(cuerpo);
     const clave = `${r.ancho}x${r.alto}`;
-    registro.push({ t: Date.now(), ruta, ...r, clave, cargados_antes: [...cargados] });
+    const entrada = { t: Date.now(), ruta, ...r, clave, simultaneas: ++enVuelo, cargados_antes: [...cargados] };
+    registro.push(entrada);
+    if (config.retraso_ms) await dormir(config.retraso_ms);
+    enVuelo--;
+    entrada.fin = Date.now();
+    if (config.cortar > 0) { config.cortar--; entrada.cortada = true; req.socket.destroy(); return undefined; }
     if (!config.modelos.includes(cuerpo.model) && !config.modelos.includes(`${cuerpo.model}:latest`)) return json(res, 404, { error: `model '${cuerpo.model}' not found` });
     if (config.errores[clave]) return json(res, config.errores[clave], { error: 'fallo simulado' });
     const nombre = cuerpo.model.includes(':') ? cuerpo.model : `${cuerpo.model}:latest`;

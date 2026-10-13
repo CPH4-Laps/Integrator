@@ -145,22 +145,45 @@ async function ocr(opciones) {
   await importarLlamada(opciones);
   return ejecutarWf(IDP);
 }
-// Importa y publica sobre 10 una copia modificada (mismo id); restaurar10 vuelve a la del repo.
-async function importar10(archivo, nombre = '10') {
-  let r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=${archivo}`]);
+// Importa y publica sobre 10 una copia modificada (mismo id); restaurar10 vuelve a la del repo. Comprueba en
+// workflow_history que la versión publicada tiene el nodo «OCR con glm-ocr» del archivo y espera a que el servidor de
+// n8n la copie a workflow_published_version (su reconciliación corre cada 10 s), que es lo que ejecuta Execute Workflow.
+const ordenado = (v) => (Array.isArray(v) ? v.map(ordenado) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, ordenado(v[k])])) : v);
+const huellaOcr = (nodos) => JSON.stringify(ordenado((nodos || []).find((x) => x.name === 'OCR con glm-ocr')?.parameters ?? null));
+async function importar10(local, nombre = '10') {
+  const esperada = huellaOcr(JSON.parse(fs.readFileSync(local, 'utf8')).nodes);
+  await docker(['cp', local, `${C.n8n}:/tmp/importar-10.json`]);
+  let r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/tmp/importar-10.json']);
   if (r.status !== 0) throw new Error(`import de ${nombre}: ${r.err}`);
-  r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID10}`]);
-  if (r.status !== 0) throw new Error(`publish de ${nombre}: ${r.err || r.out}`);
+  let activa = null;
+  for (let i = 0; i < 3; i++) {
+    r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID10}`]);
+    if (r.status !== 0) throw new Error(`publish de ${nombre}: ${r.err || r.out}`);
+    const texto = await valor(`SELECT h.nodes::jsonb::text FROM public.workflow_entity w JOIN public.workflow_history h ON h."versionId" = w."activeVersionId" WHERE w.id = '${ID10}';`);
+    try { activa = huellaOcr(JSON.parse(texto)); } catch { activa = null; }
+    if (activa === esperada) {
+      for (let s = 0; s < 40; s++) {
+        const listo = await valor(`SELECT count(*) FROM public.workflow_published_version p, public.workflow_entity w WHERE w.id = '${ID10}'
+          AND to_jsonb(p)::text LIKE '%' || w."activeVersionId" || '%' AND to_jsonb(p)::text LIKE '%${ID10}%';`);
+        if (listo === '1') return;
+        await dormir(1000);
+      }
+      throw new Error(`n8n no copió la versión publicada de ${nombre} a workflow_published_version en 40 s`);
+    }
+    log(`      (publish de ${nombre}: la versión publicada aún no es la importada; reintento ${i + 1})`);
+    await dormir(1000);
+  }
+  throw new Error(`la versión publicada de 10 no es la de ${nombre}: ${activa}`);
 }
 async function importarCopia(nombre, cambiar) {
   const wf = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '10-extraer-contenido.json'), 'utf8'));
   cambiar((n) => wf.nodes.find((x) => x.name === n));
   const copia = path.join(TMP, `${nombre}.json`);
   fs.writeFileSync(copia, JSON.stringify(wf));
-  await docker(['cp', copia, `${C.n8n}:/tmp/${nombre}.json`]);
-  await importar10(`/tmp/${nombre}.json`, nombre);
+  await importar10(copia, nombre);
 }
-const restaurar10 = () => importar10('/import/workflows/10-extraer-contenido.json');
+const restaurar10 = () => importar10(path.join(RAIZ, 'workflows', '10-extraer-contenido.json'));
 
 const F = {};
 const OCR = archivos();
@@ -178,9 +201,11 @@ const TEXTO_RECIBO = ['TIENDA LA 14 FICTICIA', 'RECIBO DE CAJA NO. 0815', 'FECHA
 const configFalso = () => ({
   modelos: ['glm-ocr:latest', 'qwen3.5:4b', 'qwen3-embedding:0.6b'],
   cargados: ['qwen3.5:4b'],
-  textos: { '500x700': TEXTO_ESCANEO, '400x260': TEXTO_RECIBO, '1200x1600': OCR['recibo-grande.jpg'].ocr, '300x300': OCR['logo.png'].ocr,
+  textos: { '500x700': TEXTO_ESCANEO, '400x260': `${TEXTO_RECIBO}\n\nthought`, '1200x1600': OCR['recibo-grande.jpg'].ocr, '300x300': OCR['logo.png'].ocr,
     '320x300': OCR['inyeccion.png'].ocr, ...OCR['escaneo-30-paginas.pdf'].ocr },
   errores: { '310x300': 500 },
+  retraso_ms: 0,
+  cortar: 0,
 });
 
 const pasos = {
@@ -274,8 +299,8 @@ const pasos = {
 
   async primerLote() {
     if (REAL) return;
-    log('\n## Lote 1: Ollama falso con qwen3.5:4b cargado; 10 escaneos e imagenes en la cola (lote 20, pausa 300 ms)');
-    await falso('/__config', configFalso());
+    log('\n## Lote 1: Ollama falso con qwen3.5:4b cargado y 400 ms por pagina; 10 escaneos e imagenes en la cola (lote 20, pausa 300 ms)');
+    await falso('/__config', { ...configFalso(), retraso_ms: 400 });
     for (const [k, f, p] of [['escaneado', F.escaneado, 1], ['recibo', F.recibo], ['grande', F['recibo-grande.jpg']], ['logo', F['logo.png']],
       ['inyeccion', F['inyeccion.png']], ['danada', F['danada.jpg']], ['tif', F['recibo.tif']], ['ccitt', F.ccitt, 1],
       ['falla', F['falla-500.png']], ['treinta', F['escaneo-30-paginas.pdf'], 30]]) await registrar(k, f, { paginas: p });
@@ -294,8 +319,8 @@ const pasos = {
     const esc = await espera('escaneado', 'extracted', null, 'PDF escaneado clean -> Tika /unpack + glm-ocr: extracted, glm_ocr, 1 pagina, con el total legible',
       (f) => f.extraction_method === 'glm_ocr' && f.pages === 1 && f.extracted_text.includes('TOTAL: $ 1.190.000,00'));
     log(`      texto: ${(esc?.extracted_text || '').split('\n').join(' | ')}`);
-    await espera('recibo', 'extracted', null, 'foto JPEG del recibo (400x260, no se amplia) -> extracted, glm_ocr, con monto y fecha',
-      (f) => f.extraction_method === 'glm_ocr' && f.pages === null && /45\.900/.test(f.extracted_text) && /15\/10\/2026/.test(f.extracted_text));
+    await espera('recibo', 'extracted', null, 'foto JPEG del recibo (400x260, no se amplia) -> extracted, glm_ocr, con monto y fecha y sin la linea «thought» final de glm-ocr',
+      (f) => f.extraction_method === 'glm_ocr' && f.pages === null && /45\.900/.test(f.extracted_text) && /15\/10\/2026/.test(f.extracted_text) && !/thought/.test(f.extracted_text));
     await espera('grande', 'extracted', null, 'foto JPEG de 1800x2400 -> extracted, glm_ocr, con monto y fecha',
       (f) => f.extraction_method === 'glm_ocr' && /32\.400/.test(f.extracted_text) && /11\/10\/2026/.test(f.extracted_text));
     const grande = chats.find((x) => x.clave === '1200x1600');
@@ -330,10 +355,14 @@ const pasos = {
       '26 paginas a glm-ocr y en cada una solo glm-ocr estaba cargado', `${chats.length} peticiones; ${[...new Set(chats.flatMap((x) => x.cargados_antes))].join(',')}`);
     ok(chats.every((x) => x.model === 'glm-ocr' && x.stream === false && x.think === undefined && x.options?.temperature === 0 && x.prompt === 'Text Recognition:' && x.imagenes === 1),
       'cada peticion: glm-ocr, sin stream, temperature 0, prompt fijo «Text Recognition:» y una imagen');
+    ok(chats.every((x) => JSON.stringify(x.options?.stop) === JSON.stringify(['```', '<|user|>'])),
+      'cada peticion lleva stop ["```", "<|user|>"] (sin parada glm-ocr repite el texto hasta num_predict)', JSON.stringify(chats[0]?.options?.stop));
     ok(chats.slice(0, -1).every((x) => x.keep_alive === '30s') && chats.at(-1)?.keep_alive === 0, 'keep_alive 30s y 0 en la ultima pagina del lote',
       [...new Set(chats.map((x) => JSON.stringify(x.keep_alive)))].join(' '));
-    const pausas = chats.slice(1).map((x, i) => x.t - chats[i].t);
-    ok(Math.min(...pausas) >= 250, `una pagina a la vez con pausa: minima entre peticiones ${Math.min(...pausas)} ms (pausa_ms 300)`);
+    const pausas = chats.slice(1).map((x, i) => x.t - chats[i].fin);
+    ok(chats.every((x) => x.simultaneas === 1) && Math.min(...pausas) >= 250,
+      `una pagina a la vez: nunca hubo dos en vuelo y entre el fin de una y la siguiente pasan ${Math.min(...pausas)} ms como minimo (pausa_ms 300, 400 ms por pagina)`,
+      `simultaneas maximas ${Math.max(...chats.map((x) => x.simultaneas))}`);
     const { cargados } = await falso('/__registro');
     ok(cargados.length === 0, 'al terminar no queda ningun modelo cargado', cargados.join(','));
   },
@@ -415,6 +444,47 @@ const pasos = {
     r = await ocr({ lote: 5, pausa_ms: 0 });
     f = await adjunto('caido');
     ok(!r.error && f.status === 'extracted' && f.extraction_method === 'glm_ocr', 'con Ollama de vuelta se extrae', corto(f));
+
+    // Ollama corta la conexión en la primera página (se cae o se cuelga a mitad): la segunda ya no se envía.
+    const apartados = await valor("WITH u AS (UPDATE mail.attachments SET status_reason = 'prueba_aparte' WHERE status = 'clean' AND status_reason = 'pending_ocr' RETURNING 1) SELECT count(*) FROM u;");
+    await registrar('lento1', F.recibo);
+    await registrar('lento2', F['logo.png']);
+    const l1 = await adjunto('lento1');
+    const l2 = await adjunto('lento2');
+    await falso('/__config', { ...configFalso(), cortar: 1 });
+    r = await ocr({ lote: 5, pausa_ms: 0 });
+    ({ registro } = await falso('/__registro'));
+    const g1 = await adjunto('lento1');
+    const g2 = await adjunto('lento2');
+    ok(!r.error && registro.filter((x) => x.ruta === '/api/chat').length === 1, 'Ollama corta la conexion en la primera pagina y la segunda no se envia',
+      `${registro.filter((x) => x.ruta === '/api/chat').length} peticiones${r.error ? `; ${r.error}` : ''}`);
+    ok(g1.status === 'clean' && g1.status_reason === 'pending_ocr' && g1.attempts === l1.attempts + 1, 'la pagina cortada vuelve a la cola gastando su intento', corto(g1));
+    ok(g2.status === 'clean' && g2.status_reason === 'pending_ocr' && g2.attempts === l2.attempts && /no enviada/.test(g2.last_error || ''),
+      'la pagina no enviada vuelve a la cola sin gastar el intento', corto(g2));
+
+    // Tiempo máximo: el falso tarda 3 s y una copia de 10 espera 1 s como mucho.
+    await valor(`UPDATE mail.attachments SET status_reason = 'prueba_aparte' WHERE id IN (${E.lento1}, ${E.lento2});`);
+    await registrar('lento3', F.recibo);
+    const l3 = await adjunto('lento3');
+    await falso('/__config', { ...configFalso(), retraso_ms: 3000 });
+    await importarCopia('10-tiempo-maximo', (n) => { n('OCR con glm-ocr').parameters.options.timeout = 1000; });
+    const exportado = await docker(['exec', C.n8n, 'n8n', 'export:workflow', `--id=${ID10}`]);
+    let publicado = '?';
+    try {
+      const lista = JSON.parse(exportado.out.slice(exportado.out.indexOf('[')));
+      publicado = JSON.stringify(lista[0].nodes.find((x) => x.name === 'OCR con glm-ocr').parameters.options.timeout);
+    } catch { /* se informa como ? */ }
+    r = await ocr({ lote: 5, pausa_ms: 0 });
+    ({ registro } = await falso('/__registro'));
+    const g3 = await adjunto('lento3');
+    const duraciones = registro.filter((x) => x.ruta === '/api/chat').map((x) => x.fin - x.t);
+    ok(!r.error && g3.status === 'clean' && g3.attempts === l3.attempts + 1 && /timeout|ECONNABORTED/i.test(g3.last_error || ''),
+      `una pagina que pasa del tiempo maximo (copia con timeout ${publicado}) vuelve a la cola gastando el intento`,
+      `${corto(g3)}; en el falso ${duraciones.join(', ')} ms${r.error ? `; ${r.error}` : ''}`);
+    await restaurar10();
+    await falso('/__config', configFalso());
+    await valor(`WITH u AS (UPDATE mail.attachments SET status_reason = 'pending_ocr' WHERE status_reason = 'prueba_aparte' RETURNING 1) SELECT count(*) FROM u;`);
+    log(`      (${apartados} adjunto(s) de la cola apartados durante este caso y devueltos despues)`);
   },
 
   async faseTika() {
@@ -434,7 +504,7 @@ const pasos = {
     if (!REAL) return;
     log('\n## Medicion con glm-ocr real (modo suave: 3 escaneos fake, una peticion a la vez, pausa 6 s, keep_alive 30 s y 0 al final)');
     await tomarCandado();
-    const gpu = { vram: 0, temp: 0, muestras: 0, modelos: new Set(), parada: null };
+    const gpu = { vram: 0, temp: 0, muestras: 0, modelos: new Set(), juntos: [], parada: null };
     let vigilar = true;
     const vigilante = (async () => {
       while (vigilar) {
@@ -442,7 +512,9 @@ const pasos = {
         const [mib, temp] = n.out.trim().split(',').map(Number);
         if (Number.isFinite(mib)) { gpu.vram = Math.max(gpu.vram, mib); gpu.temp = Math.max(gpu.temp, temp); gpu.muestras++; }
         const ps = await docker(['exec', OLLAMA_REAL, 'ollama', 'ps']);
-        ps.out.split('\n').slice(1).map((l) => l.split(/\s+/)[0]).filter(Boolean).forEach((m) => gpu.modelos.add(m));
+        const vistos = ps.out.split('\n').slice(1).map((l) => l.split(/\s+/)[0]).filter(Boolean);
+        vistos.forEach((m) => gpu.modelos.add(m));
+        if (vistos.length > 1) gpu.juntos.push(vistos.join('+'));
         if (!gpu.parada && (mib > LIMITE_VRAM_MIB || temp >= LIMITE_TEMP_C)) {
           gpu.parada = `${mib} MiB, ${temp} C`;
           await docker(['stop', C.falso]);
@@ -458,8 +530,12 @@ const pasos = {
       await falso('/__config', {});
       const r = await ocr({ lote: 3, pausa_ms: 6000 });
       ok(!r.error, `10 (modo ocr) termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
-      await dormir(4000);
-      const despues = await docker(['exec', OLLAMA_REAL, 'ollama', 'ps']);
+      let despues;
+      for (let i = 0; i < 8; i++) {
+        await dormir(2000);
+        despues = await docker(['exec', OLLAMA_REAL, 'ollama', 'ps']);
+        if (despues.out.trim().split('\n').length === 1) break;
+      }
       const { registro } = await falso('/__registro');
       const chats = registro.filter((x) => x.ruta === '/api/chat');
       for (const x of chats) {
@@ -474,7 +550,14 @@ const pasos = {
       }
       const total = chats.reduce((s, x) => s + x.ms, 0);
       log(`      paginas ${chats.length}; ${(total / 1000).toFixed(1)} s de OCR (${(total / 1000 / Math.max(chats.length, 1)).toFixed(1)} s por pagina) y ${(r.ms / 1000).toFixed(1)} s con pausas y el arranque de n8n execute`);
-      ok([...gpu.modelos].every((m) => m.startsWith('glm-ocr')), `ollama ps durante la fase: solo ${[...gpu.modelos].join(', ') || '(nada visto)'}`);
+      const huecos = chats.slice(1).map((x, i) => x.t - chats[i].fin);
+      ok(chats.every((x) => x.simultaneas === 1) && (huecos.length === 0 || Math.min(...huecos) >= 5500),
+        `una peticion a la vez y ${huecos.length ? Math.min(...huecos) : '-'} ms como minimo entre el fin de una pagina y la siguiente (pausa 6 s)`);
+      const otros = antes.out.trim().split('\n').slice(1).map((l) => l.split(/\s+/)[0]).filter(Boolean);
+      const descargas = registro.filter((x) => x.ruta === '/api/generate' && x.keep_alive === 0);
+      ok(otros.every((m) => descargas.some((d) => m.startsWith(d.model) && d.t <= (chats[0]?.t ?? 0))),
+        `lo que habia cargado antes (${otros.join(', ') || 'nada'}) se descarga antes de la primera pagina`, JSON.stringify(descargas.map((d) => d.model)));
+      ok(gpu.juntos.length === 0, `ollama ps cada 2 s: nunca dos modelos cargados a la vez (vistos: ${[...gpu.modelos].join(', ') || 'ninguno'})`, gpu.juntos.join(' | '));
       ok(despues.out.trim().split('\n').length === 1, 'glm-ocr descargado al terminar (keep_alive 0 en la ultima pagina)', despues.out.trim());
       ok(!gpu.parada, `GPU: maximo ${gpu.vram} MiB y ${gpu.temp} C en ${gpu.muestras} muestras (limites 5632 MiB y 85 C)`, gpu.parada || '');
     } finally {
