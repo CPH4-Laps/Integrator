@@ -3,7 +3,8 @@
 // Tika reales). Modo efímero: ejecuta probar-10.js tal cual (levanta su stack completo y lo borra). Modo compartido:
 // la misma secuencia de ejecuciones de 09 y 10 sobre los mismos adjuntos fake, con una base t_<id> y un n8n propios y
 // el ClamAV y el Tika compartidos; "Tika parado" se simula con una copia de 10 que apunta a un host inexistente (el Tika
-// compartido no se para). Cada modo toma un turno. EICAR solo se genera dentro del contenedor de n8n.
+// compartido no se para). Cada modo toma un turno. EICAR solo se genera dentro del contenedor de n8n. La base se clona de
+// la plantilla de n8n (#465); con PRUEBAS_PLANTILLA_N8N=0 se crea vacia y su n8n migra, para medir el antes.
 // Uso: .\scripts\turno-prueba.ps1 -- node tests/lib/medir-entorno-compartido.js [--modo efimero|compartido|ambos]
 //        [--semilla <volumen de firmas>] [--salida <archivo.txt>]
 'use strict';
@@ -113,6 +114,8 @@ async function compartido() {
     const n8n = await E.arrancarN8n({ base: db, workflows: ['09-antivirus-adjuntos.json', '10-extraer-contenido.json'], publicar: [ID09, ID10],
       servicios: ['postgres', 'clamav', 'tika'], agente: 'medir-compartido' });
     marcas.n8n = Date.now() - t;
+    marcas.n8nResponde = n8n.msListo;
+    marcas.plantilla = db.plantilla;
     let wf = 0;
     const run = async (id) => { const r = await n8n.ejecutarWorkflow(id); wf += r.ms; if (r.error) ok(false, `${id}`, r.error); return r; };
     const A = {};
@@ -188,6 +191,8 @@ async function compartido() {
     Object.assign(marcas, await parar());
     log(`   total ${s(marcas.total)} s = entorno ${s(marcas.entorno)} + base ${s(marcas.base)} + n8n ${s(marcas.n8n)} + datos ${s(marcas.datos)}`
       + ` + ejecuciones ${s(marcas.carga)} (12 llamadas a 09/10: ${s(wf)}) + limpieza ${s(marcas.limpieza)}`);
+    log(`   n8n respondio en ${s(marcas.n8nResponde)} s sobre una base ${marcas.plantilla ? `clonada de ${marcas.plantilla}` : 'sin plantilla (migra la base vacia)'};`
+      + ' el resto del arranque es importar credenciales y workflows y publicarlos');
     log(`   contenedores propios de la prueba: ${marcas.contenedores} (n8n); pico de memoria de ese n8n: ${marcas.picoMiB} MiB`);
     return marcas;
   });
