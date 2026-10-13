@@ -27,11 +27,14 @@ for (const archivo of args) {
   datos.version ??= d.version;
 }
 const mapa = rutaMapa && fs.existsSync(rutaMapa) ? JSON.parse(fs.readFileSync(rutaMapa, 'utf8')) : {};
-// Falsos positivos de nodos de workflows revisados a mano: equivalen a nosemgrep sin tocar el jsCode.
+// Falsos positivos revisados a mano: equivalen a nosemgrep sin tocar el jsCode de un nodo ({workflow, nodo}) ni un
+// archivo que se copia tal cual dentro de un workflow ({archivo, linea}; si la línea cambia, el aviso vuelve a salir).
 const excepciones = JSON.parse(fs.readFileSync(path.join(raiz, '.semgrep', 'excepciones.json'), 'utf8')).excepciones;
 const usadas = new Set();
-const excepcion = (regla, workflow, nodo) => {
-  const i = excepciones.findIndex((e) => e.regla === regla && e.workflow === workflow && e.nodo === nodo);
+const excepcion = (regla, donde) => {
+  const i = excepciones.findIndex((e) => e.regla === regla && (e.archivo
+    ? e.archivo === donde.archivo && e.linea === donde.linea
+    : e.workflow === donde.workflow && e.nodo === donde.nodo));
   if (i >= 0) usadas.add(i);
   return i >= 0 ? excepciones[i] : null;
 };
@@ -56,14 +59,14 @@ for (const r of datos.results || []) {
   let lugar = `${r.path}:${linea}`;
   let archivo = r.path;
   let lineaArchivo = linea;
-  let exc = null;
+  let exc = excepcion(r.check_id, { archivo: r.path, linea });
   const relativo = r.path.replace(/^\/?nodos\//, '');
   if (relativo !== r.path && mapa[relativo]) {
     const m = mapa[relativo];
     archivo = m.workflow;
     lineaArchivo = lineaDelNodo(m.workflow, m.nodo);
     lugar = `${m.workflow} › nodo «${m.nodo}» › línea ${linea} del ${m.campo === 'query' ? 'SQL' : 'código'}`;
-    exc = excepcion(r.check_id, m.workflow, m.nodo);
+    exc = excepcion(r.check_id, { workflow: m.workflow, nodo: m.nodo });
   }
   const clave = `${r.check_id}|${lugar}`;
   if (vistos.has(clave)) continue;
@@ -108,7 +111,8 @@ if (descartados.length) {
   for (const h of descartados) md.push(`| ${h.nivel} | \`${h.regla}\` | ${h.lugar} | ${celda(h.motivo)} |`);
   md.push('', '</details>', '');
 }
-for (const e of sinUso) md.push(`- Excepción sin uso (bórrala de .semgrep/excepciones.json): \`${e.regla}\` en ${e.workflow} › «${e.nodo}»`);
+const dondeExc = (e) => (e.archivo ? `${e.archivo}:${e.linea}` : `${e.workflow} › «${e.nodo}»`);
+for (const e of sinUso) md.push(`- Excepción sin uso (bórrala de .semgrep/excepciones.json): \`${e.regla}\` en ${dondeExc(e)}`);
 if (avisosParseo) md.push(`Archivos con partes que Semgrep no pudo analizar: ${avisosParseo} (ver semgrep.json, campo errors).`, '');
 for (const e of errores) md.push(`- Error de Semgrep: ${tipo(e)}: ${String(e.message || '').replace(/\s+/g, ' ').slice(0, 300)}`);
 const texto = md.join('\n') + '\n';
@@ -117,7 +121,7 @@ fs.writeFileSync(path.join(path.dirname(entrada), 'hallazgos.md'), texto, 'utf8'
 console.log(`Semgrep: ${cuenta('ERROR')} ERROR (bloquea), ${cuenta('WARNING')} WARNING (avisa), ${cuenta('INFO')} INFO; ` +
   `${descartados.length} descartados con motivo en .semgrep/excepciones.json.`);
 for (const h of hallazgos) console.log(`${h.nivel.padEnd(7)} ${h.regla}\n        ${h.lugar}\n        ${corto(h.mensaje)}`);
-for (const e of sinUso) console.log(`Aviso: excepcion sin uso: ${e.regla} en ${e.workflow} > ${e.nodo}`);
+for (const e of sinUso) console.log(`Aviso: excepcion sin uso: ${e.regla} en ${dondeExc(e)}`);
 if (avisosParseo) console.log(`Aviso: ${avisosParseo} archivos con partes sin analizar (ver errors en semgrep.json).`);
 for (const e of errores) console.log(`Error de Semgrep: ${tipo(e)}: ${String(e.message || '').slice(0, 300)}`);
 

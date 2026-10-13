@@ -1,5 +1,5 @@
 {
-  "descripcion": "Falsos positivos en nodos de workflows/, revisados a mano. Equivalen a un nosemgrep, pero sin tocar el jsCode del workflow (evita conflictos con otros PR). Cada entrada: regla, workflow, nodo, motivo y revision (fecha e issue). En archivos normales se usa // nosemgrep: <regla> -- <motivo> en la linea.",
+  "descripcion": "Falsos positivos revisados a mano. Equivalen a un nosemgrep sin tocar el jsCode de un workflow (evita conflictos con otros PR) ni un archivo que se copia tal cual dentro de un workflow. Cada entrada: regla, workflow y nodo (o archivo y linea), motivo y revision (fecha e issue). En los demas archivos se usa // nosemgrep: <regla> -- <motivo> en la linea.",
   "excepciones": [
     {
       "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
@@ -55,6 +55,27 @@
       "workflow": "workflows/13-orquestador-lotes.json",
       "nodo": "Decidir",
       "motivo": "Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "workflow": "workflows/02-normalizar-y-guardar.json",
+      "nodo": "Detectar texto oculto",
+      "motivo": "atributo(attrs, nombre) solo se llama con las constantes 'class', 'hidden' y 'style'; el HTML del correo es el texto que se prueba, no el patrón.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "archivo": "prompts/ext-v2/entrada.js",
+      "linea": 54,
+      "motivo": "quitarOcultos() escapa cada palabra del texto oculto con escapar() y las une con \\s+: la expresión es un literal sin cuantificadores anidados, así que no hay retroceso exponencial (#156). Se copia tal cual al nodo «Construir entrada» de 11 (scripts/generar-workflow-11.js): por eso no lleva nosemgrep.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "workflow": "workflows/pendientes/11-extraccion-llm.json",
+      "nodo": "Construir entrada",
+      "motivo": "Copia de prompts/ext-v2/entrada.js. quitarOcultos() escapa cada palabra del texto oculto con escapar() y las une con \\s+: la expresión es un literal sin cuantificadores anidados, así que no hay retroceso exponencial (#156).",
       "revision": "2026-10-13 #668"
     }
   ]
