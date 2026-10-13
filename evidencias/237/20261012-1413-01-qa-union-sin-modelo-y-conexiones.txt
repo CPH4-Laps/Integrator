@@ -1,0 +1,53 @@
+# Evidencia issue #237 paso 01
+# Comando: CP-222-04: Preparar prompt y Unir resúmenes con 0, 1 y 3 cuentas
+# Fecha: 2026-10-12 14:13:07 -05:00
+# Rama: qa/222-evidencias  Commit: 517238f
+# Secretos y correos fuera de example.* enmascarados.
+
+> node scripts/probar-asistente-06.js --solo union   (PR #252 @ 517238f, sin modelo)
+
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"2m"}
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+== "Preparar prompt" y "Unir resúmenes" sin modelo
+OK    sin correos no hay ítems: "Resumir y clasificar" y "Guardar resumen" no se ejecutan (como antes)
+OK    una sola cuenta: un ítem y un resumen con 5 correos
+OK    una sola cuenta: un único subtítulo de cuenta
+OK    tres cuentas: un ítem por cuenta, en orden alfabético
+OK    cada prompt solo lleva los correos de su cuenta
+-- unión de prueba:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+- Requiere respuesta: Clínica Fake confirma la cita.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+- Proveedor Fake SAS: FAC-001.
+Factura de energía de Energía Fake ESP.
+
+**3. Informativo**
+
+*fake.m365@example.test*
+* Recursos Humanos Fake: desprendible.
+
+**4. Publicidad y boletines**
+
+*fake.m365@example.test*
+1 correo (Tienda Fake)
+
+**Sin clasificar**
+
+*fake.outlook@example.test*
+Un texto sin encabezados que menciona a Laura Fake (jefa@empresa.example.test).
+--
+OK    tres cuentas: emails es el total (12)
+OK    las secciones salen en el orden fijo 1-4 y "Sin clasificar" al final
+OK    conserva las viñetas, las líneas sueltas y el texto tras los dos puntos de un encabezado
+OK    descarta el título, los separadores, el recuento de palabras, la línea de cuenta y los "no hay"
+OK    una salida sin encabezados no se pierde: va a "Sin clasificar"
+
+Revisión estática del 06 (escenario c, sin correos):
+- 'Correos últimas 24 h' no tiene alwaysOutputData: con 0 filas no emite ítems y el flujo se para ahí, como en develop.
+- 'Preparar prompt' agrupa por las cuentas presentes en los correos: una cuenta habilitada sin correos (fake.vacia@example.test) no puede generar ítem.
+- Conexiones: Correos últimas 24 h -> Preparar prompt -> Resumir y clasificar -> Unir resúmenes -> Guardar resumen.

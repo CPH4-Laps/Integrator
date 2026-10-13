@@ -1,0 +1,411 @@
+# Evidencia issue #337 paso 31
+# Comando: QA #531: control en develop sin #531
+# Fecha: 2026-10-13 02:30:11 -05:00
+# Rama: qa/337-evidencias-531  Commit: d0c21b6
+# Secretos y correos fuera de example.* enmascarados.
+
+# Control sin #531: turno-prueba.ps1 -Agente qa-mailhub-531 -- node tests/av/<suite>.js en un worktree de develop d799950. Resumen: probar-09 ok (113 ok, 0 fallos), probar-91 ok, probar-verificar 7 fallos idénticos a la fusión (#530).
+
+
+
+===== CONTROL develop d799950 (sin #531): node tests/av/probar-09.js =====
+
+node.exe : turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt desarrollador-5)
+En <repo>\Integrator-qa-531dev\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: esperand...esarrollador-5):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt desarrollador-5)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt qa-adicional)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt qa-adicional)
+turno: slot-2.txt tras 123.7 s
+# Prueba del workflow 09 y la migracion 004 (#48): entorno compartido mailhub-pruebas
+
+## Entorno compartido: base y n8n propios; clamd de mailhub-pruebas con clamav-rest propio (proxy de clamd parable)
+   base t_probar_09_d7ecb2c7 creada con init.sql en 1.6 s
+   n8n de prueba mailhub-pruebas-n8n-df89892f listo en 20.2 s (slot-2.txt heredado)
+   stack compartido de la prueba listo en 31.4 s: base t_probar_09_d7ecb2c7, red mailhub-pruebas-t-523a3829, mailhub-pruebas-n8n-df89892f (slot-2.txt), servicios postgres, clamav-rest, clamd (parables: clamd, clamav-rest)
+ok    stack de la prueba listo en 31.4 s (base t_probar_09_d7ecb2c7)
+ok    postgres responde
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001-adjuntos y 004-antivirus-reenvios: Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 018-rol-ia-y-borradores-m365
+      Aplicada 001-adjuntos
+      Aplicada 002-extracciones
+      Aplicada 004-antivirus-reenvios
+      Aplicada 005-modo-estricto-reenvios
+      Aplicada 006-extraccion-tika
+      Aplicada 007-escanear-inline-filtradas
+      Aplicada 008-inline-outlook-sin-obtener
+      psql:/tmp/mailhub-mig-483bd61c3ce4-1.sql:108: NOTICE:  trigger "actions_m365_guard" for relation "mail.actions" does not exist, skipping
+      psql:/tmp/mailhub-mig-483bd61c3ce4-1.sql:113: NOTICE:  trigger "actions_m365_close" for relation "mail.actions" does not exist, skipping
+      psql:/tmp/mailhub-mig-483bd61c3ce4-1.sql:171: NOTICE:  trigger "accounts_kind_guard" for relation "mail.accounts" does not exist, skipping
+      psql:/tmp/mailhub-mig-483bd61c3ce4-1.sql:176: NOTICE:  trigger "accounts_kind_changed" for relation "mail.accounts" does not exist, skipping
+       cancel_m365_forwards 
+      ----------------------
+      (0 rows)
+      
+      Aplicada 009-politica-m365
+      Aplicada 010-aviso-reenvios-retenidos
+      Aplicada 011-retencion-adjuntos
+      Aplicada 012-lector-batch-runs
+      Aplicada 013-grafo-entidades
+      Aplicada 015-consultas-entidad
+      Aplicada 016-ocr-glm
+      Aplicada 018-rol-ia-y-borradores-m365
+ok    mail.schema_migrations incluye 001-adjuntos y 004-antivirus-reenvios: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,008-inline-outlook-sin-obtener,009-politica-m365,010-aviso-reenvios-retenidos,011-retencion-adjuntos,012-lector-batch-runs,013-grafo-entidades,015-consultas-entidad,016-ocr-glm,018-rol-ia-y-borradores-m365
+
+## C6 (#51): claim_actions retiene reenvios con adjuntos registrados sin veredicto limpio; el resto igual
+ok    se reclaman igual: etiquetas, leido, archivar, borradores, draft_new, reintento de etiquetas y forward sin adjuntos
+ok    004 aplicada y sin 08: el forward de un correo con has_attachments y sin filas de adjuntos sale como antes
+ok    no se reclaman: forward con un adjunto registrado en pending ni su reintento
+ok    exactamente 9 acciones reclamadas: 9
+ok    misma firma de retorno (el JSON de 04 no cambia) y filtro C6 en el WHERE
+ok    mail_app conserva EXECUTE sobre claim_actions
+
+## Funciones nuevas de la 004 y guardas de la 001
+ok    firmas de hace 1 dia con limite 3: sin alerta: {"stale":false,"alerted":false,"db_date":"2026-10-12T07:22:07.515+00:00"}
+ok    firmas de hace 5 dias: alerta antivirus_firmas_desactualizadas: {"stale":true,"alerted":true,"db_date":"2026-10-08T07:22:07.635+00:00"}
+ok    fecha ilegible cuenta como desactualizada, pero no repite la alerta en 24 h: {"stale":true,"alerted":false,"db_date":null}
+ok    una sola alerta, sin correo asociado (email_id NULL)
+ok    max_age_days fuera de rango: error: ERROR:  check_av_signatures: max_age_days debe estar entre 0 y 30
+      CONTEXT:  PL/pgSQL function mail.check_av_signatures(jsonb) line 10 at RAISE
+ok    mail_reader no ejecuta las funciones nuevas: ERROR:  permission denied for function check_av_signatures
+ok    reuse_clean_scan: B pasa a clean sin escanear
+ok    B: clean/dedupe_24h con el av_scanned_at y av_engine de A: {"id":3,"status":"clean","status_reason":"dedupe_24h","av_engine":"ClamAV prueba","av_signature":null,"av_scanned_at":"2026-10-13T07:22:09.382618+00:00","attempts":1,"last_error":null,"storage_path":"sql/d1.bin"}
+ok    C: el escaneo de referencia tiene 25 h -> no reutiliza (encadenar no alarga la ventana)
+ok    reuse_clean_scan sobre un adjunto que no esta en scanning: false
+ok    scanning -> clean directo lo permite el trigger (es lo que hace 09 tras el veredicto)
+ok    trigger de la 001: pending -> clean sin veredicto, rechazado: ERROR:  transición pending -> clean no permitida sin veredicto del antivirus (adjunto 5)
+      CONTEXT:  PL/pgSQL function mail.attachments_guard() line 12 at RAISE
+ok    attachment_neutralized: infected -> storage_path NULL
+ok    attachment_neutralized: no repite y no toca adjuntos limpios
+ok    av_wait_state con el antivirus disponible: wait false
+ok    primer fallo: caido, failures 1 y alerta: {"alerted":true,"failures":1,"available":false,"retry_after":"2026-10-13T07:27:11.784925+00:00"}
+ok    dentro de la espera: wait true y sin repetir la alerta: {"wait":true,"alerted":false,"failures":1,"retry_after":"2026-10-13T07:27:11.784925+00:00"}
+ok    espera creciente entre comprobaciones: 5, 10, 20, 40, 60 y 60 min (tope): 5,10,20,40,60,60
+ok    alertas antivirus_no_disponible: una al caer y otra pasada una hora (no una por fallo): 2
+ok    en espera y pasada una hora: av_wait_state repite la alerta: {"wait":true,"alerted":true,"failures":6,"retry_after":"2026-10-13T07:52:15.270774+00:00"}
+ok    av_report ok: vuelve a disponible y reinicia los fallos
+ok    av_report: base_min fuera de rango, error: ERROR:  av_report: base_min entre 1 y 60 y max_min entre base_min y 1440
+      CONTEXT:  PL/pgSQL function mail.av_report(jsonb) line 9 at RAISE
+ok    finish_scan deferred: vuelve a pending sin gastar el intento: {"id":6,"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"av_scanned_at":null,"attempts":0,"last_error":"antivirus no disponible: prueba","storage_path":"sql/p0.bin"}
+ok    dos adjuntos aplazados en el mismo lote cuentan un solo fallo del antivirus
+ok    finish_scan deferred de un adjunto que no esta en scanning: error: ERROR:  adjunto 6 no existe o no está en scanning
+      CONTEXT:  PL/pgSQL function mail.finish_scan(jsonb) line 11 at RAISE
+ok    deferred sin outage no marca caida; cualquier otro status va a finish_attachment y gasta el intento: 0 pending 1
+ok    mail_reader no ejecuta av_wait_state: ERROR:  permission denied for function av_wait_state
+
+## n8n: credencial de mail_app, workflow 09 y adjuntos fake (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    workflow mhAntivirusAdj09 importado del repo
+ok    mhAntivirusAdj09 publicado como en bootstrap.ps1 (sub-workflow de 13)
+ok    19 adjuntos fake generados en el contenedor (/home/node/.n8n-files/prueba-09)
+ok    manifiesto: vacio de 0 bytes, grande > 25 MiB, copia con el mismo sha256
+
+## Ejecucion 1: veredictos, alertas, neutralizacion y reenvios
+ok    antes de 09: solo se reclama la etiqueta; los dos forward quedan retenidos (C6): [13]
+ok    09 termina sin error en 10.2 s (15 adjuntos, uno de 26 MiB)
+ok    av_engine (motor/base/fecha): ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026
+ok    PDF limpio -> clean: {"status":"clean","reason":null,"firma":null,"error":null,"intentos":1}
+ok    PDF limpio con av_engine y av_scanned_at
+ok    EICAR suelto -> infected con av_signature: {"status":"infected","reason":"firma","firma":"Eicar-Test-Signature","error":null,"intentos":1}
+ok    EICAR dentro de ZIP -> infected con av_signature: {"status":"infected","reason":"firma","firma":"Eicar-Test-Signature","error":null,"intentos":1}
+ok    ZIP cifrado -> unscannable/encrypted: {"status":"unscannable","reason":"encrypted","firma":"Heuristics.Encrypted.Zip","error":null,"intentos":1}
+ok    PDF cifrado -> unscannable/encrypted: {"status":"unscannable","reason":"encrypted","firma":"Heuristics.Encrypted.PDF","error":null,"intentos":1}
+ok    DOCX con macros fake -> infected/macros (D6): {"status":"infected","reason":"macros","firma":"Heuristics.OLE2.ContainsMacros.VBA","error":null,"intentos":1}
+ok    archivo de 0 bytes -> clean/empty sin consultar al antivirus: {"status":"clean","reason":"empty","firma":null,"error":null,"intentos":1}
+ok    archivo de 26 MiB -> unscannable/too_large (413): {"status":"unscannable","reason":"too_large","firma":null,"error":"clamav-rest: 413","intentos":1}
+ok    sha256 distinto del registrado -> error/integridad: {"status":"error","reason":"integridad","firma":null,"error":"en disco 81 bytes y sha256 5a0fa1c412e3f988a9ce215635c4ce7412ed28c282b2a35a04c0f9b562ce6017; registrado 81 bytes y dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","intentos":1}
+ok    archivo inexistente -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    storage_path con espacio (no pasa el filtro) -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    storage_path NULL -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    ningun adjunto queda en scanning
+ok    7 alertas antivirus: 2 EICAR (archivo compartido), EICAR en ZIP, 2 cifrados, macros y el de 26 MiB: Adjunto EN CUARENTENA: eicar.com (Eicar-Test-Signature) | Adjunto EN CUARENTENA: eicar.zip (Eicar-Test-Signature) | Adjunto no escaneable: cifrado.zip (Heuristics.Encrypted.Zip) | Adjunto no escaneable: cifrado.pdf (Heuristics.Encrypted.PDF) | Adjunto EN CUARENTENA: macros.docm (Heuristics.OLE2.ContainsMacros.VBA) | Adjunto no escaneable: grande.bin (too_large) | Adjunto EN CUARENTENA: eicar.com (Eicar-Test-Signature)
+ok    sin alerta para los limpios
+ok    binarios infectados sobrescritos con 0 bytes (D15): {"caido.txt":88,"cifrado.pdf":1090,"cifrado.zip":991,"control.txt":83,"cortado-dos.txt":110,"cortado.txt":99,"eicar-caida.zip":182,"eicar.com":0,"eicar.zip":0,"grande-24mib.bin":25165824,"grande.bin":27262976,"integridad.txt":81,"limpio-copia.pdf":859,"limpio.pdf":859,"macros.docm":0,"mitad.txt":88,"partes.zip":183887,"reenvio.txt":104,"vacio.txt":0}
+ok    no escaneables y limpios conservan el binario
+ok    archivo compartido infectado: los dos adjuntos infected, neutralizados y el archivo a 0 bytes: [{"email_id":7,"status":"clean","storage_path":"prueba-09/limpio.pdf"},{"email_id":8,"status":"infected","storage_path":null},{"email_id":17,"status":"infected","storage_path":null},{"email_id":18,"status":"clean","storage_path":"prueba-09/limpio.pdf"}]
+ok    archivo compartido limpio: los dos clean y el archivo intacto
+ok    infected: storage_path NULL tras neutralizar
+ok    orden v1: la rama de neutralizacion empieza despues del ultimo Cerrar adjunto: cerrar termina 1791876170694, neutralizar empieza 1791876170694
+ok    10 peticiones a clamav-rest (15 adjuntos - vacio - integridad - 3 sin binario): 10
+ok    forward del correo con EICAR -> error: bloqueado por antivirus: {"status":"error","attempts":99,"last_error":"bloqueado por antivirus"}
+ok    tras 09: se reclama el forward del correo limpio y no el bloqueado: [12]
+ok    09 no llama a Tika y escanea de uno en uno (batchSize 1)
+
+## Ejecucion 2: deduplicacion (mismo sha256 limpio hace < 24 h)
+ok    09 termina sin error
+ok    mismo sha256 limpio hace < 24 h -> clean/dedupe_24h sin reescanear, con el av_scanned_at del ultimo escaneo: {"id":23,"status":"clean","status_reason":"dedupe_24h","av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:22:50.670643+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/limpio-copia.pdf"}
+ok    ninguna peticion de escaneo (Escanear no se ejecuta)
+
+## Ejecuciones 3-12: antivirus caido mas tiempo del que antes agotaba los 5 intentos
+   (el paso del tiempo se simula adelantando mail.av_service.retry_after; no se toca ningun adjunto a mano)
+ok    ejecucion 1 (clamd parado): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 1: HTTP 500; adjuntos pending/0 y pending/0
+ok    ejecucion 2 (clamd parado): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 2: HTTP 500; adjuntos pending/0 y pending/0
+ok    ejecucion 3 (clamd parado): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 3: HTTP 500; adjuntos pending/0 y pending/0
+ok    ejecucion 4 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 4: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    ejecucion 5 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 5: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    ejecucion 6 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 6: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    ejecucion 7 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 7: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    espera creciente entre comprobaciones: 5, 10, 20, 40 y 60 min (tope): 5,10,20,40,60,60,60
+ok    alerta antivirus_no_disponible al caer y otra pasada una hora (no una por ejecucion): Antivirus no disponible desde 2026-10-13 07:23 UTC (1 comprobaciones fallidas; 2 adjuntos esperando): HTTP 500 | Antivirus no disponible desde 2026-10-13 07:23 UTC (6 comprobaciones fallidas; 2 adjuntos esperando): getaddrinfo EAI_AGAIN clamav-rest
+ok    nunca error, clean ni veredicto con el antivirus caido
+ok    dentro de la espera: ni siquiera consulta clamav-rest
+ok    clamd y clamav-rest vuelven a healthy (5.7 s)
+ok    pasada la espera: el antivirus responde y vuelve a disponible: {"failures":0,"caido":false,"min":null,"last_error":null}
+ok    el adjunto limpio termina clean (1 intento, el bueno): {"id":24,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:24:37.783872+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/caido.txt"}
+ok    el EICAR en ZIP termina infected y neutralizado: {"id":25,"status":"infected","status_reason":"firma","av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":"Eicar-Test-Signature","av_scanned_at":"2026-10-13T07:24:37.786611+00:00","attempts":1,"last_error":null,"storage_path":null}
+
+## Fallo al escanear con el antivirus respondiendo (cuenta para el limite) y sin respuesta (caida, no cuenta)
+ok    intento 1: escaneo sin respuesta y version OK -> pending: pending/null, intentos 1: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 2: escaneo sin respuesta y version OK -> pending: pending/null, intentos 2: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 3: escaneo sin respuesta y version OK -> pending: pending/null, intentos 3: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 4: escaneo sin respuesta y version OK -> pending: pending/null, intentos 4: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 5: escaneo sin respuesta y version OK -> error/escaneo_fallido: error/escaneo_fallido, intentos 5: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9 (intento 5)
+ok    un fallo atribuible al archivo no marca el antivirus caido
+ok    cae entre la version y el escaneo: vuelve a pending sin gastar el intento y marca el antivirus caido: {"id":27,"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"av_scanned_at":null,"attempts":0,"last_error":"antivirus no disponible: connect ECONNREFUSED 172.19.0.5:9","storage_path":"prueba-09/mitad.txt"}
+ok    con el antivirus de vuelta: clean al primer intento que cuenta: {"id":27,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:26:00.950408+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/mitad.txt"}
+
+## Conexion cortada por clamav-rest (#231): un reintento por una conexion nueva, sin gastar el intento
+ok    las 4 llamadas a clamav-rest van con Connection: close (no reutilizan conexiones): Versión del antivirus, Escanear, Comprobar de nuevo, Reintentar escaneo
+ok    reproducido: el primer envio falla como en #231: {"message":"read ECONNRESET","name":"Error","stack":"Error: read ECONNRESET\n    at AxiosError.from (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/axios@1.18.0_patch_hash=149e256a2a7b632497650b32
+ok    cortada una vez: clean por la conexion nueva, con 1 intento (el de la reserva) y sin error: {"id":28,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:26:17.104427+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/cortado.txt"}
+ok    dos conexiones: la primera cortada y la segunda nueva, las dos con Connection: close: [{"n":1,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":true},{"n":2,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":false}]
+ok    Reintentar escaneo envia solo el archivo cortado
+ok    cortada tambien la conexion nueva: con la version respondiendo cuenta como fallo del archivo (pending, intento 1): {"id":29,"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"av_scanned_at":null,"attempts":1,"last_error":"escaneo fallido con el antivirus disponible: write ECONNRESET","storage_path":"prueba-09/cortado-dos.txt"}
+ok    un solo reintento por ejecucion (dos envios, sin bucles): [{"n":1,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":true},{"n":2,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":true}]
+ok    en la siguiente ejecucion, sin cortes: clean en el segundo intento: {"id":29,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:26:47.754009+00:00","attempts":2,"last_error":null,"storage_path":"prueba-09/cortado-dos.txt"}
+   secuencia real de #231 contra clamav-rest: 24 MiB y justo despues partes.zip, en la misma ejecucion
+ok    24 MiB aleatorios -> clean: {"id":30,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:27:00.905448+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/grande-24mib.bin"}
+ok    partes.zip justo despues -> unscannable/limits_exceeded (MaxScanSize), sin EPIPE: {"id":31,"status":"unscannable","status_reason":"limits_exceeded","av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":"Heuristics.Limits.Exceeded.MaxScanSize","av_scanned_at":"2026-10-13T07:27:00.909097+00:00","attempts":1,"last_error":null,"storage_path":"prueba-09/partes.zip"}
+ok    con Connection: close no hizo falta reintentar: ""
+
+## Firmas desactualizadas (simulado con firmas_max_dias = 0)
+ok    con firmas de 1.04 dias y limite 3, alertas previas: 0
+ok    Config de 09: firmas_max_dias 3
+ok    alerta antivirus_firmas_desactualizadas (sin correo asociado): Firmas del antivirus con más de 0 días (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026): revisa freshclam
+ok    segunda ejecucion: no repite la alerta en 24 h
+
+## Limpieza
+ok    sin contenedores, red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)
+
+Resultado: ok (369.1 s)
+turno: slot-2.txt liberado (492.9 s)
+
+
+===== CONTROL develop d799950 (sin #531): node tests/av/probar-91.js =====
+
+node.exe : turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt qa-adicional, slot-3.txt coordinador-ensayo)
+En <repo>\Integrator-qa-531dev\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: esperand...dinador-ensayo):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt qa-adicional, slot-3.txt coordinador-ensayo)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt qa-adicional, slot-3.txt coordinador-ensayo)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt qa-adicional, slot-3.txt coordinador-ensayo)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt qa-adicional, slot-3.txt coordinador-ensayo)
+turno: slot-3.txt tras 149.9 s
+# Prueba del workflow 91 Prueba de adjuntos (#53, #54): entorno compartido mailhub-pruebas
+
+## workflows/91-prueba-adjuntos.json
+ok    id mhPruebaAdjunt91 y nombre «91 Prueba de adjuntos»
+ok    llama a 02 y a 09 y solo usa la credencial fija mailhubPgApp0001: mhNormalizarGua2,mhAntivirusAdj09 mailhubPgApp0001
+ok    sin la firma EICAR (guardia-eicar.js en verde y sin el texto de la firma en el JSON)
+ok    sin binarios embebidos (24147 caracteres, ningun bloque base64 largo): 0
+ok    casos de la HU: limpio, EICAR, EICAR en ZIP, ZIP cifrado, PDF cifrado, pixel, grande, MZ
+ok    cada caso coincide con su escenario del manifiesto (sha256, bytes, MIME, inline, has_attachments y estado final) y su estado tras 09 encaja
+
+## Entorno compartido: base y n8n propios, sin ClamAV (lo sustituye el doble)
+   base t_probar_91_eeb02b0a creada con init.sql en 1.4 s
+   n8n de prueba mailhub-pruebas-n8n-56d9cc6e listo en 21.0 s (slot-3.txt heredado)
+   stack compartido de la prueba listo en 26.8 s: base t_probar_91_eeb02b0a, red mailhub-pruebas-t-1f8dda7f, mailhub-pruebas-n8n-56d9cc6e (slot-3.txt), servicios postgres
+ok    stack de la prueba listo en 26.8 s (base t_probar_91_eeb02b0a)
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones del repo aplicadas: Aplicada 001-adjuntos, Aplicada 002-extracciones, Aplicada 004-antivirus-reenvios, Aplicada 005-modo-estricto-reenvios, Aplicada 006-extraccion-tika, Aplicada 007-escanear-inline-filtradas, Aplicada 008-inline-outlook-sin-obtener, Aplicada 009-politica-m365, Aplicada 010-aviso-reenvios-retenidos, Aplicada 011-retencion-adjuntos, Aplicada 012-lector-batch-runs, Aplicada 013-grafo-entidades, Aplicada 015-consultas-entidad, Aplicada 016-ocr-glm, Aplicada 018-rol-ia-y-borradores-m365
+
+## n8n: credencial de mail_app y workflows del repo
+ok    credencial Postgres mailhub (escritura) importada
+ok    02, 03, 08, 09, 90 y 91 importados del repo; 02, 03, 08 y 09 publicados (91 es manual y no se publica)
+
+## Doble de clamav-rest en la red privada de la prueba (alias clamav-rest)
+ok    n8n llega a clamav-rest:8080 y responde a /api/v1/version: {"success":true,"data":{"version":"ClamAV 1.5.4/99999/Tue Oct 13 07:15:20 2026"}}
+
+## Sin fixtures en el volumen: 91 se para con un mensaje claro
+ok    error «Faltan adjuntos de prueba ... fixtures-91.ps1»: salida 1: /local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2814:11
+      Faltan adjuntos de prueba en el volumen: /home/node/.n8n-files/fixtures/ADJ-PDF-01/factura-FE-2026-0101.pdf, /home/node/.n8n-files/fixtures/eicar.com, /home/node/.n8n-files/fixtures/eicar.zip, /home/node/.n8n-files/
+ok    no guarda ningun correo: {"correos":0,"adjuntos":0,"partes":0,"acciones":0,"notificaciones":0,"cuentas":1}
+
+## scripts/fake-mail/fixtures-91.ps1 -Container (genera los adjuntos dentro del contenedor)
+ok    8 archivos en /home/node/.n8n-files/fixtures con el sha256 y el tamano de los casos (1.3 s)
+      ADJ-PDF-01/factura-FE-2026-0101.pdf 2194 B, ADJ-PIXEL-01/pixel.png 70 B, ADJ-MZ-01/factura.pdf 512 B, ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip 2352 B, ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf 2231 B, ADJ-GRANDE-01/informe-anual-grande.pdf 31457280 B, eicar.com 68 B, eicar.zip 184 B
+ok    archivos del usuario node; sin temporales en Windows ni en el contenedor (en Windows solo se copiaron los scripts): 0 0 0
+
+## 91: primera ejecucion
+        Pasa  PDF-LIMPIO   factura-FE-2026-0101.pdf: clean; 0 alerta(s)
+        Pasa  EICAR        eicar.com: infected/firma (Eicar-Test-Signature), sin binario; 1 alerta(s); reenvío error
+        Pasa  EICAR-ZIP    eicar.zip: infected/firma (Eicar-Test-Signature), sin binario; 1 alerta(s)
+        Pasa  ZIP-CIFRADO  soportes-protegidos.zip: unscannable/encrypted (Heuristics.Encrypted.Zip); 1 alerta(s)
+        Pasa  PDF-CIFRADO  factura-FE-2026-0103-protegida.pdf: unscannable/encrypted (Heuristics.Encrypted.PDF); 1 alerta(s)
+        Pasa  PIXEL        pixel.png: skipped/tracking_pixel, sin binario; 0 alerta(s)
+        Pasa  GRANDE       informe-anual-grande.pdf: unscannable/too_large, sin binario; 1 alerta(s)
+        Pasa  MZ           factura.pdf: blocked/mime_mismatch, sin binario; 1 alerta(s)
+        Pasa  TOTAL        8 pasan, 0 fallan
+ok    91 termina sin error en 15.6 s y Resumen da Pasa en los 8 casos y en el TOTAL: 8 pasan, 0 fallan
+
+## Comprobacion independiente en la base
+ok    8 correos en fake.adjuntos@example.test, cuenta personal desactivada: {"correos":8,"cuenta":[{"enabled":false,"kind":"personal"}]}
+ok    estado, motivo y sha256 de cada adjunto; binario guardado solo en el PDF limpio y los cifrados (los EICAR y el pixel ya sin storage_path)
+      eicar.com: infected/firma (Eicar-Test-Signature), eicar.zip: infected/firma (Eicar-Test-Signature), informe-anual-grande.pdf: unscannable/too_large, factura.pdf: blocked/mime_mismatch, factura-FE-2026-0103-protegida.pdf: unscannable/encrypted (Heuristics.Encrypted.PDF), factura-FE-2026-0101.pdf: clean, pixel.png: skipped/tracking_pixel, soportes-protegidos.zip: unscannable/encrypted (Heuristics.Encrypted.Zip)
+ok    los binarios EICAR guardados por 08 quedan a 0 bytes (D15): 0 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
+      0 7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1
+ok    alerta del antivirus en EICAR, EICAR en ZIP, cifrados, grande y MZ; ninguna en el PDF limpio ni en el pixel: Adjunto EN CUARENTENA: eicar.com (Eicar-Test-Signature) | Adjunto EN CUARENTENA: eicar.zip (Eicar-Test-Signature) | Adjunto no escaneable: informe-anual-grande.pdf (too_large) | Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch) | Adjunto no escaneable: factura-FE-2026-0103-protegida.pdf (Heuristics.Encrypted.PDF) | Adjunto no escaneable: soportes-protegidos.zip (Heuristics.Encrypted.Zip)
+ok    el reenvio que 03 encola para el correo con EICAR (regla reenvio-ejemplo) queda en error: bloqueado por antivirus: [{"status":"error","attempts":99,"last_error":"bloqueado por antivirus"}]
+ok    09 envia al antivirus solo los 6 que 08 deja pending (PDF limpio, 2 EICAR, 2 cifrados y el pixel, #291): limpio, Eicar-Test-Signature, Eicar-Test-Signature, Heuristics.Encrypted.Zip, Heuristics.Encrypted.PDF, limpio: 6
+ok    08 se llama una vez por correo ({"success":8})
+
+## 91 otra vez: sin duplicados
+ok    Resumen sigue dando Pasa en todos: []
+ok    mismos correos, adjuntos, partes, acciones, notificaciones y cuentas ({"correos" : 8, "adjuntos" : 8, "partes" : 8, "acciones" : 3, "notificaciones" : 9, "cuentas" : 1}); ni 08 ni el antivirus vuelven a trabajar: {"correos" : 8, "adjuntos" : 8, "partes" : 8, "acciones" : 3, "notificaciones" : 9, "cuentas" : 1}
+
+## SQL de limpieza documentado en tests/fixtures/README.md (seccion «Workflow 91»)
+ok    el README documenta el SQL y solo toca la cuenta de 91: DELETE FROM mail.actions  WHERE account = 'fake.adjuntos@example.test';
+ DELETE FROM mail.emails   WHERE account = 'fake.adjuntos@example.test';
+ DELETE FROM mail.accounts WHERE address = 'fake.adjuntos@example.test';
+ok    la base queda como antes de la primera ejecucion de 91: {"correos" : 0, "adjuntos" : 0, "partes" : 0, "acciones" : 0, "notificaciones" : 0, "cuentas" : 0}: {"correos" : 0, "adjuntos" : 0, "partes" : 0, "acciones" : 0, "notificaciones" : 0, "cuentas" : 0}
+
+## Antivirus caido: Resumen marca Falla en lo que espera a 09
+        Falla PDF-LIMPIO   factura-FE-2026-0101.pdf: pending; 0 alerta(s) | factura-FE-2026-0101.pdf: pending/-, esperado clean|extracting|extracted/cualquiera
+        Falla EICAR        eicar.com: pending; 0 alerta(s) | eicar.com: pending/-, esperado infected/firma; eicar.com: infectado y con binario en disco (debería quedar a 0 bytes y sin storage_path); sin alerta del antivirus; reenvíos pending, esperado error
+        Falla EICAR-ZIP    eicar.zip: pending; 0 alerta(s) | eicar.zip: pending/-, esperado infected/firma; eicar.zip: infectado y con binario en disco (debería quedar a 0 bytes y sin storage_path); sin alerta del antivirus
+        Falla ZIP-CIFRADO  soportes-protegidos.zip: pending; 0 alerta(s) | soportes-protegidos.zip: pending/-, esperado unscannable/encrypted; sin alerta del antivirus
+        Falla PDF-CIFRADO  factura-FE-2026-0103-protegida.pdf: pending; 0 alerta(s) | factura-FE-2026-0103-protegida.pdf: pending/-, esperado unscannable/encrypted; sin alerta del antivirus
+        Falla PIXEL        pixel.png: pending/tracking_pixel; 0 alerta(s) | pixel.png: pending/tracking_pixel, esperado skipped/tracking_pixel
+        Pasa  GRANDE       informe-anual-grande.pdf: unscannable/too_large, sin binario; 1 alerta(s)
+        Pasa  MZ           factura.pdf: blocked/mime_mismatch, sin binario; 1 alerta(s)
+        Falla TOTAL        2 pasan, 6 fallan | 6 adjunto(s) siguen pending: ¿antivirus apagado? Levanta el perfil av y vuelve a ejecutar 91
+ok    91 no falla: Falla en los 6 que dependen de 09 (tambien el pixel, #291) y en el TOTAL, con el aviso de pending; Pasa en grande y MZ (los decide 08): ["EICAR","EICAR-ZIP","PDF-CIFRADO","PDF-LIMPIO","PIXEL","TOTAL","ZIP-CIFRADO"]
+
+## El antivirus vuelve: 91 termina lo pendiente
+ok    Pasa en todos y siguen siendo 8 correos (8): []
+
+## 90: prueba sin cuentas
+ok    90 sin errores: 4 correos de ejemplo guardados: null
+ok    02 sin ejecuciones fallidas ({"success":5}); 91 solo fallo la vez sin fixtures ({"error":1,"success":4})
+
+## Limpieza
+ok    sin contenedores (tambien el doble), red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)
+
+Resultado: ok (201.4 s)
+turno: slot-3.txt liberado (351.8 s)
+
+
+===== CONTROL develop d799950 (sin #531): node tests/av/probar-verificar.js =====
+
+node.exe : turno: slot-3.txt tras 0.0 s
+En <repo>\Integrator-qa-531dev\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-3.txt tras 0.0 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+# Prueba de scripts/fake-mail/verificar.js con estados de adjunto (#338): entorno compartido mailhub-pruebas
+
+## verificar.js en el repo
+ok    la consulta empieza con SET ROLE mail_reader y no lee cuerpos, texto extraido, rutas ni sha256 (solo length(body_text))
+ok    el manifiesto trae estado esperado en los 67 adjuntos descargados
+
+## Entorno compartido: base y n8n propios; ClamAV y Tika de mailhub-pruebas
+   base t_probar_verificar_202ecf50 creada con init.sql en 1.3 s
+   n8n de prueba mailhub-pruebas-n8n-5278d0e1 listo en 22.3 s (slot-3.txt heredado)
+   stack compartido de la prueba listo en 28.7 s: base t_probar_verificar_202ecf50, red mailhub-pruebas-t-9af99ea7, mailhub-pruebas-n8n-5278d0e1 (slot-3.txt), servicios postgres, clamav-rest, tika
+ok    stack de la prueba listo en 28.7 s (base t_probar_verificar_202ecf50)
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001 a 006
+
+## n8n: credencial de mail_app y workflows del repo
+ok    credencial Postgres mailhub (escritura) importada
+ok    02, 03, 08, 09, 10 y 92 importados del repo; 02, 03 y 08 publicados
+
+## 92: correos fake por 02 -> 08 -> 03
+ok    92 termina sin error en 13.5 s
+ok    08 registra 64 adjuntos (los descargados de los escenarios que carga 92): 64 filas; ejecuciones [{"w":"mhAdjGuardar0008","status":"success","n":23},{"w":"mhCargaFake00092","status":"success","n":1},{"w":"mhNormalizarGua2","status":"success","n":1},{"w":"mhReglasCorreo03","status":"success","n":2}]; partes anunciadas 64
+      estados tras 08: {"blocked/mime_mismatch":1,"pending":55,"pending/icon":3,"pending/repeated_logo":3,"pending/tracking_pixel":1,"unscannable/limits_exceeded":1}
+
+## Solo ha corrido 08 (como sin el perfil av): verificar.js --hasta 08
+FALLO --hasta 08: blocked y unscannable de 08, inline filtradas pending con su motivo (#291) y el resto pending; sale con 0: FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      adjuntos comparados con el estado tras 08: 64
+      1 fallo(s).
+
+      alertas de 08 (rule antivirus, se comparan aparte de las notificaciones de reglas): ["Adjunto no escaneable: nota-21.txt (limits_exceeded)","Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch)"]
+ok    sin --hasta (fase 10) con 09 y 10 sin correr: sale con 1 y sugiere --hasta 08 o 09: adjuntos comparados con el estado tras 10: 64
+      Hay adjuntos en pending: si 09 o 10 todavía no han corrido, usa --hasta 08 o --hasta 09.
+      22 fallo(s).
+
+## 09 (antivirus) hasta que no queda nada pending: verificar.js --hasta 09
+ok    09 ejecucion 1 (62 pendientes) sin error en 10.0 s: null
+ok    09 ejecucion 2 (12 pendientes) sin error en 9.3 s: null
+      estados tras 09: {"blocked/mime_mismatch":1,"clean":55,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"unscannable/limits_exceeded":1}
+FALLO --hasta 09: lo de 08 igual, inline filtradas skipped con su motivo y el resto clean (o clean/dedupe_24h); sale con 0: FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      adjuntos comparados con el estado tras 09: 64
+      1 fallo(s).
+
+## 10 (extraccion con Tika) hasta que no queda nada por extraer: verificar.js
+ok    10 ejecucion 1 (55 por extraer) sin error en 10.6 s: null
+ok    10 ejecucion 2 (5 por extraer) sin error en 7.9 s: null
+      estados tras 10: {"blocked/mime_mismatch":1,"clean/pending_ocr":6,"extracted":7,"skipped/archive":1,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"skipped/unsupported":41,"unscannable/limits_exceeded":1}
+FALLO sin --hasta: status y status_reason de cada adjunto como el manifiesto; dice "Todo coincide con el manifiesto": FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      adjuntos comparados con el estado tras 10: 64
+      1 fallo(s).
+
+      con dedupe (cuentan como el mismo estado): []
+
+## Privacidad de la salida
+FALLO la salida no contiene texto extraido (7 adjuntos) ni cuerpos (35 correos) ni asuntos; solo ids, nombres de archivo fake y estados: Bienvenida al equipo
+
+## Diferencias en mail.attachments (como superusuario y sin triggers; se deshacen al final)
+FALLO estado distinto en ADJ-PDF-01: sale con 1 y dice el correo, el adjunto (nombre e id), el estado real y el esperado: FALLA ADJ-PDF-01 -> adjunto factura-FE-2026-0101.pdf (id 1): skipped/unsupported, se esperaba extracted o extracted/dedupe_sha256
+      FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      adjuntos comparados con el estado tras 10: 64
+      2 fallo(s).
+ok    una fila de mas en ADJ-20-ADJUNTOS-01 (21, como en #166): sale con 1 y la senala (message_id f47f6d9ea8f43715): FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      FALLA ADJ-20-ADJUNTOS-01 -> 21 filas en mail.attachments, se esperaban 20; adjunto adjunto-21-de-mas.txt (id 65, skipped/unsupported): fila de más
+      adjuntos comparados con el estado tras 10: 65
+      2 fallo(s).
+ok    una fila de menos en ADJ-ICONO-02: sale con 1 y dice que adjunto falta y su estado esperado: FALLA ADJ-ICONO-02 -> 0 filas en mail.attachments, se esperaban 1; adjunto plano-201.png (9527 bytes): sin fila en mail.attachments, se esperaba clean/pending_ocr
+      FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      adjuntos comparados con el estado tras 10: 63
+      2 fallo(s).
+ok    sin la alerta de 08 del MZ disfrazado (rule antivirus): sale con 1 y dice que alerta falta: FALLA ADJ-MZ-01 -> falta la alerta "Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch)"
+      FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      adjuntos comparados con el estado tras 10: 64
+      2 fallo(s).
+FALLO deshechos los cambios: la salida vuelve a ser identica y sale con 0: FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      adjuntos comparados con el estado tras 10: 64
+      1 fallo(s).
+
+## Escenarios del manifiesto sin estados de adjunto esperados (copia en <tmp>)
+FALLO ADJ-PDF-01 (estado null) y ADJ-DOCX-01 (sin lista de adjuntos) se omiten con un aviso (aunque la fila de ADJ-PDF-01 este mal) y el resto se comprueba: sale con 0: FALLA ADJ-OUTLOOK-INLINE-01 -> notificaciones ["Reenvío RETENIDO: \"Bienvenida al equipo\" tiene 1 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear."]
+      AVISO ADJ-PDF-01: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments
+      AVISO ADJ-DOCX-01: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments
+      adjuntos comparados con el estado tras 10: 62 (2 escenario(s) omitidos)
+      1 fallo(s).
+
+## Opciones no validas
+ok    --hasta 11: sale con 1, explica el error y el uso, sin consultar la base: Error: --hasta debe ser 08, 09 o 10 (llegó 11).
+ok    --hasta: sale con 1, explica el error y el uso, sin consultar la base: Error: opción no válida: --hasta.
+ok    --otra x: sale con 1, explica el error y el uso, sin consultar la base: Error: opción no válida: --otra.
+ok    --contenedor x;rm: sale con 1, explica el error y el uso, sin consultar la base: Error: --contenedor no es un nombre de contenedor.
+ok    --manifiesto <tmp>\no-existe.json: sale con 1, explica el error y el uso, sin consultar la base: Error: --manifiesto: no se pudo leer <tmp>\no-existe.json (ENOENT: no such file or directory, open '<tmp>\no-existe.json').
+
+## Limpieza
+ok    sin contenedores, red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)
+
+Resultado: 7 fallos (155.9 s)
+turno: slot-3.txt liberado (156.1 s)

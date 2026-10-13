@@ -1,0 +1,53 @@
+# Evidencia issue #587 paso 02
+# Comando: QA #597: probar-turnos-extra del PR
+# Fecha: 2026-10-13 04:06:06 -05:00
+# Rama: qa/587-evidencias-597  Commit: 359bade
+# Secretos y correos fuera de example.* enmascarados.
+
+# Prueba de los turnos extra con memoria libre (#587)
+# 2026-10-13T08:56:03.822Z | rama Integrator-qa-597
+
+## Criterio 1: sin max-turnos.txt ni MAILHUB_TURNOS_MAX, como mucho 3
+ok    el estado muestra 3 turnos, ninguno extra
+ok    tres pruebas toman slot-1..3: slot-1.txt, slot-2.txt, slot-3.txt
+ok    la cuarta espera (SIN_TURNO tras 2,5 s)
+ok    sin turnos extra no se mide la memoria: 0 mediciones
+
+## Criterio 2: max-turnos.txt con 4: el turno 4 solo con holgura y sin OOM (lecturas simuladas)
+ok    el estado muestra 4 turnos y slot-4 es extra
+ok    los tres primeros se dan sin medir: slot-1.txt, slot-2.txt, slot-3.txt
+ok    sin turno extra con 1,5 GiB libres (minimo 2): 1.5 GiB libres, minimo 2
+ok    el aviso de espera explica por que (con 1,5 GiB libres (minimo 2)): 1.5 GiB libres, minimo 2
+ok    sin turno extra con un OOM reciente: OOM en los ultimos 30 min (mailhub-pruebas-clamd-1)
+ok    el aviso de espera explica por que (con un OOM reciente): OOM en los ultimos 30 min (mailhub-pruebas-clamd-1)
+ok    sin turno extra si no se puede medir: no se pudo medir la memoria (sin /proc/meminfo de x)
+ok    el aviso de espera explica por que (si no se puede medir): no se pudo medir la memoria (sin /proc/meminfo de x)
+ok    sin turno extra si la medicion falla: no se pudo medir la memoria (docker no responde)
+ok    el aviso de espera explica por que (si la medicion falla): no se pudo medir la memoria (docker no responde)
+ok    con 6 GiB libres y sin OOM da slot-4: 6.0 GiB libres
+ok    una quinta prueba espera: el maximo es 4
+ok    al liberar, los 4 turnos quedan libres
+
+## Huerfano en un turno extra: solo se reclama con holgura
+ok    sin holgura, el huerfano de slot-4 se queda
+ok    con holgura se reclama (pid muerto): pid muerto
+
+## Configuracion: MAILHUB_TURNOS_MAX manda, tope de 6 y holgura por defecto
+ok    max-turnos.txt con 9 se queda en el tope de 6
+ok    MAILHUB_TURNOS_MAX=3 manda sobre max-turnos.txt con 4
+ok    sin holgura_gib, la holgura minima es 3 GiB
+ok    un max-turnos.txt sin cifra deja 3
+
+## Criterio 3: el turnos.js anterior (c1a0ac2) convive y el total no pasa del maximo
+ok    el anterior ignora max-turnos.txt: ve 3 turnos
+ok    con slot-1 y slot-2 ocupados, el anterior toma slot-3: slot-3.txt
+ok    el nuevo toma el extra slot-4 con holgura
+ok    otro anterior espera: no usa slot-4
+ok    otro nuevo espera: 4 ocupados de 4
+ok    nunca hay mas candados que el maximo configurado (4)
+
+## Medicion real (solo lectura) y estado por la CLI
+ok    mide la memoria disponible de la VM de Docker y los OOM de 30 min: 11.4 GiB libres, 0 OOM
+ok    turnos.js estado muestra slot-4 como extra y si hay holgura: slot-4.txt: libre (extra: con 3 GiB libres) | turnos extra disponibles: 11.4 GiB libres
+
+Resultado: ok (31.6 s)

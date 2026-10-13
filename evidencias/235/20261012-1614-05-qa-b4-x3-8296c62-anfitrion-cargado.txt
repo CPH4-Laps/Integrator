@@ -1,0 +1,31 @@
+# Evidencia issue #235 paso 05
+# Comando: CP-222-02: B4 x3 sobre 8296c62 en modo suave, con el anfitrión cargado por pruebas ajenas
+# Fecha: 2026-10-12 16:14:33 -05:00
+# Rama: qa/222-evidencias-2  Commit: ac836ad
+# Secretos y correos fuera de example.* enmascarados.
+
+> node scripts/medir-resumen-06.js --variantes actual --bandejas B4 --repeticiones 3   (PR #252 @ 8296c62, modo suave, lock de Ollama; 15:54-15:59)
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"variante":"actual","rep":1,"bandeja":"B4","correos":40,"citados":39,"cobertura_sin_publicidad":"29/30","con_cuenta":39,"cuenta_ok":39,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"95 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":400,"tokens_llamadas":"363 383 400","cortadas":0,"salida_tokens":1146,"total_s":61.7,"reloj_s":74,"tok_s":25.6,"errores_cuenta":"-","errores_seccion":"F10→urgente P05→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":2,"bandeja":"B4","correos":40,"citados":38,"cobertura_sin_publicidad":"28/30","con_cuenta":38,"cuenta_ok":38,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"95 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":422,"tokens_llamadas":"422 362 398","cortadas":0,"salida_tokens":1182,"total_s":60.4,"reloj_s":117.5,"tok_s":20.2,"errores_cuenta":"-","errores_seccion":"F10→urgente P05→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":3,"bandeja":"B4","correos":40,"citados":38,"cobertura_sin_publicidad":"28/30","con_cuenta":38,"cuenta_ok":38,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"92 %","citado_fuera":3,"degradados":0,"llamadas":3,"max_tokens_llamada":428,"tokens_llamadas":"428 368 402","cortadas":0,"salida_tokens":1198,"total_s":58.7,"reloj_s":115.8,"tok_s":21.1,"errores_cuenta":"-","errores_seccion":"P09→informativo F10→urgente P05→informativo"}
+== Por bandeja
+== Total por variante
+== Tokens de salida por llamada
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":9,"p50":398,"p95":428,"p99":428,"max":428,"cortadas":0,"errores":0}]
+RESUMEN [{"variante":"actual","repeticiones":3,"correos":120,"citados":115,"cobertura_sin_publicidad":"85/90","con_cuenta":115,"cuenta_ok":115,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"94 %","citado_fuera":7,"degradados":0}]
+
+GPU (gpu-estado.ps1 antes, durante cada 3 s y después):
+[antes QA-B4 medir B4 x3] GPU 15:54:13 vram=176 MiB (0.17 GiB) de 6141 MiB temp=51 C potencia=4.28 W uso=32 % limites=0x0000000000000001
+[durante QA-B4 medir B4 x3] MAXIMO vram=4054 MiB (3.96 GiB) temp=56 C (99 lecturas cada 3 s)
+[despues QA-B4 medir B4 x3] GPU 15:59:24 vram=4029 MiB (3.93 GiB) de 6141 MiB temp=54 C potencia=7.44 W uso=7 % limites=0x0000000000000024
+
+Carga del anfitrión durante la medición (docker stats a las 16:00 y 16:13): otros agentes tenían stacks efímeros de prueba en marcha:
+  15:59  mailhub-prueba-13-eb9294-n8n-1 118 %, mailhub-prueba-08-36daf3-n8n-1 117 % de CPU (más clamd, tika y postgres)
+  16:13  mailhub-prueba-13-d72593 (n8n 107 %, clamd 100 %), mailhub-prueba-orq-29a30c-n8n-1 119 %, mailhub-prueba-11-d7513d-ollama-1 451 % de CPU
+La GPU no estaba limitada (clocks_event_reasons 0x1 en reposo, 56 C como máximo, 3,96 GiB de VRAM como máximo), pero los tokens/s bajaron de ~31 (medición de QA sobre 517238f: 42,2, 39,7 y 41,3 s) a 20-25.
+
+Lectura: total_s de B4 = 61,7, 60,4 y 58,7 s (> 45 s) con el anfitrión cargado por pruebas ajenas. #235 pide repetir una vez con Ollama libre; no fue posible (a las 16:13 seguía la carga y el lock lo tenía desarrollador-ia para #77). Queda NO VERIFICABLE en esta ronda: la medición del PR (45,0 y 41,5 s) está en el filo del umbral (≤ 45 s) y hay que repetirla con la máquina libre.

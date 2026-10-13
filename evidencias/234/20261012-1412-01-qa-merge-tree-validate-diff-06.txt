@@ -1,0 +1,35 @@
+# Evidencia issue #234 paso 01
+# Comando: CP-222-01 pasos 1-2: merge-tree, validate-workflows y diff del 06
+# Fecha: 2026-10-12 14:12:59 -05:00
+# Rama: qa/222-evidencias  Commit: 517238f
+# Secretos y correos fuera de example.* enmascarados.
+
+> git merge-tree --write-tree origin/develop 517238f
+d5c0adb31cef65c00273539388200b3091c78da7
+rc=0 (0 = sin conflictos)
+> git rev-parse origin/develop HEAD
+35b8abaa04c0f5fc9a79331d511aca456dde6954
+517238f7cb6a2158c31e165f43235e450df84f5d
+
+> node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 16 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 593 archivos del repo
+rc=0
+
+> git diff --stat origin/develop...517238f -- workflows/06-asistente-local-ollama.json
+ workflows/06-asistente-local-ollama.json | 26 +++++++++++++++++++++-----
+ 1 file changed, 21 insertions(+), 5 deletions(-)
+
+Nodos del 06 con cambios (revisión del diff): Instrucciones (nota), Preparar prompt, Resumir y clasificar (batching.batchSize 1), Unir resúmenes (nuevo), Guardar resumen (lee de $json) y conexiones Resumir -> Unir -> Guardar.
+Sin cambios: Chat, Agente de correo, Ollama (chat), Memoria, buscar_correos, leer_correo, listar_cuentas, Correos últimas 24 h y Ollama (resumen) (numCtx 12288, numPredict 1900, keepAlive 2m: iguales que develop).
+Prompt: igual que develop salvo la lista de correos (solo los de la cuenta) y «En cada punto indica el remitente» en vez de «la cuenta y el remitente».
