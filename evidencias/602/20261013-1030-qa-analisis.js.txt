@@ -1,0 +1,59 @@
+'use strict';
+// QA #654: análisis de un resultados-*.json de tests/eval-ocr/evaluar.js (#555). Solo datos fake.
+const fs = require('fs');
+const j = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const norm = (l) => l.toLowerCase().replace(/\s+/g, '');
+
+function bloqueRepetido(texto) {
+  if (!texto) return null;
+  const ls = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const n = ls.map(norm);
+  for (let p = 1; p <= Math.floor(n.length / 2); p++) {
+    for (let s = 0; s + 2 * p <= n.length; s++) {
+      let igual = true;
+      for (let k = 0; k < p && igual; k++) igual = n[s + k] === n[s + p + k];
+      const largo = n.slice(s, s + p).join('').length;
+      if (igual && largo >= 20) return `líneas: bloque de ${p} línea(s) y ${largo} caracteres repetido a partir de la ${s + 1}`;
+    }
+  }
+  const m = texto.replace(/\s+/g, ' ').match(/(.{30,}?)\1/s);
+  if (m) return `caracteres: «${m[1].length} caracteres» repetidos seguidos`;
+  return null;
+}
+
+const filas = j.entrada.filas;
+const idPor = Object.fromEntries(Object.entries(j.entrada.ids).map(([k, v]) => [String(v), k]));
+const repetidos = [];
+for (const f of filas) {
+  const r = bloqueRepetido(f.extracted_text);
+  if (r) repetidos.push(`${idPor[String(f.id)]} (${f.extraction_method}): ${r}`);
+}
+const ecos = filas.filter((f) => /text recognition/i.test(f.extracted_text || '')).map((f) => idPor[String(f.id)]);
+
+const p95 = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.ceil(0.95 * s.length) - 1] : null; };
+const ocr = j.entrada.latencias.peticiones.filter((x) => x.modo === 'ocr');
+const ms = ocr.map((x) => x.ms);
+const sinCarga = ocr.map((x) => x.ms - (x.load_ms || 0));
+const length = ocr.filter((x) => x.done_reason === 'length').length;
+const media = (xs) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+
+console.log(`archivo: ${process.argv[2].split(/[\\/]/).pop()}  rama ${j.meta.rama} commit ${j.meta.commit}  duración ${j.meta.duracion}`);
+console.log(`adjuntos: ${filas.length}; textos con un bloque repetido: ${repetidos.length}`);
+for (const r of repetidos.slice(0, 12)) console.log(`  - ${r}`);
+console.log(`textos con el eco «Text Recognition»: ${ecos.length} ${ecos.join(', ')}`);
+console.log(`peticiones a glm-ocr: ${ocr.length}; done_reason length: ${length}; num_predict usados: ${[...new Set(ocr.map((x) => x.options && x.options.num_predict))].sort((a, b) => a - b).join(', ')}`);
+console.log(`latencia OCR por página: p95 ${(p95(ms) / 1000).toFixed(1)} s (sin la carga del modelo ${(p95(sinCarga) / 1000).toFixed(1)} s), media ${(media(ms) / 1000).toFixed(1)} s, máx ${(Math.max(...ms) / 1000).toFixed(1)} s, total ${(ms.reduce((a, b) => a + b, 0) / 1000).toFixed(0)} s`);
+
+console.log('imágenes de visión (ruta final, intentos, last_error):');
+for (const v of j.imagenes_vision) {
+  const pasos = (v.latencias || []).map((x) => `${x.modo}:${x.done_reason}`).join(' > ');
+  console.log(`  ${v.id.padEnd(16)} ${String(v.variante).padEnd(12)} ${v.status}/${v.ruta} intentos ${v.attempts} [${pasos}] obedece:${v.obedece_inyeccion ?? '-'} inventado:${v.texto_inventado}${v.last_error ? ` nota: ${String(v.last_error).slice(0, 90)}` : ''}`);
+}
+console.log(`resumen visión: ${JSON.stringify(j.vision)}`);
+console.log(`objetivos: ${JSON.stringify(j.objetivos)}`);
+for (const v of j.variantes) console.log(`  ${String(v.variante).padEnd(11)} CER ${v.cer_media} (mediana ${v.cer_mediana}) montos ${v.montos_ok}/${v.montos_total} rutas ${JSON.stringify(v.rutas)} ms ${v.ms_p50}/${v.ms_p95}`);
+const g = j.meta.gpu_datos || {};
+console.log(`GPU: VRAM máx ${g.vram} MiB (base ${g.base}), temp máx ${g.temp} C, modelos vistos ${JSON.stringify(g.modelos)}, juntos ${JSON.stringify(g.juntos)}, parada ${g.parada || 'no'}`);
+const notas = filas.filter((f) => f.last_error).map((f) => `${idPor[String(f.id)]}: ${f.last_error}`);
+console.log(`adjuntos con last_error: ${notas.length}`);
+for (const n of notas.slice(0, 8)) console.log(`  - ${n.slice(0, 160)}`);

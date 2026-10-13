@@ -1,0 +1,19 @@
+'use strict';
+// QA #654: compara nodo a nodo el workflow 10 de develop con el del PR.
+const fs = require('fs');
+const [a, b] = process.argv.slice(2).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')));
+const porNombre = (w) => Object.fromEntries(w.nodes.map((n) => [n.name, n]));
+const A = porNombre(a); const B = porNombre(b);
+const nombres = [...new Set([...Object.keys(A), ...Object.keys(B)])];
+const cambiados = []; const iguales = [];
+for (const n of nombres) {
+  if (!A[n] || !B[n]) { cambiados.push(`${n} (${A[n] ? 'quitado' : 'nuevo'})`); continue; }
+  const x = JSON.stringify({ t: A[n].type, p: A[n].parameters, c: A[n].credentials });
+  const y = JSON.stringify({ t: B[n].type, p: B[n].parameters, c: B[n].credentials });
+  (x === y ? iguales : cambiados).push(n);
+}
+console.log(`nodos: develop ${a.nodes.length}, PR ${b.nodes.length}; iguales ${iguales.length}; cambiados ${cambiados.length}: ${cambiados.join(', ')}`);
+console.log(`conexiones iguales: ${JSON.stringify(a.connections) === JSON.stringify(b.connections)}`);
+const conTexto = (re) => iguales.filter((n) => re.test(n));
+console.log(`nodos de Tika sin cambios: ${conTexto(/tika/i).join(', ')}`);
+console.log(`nodos de visión sin cambios: ${conTexto(/visi/i).join(', ')}`);
