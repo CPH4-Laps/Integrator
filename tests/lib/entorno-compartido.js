@@ -592,11 +592,12 @@ function prepararWorkflows(workflows = [], publicar = []) {
  * importacion 'bloque' (por defecto, #556): un solo docker exec con un import:credentials, un import:workflow --separate
  * (que deja todos sin publicar) y PUBLICAR_JS para los de "publicar". 'uno-a-uno' (o PRUEBAS_N8N_IMPORTAR_UNO_A_UNO=1):
  * una invocación de la CLI por archivo y publicar() para los de "publicar", como antes.
- * Devuelve { contenedor, base, msListo, importacion: { modo, execs, cli, ms }, exec(), copiar(), importarWorkflow(), publicar(),
- * ejecutarWorkflow(), parar() }. Llama a parar() en un finally: borra el contenedor con docker rm -f -v (también sus
- * volúmenes anónimos) y libera el turno.
- * publicar(ids) usa "n8n publish:workflow" y espera a que n8n los tenga publicados de verdad
- * (tests/lib/publicacion-n8n.js): justo después de la CLI, el nodo Execute Workflow aún no puede llamarlos (#656).
+ * Devuelve { contenedor, base, msListo, importacion: { modo, execs, cli, ms, msEspera }, exec(), copiar(), importarWorkflow(),
+ * publicar(), ejecutarWorkflow(), parar() }. Llama a parar() en un finally: borra el contenedor con docker rm -f -v (también
+ * sus volúmenes anónimos) y libera el turno.
+ * publicar(ids) usa "n8n publish:workflow". Con los dos modos y con publicar(), arrancarN8n espera a que n8n los tenga
+ * publicados de verdad (tests/lib/publicacion-n8n.js): justo después de publicar, el nodo Execute Workflow aún no puede
+ * llamarlos (#656, #718). importacion.msEspera es esa espera, incluida en importacion.ms.
  */
 async function arrancarN8n(opciones = {}) {
   const base = nombreBase(opciones.base);
@@ -713,7 +714,8 @@ async function arrancarN8n(opciones = {}) {
         await docker(['exec', '-u', 'root', nombre, 'rm', '-rf', remoto]);
         if (r.status !== 0) throw new Error(`importar en bloque: ${(r.err || r.out).trim().slice(-1500)}`);
       }
-      importacion = { modo, execs: pasos.length ? 1 : 0, cli: pasos.filter((p) => p.startsWith('n8n ')).length };
+      const espera = await esperarPublicacion((sql) => valor(base, sql), idsPublicar);
+      importacion = { modo, execs: pasos.length ? 1 : 0, cli: pasos.filter((p) => p.startsWith('n8n ')).length, msEspera: espera.ms };
     } else {
       if (credenciales) {
         const local = path.join(tmp, 'credenciales.json');
@@ -725,13 +727,14 @@ async function arrancarN8n(opciones = {}) {
         if (r.status !== 0) throw new Error(`import:credentials: ${r.err || r.out}`);
       }
       for (const w of workflows) await importarWorkflow(w.archivo || w.json);
-      await publicar(idsPublicar);
+      const espera = await publicar(idsPublicar);
       const n = (credenciales ? 1 : 0) + workflows.length + idsPublicar.length;
-      importacion = { modo, execs: n, cli: n };
+      importacion = { modo, execs: n, cli: n, msEspera: espera.ms };
     }
     importacion.ms = Date.now() - tImportar;
     log(`n8n de prueba ${nombre} listo en ${((Date.now() - t) / 1000).toFixed(1)} s, respondio en ${(msListo / 1000).toFixed(1)} s`
-      + ` e importo en ${(importacion.ms / 1000).toFixed(1)} s (${modo}, ${importacion.cli} arranques de la CLI)`
+      + ` e importo en ${(importacion.ms / 1000).toFixed(1)} s (${modo}, ${importacion.cli} arranques de la CLI,`
+      + ` ${(importacion.msEspera / 1000).toFixed(1)} s esperando la publicacion)`
       + ` (${path.basename(turno.archivo)}${turno.heredado ? ' heredado' : ''})`);
   } catch (e) {
     await parar();

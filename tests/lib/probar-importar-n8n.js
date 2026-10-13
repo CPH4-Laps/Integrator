@@ -3,8 +3,8 @@
 // los de "publicar" con un solo docker exec (un import:credentials, un import:workflow --separate y la publicación en
 // una transacción, como publish:workflow), deja lo mismo que el método anterior (uno-a-uno: una invocación de la CLI por archivo y por
 // publish:workflow) y rechaza ids de workflow inválidos, archivos que no existen e ids de "publicar" ajenos antes de
-// tomar turno. Compara las dos importaciones en dos bases clonadas de la plantilla (#465), cuando el reconciliador de
-// n8n ya ha registrado lo publicado (tests/lib/publicacion-n8n.js), y las columnas de todas las tablas de n8n que
+// tomar turno. Compara las dos importaciones en dos bases clonadas de la plantilla (#465), comprueba que al devolver
+// arrancarN8n el reconciliador de n8n ya ha registrado lo publicado (#718), y las columnas de todas las tablas de n8n que
 // cambian al publicar con publish:workflow y con PUBLICAR_JS (#675). Solo datos fake.
 // Uso: .\scripts\turno-prueba.ps1 -- node tests/lib/probar-importar-n8n.js [--salida <archivo.txt>]
 'use strict';
@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const E = require('./entorno-compartido');
-const { esperarPublicacion } = require('./publicacion-n8n');
+const { sqlEstado } = require('./publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const argumento = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -77,9 +77,11 @@ async function importar(modo) {
   let n8n;
   try {
     n8n = await E.arrancarN8n({ base: db, workflows: WORKFLOWS, publicar: PUBLICAR, importacion: modo, log: (x) => log(`   ${x}`) });
-    // workflow_published_version la escribe el reconciliador del n8n en marcha (cada 10 s), no la publicación.
-    const espera = await esperarPublicacion((sql) => db.valor(sql), PUBLICAR, { tiempoMs: 60000 });
-    log(`   ${modo}: el reconciliador de n8n registro los ${PUBLICAR.length} publicados en ${s(espera.ms)} s`);
+    // Sin espera propia: arrancarN8n ya ha esperado al reconciliador, que es quien escribe workflow_published_version (#718).
+    const estado = JSON.parse(String(await db.valor(sqlEstado(PUBLICAR))).trim().split('\n').pop());
+    const pendientes = estado.filter((x) => !x.activa || x.publicada !== x.activa).map((x) => x.id);
+    ok(!pendientes.length, `${modo}: al devolver arrancarN8n, los ${PUBLICAR.length} publicados ya estan en workflow_published_version`
+      + ` (espero ${s(n8n.importacion.msEspera)} s al reconciliador)`, pendientes.join(', '));
     const activos = await n8n.exec(['n8n', 'list:workflow', '--active=true', '--onlyId'], { tiempo: 180000 });
     const e = await n8n.ejecutarWorkflow(WF.id);
     const fila = e.runData?.Consultar?.[0]?.data?.main?.[0]?.[0]?.json;
