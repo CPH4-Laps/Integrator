@@ -49,6 +49,7 @@ function correo(id, { cids, partes = [], adjuntos = {} }) {
       receivedDateTime: '2026-10-13T05:00:00Z',
       _provider: 'outlook',
       _account: 'fake.outlook@example.test',
+      _account_kind: 'personal',
       _graph_inline: {
         partes: partes.map((p, n) => ({
           clave: `attachment_graph_${n}`, id: `fake-parte-${n}`, nombre: p.nombre, mime: 'image/png', bytes: PNG.length,
