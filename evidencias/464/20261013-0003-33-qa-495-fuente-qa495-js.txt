@@ -1,0 +1,142 @@
+# Evidencia issue #464 paso 33
+# Comando: Fuente del arnes de QA de #495 (qa495.js)
+# Fecha: 2026-10-13 00:03:42 -05:00
+# Rama: qa/464-367-evidencias  Commit: b240d66
+# Secretos y correos fuera de example.* enmascarados.
+
+#!/usr/bin/env node
+// QA de #495 (Fase B de tests/sql y tests/n8n) en el entorno de pruebas único mailhub-pruebas. Se ejecuta dentro de un
+// turno (scripts/turno-prueba.ps1): las suites que arrancan n8n heredan ese turno. Para cada suite: salida, código y
+// duración, y una foto antes/después de los contenedores compartidos y de sus restos. Caso QA-K: probar-backup muere a
+// mitad (taskkill) y lo que deja debe seguir cerrado a PUBLIC y con metadatos para limpiarHuerfanas; después QA borra
+// solo lo suyo. No toca el stack real mailhub (solo metadatos de docker en las fotos).
+// Uso: node qa495.js --raiz <worktree> --dir <carpeta de salida>
+'use strict';
+
+const { spawn, spawnSync, execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+const argumento = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
+const RAIZ = path.resolve(argumento('--raiz'));
+const DIR = path.resolve(argumento('--dir'));
+fs.mkdirSync(DIR, { recursive: true });
+const PG = 'mailhub-pruebas-postgres-1';
+const lineas = [];
+let fallos = 0;
+const log = (t = '') => { const l = String(t).split(RAIZ).join('<repo>'); lineas.push(l); console.log(l); };
+const ok = (c, t, d) => { if (!c) fallos++; log(`${c ? 'ok   ' : 'FALLO'} ${t}${d !== undefined && d !== '' ? `: ${String(d).trim().replace(/\n/g, '\n      ')}` : ''}`); };
+const sql = (texto) => {
+  const r = spawnSync('docker', ['exec', '-i', PG, 'psql', '-X', '-At', '-U', 'prueba', '-d', 'postgres', '-f', '-'], { input: texto, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`SQL: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const foto = (titulo) => execFileSync('node', [path.join(__dirname, 'estado.js'), titulo], { encoding: 'utf8' });
+const arranques = (t) => (t.split('## mailhub (stack real')[0].match(/^mailhub-pruebas-\S+ .*started=\S+ restarts=\d+$/gm) || [])
+  .map((l) => `${l.split(' ')[0]} ${l.match(/started=\S+ restarts=\d+/)[0]}`).join('\n');
+
+function correr(nombre, script, extra = []) {
+  return new Promise((resolver) => {
+    const salida = path.join(DIR, `${nombre}.salida.txt`);
+    const consola = fs.openSync(path.join(DIR, `${nombre}.consola.txt`), 'w');
+    const t = Date.now();
+    const hijo = spawn('node', [path.join(RAIZ, script), ...extra, '--salida', salida], { cwd: RAIZ, stdio: ['ignore', consola, consola], windowsHide: true });
+    hijo.on('exit', (codigo) => { fs.closeSync(consola); resolver({ codigo, s: ((Date.now() - t) / 1000).toFixed(1), salida }); });
+  });
+}
+const resultado = (archivo) => {
+  for (const f of [archivo, archivo.replace('.salida.txt', '.consola.txt')]) {
+    if (!fs.existsSync(f)) continue;
+    const t = fs.readFileSync(f, 'utf8');
+    const r = t.match(/^.*(Resultado|ok, \d+ fallos|\d+ ok, \d+ fallos|fallos?:).*$/gim);
+    if (r) return r.slice(-1)[0].trim();
+  }
+  return '(sin linea de resultado)';
+};
+
+const SUITES = [
+  ['probar-alertas-05', 'tests/sql/probar-alertas-05.js'],
+  ['probar-buscar-correos-06', 'tests/sql/probar-buscar-correos-06.js'],
+  ['probar-extracciones', 'tests/sql/probar-extracciones.js'],
+  ['probar-backup', 'tests/sql/probar-backup.js'],
+  ['probar-salida-redirigida', 'tests/sql/probar-salida-redirigida.js'],
+  ['probar-aviso-retenidos', 'tests/sql/probar-aviso-retenidos.js'],
+  ['probar-binarios-ejecuciones', 'tests/n8n/probar-binarios-ejecuciones.js'],
+];
+
+async function main() {
+  log(`# QA de #495 en el entorno compartido mailhub-pruebas (turno heredado: ${process.env.MAILHUB_TURNO ? 'sí' : 'no'})`);
+  const inicial = foto('inicio QA 495');
+  fs.writeFileSync(path.join(DIR, '00-inicio.estado.txt'), inicial);
+  for (const [nombre, script] of SUITES) {
+    const antes = foto(`antes de ${nombre}`);
+    const r = await correr(nombre, script);
+    const despues = foto(`despues de ${nombre}`);
+    fs.writeFileSync(path.join(DIR, `${nombre}.estado.txt`), `${antes}\n${despues}`);
+    const texto = [r.salida, r.salida.replace('.salida.txt', '.consola.txt')].filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+    const prefijos = texto.match(/\bt_[a-z0-9_]+_[0-9a-f]{8}\b/g) || [];
+    const mias = [...new Set(prefijos)];
+    const restos = mias.length ? sql(`SELECT string_agg(datname, ',') FROM pg_database WHERE datname IN (${mias.map((b) => `'${b}','${b}_restaurando'`).join(',')});`) : '';
+    const roles = mias.length ? sql(`SELECT string_agg(rolname, ',') FROM pg_roles WHERE ${mias.map((b) => `rolname LIKE '${b.replace(/_/g, '\\_')}\\_%'`).join(' OR ')};`) : '';
+    const clientes = spawnSync('docker', ['ps', '-a', '--filter', 'name=mailhub-pruebas-cliente-', '--filter', `label=mailhub.pruebas.base`, '--format', '{{.Names}} {{.Label "mailhub.pruebas.base"}}'], { encoding: 'utf8' }).stdout
+      .split('\n').filter((l) => mias.some((b) => l.endsWith(` ${b}`))).join(', ');
+    ok(r.codigo === 0, `${nombre}: exit ${r.codigo} en ${r.s} s; ${resultado(r.salida)}`);
+    ok(arranques(antes) === arranques(despues), `${nombre}: los contenedores compartidos no se reinician ni recrean`, arranques(antes) === arranques(despues) ? '' : `${arranques(antes)}\n--\n${arranques(despues)}`);
+    ok(mias.length > 0 && !restos && !roles && !clientes, `${nombre}: sin restos de su base (${mias.join(', ') || 'no identificada'}), _restaurando, roles ni cliente`,
+      [restos, roles, clientes].filter(Boolean).join(' | '));
+  }
+
+  log('\n## QA-K: probar-backup muere a mitad (taskkill /T /F)');
+  const salidaK = path.join(DIR, 'qa-k-probar-backup-matado.consola.txt');
+  const consolaK = fs.openSync(salidaK, 'w');
+  const hijo = spawn('node', [path.join(RAIZ, 'tests/sql/probar-backup.js')], { cwd: RAIZ, stdio: ['ignore', consolaK, consolaK], windowsHide: true });
+  const pid = hijo.pid;
+  const metaDe = `'{"pid":${pid},%'`;
+  let fase = 'ninguna';
+  let vista = 0;
+  const limite = Date.now() + 120000;
+  while (Date.now() < limite) {
+    const bases = sql(`SELECT string_agg(datname, ',') FROM pg_database WHERE shobj_description(oid, 'pg_database') LIKE ${metaDe};`);
+    if (/_restaurando/.test(bases)) { fase = `durante la restauración (${bases})`; break; }
+    if (bases && !vista) vista = Date.now();
+    if (bases && Date.now() - vista > 12000) { fase = `base creada, sin _restaurando a la vista tras 12 s (${bases})`; break; }
+    if (hijo.exitCode !== null) { fase = `ninguna: la prueba terminó sola (exit ${hijo.exitCode})`; break; }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { encoding: 'utf8' });
+  await new Promise((r) => setTimeout(r, 3000));
+  fs.closeSync(consolaK);
+  log(`proceso ${pid} matado; fase alcanzada: ${fase}`);
+  const quedan = JSON.parse(sql(`SELECT coalesce(json_agg(json_build_object('base', datname, 'dueno', pg_get_userbyid(datdba),
+    'public', has_database_privilege('public', oid, 'CONNECT'), 'mail_app', has_database_privilege('mail_app', oid, 'CONNECT'),
+    'mail_reader', has_database_privilege('mail_reader', oid, 'CONNECT'), 'meta', shobj_description(oid, 'pg_database'), 'acl', datacl::text)), '[]')
+    FROM pg_database WHERE shobj_description(oid, 'pg_database') LIKE ${metaDe}
+       OR datname IN (SELECT datname || '_restaurando' FROM pg_database WHERE shobj_description(oid, 'pg_database') LIKE ${metaDe});`));
+  log(`restos de la prueba matada: ${JSON.stringify(quedan)}`);
+  const vivo = spawnSync('tasklist', ['/FI', `PID eq ${pid}`], { encoding: 'utf8' }).stdout.includes(String(pid));
+  ok(!vivo, `QA-K: el proceso ${pid} ya no existe (pidVivo dará false)`);
+  ok(!fase.startsWith('ninguna') && quedan.length > 0, 'QA-K: la prueba murió con su base creada (hay restos que revisar)', fase);
+  for (const b of quedan) {
+    const meta = (() => { try { return JSON.parse(b.meta); } catch { return null; } })();
+    ok(!b.public && !b.mail_app && !b.mail_reader && /_n8n$/.test(b.dueno) && meta && Number(meta.pid) === pid && !Number.isNaN(Date.parse(meta.creada)),
+      `QA-K: ${b.base} queda cerrada a PUBLIC, mail_app y mail_reader, con dueño ${b.dueno} y metadatos (pid ${meta?.pid}, creada ${meta?.creada}): limpiarHuerfanas la recogerá`, b.acl);
+  }
+  const clientesK = spawnSync('docker', ['ps', '-a', '--filter', `label=mailhub.pruebas.pid=${pid}`, '--format', '{{.Names}} {{.Labels}}'], { encoding: 'utf8' }).stdout.trim();
+  ok(!clientesK || /mailhub\.pruebas=cliente-sql/.test(clientesK), 'QA-K: el cliente que queda lleva etiquetas de pid y fecha (limpiarClientesHuerfanos lo recoge a los 10 min)', clientesK.split('\n').map((l) => l.split(' ')[0]).join(', '));
+  log('QA borra solo lo suyo (las bases de la prueba matada, sus roles y su cliente):');
+  const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'));
+  for (const b of quedan) await E.borrarBase(b.base).then(() => log(`   borrada ${b.base}`), (e) => log(`   ${b.base}: ${e.message}`));
+  for (const l of clientesK.split('\n').filter(Boolean)) spawnSync('docker', ['rm', '-f', '-v', l.split(' ')[0]]);
+  const sigue = sql(`SELECT count(*) FROM pg_database WHERE shobj_description(oid, 'pg_database') LIKE ${metaDe};`);
+  ok(sigue === '0' && !spawnSync('docker', ['ps', '-aq', '--filter', `label=mailhub.pruebas.pid=${pid}`], { encoding: 'utf8' }).stdout.trim(),
+    'QA-K: tras la limpieza de QA no queda nada de la prueba matada');
+
+  log('\n## Base antigua t_backup_7e7fd1ad (código anterior de #495)');
+  const antigua = sql(`SELECT coalesce((SELECT pg_get_userbyid(datdba) || ' | public ' || has_database_privilege('public', oid, 'CONNECT') || ' | meta ' || coalesce(shobj_description(oid, 'pg_database'), '(ninguno)') FROM pg_database WHERE datname = 't_backup_7e7fd1ad'), 'no existe');`);
+  log(`t_backup_7e7fd1ad: ${antigua}`);
+  fs.writeFileSync(path.join(DIR, '99-fin.estado.txt'), foto('fin QA 495'));
+  log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
+  fs.writeFileSync(path.join(DIR, 'qa495-resumen.txt'), `${lineas.join('\n')}\n`, 'utf8');
+  process.exit(fallos === 0 ? 0 : 1);
+}
+main().catch((e) => { log(`FALLO ${e.stack || e}`); fs.writeFileSync(path.join(DIR, 'qa495-resumen.txt'), `${lineas.join('\n')}\n`, 'utf8'); process.exit(1); });

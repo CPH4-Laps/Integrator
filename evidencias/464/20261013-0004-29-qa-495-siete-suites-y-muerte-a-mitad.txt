@@ -1,0 +1,44 @@
+# Evidencia issue #464 paso 29
+# Comando: turno-prueba.ps1 -Agente qa-mailhub-495 -- node qa495.js: 7 suites de #495 (1dda0bc + develop 070feaa) en el entorno compartido y QA-K (probar-backup matado a mitad)
+# Fecha: 2026-10-13 00:04:59 -05:00
+# Rama: qa/464-367-evidencias  Commit: b240d66
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA de #495 en el entorno compartido mailhub-pruebas (turno heredado: sí)
+ok    probar-alertas-05: exit 0 en 11.0 s; Resultado: ok
+ok    probar-alertas-05: los contenedores compartidos no se reinician ni recrean
+ok    probar-alertas-05: sin restos de su base (t_alertas_05_d29122b1), _restaurando, roles ni cliente
+ok    probar-buscar-correos-06: exit 0 en 14.5 s; Resultado: ok
+ok    probar-buscar-correos-06: los contenedores compartidos no se reinician ni recrean
+ok    probar-buscar-correos-06: sin restos de su base (t_buscar_06_67088621), _restaurando, roles ni cliente
+ok    probar-extracciones: exit 0 en 23.8 s; Resultado: ok
+ok    probar-extracciones: los contenedores compartidos no se reinician ni recrean
+ok    probar-extracciones: sin restos de su base (t_extracciones_0fb1d1da), _restaurando, roles ni cliente
+ok    probar-backup: exit 0 en 21.6 s; Resultado: ok
+ok    probar-backup: los contenedores compartidos no se reinician ni recrean
+ok    probar-backup: sin restos de su base (t_backup_f0c522c3), _restaurando, roles ni cliente
+ok    probar-salida-redirigida: exit 0 en 88.7 s; Resultado: ok
+ok    probar-salida-redirigida: los contenedores compartidos no se reinician ni recrean
+ok    probar-salida-redirigida: sin restos de su base (t_salida_229_b2b7cd21), _restaurando, roles ni cliente
+ok    probar-aviso-retenidos: exit 0 en 203.7 s; Resultado: ok (203.5 s)
+ok    probar-aviso-retenidos: los contenedores compartidos no se reinician ni recrean
+ok    probar-aviso-retenidos: sin restos de su base (t_aviso_335_7a1786cf), _restaurando, roles ni cliente
+ok    probar-binarios-ejecuciones: exit 0 en 330.9 s; Resultado: ok
+ok    probar-binarios-ejecuciones: los contenedores compartidos no se reinician ni recrean
+ok    probar-binarios-ejecuciones: sin restos de su base (t_binarios_143_7278f71c), _restaurando, roles ni cliente
+
+## QA-K: probar-backup muere a mitad (taskkill /T /F)
+proceso 25096 matado; fase alcanzada: durante la restauración (t_backup_8bc1e6dc,t_backup_8bc1e6dc_restaurando)
+restos de la prueba matada: [{"base":"t_backup_8bc1e6dc","dueno":"t_backup_8bc1e6dc_n8n","public":false,"mail_app":false,"mail_reader":false,"meta":"{\"pid\":25096,\"agente\":\"<usuario>\",\"creada\":\"2026-10-13T04:58:49.220Z\",\"nombre\":\"backup\",\"rama\":\"Integrator-qa-495\"}","acl":"{t_backup_8bc1e6dc_n8n=CTc/t_backup_8bc1e6dc_n8n,t_backup_8bc1e6dc_app=Tc/t_backup_8bc1e6dc_n8n,t_backup_8bc1e6dc_reader=Tc/t_backup_8bc1e6dc_n8n}"}]
+ok    QA-K: el proceso 25096 ya no existe (pidVivo dará false)
+ok    QA-K: la prueba murió con su base creada (hay restos que revisar): durante la restauración (t_backup_8bc1e6dc,t_backup_8bc1e6dc_restaurando)
+ok    QA-K: t_backup_8bc1e6dc queda cerrada a PUBLIC, mail_app y mail_reader, con dueño t_backup_8bc1e6dc_n8n y metadatos (pid 25096, creada 2026-10-13T04:58:49.220Z): limpiarHuerfanas la recogerá: {t_backup_8bc1e6dc_n8n=CTc/t_backup_8bc1e6dc_n8n,t_backup_8bc1e6dc_app=Tc/t_backup_8bc1e6dc_n8n,t_backup_8bc1e6dc_reader=Tc/t_backup_8bc1e6dc_n8n}
+ok    QA-K: el cliente que queda lleva etiquetas de pid y fecha (limpiarClientesHuerfanos lo recoge a los 10 min): mailhub-pruebas-cliente-40b8525d
+QA borra solo lo suyo (las bases de la prueba matada, sus roles y su cliente):
+   borrada t_backup_8bc1e6dc
+ok    QA-K: tras la limpieza de QA no queda nada de la prueba matada
+
+## Base antigua t_backup_7e7fd1ad (código anterior de #495)
+t_backup_7e7fd1ad: prueba | public true | meta (ninguno)
+
+Resultado: ok
