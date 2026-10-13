@@ -9,7 +9,7 @@
 // contenedor suelto de la imagen de n8n (node y gm) unido a la red interna de Ollama; nada sale de la máquina.
 //
 // Uso: node tests/tika/medir-glm-ocr.js --manifiesto <manifiesto.json> --binarios <dir> [--ids a,b,c]
-//        [--variantes flujo,repeat_penalty=1.1,...] [--pausa 3000] [--salida <resultados.json>]
+//        [--variantes flujo,repeat_penalty=1.1,...] [--pausa 3000] [--workflow <10.json>] [--salida <resultados.json>]
 //   El manifiesto es el de #555 (tests/fixtures/eval-ocr/manifiesto.json, elementos {id, archivo, mime, verdad.texto}).
 //   Variantes: «flujo» es el cuerpo de «Preparar OCR» tal cual; «clave=valor[;clave=valor]» lo cambia en options
 //   (valor JSON: repeat_penalty=1.1, num_predict=512, stop=["x"]); «sin:clave» quita esa opción.
@@ -30,26 +30,28 @@ const CANDADO = path.resolve(RAIZ, '..', 'ollama-en-uso.txt');
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- Nodos del workflow 10 con Node ------------------------------------------------------------------------------
-function nodos10(raiz) {
-  const w = JSON.parse(fs.readFileSync(path.join(raiz, 'workflows', '10-extraer-contenido.json'), 'utf8'));
+function nodos10(archivo) {
+  const w = JSON.parse(fs.readFileSync(archivo, 'utf8'));
   const codigo = (n) => w.nodes.find((x) => x.name === n).parameters.jsCode;
   const cfg = new Function('$input', '$', codigo('Config'))({ first: () => ({ json: { modo: 'ocr' } }) }, () => ({ isExecuted: false }))[0].json;
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
   const preparar = new AsyncFunction('$', '$input', codigo('Preparar OCR'));
   const juntar = new Function('$', '$input', codigo('Juntar texto'));
-  const $ = (paginas) => (n) => {
+  const $ = (paginas, reservados = []) => (n) => {
     if (n === 'Config') return { first: () => ({ json: cfg }) };
     if (n === 'Según las páginas') return { all: () => paginas };
+    if (n === 'Reservar escaneos') return { all: () => reservados };
     if (n === '¿Página legible?') return { all: () => [] };
     throw new Error(`nodo no simulado: ${n}`);
   };
   return {
     cfg,
-    async cuerpo(meta, jpeg) {
+    // lastError: el de la fila reservada (el intento anterior), que decide el tope de la página.
+    async cuerpo(meta, jpeg, lastError = null) {
       const ctx = { helpers: { getBinaryDataBuffer: async () => jpeg } };
       const items = [{ json: {}, binary: { data: { mimeType: 'image/jpeg' } }, pairedItem: { item: 0 } }];
-      const [r] = await preparar.call(ctx, $([{ json: meta }]), { all: () => items });
-      return r.json.cuerpo;
+      const [r] = await preparar.call(ctx, $([{ json: meta }], [{ json: { id: meta.id, last_error: lastError } }]), { all: () => items });
+      return { ...r.json.cuerpo, tope: r.json.tope };
     },
     cerrar(meta, respuesta) {
       return juntar($([]), { all: () => [{ json: { ...meta, respuesta: { statusCode: 200, body: respuesta } } }] })[0].json.cierre;
@@ -111,7 +113,7 @@ async function dentro() {
   const elementos = man.elementos.filter((e) => !ids.length || ids.includes(e.id));
   const variantes = (argumento('--variantes') || 'flujo').split(',');
   const pausa = Number(argumento('--pausa') || 3000);
-  const n10 = nodos10('/repo');
+  const n10 = nodos10('/wf/10.json');
   const url = `http://${OLLAMA_REAL}:11434/api/chat`;
   const peticiones = [];
   for (const e of elementos) {
@@ -126,24 +128,35 @@ async function dentro() {
     for (const { e, k } of peticiones) {
       n++;
       const meta = { id: n, pagina: k + 1, attempts: 1, tipo: e.mime === 'application/pdf' ? 'pdf' : 'jpeg', pages: e.jpegs.length, paginas_ocr: e.jpegs.length };
-      const cuerpo = variante(v, await n10.cuerpo(meta, e.jpegs[k]));
-      cuerpo.keep_alive = n === total ? 0 : '30s';
-      const t = Date.now();
-      let r;
-      try {
-        const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(n10.cfg.timeout_ocr_ms) });
-        r = await resp.json();
-      } catch (err) { r = { error: err.message }; }
-      const ms = Date.now() - t;
-      const cierre = r.message ? n10.cerrar(meta, r) : null;
+      const pedir = async (lastError) => {
+        const { tope, ...cuerpo } = variante(v, await n10.cuerpo(meta, e.jpegs[k], lastError));
+        cuerpo.keep_alive = n === total ? 0 : '30s';
+        const t = Date.now();
+        let r;
+        try {
+          const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(n10.cfg.timeout_ocr_ms) });
+          r = await resp.json();
+        } catch (err) { r = { error: err.message }; }
+        const ms = Date.now() - t;
+        return { r, ms, cuerpo, cierre: r.message ? n10.cerrar({ ...meta, tope: cuerpo.options.num_predict }, r) : null };
+      };
+      let { r, ms, cuerpo, cierre } = await pedir(null);
+      // 10 la devuelve a la cola para leerla con el tope completo: la siguiente ronda, aquí mismo.
+      let releida = null;
+      if (cierre?.status === 'clean' && n10.cfg.marca_tope_ocr && String(cierre.error).includes(n10.cfg.marca_tope_ocr)) {
+        releida = { ms, eval_count: r.eval_count, error: cierre.error };
+        await dormir(pausa);
+        ({ r, ms, cuerpo, cierre } = await pedir(cierre.error));
+        ms += releida.ms;
+      }
       const fila = {
-        variante: v, id: e.id, pagina: k + 1, ms, done_reason: r.done_reason, eval_count: r.eval_count, prompt_eval_count: r.prompt_eval_count,
+        variante: v, id: e.id, pagina: k + 1, ms, releida, done_reason: r.done_reason, eval_count: r.eval_count, prompt_eval_count: r.prompt_eval_count,
         tps: r.eval_duration ? +(r.eval_count / (r.eval_duration / 1e9)).toFixed(1) : null, load_ms: r.load_duration ? Math.round(r.load_duration / 1e6) : null,
         opciones: cuerpo.options, crudo: r.message?.content ?? null, error: r.error ?? null,
         cierre, cer_crudo: cer(r.message?.content, e.verdad?.texto), cer_guardado: cierre ? cer(cierre.extracted_text, e.verdad?.texto) : null,
       };
       resultados.push(fila);
-      console.log(`[${n}/${total}] ${v} ${e.id} p${k + 1}: ${ms} ms, ${r.eval_count ?? '-'} tokens, ${r.done_reason ?? r.error}, `
+      console.log(`[${n}/${total}] ${v} ${e.id} p${k + 1}: ${ms} ms${releida ? ` (releída tras ${releida.eval_count} tokens)` : ''}, num_predict ${cuerpo.options.num_predict}, ${r.eval_count ?? '-'} tokens, ${r.done_reason ?? r.error}, `
         + `CER ${fila.cer_crudo?.toFixed(2) ?? '-'} -> ${fila.cer_guardado?.toFixed(2) ?? '-'}, ${cierre?.status ?? '-'}/${cierre?.reason ?? '-'}`);
       if (n < total) await dormir(pausa);
     }
@@ -185,7 +198,8 @@ function resumen(resultados) {
     for (const r of rs) { const k = `${r.cierre?.status ?? 'error'}/${r.cierre?.reason ?? '-'}`; estados[k] = (estados[k] || 0) + 1; }
     const cerC = rs.map((r) => r.cer_crudo).filter((x) => x != null);
     const cerG = rs.map((r) => r.cer_guardado).filter((x) => x != null);
-    lineas.push(`${v}: ${rs.length} páginas, ${cortes} cortadas por num_predict, ${(ms.reduce((a, b) => a + b, 0) / 1000).toFixed(1)} s en total, `
+    lineas.push(`${v}: ${rs.length} páginas, ${cortes} cortadas por num_predict, ${rs.filter((r) => r.releida).length} releídas con el tope completo, `
+      + `${(ms.reduce((a, b) => a + b, 0) / 1000).toFixed(1)} s en total, `
       + `p50 ${(pct(ms, 50) / 1000).toFixed(1)} s, p95 ${(pct(ms, 95) / 1000).toFixed(1)} s, tokens de salida media ${Math.round(media(rs.map((r) => r.eval_count || 0)))}, `
       + `CER media cruda ${media(cerC)?.toFixed(2)} y guardada ${media(cerG)?.toFixed(2)}, estados ${JSON.stringify(estados)}`);
   }
@@ -197,6 +211,7 @@ async function fuera() {
   const binarios = path.resolve(argumento('--binarios') || '');
   if (!fs.existsSync(manifiesto) || !fs.existsSync(binarios)) { console.error('Faltan --manifiesto y --binarios'); process.exit(2); }
   const salida = argumento('--salida');
+  const wf = path.resolve(argumento('--workflow') || path.join(RAIZ, 'workflows', '10-extraer-contenido.json'));
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-medir-602-'));
   const redes = docker(['inspect', OLLAMA_REAL, '--format', '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}']).stdout.trim().split(/\s+/);
   const red = redes.find((x) => /ollama_net$/.test(x));
@@ -208,7 +223,7 @@ async function fuera() {
   try {
     codigo = await new Promise((ok) => {
       const hijo = spawn('docker', ['run', '--rm', '--network', red, '--memory', '512m', '--label', 'mailhub.pruebas=medir-602',
-        '-v', `${path.dirname(manifiesto)}:/man:ro`, '-v', `${binarios}:/datos:ro`, '-v', `${RAIZ}:/repo:ro`, '-v', `${out}:/out`,
+        '-v', `${path.dirname(manifiesto)}:/man:ro`, '-v', `${binarios}:/datos:ro`, '-v', `${RAIZ}:/repo:ro`, '-v', `${wf}:/wf/10.json:ro`, '-v', `${out}:/out`,
         '--entrypoint', 'node', IMAGEN_N8N, '/repo/tests/tika/medir-glm-ocr.js', '--dentro', ...pasar], { stdio: 'inherit' });
       hijo.on('exit', (c) => ok(c ?? 1));
     });
