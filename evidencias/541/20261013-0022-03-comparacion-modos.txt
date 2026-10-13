@@ -1,0 +1,19 @@
+# #541 comparacion de las comprobaciones (lineas ok/FALLO) de los dos modos y de la suite original de develop
+# Referencia: evidencias/127/20261012-2258-31-qa-probar-migraciones.txt (QA de #127 sobre 471f766; la suite de develop no ha cambiado desde 7a52c0f, incluido en esa ejecucion)
+# Normalizado: nombres de base y contenedor, fecha de la copia, bytes y milisegundos
+# Diferencias esperadas frente a la referencia: el orden de la carrera de try_lease (no determinista) y la linea de limpieza (ahora tambien bases y roles)
+
+01-compartido: 102 comprobaciones; 02-modo-antiguo: 102
+solo en la primera (0):
+  
+solo en la segunda (0):
+  
+
+frente a evidencias/127/20261012-2258-31-qa-probar-migraciones.txt (102 comprobaciones): en la referencia y no en la primera (3):
+  ok    dos llamadas simultáneas (lease nuevo): f en <n> ms, t en <n> ms
+  ok    dos llamadas simultáneas (lease vencido): t en <n> ms, f en <n> ms
+  ok    sin contenedores ni volúmenes de la prueba (2 contenedores y 2 volúmenes anónimos borrados)
+  en la primera y no en la referencia (3):
+  ok    dos llamadas simultáneas (lease nuevo): t en <n> ms, f en <n> ms
+  ok    dos llamadas simultáneas (lease vencido): f en <n> ms, t en <n> ms
+  ok    sin restos de la prueba: 2 bases (t_<id>, t_<id>) con su contenedor, volúmenes y roles retirados
