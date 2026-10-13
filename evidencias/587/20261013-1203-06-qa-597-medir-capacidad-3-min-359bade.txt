@@ -1,0 +1,32 @@
+QA del PR #597 (#587)
+Sobre 359bade. Comando: node tests/lib/medir-capacidad-turnos.js --minutos 3 --intervalo 15 (solo lectura; comprueba que el informe trae todos los campos del criterio 4; la medicion de 25 min es la de desarrollo en 20261013-0149-02)
+
+# Capacidad de turnos de prueba (#587), solo lectura
+# inicio 2026-10-13T17:00:32.685Z | 3 min cada 15 s | 16 CPU en la VM | margen 1 GiB | memoria leida en mailhub-pruebas-postgres-1
+   2026-10-13T17:00:32.688Z libre 9.91 GiB, turnos ocupados 3, CPU 27 % (1 muestras)
+   2026-10-13T17:01:32.702Z libre 9.49 GiB, turnos ocupados 3, CPU 23 % (5 muestras)
+   2026-10-13T17:02:32.744Z libre 9.87 GiB, turnos ocupados 3, CPU 3 % (9 muestras)
+
+## Resultado (12 muestras en 3.0 min)
+memoria de la VM: 15.48 GiB; pico usado 6.36 GiB a las 2026-10-13T17:01:17.700Z (libre minima 9.12 GiB con 3 turnos ocupados)
+CPU de los contenedores sobre 16 CPU: pico 34 %, media 18 %
+turnos ocupados: maximo 3; muestras con 3 ocupados: 10 (2.5 min)
+pico de memoria por grupo:
+   stack real: 3.87 GiB
+   n8n de prueba: 2.01 GiB
+   compartidos: 1.61 GiB
+   otros: 0.16 GiB
+   auxiliares de prueba: 0.13 GiB
+pico por n8n de prueba (4):
+   mailhub-pruebas-n8n-f92b40e7: 0.81 GiB
+   mailhub-pruebas-n8n-0b242a8e: 0.65 GiB
+   mailhub-pruebas-n8n-422ee999: 0.64 GiB
+   mailhub-pruebas-n8n-2f9e7c19: 0.57 GiB
+OOM de Docker en 24 h: ninguno
+servicios compartidos (nombre, OOMKilled, reinicios): mailhub-pruebas-postgres-1 false 0; mailhub-pruebas-clamd-1 false 0; mailhub-pruebas-clamav-rest-1 false 0; mailhub-pruebas-freshclam-1 false 0; mailhub-pruebas-tika-1 false 0
+
+## Recomendacion
+libre con 3 turnos ocupados (minimo): 9.12 GiB (medida con 3 ocupados o estimada) = 9.12 libres - 0.81 x 0 n8n que faltaban a las 2026-10-13T17:01:17.700Z
+con un cuarto n8n quedarian 9.12 - 0.81 = 8.30 GiB (margen pedido 1 GiB)
+recomendacion: 4 turnos; en C:\Code\Davi\turnos-prueba\max-turnos.txt: "4" y "holgura_gib: 2"
+el cuarto turno solo se da si en ese momento hay holgura_gib libres y ningun OOM en 30 min (tests/lib/turnos.js)
