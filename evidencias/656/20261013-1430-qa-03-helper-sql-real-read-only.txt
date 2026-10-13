@@ -1,0 +1,15 @@
+# QA #656 (PR #703) head 1e22c61 - scripts\turno-prueba.ps1 -Agente qa-mailhub-703 -- node evidencias/656/20261013-1420-qa-01-helper-negativo.js.txt --solo-real 
+ 
+turno: slot-3.txt tras 0.0 s
+
+## B. SQL real en el Postgres compartido (base clonada de la plantilla de n8n, sesion READ ONLY)
+OK    base t_qa_656_helper_b213382d de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b
+OK    B1 tablas de n8n presentes: workflow_entity,workflow_publication_outbox,workflow_published_version
+OK    B2 ids inexistentes con el SQL real: falla en 388 ms (consultas en sesion READ ONLY sin error)
+      n8n no ha publicado qaNoExiste000001, qaNoExiste000002 tras 0.4 s (el nodo Execute Workflow no podria llamarlos): qaNoExiste000001: no existe en n8n; qaNoExiste000002: no existe en n8n. El n8n de la prueba debe seguir en marcha: es quien escribe workflow_published_version.
+OK    B3 control: en esa sesion READ ONLY una escritura si falla
+      ERROR:  cannot execute CREATE TABLE in a read-only transaction
+OK    B4 base t_qa_656_helper_b213382d borrada
+
+Resultado: ok
+turno: slot-3.txt liberado (6.4 s)
