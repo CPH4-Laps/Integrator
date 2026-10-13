@@ -1,53 +1,26 @@
 #!/usr/bin/env node
-// Prueba la consulta del nodo buscar_correos del workflow 06 (#224) en un Postgres efímero (docker run --rm,
-// sin red) con sql/init.sql y 60 correos fake example.test, como mail_reader. No llama a ningún modelo.
-// Uso (Windows, Docker Desktop): node tests/sql/probar-buscar-correos-06.js
+// Prueba la consulta del nodo buscar_correos del workflow 06 (#224) sobre una base con sql/init.sql y 60 correos
+// fake example.test, como mail_reader. No llama a ningún modelo. Por defecto, base propia en el Postgres compartido
+// de mailhub-pruebas (#396); con --efimero, un Postgres propio en tmpfs (tests/sql/base-prueba.js).
+// Uso (Windows, Docker Desktop): node tests/sql/probar-buscar-correos-06.js [--efimero]
 'use strict';
 
-const { spawnSync } = require('child_process');
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const P = require('./base-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
-const NOMBRE = `mailhub-prueba-buscar-${crypto.randomBytes(4).toString('hex')}`;
+let pg = null;
 const WORKFLOW = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '06-asistente-local-ollama.json'), 'utf8'));
 const CONSULTA = WORKFLOW.nodes.find((n) => n.name === 'buscar_correos').parameters.query.trim().replace(/;$/, '');
 let fallos = 0;
-
-const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 function ok(condicion, texto, detalle) {
   if (!condicion) fallos++;
   console.log(`${condicion ? 'ok   ' : 'FALLO'} ${texto}${!condicion && detalle ? `\n      ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
 }
 
-const docker = (args, opciones = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opciones });
-
-function valor(sql, rol) {
-  const r = docker(['exec', '-i', NOMBRE, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n', '-At', '-f', '-'],
-    { input: (rol ? `SET ROLE ${rol};\n` : '') + sql });
-  if (r.status !== 0) throw new Error(`SQL falló (${rol || 'superusuario'}): ${sql.slice(0, 200)}\n${r.stderr}`);
-  return (r.stdout || '').trim();
-}
-
-function arrancar() {
-  const r = docker(['run', '-d', '--rm', '--name', NOMBRE, '--network', 'none',
-    '-e', 'POSTGRES_USER=n8n', '-e', 'POSTGRES_PASSWORD=prueba-no-secreta', '-e', 'POSTGRES_DB=n8n',
-    '-e', 'MAIL_APP_PASSWORD=prueba-no-secreta-app', '-e', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
-    '-v', `${path.join(RAIZ, 'sql', 'init.sql')}:/docker-entrypoint-initdb.d/10-init.sql:ro`, IMAGEN]);
-  if (r.status !== 0) throw new Error(`docker run falló: ${r.stderr}`);
-  const limite = Date.now() + 90000;
-  while (Date.now() < limite) {
-    const logs = docker(['logs', NOMBRE]);
-    if (/PostgreSQL init process complete/.test(`${logs.stdout}${logs.stderr}`)) {
-      try { if (valor('SELECT 1;') === '1') return; } catch { /* aún arrancando */ }
-    }
-    dormir(1000);
-  }
-  throw new Error('Postgres efímero no arrancó en 90 s');
-}
+const valor = (sql, rol) => pg.valor(sql, rol);
 
 // 60 correos: fake.gmail 22 no leídos + 3 leídos, fake.outlook 5 (2 no leídos), fake.m365 30 leídos.
 function semilla() {
@@ -97,7 +70,7 @@ function caso(texto, p, esperado) {
   return r;
 }
 
-function main() {
+async function main() {
   console.log('## Los filtros de total_coincidencias son los de mail.search_emails');
   const init = fs.readFileSync(path.join(RAIZ, 'sql', 'init.sql'), 'utf8');
   const filtrosFuncion = init.match(/CREATE FUNCTION mail\.search_emails[\s\S]*?FROM mail\.emails e\s+(WHERE[\s\S]*?)\s+ORDER BY/)[1];
@@ -106,8 +79,8 @@ function main() {
   ok(normalizar(filtrosNodo) === normalizar(filtrosFuncion.replace(/\bp->>/g, 'f.p->>')),
     'el WHERE del recuento coincide con el de sql/init.sql (si cambia la función, esta prueba avisa)', `${normalizar(filtrosNodo)}\n${normalizar(filtrosFuncion)}`);
 
-  console.log(`\nPostgres efímero ${IMAGEN} (${NOMBRE}, --network none) con sql/init.sql`);
-  arrancar();
+  pg = await P.prepararBase('buscar-06');
+  console.log(`\n${pg.descripcion}, con sql/init.sql`);
   valor(semilla(), 'mail_app');
   console.log(`Datos fake: ${valor('SELECT count(*) FROM mail.emails;')} correos en ${valor('SELECT count(*) FROM mail.accounts;')} cuentas`);
 
@@ -129,13 +102,18 @@ function main() {
   ok(valor('SELECT count(*) FROM mail.emails;') === '60', '  mail.emails sigue con 60 correos');
 }
 
-try {
-  main();
-} catch (error) {
-  fallos++;
-  console.log(`FALLO ${error.message}`);
-} finally {
-  docker(['rm', '-f', NOMBRE]);
-  console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
-  process.exitCode = fallos ? 1 : 0;
-}
+(async () => {
+  try {
+    await main();
+  } catch (error) {
+    fallos++;
+    console.log(`FALLO ${error.message}`);
+  } finally {
+    if (pg) {
+      const r = await pg.retirar();
+      ok(r.quedan.length === 0, 'sin restos de la prueba', `quedan: ${r.quedan.join(', ')}`);
+    }
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();
