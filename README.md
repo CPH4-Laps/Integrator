@@ -397,6 +397,8 @@ No uses `docker compose down -v`, `docker volume rm` ni `docker system prune` pa
 
 ### Suites en modo compartido
 
+Las suites de `tests/sql` y `tests/n8n/probar-binarios-ejecuciones.js` usan `tests/sql/base-prueba.js`: una base `t_<id>` de `crearBase` en el Postgres compartido, o un Postgres propio en tmpfs. Van en efímero con `--efimero`, `MAILHUB_PRUEBAS_EFIMERAS=1` o `MAILHUB_PRUEBAS_MODO=efimero` (`MAILHUB_PRUEBAS_MODO=compartido` fuerza el compartido); sin nada de eso, en compartido si existe `ENTORNO-UNICO-ACTIVO.txt` en la carpeta de turnos y en efímero si no.
+
 `tests/av/probar-02-08.js`, `probar-08.js`, `probar-09.js`, `probar-13.js`, `probar-91.js`, `probar-antivirus.js`, `probar-estricto.js`, `probar-inline-outlook.js`, `probar-verificar.js`, `tests/tika/probar-10.js` y `tests/sql/probar-borrador-m365-05.js` usan el entorno compartido por defecto. Con `--efimero` (o `MAILHUB_PRUEBAS_EFIMERAS=1`) levantan su proyecto efímero completo como antes; ese modo se mantiene mientras haya PR abiertos que lo usen.
 
 Estas suites usan `tests/lib/stack-prueba.js`, que sustituye al `docker compose up` de cada prueba sin cambiar los nombres de contenedor que ya usaban:
@@ -497,8 +499,8 @@ tests/eval-ocr/            Conjunto fake degradado y evaluación del OCR y la vi
 tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba
-tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
-tests/sql/                 Pruebas en un Postgres efímero: migraciones, copia/restauración, aviso de reenvíos retenidos y retención de binarios (node tests/sql/probar-*.js)
+tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa) y prueba de binarios de ejecuciones
+tests/sql/                 Pruebas de SQL y scripts (migraciones, copia/restauración, aviso de reenvíos retenidos, retención de binarios) en una base propia del Postgres compartido o en un Postgres propio; base-prueba.js (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 docs/guia-prueba-real.md   Prueba final con cuentas reales: arranque, checklist por funcionalidad, riesgos y rollback
 docs/flujo-de-ramas.md     Ramas, promociones y versionado SemVer (etiquetas vX.Y.Z y releases)
