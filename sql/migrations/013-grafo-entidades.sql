@@ -210,8 +210,9 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION mail.entity_candidates(bigint[]), mail.derive_entities(int), mail.entity_mentions_changed()
-    FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION mail.normalizar_entidad(text), mail.entity_candidates(bigint[]), mail.derive_entities(int),
+    mail.entity_mentions_changed() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION mail.normalizar_entidad(text) TO mail_app, mail_reader;
 GRANT EXECUTE ON FUNCTION mail.derive_entities(int) TO mail_app;
 -- Las consultas por entidad (#92, herramienta MCP) leen con mail_reader; nadie más que la derivación escribe.
 GRANT SELECT ON mail.entities, mail.entity_mentions, mail.entity_derivations, mail.entity_edges, mail.entity_degree
