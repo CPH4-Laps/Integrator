@@ -33,9 +33,19 @@ foreach ($k in 'N8N_ENCRYPTION_KEY', 'POSTGRES_PASSWORD', 'MAIL_APP_PASSWORD', '
     if (-not $cfg[$k]) { throw "La variable $k esta vacia en .env" }
 }
 
+# docker compose escribe su progreso en stderr. Con la salida del script redirigida (*> log, Tee-Object, 2>&1),
+# PowerShell 5.1 convierte cada linea en un error y 'Stop' aborta (#390, como #229): se muestra y solo cuenta $LASTEXITCODE.
 function Invoke-Docker {
-    & docker @args
-    if ($LASTEXITCODE -ne 0) { throw "Falló: docker $($args -join ' ')" }
+    $ErrorActionPreference = 'Continue'
+    & docker @args 2>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { Write-Host $_.Exception.Message } else { $_ }
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+}
+
+# Para los finally: un fallo al limpiar no tapa el resultado ni el error del script.
+function Invoke-DockerCleanup {
+    try { Invoke-Docker @args | Out-Null } catch { }
 }
 
 if ($WithAI) {
@@ -93,7 +103,7 @@ try {
     Invoke-Docker compose exec -T n8n n8n import:credentials --input=/tmp/mailhub-creds.json
 } finally {
     Remove-Item $tmp -ErrorAction SilentlyContinue
-    & docker compose exec -T -u root n8n rm -f /tmp/mailhub-creds.json | Out-Null
+    Invoke-DockerCleanup compose exec -T -u root n8n rm -f /tmp/mailhub-creds.json
 }
 
 if (-not $SkipWorkflows) {
