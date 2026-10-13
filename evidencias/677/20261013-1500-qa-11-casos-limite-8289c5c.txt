@@ -1,0 +1,629 @@
+# QA #683 (tercera ronda): casos limite propios (script qa-11b) sobre 8289c5c
+
+## node C:\Users\hilde\AppData\Local\Temp\qa683\casos-qa-683.js c:\Code\Davi\Integrator-qa-683
+## 0. Configuración: los 10 dominios confirmados por el usuario
+ok    davivienda.com: en config/reglas-correo.json como confirmado
+ok    daviplata.com: en config/reglas-correo.json como confirmado
+ok    davibank.com: en config/reglas-correo.json como confirmado
+ok    scotiabankcolpatria.com: en config/reglas-correo.json como confirmado
+ok    bancocajasocial.co: en config/reglas-correo.json como confirmado
+ok    bancocajasocial.com: en config/reglas-correo.json como confirmado
+ok    nequi.com.co: en config/reglas-correo.json como confirmado
+ok    movii.com.co: en config/reglas-correo.json como confirmado
+ok    lulobank.com: en config/reglas-correo.json como confirmado
+ok    luloempresas.com: en config/reglas-correo.json como confirmado
+info  otros dominios en la lista (protección por dominio exacto, decisión 4 de #666): colpatria.com (probable), fundaciongruposocial.co (probable), nequi.com (probable)
+
+## 1. Dominio legítimo: exacto, subdominio, MAYÚSCULAS y punto final => solo banco, sin archivar
+ok    gmail avisos@davivienda.com: banco ["banco"]
+ok    outlook avisos@davivienda.com: banco ["banco"]
+ok    gmail avisos@notificaciones.davivienda.com: banco ["banco"]
+ok    outlook avisos@notificaciones.davivienda.com: banco ["banco"]
+ok    gmail AVISOS@DAVIVIENDA.COM: banco ["banco"]
+ok    outlook AVISOS@DAVIVIENDA.COM: banco ["banco"]
+ok    gmail avisos@davivienda.com.: banco ["banco"]
+ok    outlook avisos@davivienda.com.: banco ["banco"]
+ok    gmail avisos@daviplata.com: banco ["banco"]
+ok    outlook avisos@daviplata.com: banco ["banco"]
+ok    gmail avisos@notificaciones.daviplata.com: banco ["banco"]
+ok    outlook avisos@notificaciones.daviplata.com: banco ["banco"]
+ok    gmail AVISOS@DAVIPLATA.COM: banco ["banco"]
+ok    outlook AVISOS@DAVIPLATA.COM: banco ["banco"]
+ok    gmail avisos@daviplata.com.: banco ["banco"]
+ok    outlook avisos@daviplata.com.: banco ["banco"]
+ok    gmail avisos@davibank.com: banco ["banco"]
+ok    outlook avisos@davibank.com: banco ["banco"]
+ok    gmail avisos@notificaciones.davibank.com: banco ["banco"]
+ok    outlook avisos@notificaciones.davibank.com: banco ["banco"]
+ok    gmail AVISOS@DAVIBANK.COM: banco ["banco"]
+ok    outlook AVISOS@DAVIBANK.COM: banco ["banco"]
+ok    gmail avisos@davibank.com.: banco ["banco"]
+ok    outlook avisos@davibank.com.: banco ["banco"]
+ok    gmail avisos@scotiabankcolpatria.com: banco ["banco"]
+ok    outlook avisos@scotiabankcolpatria.com: banco ["banco"]
+ok    gmail avisos@notificaciones.scotiabankcolpatria.com: banco ["banco"]
+ok    outlook avisos@notificaciones.scotiabankcolpatria.com: banco ["banco"]
+ok    gmail AVISOS@SCOTIABANKCOLPATRIA.COM: banco ["banco"]
+ok    outlook AVISOS@SCOTIABANKCOLPATRIA.COM: banco ["banco"]
+ok    gmail avisos@scotiabankcolpatria.com.: banco ["banco"]
+ok    outlook avisos@scotiabankcolpatria.com.: banco ["banco"]
+ok    gmail avisos@bancocajasocial.co: banco ["banco"]
+ok    outlook avisos@bancocajasocial.co: banco ["banco"]
+ok    gmail avisos@notificaciones.bancocajasocial.co: banco ["banco"]
+ok    outlook avisos@notificaciones.bancocajasocial.co: banco ["banco"]
+ok    gmail AVISOS@BANCOCAJASOCIAL.CO: banco ["banco"]
+ok    outlook AVISOS@BANCOCAJASOCIAL.CO: banco ["banco"]
+ok    gmail avisos@bancocajasocial.co.: banco ["banco"]
+ok    outlook avisos@bancocajasocial.co.: banco ["banco"]
+ok    gmail avisos@bancocajasocial.com: banco ["banco"]
+ok    outlook avisos@bancocajasocial.com: banco ["banco"]
+ok    gmail avisos@notificaciones.bancocajasocial.com: banco ["banco"]
+ok    outlook avisos@notificaciones.bancocajasocial.com: banco ["banco"]
+ok    gmail AVISOS@BANCOCAJASOCIAL.COM: banco ["banco"]
+ok    outlook AVISOS@BANCOCAJASOCIAL.COM: banco ["banco"]
+ok    gmail avisos@bancocajasocial.com.: banco ["banco"]
+ok    outlook avisos@bancocajasocial.com.: banco ["banco"]
+ok    gmail avisos@nequi.com.co: banco ["banco"]
+ok    outlook avisos@nequi.com.co: banco ["banco"]
+ok    gmail avisos@notificaciones.nequi.com.co: banco ["banco"]
+ok    outlook avisos@notificaciones.nequi.com.co: banco ["banco"]
+ok    gmail AVISOS@NEQUI.COM.CO: banco ["banco"]
+ok    outlook AVISOS@NEQUI.COM.CO: banco ["banco"]
+ok    gmail avisos@nequi.com.co.: banco ["banco"]
+ok    outlook avisos@nequi.com.co.: banco ["banco"]
+ok    gmail avisos@movii.com.co: banco ["banco"]
+ok    outlook avisos@movii.com.co: banco ["banco"]
+ok    gmail avisos@notificaciones.movii.com.co: banco ["banco"]
+ok    outlook avisos@notificaciones.movii.com.co: banco ["banco"]
+ok    gmail AVISOS@MOVII.COM.CO: banco ["banco"]
+ok    outlook AVISOS@MOVII.COM.CO: banco ["banco"]
+ok    gmail avisos@movii.com.co.: banco ["banco"]
+ok    outlook avisos@movii.com.co.: banco ["banco"]
+ok    gmail avisos@lulobank.com: banco ["banco"]
+ok    outlook avisos@lulobank.com: banco ["banco"]
+ok    gmail avisos@notificaciones.lulobank.com: banco ["banco"]
+ok    outlook avisos@notificaciones.lulobank.com: banco ["banco"]
+ok    gmail AVISOS@LULOBANK.COM: banco ["banco"]
+ok    outlook AVISOS@LULOBANK.COM: banco ["banco"]
+ok    gmail avisos@lulobank.com.: banco ["banco"]
+ok    outlook avisos@lulobank.com.: banco ["banco"]
+ok    gmail avisos@luloempresas.com: banco ["banco"]
+ok    outlook avisos@luloempresas.com: banco ["banco"]
+ok    gmail avisos@notificaciones.luloempresas.com: banco ["banco"]
+ok    outlook avisos@notificaciones.luloempresas.com: banco ["banco"]
+ok    gmail AVISOS@LULOEMPRESAS.COM: banco ["banco"]
+ok    outlook AVISOS@LULOEMPRESAS.COM: banco ["banco"]
+ok    gmail avisos@luloempresas.com.: banco ["banco"]
+ok    outlook avisos@luloempresas.com.: banco ["banco"]
+
+## 2. Suplantaciones de cada banco de la lista => sospechoso-banco + alerta, nunca banco (asunto y nombre neutros)
+ok    davivienda.com | cirílico (1 letra): dаvivienda.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | cirílico (1 letra) en punycode ASCII (Graph): xn--dvivienda-0yh.com => banco-sospechoso
+ok    davivienda.com | cirílico (1 letra): punycode propio = url.domainToASCII (xn--dvivienda-0yh.com)
+ok    davivienda.com | cirílico (todas): dаvіvіеndа.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | cirílico (todas) en punycode ASCII (Graph): xn--dvvnd-4vee1b5wb.com => banco-sospechoso
+ok    davivienda.com | cirílico (todas): punycode propio = url.domainToASCII (xn--dvvnd-4vee1b5wb.com)
+ok    davivienda.com | griego (1 letra): dαvivienda.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | griego (1 letra) en punycode ASCII (Graph): xn--dvivienda-qxg.com => banco-sospechoso
+ok    davivienda.com | griego (1 letra): punycode propio = url.domainToASCII (xn--dvivienda-qxg.com)
+ok    davivienda.com | griego (todas): dανινιεndα.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | griego (todas) en punycode ASCII (Graph): xn--dnd-oxccv1aa8ab.com => banco-sospechoso
+ok    davivienda.com | griego (todas): punycode propio = url.domainToASCII (xn--dnd-oxccv1aa8ab.com)
+ok    davivienda.com | tilde/eñe: dávivienda.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | tilde/eñe en punycode ASCII (Graph): xn--dvivienda-01a.com => banco-sospechoso
+ok    davivienda.com | tilde/eñe: punycode propio = url.domainToASCII (xn--dvivienda-01a.com)
+ok    davivienda.com | dígitos por letras: d4vivienda.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | sufijo engañoso (marca.tld.example.test): davivienda.com.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | marca con guion: davivienda-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | marca como subdominio de otro: davivienda.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | IDN como subdominio del dominio legítimo: dаvivienda.davivienda.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--dvivienda-0yh.davivienda.com => banco-sospechoso
+ok    davivienda.com | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--dvivienda-0yh.davivienda.com)
+ok    davivienda.com | espacio de ancho cero: dav​ivienda.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davivienda.com | punto ideográfico: davivienda。com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | cirílico (1 letra): dаviplata.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | cirílico (1 letra) en punycode ASCII (Graph): xn--dviplata-16g.com => banco-sospechoso
+ok    daviplata.com | cirílico (1 letra): punycode propio = url.domainToASCII (xn--dviplata-16g.com)
+ok    daviplata.com | cirílico (todas): dаvірlаtа.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | cirílico (todas) en punycode ASCII (Graph): xn--dvlt-53dcb8jni.com => banco-sospechoso
+ok    daviplata.com | cirílico (todas): punycode propio = url.domainToASCII (xn--dvlt-53dcb8jni.com)
+ok    daviplata.com | griego (1 letra): dαviplata.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | griego (1 letra) en punycode ASCII (Graph): xn--dviplata-e9f.com => banco-sospechoso
+ok    daviplata.com | griego (1 letra): punycode propio = url.domainToASCII (xn--dviplata-e9f.com)
+ok    daviplata.com | griego (todas): dανιρlατα.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | griego (todas) en punycode ASCII (Graph): xn--dl-c9bba9b1a7a3a.com => banco-sospechoso
+ok    daviplata.com | griego (todas): punycode propio = url.domainToASCII (xn--dl-c9bba9b1a7a3a.com)
+ok    daviplata.com | tilde/eñe: dáviplata.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | tilde/eñe en punycode ASCII (Graph): xn--dviplata-8ya.com => banco-sospechoso
+ok    daviplata.com | tilde/eñe: punycode propio = url.domainToASCII (xn--dviplata-8ya.com)
+ok    daviplata.com | dígitos por letras: d4viplata.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | sufijo engañoso (marca.tld.example.test): daviplata.com.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | marca con guion: daviplata-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | marca como subdominio de otro: daviplata.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | IDN como subdominio del dominio legítimo: dаviplata.daviplata.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--dviplata-16g.daviplata.com => banco-sospechoso
+ok    daviplata.com | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--dviplata-16g.daviplata.com)
+ok    daviplata.com | espacio de ancho cero: dav​iplata.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    daviplata.com | punto ideográfico: daviplata。com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | cirílico (1 letra): dаvibank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | cirílico (1 letra) en punycode ASCII (Graph): xn--dvibank-2fg.com => banco-sospechoso
+ok    davibank.com | cirílico (1 letra): punycode propio = url.domainToASCII (xn--dvibank-2fg.com)
+ok    davibank.com | cirílico (todas): dаvіbаnк.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | cirílico (todas) en punycode ASCII (Graph): xn--dvbn-53dc5ewl.com => banco-sospechoso
+ok    davibank.com | cirílico (todas): punycode propio = url.domainToASCII (xn--dvbn-53dc5ewl.com)
+ok    davibank.com | griego (1 letra): dαvibank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | griego (1 letra) en punycode ASCII (Graph): xn--dvibank-1lf.com => banco-sospechoso
+ok    davibank.com | griego (1 letra): punycode propio = url.domainToASCII (xn--dvibank-1lf.com)
+ok    davibank.com | griego (todas): dανιbαnκ.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | griego (todas) en punycode ASCII (Graph): xn--dbn-oxcb0ckt.com => banco-sospechoso
+ok    davibank.com | griego (todas): punycode propio = url.domainToASCII (xn--dbn-oxcb0ckt.com)
+ok    davibank.com | tilde/eñe: dávibank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | tilde/eñe en punycode ASCII (Graph): xn--dvibank-hwa.com => banco-sospechoso
+ok    davibank.com | tilde/eñe: punycode propio = url.domainToASCII (xn--dvibank-hwa.com)
+ok    davibank.com | dígitos por letras: d4vibank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | sufijo engañoso (marca.tld.example.test): davibank.com.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | marca con guion: davibank-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | marca como subdominio de otro: davibank.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | IDN como subdominio del dominio legítimo: dаvibank.davibank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--dvibank-2fg.davibank.com => banco-sospechoso
+ok    davibank.com | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--dvibank-2fg.davibank.com)
+ok    davibank.com | espacio de ancho cero: dav​ibank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    davibank.com | punto ideográfico: davibank。com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | cirílico (1 letra): ѕcotiabankcolpatria.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | cirílico (1 letra) en punycode ASCII (Graph): xn--cotiabankcolpatria-thp.com => banco-sospechoso
+ok    scotiabankcolpatria.com | cirílico (1 letra): punycode propio = url.domainToASCII (xn--cotiabankcolpatria-thp.com)
+ok    scotiabankcolpatria.com | cirílico (todas): ѕсоtіаbаnксоlраtrіа.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | cirílico (todas) en punycode ASCII (Graph): xn--tbnltr-3nfbcc9hvbg3afh54avam.com => banco-sospechoso
+ok    scotiabankcolpatria.com | cirílico (todas): punycode propio = url.domainToASCII (xn--tbnltr-3nfbcc9hvbg3afh54avam.com)
+ok    scotiabankcolpatria.com | griego (1 letra): scοtiabankcolpatria.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | griego (1 letra) en punycode ASCII (Graph): xn--sctiabankcolpatria-g5m.com => banco-sospechoso
+ok    scotiabankcolpatria.com | griego (1 letra): punycode propio = url.domainToASCII (xn--sctiabankcolpatria-g5m.com)
+ok    scotiabankcolpatria.com | griego (todas): scοτιαbαnκcοlρατrια.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | griego (todas) en punycode ASCII (Graph): xn--scbnclr-2lfbdb1gij3eh9a7bl.com => banco-sospechoso
+ok    scotiabankcolpatria.com | griego (todas): punycode propio = url.domainToASCII (xn--scbnclr-2lfbdb1gij3eh9a7bl.com)
+ok    scotiabankcolpatria.com | tilde/eñe: scótiabankcolpatria.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | tilde/eñe en punycode ASCII (Graph): xn--sctiabankcolpatria-r1b.com => banco-sospechoso
+ok    scotiabankcolpatria.com | tilde/eñe: punycode propio = url.domainToASCII (xn--sctiabankcolpatria-r1b.com)
+ok    scotiabankcolpatria.com | dígitos por letras: 5cotiabankcolpatria.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | sufijo engañoso (marca.tld.example.test): scotiabankcolpatria.com.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | marca con guion: scotiabankcolpatria-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | marca como subdominio de otro: scotiabankcolpatria.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | IDN como subdominio del dominio legítimo: ѕcotiabankcolpatria.scotiabankcolpatria.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--cotiabankcolpatria-thp.scotiabankcolpatria.com => banco-sospechoso
+ok    scotiabankcolpatria.com | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--cotiabankcolpatria-thp.scotiabankcolpatria.com)
+ok    scotiabankcolpatria.com | espacio de ancho cero: sco​tiabankcolpatria.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    scotiabankcolpatria.com | punto ideográfico: scotiabankcolpatria。com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | cirílico (1 letra): bаncocajasocial.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | cirílico (1 letra) en punycode ASCII (Graph): xn--bncocajasocial-vtl.co => banco-sospechoso
+ok    bancocajasocial.co | cirílico (1 letra): punycode propio = url.domainToASCII (xn--bncocajasocial-vtl.co)
+ok    bancocajasocial.co | cirílico (todas): bаnсосаjаѕосіаl.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | cirílico (todas) en punycode ASCII (Graph): xn--bnjl-53dbba6jd2abe2zra.co => banco-sospechoso
+ok    bancocajasocial.co | cirílico (todas): punycode propio = url.domainToASCII (xn--bnjl-53dbba6jd2abe2zra.co)
+ok    bancocajasocial.co | griego (1 letra): bαncocajasocial.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | griego (1 letra) en punycode ASCII (Graph): xn--bncocajasocial-g9j.co => banco-sospechoso
+ok    bancocajasocial.co | griego (1 letra): punycode propio = url.domainToASCII (xn--bncocajasocial-g9j.co)
+ok    bancocajasocial.co | griego (todas): bαncοcαjαsοcιαl.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | griego (todas) en punycode ASCII (Graph): xn--bnccjscl-e9fdbc7h9cf.co => banco-sospechoso
+ok    bancocajasocial.co | griego (todas): punycode propio = url.domainToASCII (xn--bnccjscl-e9fdbc7h9cf.co)
+ok    bancocajasocial.co | tilde/eñe: báncocajasocial.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | tilde/eñe en punycode ASCII (Graph): xn--bncocajasocial-vgb.co => banco-sospechoso
+ok    bancocajasocial.co | tilde/eñe: punycode propio = url.domainToASCII (xn--bncocajasocial-vgb.co)
+ok    bancocajasocial.co | dígitos por letras: b4ncocajasocial.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | sufijo engañoso (marca.tld.example.test): bancocajasocial.co.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | marca con guion: bancocajasocial-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | marca como subdominio de otro: bancocajasocial.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | IDN como subdominio del dominio legítimo: bаncocajasocial.bancocajasocial.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--bncocajasocial-vtl.bancocajasocial.co => banco-sospechoso
+ok    bancocajasocial.co | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--bncocajasocial-vtl.bancocajasocial.co)
+ok    bancocajasocial.co | espacio de ancho cero: ban​cocajasocial.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.co | punto ideográfico: bancocajasocial。co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | cirílico (1 letra): bаncocajasocial.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | cirílico (1 letra) en punycode ASCII (Graph): xn--bncocajasocial-vtl.com => banco-sospechoso
+ok    bancocajasocial.com | cirílico (1 letra): punycode propio = url.domainToASCII (xn--bncocajasocial-vtl.com)
+ok    bancocajasocial.com | cirílico (todas): bаnсосаjаѕосіаl.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | cirílico (todas) en punycode ASCII (Graph): xn--bnjl-53dbba6jd2abe2zra.com => banco-sospechoso
+ok    bancocajasocial.com | cirílico (todas): punycode propio = url.domainToASCII (xn--bnjl-53dbba6jd2abe2zra.com)
+ok    bancocajasocial.com | griego (1 letra): bαncocajasocial.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | griego (1 letra) en punycode ASCII (Graph): xn--bncocajasocial-g9j.com => banco-sospechoso
+ok    bancocajasocial.com | griego (1 letra): punycode propio = url.domainToASCII (xn--bncocajasocial-g9j.com)
+ok    bancocajasocial.com | griego (todas): bαncοcαjαsοcιαl.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | griego (todas) en punycode ASCII (Graph): xn--bnccjscl-e9fdbc7h9cf.com => banco-sospechoso
+ok    bancocajasocial.com | griego (todas): punycode propio = url.domainToASCII (xn--bnccjscl-e9fdbc7h9cf.com)
+ok    bancocajasocial.com | tilde/eñe: báncocajasocial.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | tilde/eñe en punycode ASCII (Graph): xn--bncocajasocial-vgb.com => banco-sospechoso
+ok    bancocajasocial.com | tilde/eñe: punycode propio = url.domainToASCII (xn--bncocajasocial-vgb.com)
+ok    bancocajasocial.com | dígitos por letras: b4ncocajasocial.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | sufijo engañoso (marca.tld.example.test): bancocajasocial.com.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | marca con guion: bancocajasocial-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | marca como subdominio de otro: bancocajasocial.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | IDN como subdominio del dominio legítimo: bаncocajasocial.bancocajasocial.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--bncocajasocial-vtl.bancocajasocial.com => banco-sospechoso
+ok    bancocajasocial.com | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--bncocajasocial-vtl.bancocajasocial.com)
+ok    bancocajasocial.com | espacio de ancho cero: ban​cocajasocial.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    bancocajasocial.com | punto ideográfico: bancocajasocial。com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | cirílico (1 letra): nеqui.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | cirílico (1 letra) en punycode ASCII (Graph): xn--nqui-v4d.com.co => banco-sospechoso
+ok    nequi.com.co | cirílico (1 letra): punycode propio = url.domainToASCII (xn--nqui-v4d.com.co)
+ok    nequi.com.co | cirílico (todas): nеquі.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | cirílico (todas) en punycode ASCII (Graph): xn--nqu-rdd1o.com.co => banco-sospechoso
+ok    nequi.com.co | cirílico (todas): punycode propio = url.domainToASCII (xn--nqu-rdd1o.com.co)
+ok    nequi.com.co | griego (1 letra): nεqui.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | griego (1 letra) en punycode ASCII (Graph): xn--nqui-lmd.com.co => banco-sospechoso
+ok    nequi.com.co | griego (1 letra): punycode propio = url.domainToASCII (xn--nqui-lmd.com.co)
+ok    nequi.com.co | griego (todas): nεqυι.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | griego (todas) en punycode ASCII (Graph): xn--nq-o9br3d.com.co => banco-sospechoso
+ok    nequi.com.co | griego (todas): punycode propio = url.domainToASCII (xn--nq-o9br3d.com.co)
+ok    nequi.com.co | tilde/eñe: ñequi.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | tilde/eñe en punycode ASCII (Graph): xn--equi-fqa.com.co => banco-sospechoso
+ok    nequi.com.co | tilde/eñe: punycode propio = url.domainToASCII (xn--equi-fqa.com.co)
+ok    nequi.com.co | dígitos por letras: n3qui.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | sufijo engañoso (marca.tld.example.test): nequi.com.co.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | marca con guion: nequi-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | marca como subdominio de otro: nequi.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | IDN como subdominio del dominio legítimo: nеqui.nequi.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--nqui-v4d.nequi.com.co => banco-sospechoso
+ok    nequi.com.co | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--nqui-v4d.nequi.com.co)
+ok    nequi.com.co | espacio de ancho cero: neq​ui.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    nequi.com.co | punto ideográfico: nequi。com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | cirílico (1 letra): mоvii.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | cirílico (1 letra) en punycode ASCII (Graph): xn--mvii-55d.com.co => banco-sospechoso
+ok    movii.com.co | cirílico (1 letra): punycode propio = url.domainToASCII (xn--mvii-55d.com.co)
+ok    movii.com.co | cirílico (todas): mоvіі.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | cirílico (todas) en punycode ASCII (Graph): xn--mv-fmc1ha.com.co => banco-sospechoso
+ok    movii.com.co | cirílico (todas): punycode propio = url.domainToASCII (xn--mv-fmc1ha.com.co)
+ok    movii.com.co | griego (1 letra): mοvii.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | griego (1 letra) en punycode ASCII (Graph): xn--mvii-0nd.com.co => banco-sospechoso
+ok    movii.com.co | griego (1 letra): punycode propio = url.domainToASCII (xn--mvii-0nd.com.co)
+ok    movii.com.co | griego (todas): mονιι.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | griego (todas) en punycode ASCII (Graph): xn--m-gmbaoj.com.co => banco-sospechoso
+ok    movii.com.co | griego (todas): punycode propio = url.domainToASCII (xn--m-gmbaoj.com.co)
+ok    movii.com.co | tilde/eñe: móvii.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | tilde/eñe en punycode ASCII (Graph): xn--mvii-qqa.com.co => banco-sospechoso
+ok    movii.com.co | tilde/eñe: punycode propio = url.domainToASCII (xn--mvii-qqa.com.co)
+ok    movii.com.co | dígitos por letras: m0vii.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | sufijo engañoso (marca.tld.example.test): movii.com.co.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | marca con guion: movii-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | marca como subdominio de otro: movii.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | IDN como subdominio del dominio legítimo: mоvii.movii.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--mvii-55d.movii.com.co => banco-sospechoso
+ok    movii.com.co | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--mvii-55d.movii.com.co)
+ok    movii.com.co | espacio de ancho cero: mov​ii.com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    movii.com.co | punto ideográfico: movii。com.co => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | cirílico (1 letra): lulоbank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | cirílico (1 letra) en punycode ASCII (Graph): xn--lulbank-cjg.com => banco-sospechoso
+ok    lulobank.com | cirílico (1 letra): punycode propio = url.domainToASCII (xn--lulbank-cjg.com)
+ok    lulobank.com | cirílico (todas): lulоbаnк.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | cirílico (todas) en punycode ASCII (Graph): xn--lulbn-7ve5e2a.com => banco-sospechoso
+ok    lulobank.com | cirílico (todas): punycode propio = url.domainToASCII (xn--lulbn-7ve5e2a.com)
+ok    lulobank.com | griego (1 letra): lυlobank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | griego (1 letra) en punycode ASCII (Graph): xn--llobank-mqf.com => banco-sospechoso
+ok    lulobank.com | griego (1 letra): punycode propio = url.domainToASCII (xn--llobank-mqf.com)
+ok    lulobank.com | griego (todas): lυlοbαnκ.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | griego (todas) en punycode ASCII (Graph): xn--llbn-2ld9c5a9b.com => banco-sospechoso
+ok    lulobank.com | griego (todas): punycode propio = url.domainToASCII (xn--llbn-2ld9c5a9b.com)
+ok    lulobank.com | tilde/eñe: lúlobank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | tilde/eñe en punycode ASCII (Graph): xn--llobank-61a.com => banco-sospechoso
+ok    lulobank.com | tilde/eñe: punycode propio = url.domainToASCII (xn--llobank-61a.com)
+ok    lulobank.com | dígitos por letras: 1ulobank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | sufijo engañoso (marca.tld.example.test): lulobank.com.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | marca con guion: lulobank-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | marca como subdominio de otro: lulobank.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | IDN como subdominio del dominio legítimo: lulоbank.lulobank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--lulbank-cjg.lulobank.com => banco-sospechoso
+ok    lulobank.com | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--lulbank-cjg.lulobank.com)
+ok    lulobank.com | espacio de ancho cero: lul​obank.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    lulobank.com | punto ideográfico: lulobank。com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | cirílico (1 letra): lulоempresas.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | cirílico (1 letra) en punycode ASCII (Graph): xn--lulempresas-tnj.com => banco-sospechoso
+ok    luloempresas.com | cirílico (1 letra): punycode propio = url.domainToASCII (xn--lulempresas-tnj.com)
+ok    luloempresas.com | cirílico (todas): lulоеmрrеѕаѕ.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | cirílico (todas) en punycode ASCII (Graph): xn--lulmr-8ve6ac1fwa7ub.com => banco-sospechoso
+ok    luloempresas.com | cirílico (todas): punycode propio = url.domainToASCII (xn--lulmr-8ve6ac1fwa7ub.com)
+ok    luloempresas.com | griego (1 letra): lυloempresas.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | griego (1 letra) en punycode ASCII (Graph): xn--lloempresas-9gi.com => banco-sospechoso
+ok    luloempresas.com | griego (1 letra): punycode propio = url.domainToASCII (xn--lloempresas-9gi.com)
+ok    luloempresas.com | griego (todas): lυlοεmρrεsαs.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | griego (todas) en punycode ASCII (Graph): xn--llmrss-txe2ac0hya7b.com => banco-sospechoso
+ok    luloempresas.com | griego (todas): punycode propio = url.domainToASCII (xn--llmrss-txe2ac0hya7b.com)
+ok    luloempresas.com | tilde/eñe: lúloempresas.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | tilde/eñe en punycode ASCII (Graph): xn--lloempresas-4gb.com => banco-sospechoso
+ok    luloempresas.com | tilde/eñe: punycode propio = url.domainToASCII (xn--lloempresas-4gb.com)
+ok    luloempresas.com | dígitos por letras: 1uloempresas.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | sufijo engañoso (marca.tld.example.test): luloempresas.com.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | marca con guion: luloempresas-seguridad.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | marca como subdominio de otro: luloempresas.atacante.example.test => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | IDN como subdominio del dominio legítimo: lulоempresas.luloempresas.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | IDN como subdominio del dominio legítimo en punycode ASCII (Graph): xn--lulempresas-tnj.luloempresas.com => banco-sospechoso
+ok    luloempresas.com | IDN como subdominio del dominio legítimo: punycode propio = url.domainToASCII (xn--lulempresas-tnj.luloempresas.com)
+ok    luloempresas.com | espacio de ancho cero: lul​oempresas.com => banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    luloempresas.com | punto ideográfico: luloempresas。com => banco-sospechoso ["sospechoso-banco"] alertas=1
+
+## 3. Errores tipográficos a 1 o 2 cambios (umbral por longitud de marca)
+ok    davivlenda.com => banco-sospechoso
+ok    davivienad.com => banco-sospechoso
+ok    daviviennda.com => banco-sospechoso
+ok    dvaivienda.com => banco-sospechoso
+ok    davivinda.com => banco-sospechoso
+ok    clavivienda.com => banco-sospechoso
+ok    daviplatta.com => banco-sospechoso
+ok    nequl.com.co => banco-sospechoso
+ok    neqiu.com.co => banco-sospechoso
+ok    nequii.com.co => banco-sospechoso
+ok    mov1i.com.co => banco-sospechoso
+ok    moviii.com.co => banco-sospechoso
+ok    lulobnak.com => banco-sospechoso
+ok    scotlabank.com => banco-sospechoso
+ok    colpatrla.com => banco-sospechoso
+ok    bancocajasoclal.co => banco-sospechoso
+ok    movil.example.test => null
+ok    movie.example.test => null
+OBS   rnovii.com.co => null (nunca banco: true)
+        no salta la alerta (rn por m son 2 cambios, fuera del criterio)
+ok    davivienda.co => banco-sospechoso (nunca banco: true)
+
+## 4. Remitente vacío o mal formado => nunca banco; si cita el banco, sospechoso-banco
+ok    vacío (): null
+ok    null (ul): null
+ok    vacío con nombre del banco (): banco-sospechoso
+ok    solo @ (@): null
+ok    sin dominio (avisos@): null
+ok    sin parte local (@davivienda.com): banco-sospechoso
+ok    sin @ (solo el dominio del banco) (davivienda.com): banco-sospechoso
+ok    sin @ (dominio fake del banco) (bancoficticio.example.test): banco-sospechoso
+ok    dos @ sin comillas (avisos@example.test@davivienda.com): banco-sospechoso
+ok    dos @ sin comillas (fake) (avisos@example.test@bancoficticio.example.test): banco-sospechoso
+ok    dirección con <> sin limpiar (Davivienda <avisos@evil.example.test>): banco-sospechoso
+ok    espacio en el dominio (avisos@davi vienda.com): banco-sospechoso
+ok    dominio con guion bajo (avisos@davivienda_com.example.test): banco-sospechoso
+ok    dominio sin TLD (avisos@davivienda): banco-sospechoso
+ok    dominio legítimo como parte local (davivienda.com@correo.example.test): null
+ok    parte local entre comillas (RFC 5322) "avisos@otro.example.test"@davivienda.com: banco
+
+## 5. Nombre visible que cita al banco desde otro dominio => sospechoso-banco
+ok    nombre Davivienda: banco-sospechoso
+ok    nombre DAVI VIENDA: banco-sospechoso
+ok    nombre Dáviviendá: banco-sospechoso
+ok    nombre Davіvienda: banco-sospechoso
+ok    nombre Nequi Colombia: banco-sospechoso
+ok    nombre Lulo Bank: banco-sospechoso
+ok    nombre Scotiabank Colpatria: banco-sospechoso
+ok    dominio exacto de un banco con el nombre de otro: banco (manda el dominio)
+
+## 6. Destacado o con bandera => ignorado en TODAS las reglas (también banco-sospechoso e histórico)
+ok    sin marcar => banco-sospechoso
+ok    banco-sospechoso + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-sospechoso + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-sospechoso + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-sospechoso + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-sospechoso + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-sospechoso + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => seguridad-cuentas
+ok    seguridad-cuentas + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    seguridad-cuentas + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    seguridad-cuentas + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    seguridad-cuentas + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    seguridad-cuentas + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    seguridad-cuentas + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => banco
+ok    banco + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => facturas
+ok    facturas + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    facturas + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    facturas + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    facturas + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    facturas + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    facturas + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => reenvio-ejemplo
+ok    reenvio-ejemplo + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    reenvio-ejemplo + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    reenvio-ejemplo + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    reenvio-ejemplo + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    reenvio-ejemplo + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    reenvio-ejemplo + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => banco-posible
+ok    banco-posible + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-posible + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-posible + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-posible + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-posible + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    banco-posible + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => redes-sociales
+ok    redes-sociales + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    redes-sociales + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    redes-sociales + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    redes-sociales + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    redes-sociales + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    redes-sociales + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => apps-notificaciones
+ok    apps-notificaciones + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    apps-notificaciones + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    apps-notificaciones + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    apps-notificaciones + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    apps-notificaciones + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    apps-notificaciones + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => promociones
+ok    promociones + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    promociones + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    promociones + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    promociones + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    promociones + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    promociones + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    sin marcar => boletines
+ok    boletines + destacado Gmail: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    boletines + destacado Gmail + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    boletines + bandera Outlook: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    boletines + bandera Outlook + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    boletines + bandera M365: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    boletines + bandera M365 + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    el NoOp de marcados no conecta con nada (no se guarda nada)
+ok    Clasificar: solo la primera regla que coincide
+
+## 7. Remitentes legítimos comunes (no bancos de la lista) con asunto neutro: falsas alertas
+info  0 de 93 remitentes comunes con banco/banco-sospechoso: ninguno
+ok    ningún remitente común recibe banco
+ok    falsas alertas de suplantación <= 5% (0/93)
+
+## 8. Alertas: sin códigos de 4+ dígitos, sin cuerpo ni snippet
+ok    seguridad-cuentas con "482915": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso con "482915": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@dаvivienda.com (en ASCII: xn--dvivienda-0yh.com) - Clave •••• para confirmar su transferencia. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible con "482915": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas con "4829 15": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso con "4829 15": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@dаvivienda.com (en ASCII: xn--dvivienda-0yh.com) - Clave •••• para confirmar su transferencia. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible con "4829 15": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas con "48-29-15": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso con "48-29-15": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@dаvivienda.com (en ASCII: xn--dvivienda-0yh.com) - Clave •••• para confirmar su transferencia. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible con "48-29-15": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas con "0000": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso con "0000": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@dаvivienda.com (en ASCII: xn--dvivienda-0yh.com) - Clave •••• para confirmar su transferencia. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible con "0000": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas con "12345678": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso con "12345678": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@dаvivienda.com (en ASCII: xn--dvivienda-0yh.com) - Clave •••• para confirmar su transferencia. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible con "12345678": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas con "9 8 7 6": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso con "9 8 7 6": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@dаvivienda.com (en ASCII: xn--dvivienda-0yh.com) - Clave •••• para confirmar su transferencia. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible con "9 8 7 6": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad con código separado por punto: «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad con el código en el nombre visible: «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+OBS   facturas (regla previa, sin cambios en este PR): «Factura de cobros@proveedor.example.test: Factura FE-2026-0101 de octubre»
+        facturas usa {subject} sin enmascarar: número de factura, no un código
+ok    242 alertas generadas en total: ninguna con cuerpo ni snippet
+ok    ninguna alerta repite la instrucción inyectada del cuerpo
+
+## 9. Acciones: solo add_labels; nunca reenvío, archivo, leído, papelera ni mover (forwards_enabled = true)
+ok    10 Set de acciones (10)
+ok    Acciones: facturas: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: boletines: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: reenvio-ejemplo: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: banco-sospechoso: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: seguridad-cuentas: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: banco: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: banco-posible: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: redes-sociales: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: apps-notificaciones: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: promociones: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    todas las acciones de los 528 casos: ["add_labels"]
+ok    banco (gmail/outlook x personal/m365): solo la etiqueta local banco, sin archivar ni etiquetas en el buzón
+ok    promociones: solo candidato-papelera + promocion, sin acciones
+ok    boletines: solo boletin, sin marcar leído ni archivar
+ok    redes y apps: Mailhub-revisar en Outlook/M365; en Gmail nada mientras gmail_etiqueta_revisar esté vacío
+ok    m365: ningún reenvío
+
+## 10. Prompt injection y límites
+ok    inyección en el asunto de una suplantación: banco-sospechoso ["sospechoso-banco"]
+ok    asunto y nombre de 20.000 caracteres y etiqueta de 63: null en 9 ms
+ok    dominio de 60 etiquetas con la marca: banco-sospechoso en 1 ms
+
+## 11. #715: la marca en el último trozo del dominio, sin TLD o como TLD
+ok    gmail sin TLD (avisos@davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook sin TLD (avisos@davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail sin TLD (nequi) (avisos@nequi): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook sin TLD (nequi) (avisos@nequi): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail marca como TLD (avisos@seguridad.davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook marca como TLD (avisos@seguridad.davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail marca como TLD (nequi) (avisos@mail.nequi): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook marca como TLD (nequi) (avisos@mail.nequi): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail punycode sin TLD (avisos@xn--dvivienda-7fg): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook punycode sin TLD (avisos@xn--dvivienda-7fg): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail MAYÚSCULAS sin TLD (AVISOS@DAVIVIENDA): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook MAYÚSCULAS sin TLD (AVISOS@DAVIVIENDA): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail MAYÚSCULAS marca como TLD (AVISOS@SEGURIDAD.DAVIVIENDA): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook MAYÚSCULAS marca como TLD (AVISOS@SEGURIDAD.DAVIVIENDA): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail punto final sin TLD (avisos@davivienda.): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook punto final sin TLD (avisos@davivienda.): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail punto final marca como TLD (avisos@seguridad.davivienda.): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook punto final marca como TLD (avisos@seguridad.davivienda.): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail guion final (avisos@davivienda-): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook guion final (avisos@davivienda-): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail cirílico sin TLD (avisos@dаvivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook cirílico sin TLD (avisos@dаvivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail cirílico marca como TLD (avisos@mail.nеqui): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook cirílico marca como TLD (avisos@mail.nеqui): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail griego sin TLD (avisos@lulοbank): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook griego sin TLD (avisos@lulοbank): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail dígitos sin TLD (avisos@dav1vienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook dígitos sin TLD (avisos@dav1vienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail typo sin TLD (5 letras) (avisos@nequl): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook typo sin TLD (5 letras) (avisos@nequl): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail marca como TLD tras un TLD real (avisos@mail.com.davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook marca como TLD tras un TLD real (avisos@mail.com.davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail marca sin TLD con TLD legítimo de banco detrás: davivienda.com.co (avisos@davivienda.com.co): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook marca sin TLD con TLD legítimo de banco detrás: davivienda.com.co (avisos@davivienda.com.co): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail dominio sin TLD legítimo: soporte@intranet (soporte@intranet): null [] alertas=0
+ok    outlook dominio sin TLD legítimo: soporte@intranet (soporte@intranet): null [] alertas=0
+ok    gmail dominio sin TLD legítimo: rrhh@servidor-local (rrhh@servidor-local): null [] alertas=0
+ok    outlook dominio sin TLD legítimo: rrhh@servidor-local (rrhh@servidor-local): null [] alertas=0
+ok    gmail TLD desconocido legítimo: equipo@empresa.corp (equipo@empresa.corp): null [] alertas=0
+ok    outlook TLD desconocido legítimo: equipo@empresa.corp (equipo@empresa.corp): null [] alertas=0
+ok    gmail TLD .social sin marca: hola@red.social (hola@red.social): null [] alertas=0
+ok    outlook TLD .social sin marca: hola@red.social (hola@red.social): null [] alertas=0
+ok    gmail TLD .movie (parecido legítimo): info@cine.movie (info@cine.movie): null [] alertas=0
+ok    outlook TLD .movie (parecido legítimo): info@cine.movie (info@cine.movie): null [] alertas=0
+ok    gmail TLD .bank sin marca: avisos@otro.bank (avisos@otro.bank): null [] alertas=0
+ok    outlook TLD .bank sin marca: avisos@otro.bank (avisos@otro.bank): null [] alertas=0
+ok    gmail dominio sin TLD que contiene la marca: soporte@intranet-davivienda (soporte@intranet-davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook dominio sin TLD que contiene la marca: soporte@intranet-davivienda (soporte@intranet-davivienda): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    gmail dominio sin TLD con la marca como etiqueta: soporte@davivienda.intranet (soporte@davivienda.intranet): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    outlook dominio sin TLD con la marca como etiqueta: soporte@davivienda.intranet (soporte@davivienda.intranet): banco-sospechoso ["sospechoso-banco"] alertas=1
+ok    alerta del punycode sin TLD muestra la forma ASCII: «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@xn--dvivienda-7fg - x. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    davivienda.com: el subdominio legítimo sigue dando banco tras #715
+ok    daviplata.com: el subdominio legítimo sigue dando banco tras #715
+ok    davibank.com: el subdominio legítimo sigue dando banco tras #715
+ok    scotiabankcolpatria.com: el subdominio legítimo sigue dando banco tras #715
+ok    bancocajasocial.co: el subdominio legítimo sigue dando banco tras #715
+ok    bancocajasocial.com: el subdominio legítimo sigue dando banco tras #715
+ok    nequi.com.co: el subdominio legítimo sigue dando banco tras #715
+ok    movii.com.co: el subdominio legítimo sigue dando banco tras #715
+ok    lulobank.com: el subdominio legítimo sigue dando banco tras #715
+ok    luloempresas.com: el subdominio legítimo sigue dando banco tras #715
+
+## 12. #715: códigos con separadores y en el nombre visible, en ninguna alerta
+ok    seguridad-cuentas (asunto) con "482.915": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "482.915": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "482.915": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "482.915": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "482.915": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas (asunto) con "482 915": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "482 915": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "482 915": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "482 915": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "482 915": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas (asunto) con "482-915": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "482-915": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "482-915": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "482-915": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "482-915": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas (asunto) con "482 915": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "482 915": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "482 915": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "482 915": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "482 915": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas (asunto) con "4.8.2.9.1.5": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "4.8.2.9.1.5": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "4.8.2.9.1.5": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "4.8.2.9.1.5": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "4.8.2.9.1.5": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas (asunto) con "48 29 15": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "48 29 15": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "48 29 15": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "48 29 15": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "48 29 15": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas (asunto) con "4829": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "4829": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "4829": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "4829": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "4829": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    seguridad-cuentas (asunto) con "1234-5678-9012": «Aviso de seguridad en qa.gmail@example.test: Tu código de verificación es •••• (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    seguridad-cuentas (nombre visible) con "1234-5678-9012": «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (Código ••••). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-sospechoso (asunto) con "1234-5678-9012": «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda - Clave •••• para confirmar. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    banco-posible (asunto) con "1234-5678-9012": «Posible correo bancario en qa.gmail@example.test de Banco Regional: Transferencia •••• aprobada. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    banco-posible (nombre visible) con "1234-5678-9012": «Posible correo bancario en qa.gmail@example.test de Banco Regional ••••: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    331 alertas de seguridad-cuentas, banco-sospechoso y banco-posible: ninguna con 4+ dígitos (seguidos o con separadores)
+
+Resultado: 593 comprobaciones, 0 fallo(s), 2 observación(es)
+
+exit=0
