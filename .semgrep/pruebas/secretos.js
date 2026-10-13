@@ -1,7 +1,7 @@
 // Pruebas de .semgrep/mailhub/secretos.yml (semgrep --test). Valores inventados.
 function configuracion() {
   // ruleid: mailhub.credencial-en-codigo
-  const apiKey = "AIzaQ7m2Lr9Vx4Kd8Pw3Zt6Hn1Bc5Jf0Ye2Ug";
+  const apiKey = "Q7m2Lr9Vx4Kd8Pw3Zt6Hn1Bc5";
   // ruleid: mailhub.credencial-en-codigo
   const opciones = { password: "Kq7#vL2m!pX9wR4z" };
   // ruleid: mailhub.credencial-en-codigo

@@ -1,5 +1,5 @@
 // Uso: node scripts/semgrep-extraer-nodos.js [carpeta-salida]
-// Extrae a archivos sueltos, para que Semgrep los analice, el código que vive dentro de workflows/*.json:
+// Extrae a archivos sueltos, para que Semgrep los analice, el código que vive dentro de workflows/**/*.json:
 //   - el JavaScript de los nodos Code (jsCode), como <workflow>/<NN>-<nodo>.js, dentro de una función async
 //     escrita en la misma línea 1 para que la línea del hallazgo sea la línea del nodo (los nodos usan return
 //     y await en el nivel superior);
@@ -33,11 +33,18 @@ const slug = (texto) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 60) || 'nodo';
 
+// También las subcarpetas (workflows/pendientes/): aún no se importan, pero se revisan antes de activarlas.
+const listar = (dir, prefijo = '') =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? listar(path.join(dir, e.name), `${prefijo}${e.name}/`)
+      : e.name.endsWith('.json') ? [`${prefijo}${e.name}`] : []);
+
 const mapa = {};
 let codigo = 0;
 let consultas = 0;
-for (const archivo of fs.readdirSync(dirWorkflows).filter((f) => f.endsWith('.json')).sort()) {
+for (const archivo of listar(dirWorkflows).sort()) {
   const wf = JSON.parse(fs.readFileSync(path.join(dirWorkflows, archivo), 'utf8'));
+  if (!Array.isArray(wf.nodes)) continue;
   const base = archivo.replace(/\.json$/, '');
   fs.mkdirSync(path.join(salida, base), { recursive: true });
   wf.nodes.forEach((nodo, i) => {
