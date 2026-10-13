@@ -1,0 +1,10 @@
+# Evidencia issue #668 paso 01
+# Comando: docker run --rm --network none --cap-drop ALL --entrypoint python3 semgrep/semgrep:1.179.0@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b -c "import os,socket;print('interfaces:', sorted(os.listdir('/sys/class/net')));s=socket.socket();s.settimeout(5);e=s.connect_ex(('1.1.1.1',443));print('conectar a 1.1.1.1:443 ->', e, os.strerror(e));r=os.system('getent hosts semgrep.dev >/dev/null 2>&1');print('DNS semgrep.dev ->', 'resuelve' if r==0 else 'no resuelve')"
+# Fecha: 2026-10-13 13:31:14 -05:00
+# Rama: chore/668-semgrep-sast-local  Commit: e57a0ed
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+interfaces: ['lo']
+conectar a 1.1.1.1:443 -> 101 Network unreachable
+DNS semgrep.dev -> no resuelve

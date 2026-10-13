@@ -1,0 +1,270 @@
+# Origen: https://semgrep.dev/c/p/docker-compose (descargado el 2026-10-13). Filtrado con filtrar.py: 6 de 6 reglas.
+# Licencia: Semgrep Rules License v1.0 (uso interno). No editar a mano: ajustes en .semgrep/mailhub/.
+rules:
+- id: yaml.docker-compose.security.exposing-docker-socket-volume.exposing-docker-socket-volume
+  languages:
+  - yaml
+  message: Exposing host's Docker socket to containers via a volume. The owner of this socket is root. Giving someone access
+    to it is equivalent to giving unrestricted root access to your host. Remove 'docker.sock' from volumes to prevent this.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-250: Execution with Unnecessary Privileges'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A06:2017 - Security Misconfiguration
+    - A05:2021 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    references:
+    - https://docs.docker.com/compose/compose-file/compose-file-v3/#volume-configuration-reference
+    - https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html#rule-1-do-not-expose-the-docker-daemon-socket-even-to-the-containers
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10131
+        rule_id: eqUvZ9
+        rv_id: 1263920
+        url: https://semgrep.dev/playground/r/DkTRbje/yaml.docker-compose.security.exposing-docker-socket-volume.exposing-docker-socket-volume
+        version_id: DkTRbje
+    shortlink: https://sg.run/O14b
+    source: https://semgrep.dev/r/yaml.docker-compose.security.exposing-docker-socket-volume.exposing-docker-socket-volume
+    subcategory:
+    - audit
+    technology:
+    - docker-compose
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern-inside: 'version: ...
+
+      ...
+
+      '
+  - pattern-either:
+    - pattern: "volumes:\n  - ...\n  - /var/run/docker.sock:/var/run/docker.sock\n  - ...\n"
+    - pattern: "volumes:\n  - ...\n  - /run/docker.sock:/run/docker.sock\n  - ...\n"
+    - pattern: "volumes:\n  - ...\n  - /var/run/docker.sock:/run/docker.sock\n  - ...\n"
+    - pattern: "volumes:\n  - ...\n  - /run/docker.sock:/var/run/docker.sock\n  - ...\n"
+    - pattern: "volumes:\n  - ...\n  - /var/run/docker.sock\n  - ...\n"
+    - pattern: "volumes:\n  - ...\n  - /run/docker.sock\n  - ...\n"
+    - pattern: "volumes:\n  - ...\n  - ...\n    source: /var/run/docker.sock\n    ...\n  - ...\n"
+    - pattern: "volumes:\n  - ...\n  - ...\n    source: /run/docker.sock\n    ...\n  - ...\n"
+  severity: WARNING
+- id: yaml.docker-compose.security.no-new-privileges.no-new-privileges
+  languages:
+  - yaml
+  message: Service '$SERVICE' allows for privilege escalation via setuid or setgid binaries. Add 'no-new-privileges:true'
+    in 'security_opt' to prevent this.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-732: Incorrect Permission Assignment for Critical Resource'
+    cwe2021-top25: true
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A06:2017 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    references:
+    - https://raesene.github.io/blog/2019/06/01/docker-capabilities-and-no-new-privs/
+    - https://www.kernel.org/doc/Documentation/prctl/no_new_privs.txt
+    - https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html#rule-4-add-no-new-privileges-flag
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10054
+        rule_id: qNUoWr
+        rv_id: 1263921
+        url: https://semgrep.dev/playground/r/WrTqKwk/yaml.docker-compose.security.no-new-privileges.no-new-privileges
+        version_id: WrTqKwk
+    shortlink: https://sg.run/0n8q
+    source: https://semgrep.dev/r/yaml.docker-compose.security.no-new-privileges.no-new-privileges
+    subcategory:
+    - audit
+    technology:
+    - docker-compose
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern-inside: "version: ...\n...\nservices:\n  ...\n"
+  - pattern: "$SERVICE:\n  ...\n  image: ...\n"
+  - pattern-not: "$SERVICE:\n  ...\n  image: ...\n  ...\n  security_opt:\n    - ...\n    - no-new-privileges:true\n    - ...\n"
+  - focus-metavariable: $SERVICE
+  severity: WARNING
+- fix: 'false
+
+    '
+  id: yaml.docker-compose.security.privileged-service.privileged-service
+  languages:
+  - yaml
+  message: Service '$SERVICE' is running in privileged mode. This grants the container the equivalent of root capabilities
+    on the host machine. This can lead to container escapes, privilege escalation, and other security concerns. Remove the
+    'privileged' key to disable this capability.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-250: Execution with Unnecessary Privileges'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    owasp:
+    - A06:2017 - Security Misconfiguration
+    - A05:2021 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    references:
+    - https://www.trendmicro.com/en_us/research/19/l/why-running-a-privileged-container-in-docker-is-a-bad-idea.html
+    - https://containerjournal.com/topics/container-security/why-running-a-privileged-container-is-not-a-good-idea/
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10006
+        rule_id: DbUW17
+        rv_id: 1263922
+        url: https://semgrep.dev/playground/r/0bTKzXZ/yaml.docker-compose.security.privileged-service.privileged-service
+        version_id: 0bTKzXZ
+    shortlink: https://sg.run/AlX0
+    source: https://semgrep.dev/r/yaml.docker-compose.security.privileged-service.privileged-service
+    subcategory:
+    - vuln
+    technology:
+    - docker-compose
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern-inside: "version: ...\n...\nservices:\n  ...\n  $SERVICE:\n    ...\n    privileged: $TRUE\n"
+  - focus-metavariable: $TRUE
+  - metavariable-regex:
+      metavariable: $TRUE
+      regex: (true)
+  severity: WARNING
+- id: yaml.docker-compose.security.seccomp-confinement-disabled.seccomp-confinement-disabled
+  languages:
+  - yaml
+  message: Service '$SERVICE' is explicitly disabling seccomp confinement. This runs the service in an unrestricted state.
+    Remove 'seccomp:unconfined' to prevent this.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-284: Improper Access Control'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A05:2017 - Broken Access Control
+    - A01:2021 - Broken Access Control
+    - A01:2025 - Broken Access Control
+    references:
+    - https://docs.docker.com/engine/security/seccomp/
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10055
+        rule_id: lBUdW3
+        rv_id: 1263923
+        url: https://semgrep.dev/playground/r/K3TKkXA/yaml.docker-compose.security.seccomp-confinement-disabled.seccomp-confinement-disabled
+        version_id: K3TKkXA
+    shortlink: https://sg.run/KWkY
+    source: https://semgrep.dev/r/yaml.docker-compose.security.seccomp-confinement-disabled.seccomp-confinement-disabled
+    subcategory:
+    - audit
+    technology:
+    - docker-compose
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern-inside: "version: ...\n...\nservices:\n  ...\n"
+  - pattern: "$SERVICE:\n  ...\n  image: ...\n  ...\n  security_opt:\n    - ...\n    - seccomp:unconfined\n"
+  severity: WARNING
+- id: yaml.docker-compose.security.selinux-separation-disabled.selinux-separation-disabled
+  languages:
+  - yaml
+  message: Service '$SERVICE' is explicitly disabling SELinux separation. This runs the service as an unconfined type. Remove
+    'label:disable' to prevent this.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-284: Improper Access Control'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A05:2017 - Broken Access Control
+    - A01:2021 - Broken Access Control
+    - A01:2025 - Broken Access Control
+    references:
+    - https://www.projectatomic.io/blog/2016/03/dwalsh_selinux_containers/
+    - https://docs.docker.com/engine/reference/run/#security-configuration
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10056
+        rule_id: YGUrAG
+        rv_id: 1263924
+        url: https://semgrep.dev/playground/r/qkTR7yg/yaml.docker-compose.security.selinux-separation-disabled.selinux-separation-disabled
+        version_id: qkTR7yg
+    shortlink: https://sg.run/qryb
+    source: https://semgrep.dev/r/yaml.docker-compose.security.selinux-separation-disabled.selinux-separation-disabled
+    subcategory:
+    - audit
+    technology:
+    - docker-compose
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern-inside: "version: ...\n...\nservices:\n  ...\n"
+  - pattern: "$SERVICE:\n  ...\n  image: ...\n  ...\n  security_opt:\n    - ...\n    - label:disable\n"
+  severity: WARNING
+- id: yaml.docker-compose.security.writable-filesystem-service.writable-filesystem-service
+  languages:
+  - yaml
+  message: 'Service ''$SERVICE'' is running with a writable root filesystem. This may allow malicious applications to download
+    and run additional payloads, or modify container files. If an application inside a container has to save something temporarily
+    consider using a tmpfs. Add ''read_only: true'' to this service to prevent this.'
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-732: Incorrect Permission Assignment for Critical Resource'
+    cwe2021-top25: true
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A06:2017 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    references:
+    - https://docs.docker.com/compose/compose-file/compose-file-v3/#domainname-hostname-ipc-mac_address-privileged-read_only-shm_size-stdin_open-tty-user-working_dir
+    - https://blog.atomist.com/security-of-docker-kubernetes/
+    - https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html#rule-8-set-filesystem-and-volumes-to-read-only
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10132
+        rule_id: v8U5vN
+        rv_id: 1263925
+        url: https://semgrep.dev/playground/r/l4TJR0w/yaml.docker-compose.security.writable-filesystem-service.writable-filesystem-service
+        version_id: l4TJR0w
+    shortlink: https://sg.run/e4JE
+    source: https://semgrep.dev/r/yaml.docker-compose.security.writable-filesystem-service.writable-filesystem-service
+    subcategory:
+    - audit
+    technology:
+    - docker-compose
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern-inside: "version: ...\n...\nservices:\n  ...\n"
+  - pattern: "$SERVICE:\n  ...\n  image: ...\n  ...\n"
+  - pattern-not: "$SERVICE:\n  ...\n  image: ...\n  ...\n  read_only: true\n"
+  - focus-metavariable: $SERVICE
+  severity: WARNING

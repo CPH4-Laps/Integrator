@@ -1,0 +1,48 @@
+# Reglas propias de mailhub: datos del correo dentro de un prompt sin la envoltura de datos no confiables.
+# La envoltura de referencia es construirEntrada() de prompts/ext-v2/entrada.js: limpiar() quita invisibles y
+# controles y neutraliza <<< y >>>, y el correo va entre <<<CORREO_INICIO>>> y <<<CORREO_FIN>>>.
+# Es una heurística (avisa, no bloquea): reconoce los campos del correo por su nombre (subject, snippet...) cuando se
+# interpolan tal cual en una plantilla dentro de un mensaje (content:) o de una función que arma un prompt. No usa
+# seguimiento de datos porque el de Semgrep OSS no atraviesa callbacks como emails.map((e) => `...${e.subject}`).
+rules:
+  - id: mailhub.prompt-correo-sin-envoltura
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      Un campo del correo ($E.$P) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un
+      correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el usuario.
+      Pásalo por limpiar() o construirEntrada() (prompts/ext-v2/entrada.js) y ponlo entre delimitadores fijos.
+    metadata:
+      category: security
+      cwe: ['CWE-1427: Improper Neutralization of Input Used for LLM Prompting']
+      confidence: LOW
+      likelihood: MEDIUM
+      impact: MEDIUM
+    patterns:
+      - pattern-either:
+          - pattern: '`...${$E.$P}...`'
+          - pattern: '`...${$E.$P || $D}...`'
+          - pattern: '`...${$E.$P ?? $D}...`'
+      - metavariable-regex:
+          metavariable: $P
+          regex: ^(subject|snippet|body_text|body_html|asunto|cuerpo|from_name|from_addr|texto_extraido|extracted_text)$
+      - pattern-either:
+          - pattern-inside: |
+              {..., content: $C, ...}
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      async function $F(...) {
+                        ...
+                        const $V = $Y;
+                        ...
+                      }
+                  - pattern-inside: |
+                      function $F(...) {
+                        ...
+                        const $V = $Y;
+                        ...
+                      }
+              - metavariable-regex:
+                  metavariable: $V
+                  regex: (?i)^(prompt|prompts|messages|mensajes|user_prompt|system_prompt|instruccion|entrada_modelo)$

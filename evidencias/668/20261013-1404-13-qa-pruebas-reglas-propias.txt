@@ -1,0 +1,11 @@
+# Evidencia issue #668 paso 13
+# Comando: QA PR 696 paso 13
+# Fecha: 2026-10-13 14:04:47 -05:00
+# Rama: HEAD  Commit: f8c1be9
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #696 (commit f8c1be9)
+> powershell -File .\scripts\semgrep.ps1 -Probar
+Reglas locales en /reglas-prueba.yml: 112 (13 propias)
+Pruebas de reglas: 32 casos que deben avisar (ruleid), 29 que no (ok), 0 fallos
+EXIT=0

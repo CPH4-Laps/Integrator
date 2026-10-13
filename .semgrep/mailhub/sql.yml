@@ -1,0 +1,45 @@
+# Reglas propias de mailhub: SQL armado con datos en vez de parámetros ($1, queryReplacement, psql -v).
+rules:
+  - id: mailhub.sql-concatenado
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      SQL armado con concatenación o con una plantilla con ${...}. Si el valor viene del correo, de un item de n8n o de
+      un argumento, permite inyección SQL. Usa parámetros: marcadores posicionales con queryReplacement en el nodo
+      Postgres, o psql -v con :'variable' en los scripts. Si el valor es una constante del propio código, márcalo con
+      «// nosemgrep: mailhub.sql-concatenado -- <motivo>».
+    metadata:
+      category: security
+      cwe: ['CWE-89: Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)']
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    patterns:
+      - pattern-either:
+          - pattern: '`...${$X}...`'
+          - pattern: $A + $X
+          - pattern: $X + $A
+      - pattern: $E
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?s)^(?!['"`]|\d+$|(Number|parseInt|parseFloat|Math\.\w+)\().*
+      - metavariable-regex:
+          metavariable: $E
+          regex: (?is)^["'`].*\b(select\s.{0,400}?\sfrom\s|insert\s+into\s|update\s+[\w."]+\s+set\s|delete\s+from\s|drop\s+(table|schema|database|role|function)\s|alter\s+(table|role|system|function)\s|create\s+(table|role|function|schema)\s|grant\s+\w+\s+on\s|truncate\s+|copy\s+[\w."]+\s+(from|to)\s)
+
+  - id: mailhub.sql-expresion-en-consulta-n8n
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      La consulta del nodo Postgres es una expresión con {{ }}: n8n pega el valor dentro del SQL sin escaparlo
+      (inyección SQL). Deja la consulta fija con marcadores posicionales y pasa los valores en Options > Query
+      Parameters (queryReplacement), por ejemplo un único jsonb con JSON.stringify del item.
+    metadata:
+      category: security
+      cwe: ['CWE-89: Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)']
+      confidence: HIGH
+      likelihood: HIGH
+      impact: HIGH
+    paths:
+      include: ['*.consulta.sql']
+    pattern-regex: \{\{[\s\S]*?\}\}

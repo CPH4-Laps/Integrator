@@ -1,0 +1,15 @@
+# Archivos que Semgrep no analiza (sustituye a la lista por defecto de Semgrep, que ignora tests/).
+# scripts/semgrep.ps1 además solo pasa como objetivos las carpetas versionadas y tapa con un tmpfs backups/ y .cursor/.
+.git/
+.env
+.env.*
+!.env.example
+backups/
+.cursor/
+node_modules/
+evidencias/
+tests/fixtures/generados/
+# Reglas y sus pruebas: contienen a propósito los patrones que buscan.
+.semgrep/
+.semgrep-tmp/
+*.min.js
