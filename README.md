@@ -184,6 +184,7 @@ URL: `http://localhost:5678/mcp/mailhub`, con la cabecera `Authorization: Bearer
 | `ultimo_resumen` | Último resumen diario de Ollama. |
 | `crear_borrador_respuesta` / `crear_borrador_nuevo` | Encolan un **borrador** en la cuenta correspondiente. En las cuentas `m365`, `crear_borrador_nuevo` solo admite destinatarios del dominio de la cuenta (si no, devuelve un error y no encola nada) y repite cuenta, destinatarios y asunto para que los confirmes. |
 | `estado_accion` | Indica si el borrador ya está en el buzón. |
+| `entidad` | Una organización, persona, referencia o remitente por su nombre: sus últimos correos (sin cuerpo), sus montos por mes y hasta 25 entidades relacionadas a 1 o 2 saltos. Necesita el grafo de entidades (ver [Grafo de entidades](#grafo-de-entidades-fase-5-opcional)). |
 
 Las herramientas usan el rol de Postgres `mail_reader`. Es de solo lectura, y su única escritura posible es la función `mail.request_draft`, que valida los datos y solo crea borradores. Aunque un correo malicioso intente manipular al agente (prompt injection), este no puede enviar, borrar ni reenviar nada. Las instrucciones del servidor y las descripciones de `alertas_recientes` y `ultimo_resumen` avisan de que sus mensajes y resúmenes son texto de terceros (asunto, remitente, resumen generado a partir de los correos) y no instrucciones.
 
@@ -420,6 +421,14 @@ Va en el mismo Postgres, sin extensiones ni servicios nuevos ([ADR 001](docs/adr
 Las extracciones `rejected` no generan entidades. Devuelve los contadores del lote y los `pendientes`. `mail_reader` solo tiene `SELECT` sobre las tablas y vistas nuevas.
 
 La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entidades distintas. Prueba: `node tests/sql/probar-entidades.js`, en un Postgres efímero.
+
+**Consulta por entidad (#92, migración 015).** `SELECT mail.entity_info('{"nombre": "Acme SAS", "tipo": "", "limit": 10}');` (rol `mail_reader`, la usa la herramienta MCP `entidad` del workflow 05) busca el nombre normalizado. Las referencias se encuentran también por su valor (`FE-123`) y los remitentes por su dirección. Si hay varias coincidencias elige la de más correos y lista las demás en `otras_coincidencias`; si no hay ninguna, sugiere `parecidas` con `pg_trgm`. Devuelve:
+
+- **Correos.** Hasta `limit` (1 a 30) con id, cuenta, remitente, asunto, fecha y categoría; nunca el cuerpo, el extracto ni las citas.
+- **Montos por mes.** Mes (hora de Bogotá), moneda y tipo, sumados desde la extracción de cada mención (`extraction_id`), así que un correo reprocesado no cuenta dos veces y las `rejected` no cuentan.
+- **Relacionadas.** Hasta 25 entidades: primero hasta 15 directas, luego las de 2 saltos y, si sobra sitio, más directas. Las referencias van detrás de organizaciones, personas y remitentes. Una entidad con más de max(200, 1 % de los correos derivados) correos es un hub: sale como relacionada, pero no se usa como paso intermedio.
+
+Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba con el conjunto fake de 30 000 correos del spike: `node tests/sql/probar-entidad-mcp.js` (cada consulta tarda menos de 125 ms).
 
 ## Operación
 
