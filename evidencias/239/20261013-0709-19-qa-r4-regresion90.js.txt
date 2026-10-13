@@ -1,0 +1,35 @@
+'use strict';
+// QA de #252: regresión con "90 Prueba sin cuentas" en el entorno compartido (mailhub-pruebas), sobre develop + PR
+// fusionado en local. Base propia, n8n de prueba con turno; sin Ollama. Solo cuentas demo@ / example.test.
+const path = require('path');
+const E = require(path.resolve('tests/lib/entorno-compartido.js'));
+const log = (m) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m}`);
+let fallos = 0;
+const ok = (c, t) => { console.log(`${c ? 'ok    ' : 'FALLO '} ${t}`); if (!c) fallos += 1; };
+(async () => {
+  let db = null; let n8n = null;
+  try {
+    db = await E.crearBase('qa-252-90', { migraciones: 'todas', log });
+    n8n = await E.arrancarN8n({ base: db, agente: 'qa-mailhub #252 regresion 90', log,
+      workflows: ['90-prueba-sin-cuentas.json', '02-normalizar-y-guardar.json', '08-guardar-adjuntos.json', '03-reglas.json'],
+      publicar: ['mhNormalizarGua2', 'mhAdjGuardar0008', 'mhReglasCorreo03'] });
+    const ej = await n8n.ejecutarWorkflow('mhPruebaSinCta90', { tiempo: 600000 });
+    ok(!ej.error, `90 Prueba sin cuentas termina sin error en ${(ej.ms / 1000).toFixed(1)} s ${ej.error || ''}`);
+    const etiquetas = await db.filas("SELECT account, count(*)::int AS n, array_agg(DISTINCT t ORDER BY t) AS tags FROM mail.emails, unnest(tags) t WHERE account LIKE 'demo.%@example.test' GROUP BY 1 ORDER BY 1", 'mail_reader');
+    const acciones = await db.filas("SELECT account, action, status, count(*)::int AS n FROM mail.actions WHERE account LIKE 'demo.%@example.test' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3", 'mail_reader');
+    const correos = Number(await db.valor("SELECT count(*) FROM mail.emails WHERE account LIKE 'demo.%@example.test'", 'mail_reader'));
+    const activas = Number(await db.valor("SELECT count(*) FROM mail.accounts WHERE address LIKE 'demo.%@example.test' AND enabled", 'mail_reader'));
+    console.log(`correos demo: ${correos}\netiquetas por cuenta: ${JSON.stringify(etiquetas)}\nacciones: ${JSON.stringify(acciones)}\ncuentas demo activas: ${activas}`);
+    ok(correos === 4, 'inserta 4 correos demo');
+    ok(etiquetas.length > 0, 'las reglas etiquetan correos demo');
+    ok(activas === 0, 'deja las cuentas demo desactivadas');
+    ok(!acciones.some((a) => a.action === 'forward' && a.account === 'demo.m365@example.test'), 'sin reenvíos sobre cuentas m365');
+  } catch (e) {
+    fallos += 1; console.log(`FALLO  error: ${e.stack || e.message}`);
+  } finally {
+    if (n8n) log(`n8n de prueba parado: ${await n8n.parar()}`);
+    if (db) log(`base borrada: ${await E.borrarBase(db).then(() => true, (e) => e.message)}`);
+  }
+  console.log(`\nResultado: ${fallos ? `${fallos} fallo(s)` : 'ok'}`);
+  process.exit(fallos ? 1 : 0);
+})();
