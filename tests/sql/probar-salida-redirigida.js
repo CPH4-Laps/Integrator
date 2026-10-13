@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prueba de #229: backup.ps1, restore.ps1, migrate.ps1 y fake-mail/eicar.ps1 con su salida redirigida a un log
+// Prueba de #229 y #364: backup.ps1, restore.ps1, migrate.ps1, fake-mail/eicar.ps1 y fake-mail/fixtures-91.ps1 con su salida redirigida a un log
 // (*> log, 2>&1 | Tee-Object, $x = ... 2>&1). Usa un proyecto de docker compose efimero (mailhub-prueba-229-*,
 // sin red, Postgres en tmpfs) para que los scripts sigan su camino real de "docker compose cp/stop/start", que es
 // el que escribe el progreso en stderr. No toca el stack: COMPOSE_FILE y COMPOSE_PROJECT_NAME apuntan al efimero.
@@ -173,6 +173,25 @@ function main() {
   const ls = compose('exec', '-T', 'n8n', 'ls', '/home/node/.n8n-files/fixtures', '/tmp');
   ok(/eicar\.com/.test(ls.stdout) && /eicar\.zip/.test(ls.stdout) && !/mailhub-eicar-/.test(ls.stdout), 'eicar.com y eicar.zip existen en el contenedor y no quedan temporales', salida(ls));
   ok(!fs.readdirSync(os.tmpdir()).some((x) => x.startsWith('mailhub-eicar-')), 'no quedan temporales mailhub-eicar-* en %TEMP%');
+
+  console.log('\n## fake-mail/fixtures-91.ps1 con la salida redirigida (#364; los adjuntos se crean solo en el contenedor)');
+  const adjuntos91 = ['ADJ-PDF-01/factura-FE-2026-0101.pdf', 'ADJ-PIXEL-01/pixel.png', 'ADJ-MZ-01/factura.pdf',
+    'ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip', 'ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf',
+    'ADJ-GRANDE-01/informe-anual-grande.pdf', 'eicar.com', 'eicar.zip'];
+  for (const forma of ['archivo', 'tee', 'variable']) {
+    const destino = `/home/node/.n8n-files/f91-${forma}`;
+    r = ps(forma, path.join('fake-mail', 'fixtures-91.ps1'), '-Destino', destino);
+    mostrar(r);
+    ok(r.status === 0 && /Adjuntos de 91 generados/.test(r.log), `${forma}: genera los adjuntos`, r.log);
+    ok(progreso.test(r.log) && !/EXCEPCION|NativeCommandError/.test(r.log), `${forma}: el progreso de docker compose cp va al log y no es un error`);
+    const faltan = adjuntos91.filter((a) => compose('exec', '-T', 'n8n', 'test', '-s', `${destino}/${a}`).status !== 0);
+    ok(faltan.length === 0, `${forma}: los ${adjuntos91.length} adjuntos existen en el contenedor`, `faltan: ${faltan.join(', ')}`);
+  }
+  const tmpN8n = compose('exec', '-T', 'n8n', 'ls', '/tmp');
+  ok(!/mailhub-fixtures91-/.test(tmpN8n.stdout), 'no quedan temporales mailhub-fixtures91-* en /tmp del contenedor de n8n', salida(tmpN8n));
+  ok(!fs.readdirSync(os.tmpdir()).some((x) => x.startsWith('mailhub-fixtures91-')), 'no quedan temporales mailhub-fixtures91-* en %TEMP%');
+  r = ps('archivo', path.join('fake-mail', 'fixtures-91.ps1'), '-Container', `${PROYECTO}-no-existe`);
+  ok(r.status !== 0 && /Fallo: docker/.test(r.log), 'un error de verdad sigue abortando con la salida redirigida (contenedor inexistente)', r.log);
 }
 
 try {
