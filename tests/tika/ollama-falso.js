@@ -7,8 +7,9 @@
 // Cada /api/chat anota cuántas peticiones había en vuelo al llegar (`simultaneas`) y cuándo terminó (`fin`); con
 // retraso_ms tarda eso en responder, para ver si 10 espera cada respuesta antes de la pausa y la página siguiente.
 // Con cortar: N, corta la conexión de las N siguientes peticiones sin responder (como un Ollama que se cae o se cuelga).
+// Con cortes: {"AxB": true}, glm-ocr responde done_reason "length" para esa imagen, como cuando llega a num_predict.
 // Control: POST /__config {modelos, cargados, textos: {"AxB": texto}, visiones: {"AxB": texto}, errores: {"AxB": código},
-// errores_vision: {"AxB": código}, retraso_ms, cortar}, GET /__registro.
+// errores_vision: {"AxB": código}, cortes: {"AxB": true}, retraso_ms, cortar}, GET /__registro.
 // Uso: node ollama-falso.js  (escucha en 0.0.0.0:11434)
 const http = require('http');
 
@@ -113,8 +114,10 @@ const servidor = http.createServer(async (req, res) => {
     const texto = vision ? (config.visiones?.[clave] ?? JSON.stringify({ descripcion: `IMAGEN FALSA SIN ENTRADA PARA ${clave}`, texto_visible: '' }))
       : (config.textos[clave] ?? `TEXTO FALSO SIN ENTRADA PARA ${clave}`);
     if (cuerpo.keep_alive === 0 || cuerpo.keep_alive === '0') cargados.delete(nombre);
+    const corte = !vision && config.cortes?.[clave] === true;
     return json(res, 200, { model: cuerpo.model, created_at: new Date().toISOString(), message: { role: 'assistant', content: texto },
-      done: true, done_reason: 'stop', total_duration: 1e6, load_duration: 0, prompt_eval_count: 10, eval_count: 10, eval_duration: 1e6 });
+      done: true, done_reason: corte ? 'length' : 'stop', total_duration: 1e6, load_duration: 0, prompt_eval_count: 10,
+      eval_count: corte ? cuerpo.options?.num_predict ?? 10 : 10, eval_duration: 1e6 });
   }
   return json(res, 404, { error: 'ruta no simulada' });
 });

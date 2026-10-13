@@ -19,6 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const E = require('../lib/entorno-compartido');
+const b = require('../../scripts/fake-mail/binarios');
 const { archivos } = require('./archivos-vision');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
@@ -84,7 +85,22 @@ async function reservaria(db, fase) {
 }
 
 // --- Datos fake -------------------------------------------------------------------------------------------------
-const A = archivos();
+// glm-ocr en bucle (#602): una etiqueta corta que repite hasta num_predict y una foto sin texto que solo devuelve el
+// eco del prompt. Las dos tienen menos de 30 letras de verdad y deben llegar a la visión en el mismo lote.
+function repeticiones() {
+  const a = {};
+  const etiqueta = b.lienzo(610, 300, 246);
+  b.texto(etiqueta, 120, 120, 'FRAGIL', 6, 25);
+  a['fragil-bucle.png'] = { datos: b.png(etiqueta), medidas: '610x300', ocr: 'FRAGIL\n'.repeat(400), corte: true,
+    vision: JSON.stringify({ descripcion: 'Etiqueta blanca con una palabra en mayúsculas.', texto_visible: 'FRAGIL' }) };
+  const paisaje = b.lienzo(620, 300, 200);
+  b.rectangulo(paisaje, 0, 180, 620, 120, 120);
+  a['paisaje-eco.png'] = { datos: b.png(paisaje), medidas: '620x300', ocr: 'Text Recognition:\n'.repeat(300), corte: true,
+    vision: JSON.stringify({ descripcion: 'Paisaje: un campo bajo un cielo claro.', texto_visible: '' }) };
+  for (const x of Object.values(a)) x.sha256 = crypto.createHash('sha256').update(x.datos).digest('hex');
+  return a;
+}
+const A = { ...archivos(), ...repeticiones() };
 let secuencia = 0;
 const conCuenta = new Set();
 async function nuevoCorreo(db, clave) {
@@ -265,7 +281,7 @@ const pasos = {
       try { await falso('/__registro'); break; } catch (e) { if (s > 30) throw e; await dormir(1000); }
     }
     const configFalso = (extra = {}) => falso('/__config', { modelos: ['glm-ocr:latest', 'qwen3.5:4b'], cargados: [], textos: tabla('ocr'),
-      visiones: tabla('vision'), errores: {}, errores_vision: {}, retraso_ms: 0, cortar: 0, ...extra });
+      visiones: tabla('vision'), cortes: tabla('corte'), errores: {}, errores_vision: {}, retraso_ms: 0, cortar: 0, ...extra });
     const chats = async () => (await falso('/__registro')).registro.filter((x) => x.ruta === '/api/chat');
 
     const ejecutar13 = async () => {
@@ -347,6 +363,25 @@ const pasos = {
     ok((await fila(db, espera.id)).status_reason === 'pending_vision', 'la imagen del correo con un adjunto en antivirus sigue esperando');
     reg = await chats();
     ok(reg.every((c) => c.simultaneas === 1), 'nunca dos peticiones a Ollama a la vez');
+
+    log('\n### 3.6 glm-ocr en bucle hasta num_predict (#602): las imágenes con poco texto llegan a la visión');
+    await configFalso();
+    const fragil = await adjunto(db, { clave: 'fragil', archivo: 'fragil-bucle.png', estado: 'clean', motivo: 'pending_ocr' });
+    const eco = await adjunto(db, { clave: 'eco', archivo: 'paisaje-eco.png', estado: 'clean', motivo: 'pending_ocr' });
+    log('fragil-bucle.png: glm-ocr falso devuelve «FRAGIL» 400 veces con done_reason length. paisaje-eco.png: solo «Text Recognition:» repetido.');
+    x = await ejecutar13();
+    ok(JSON.stringify(x.llamadas) === JSON.stringify([`${ID10}:ocr:2`, `${ID10}:vision:2`]), 'OCR de las 2 y visión de las 2 en el mismo lote', x.llamadas.join(', '));
+    for (const [nombre, a] of [['fragil-bucle.png', fragil], ['paisaje-eco.png', eco]]) {
+      const f = await fila(db, a.id);
+      ok(f.status === 'extracted' && f.extraction_method === 'vlm', `${nombre}: ${corto(f)}`);
+    }
+    const texto = await db.valor(`SELECT extracted_text FROM mail.attachments WHERE id = ${fragil.id};`);
+    ok(texto.split('FRAGIL').length <= 3 && !/Text Recognition/.test(await db.valor(`SELECT coalesce(extracted_text, '') FROM mail.attachments WHERE id = ${eco.id};`)),
+      'el texto guardado es el de la visión: ni «FRAGIL» repetido ni el eco del prompt', texto.split('\n').join(' | '));
+    reg = (await chats()).filter((c) => c.model === 'glm-ocr');
+    ok(reg.length === 2 && reg.every((c) => c.options.num_predict < 512 && JSON.stringify(c.options.stop) === JSON.stringify(['```', '<|user|>', 'Text Recognition:'])),
+      'a glm-ocr le llega un num_predict según el tamaño de la imagen (menos de 512 para 610x300) y stop con el eco del prompt',
+      reg.map((c) => `${c.clave}: num_predict ${c.options.num_predict}, stop ${JSON.stringify(c.options.stop)}`).join('; '));
   },
 };
 
