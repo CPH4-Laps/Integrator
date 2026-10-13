@@ -1,0 +1,19 @@
+# Evidencia issue #337 paso 06
+# Comando: node escanear.js (QA) origin/develop...a1f6949 (PR #412)
+# Fecha: 2026-10-12 20:44:41 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: 22e2691
+# Secretos y correos fuera de example.* enmascarados.
+
+Diff origin/develop...refs/qa/412: 5 archivos
+  M    README.md
+  A    evidencias/337/20261012-1915-01-probar-borrador-m365-05.txt
+  A    evidencias/337/20261012-1915-02-validate-workflows.txt
+  A    tests/sql/probar-borrador-m365-05.js
+  M    workflows/05-servidor-mcp.json
+token conocido: 0
+client_secret con valor: 0
+mojibake: 0
+Co-authored-by Cursor: 0
+direcciones fuera de dominios de ejemplo en lineas anadidas: 0
+mencion a Cursor en mensajes de commit: no
+Resultado: ok
