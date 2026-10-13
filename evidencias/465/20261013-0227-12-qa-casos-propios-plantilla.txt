@@ -1,0 +1,49 @@
+# Evidencia issue #465 paso 12
+# Comando: QA #543: casos propios Q1-Q8 (plantilla cerrada, borrado protegido, concurrencia, aislamiento, fallback, regeneracion)
+# Fecha: 2026-10-13 02:27:13 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== node qa-543.js (casos propios de QA; develop c1a0ac2 + PR #543 622312b) =====
+turno: esperando (slot-1.txt qa-mailhub-531, slot-2.txt coordinador-ensayo, slot-3.txt qa-mailhub-511)
+turno: esperando (slot-1.txt qa-mailhub-531, slot-2.txt coordinador-ensayo, slot-3.txt qa-mailhub-511)
+turno: esperando (slot-1.txt qa-mailhub-531, slot-2.txt coordinador-ensayo, slot-3.txt qa-mailhub-511)
+turno: esperando (slot-1.txt qa-mailhub-531, slot-2.txt coordinador-ensayo, slot-3.txt qa-mailhub-511)
+turno: slot-2.txt tras 115.9 s
+# QA de #543: plantilla de n8n (casos propios) | plantilla de la rama plantilla_n8n_2_42_6_ca8d1ee8260b
+
+## Q1 La plantilla no admite conexiones y su rol no tiene login
+ok    datallowconn false, dueño el superusuario, rol sin login, sin contraseña y sin superusuario: false prueba false true false
+ok    ni el superusuario se conecta a la plantilla: psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  database "plantilla_n8n_2_42_6_ca8d1ee8260b" is not currently accepting connections
+
+## Q2 borrarPlantilla niega lo que no es una plantilla de n8n
+ok    borrarPlantilla("t_qa543_x") se niega: negado: t_qa543_x no es una plantilla de n8n
+ok    borrarPlantilla("mail") se niega: negado: mail no es una plantilla de n8n
+ok    borrarPlantilla("postgres") se niega: negado: postgres no es una plantilla de n8n
+ok    borrarPlantilla("plantilla_n8n_x; DROP DATABASE postgres") se niega: negado: plantilla_n8n_x; DROP DATABASE postgres no es una plantilla de n8n
+ok    borrarPlantilla("plantilla_n8n_") se niega: negado: plantilla_n8n_ no es una plantilla de n8n
+
+## Q3 limpiar nunca borra la plantilla de la rama, aunque sea vieja
+ok    limpiarPlantillas({ edadMinMs: 0 }) no la toca: 0 borradas, existe=1
+
+## Q4 Tres bases clonadas a la vez de la misma plantilla
+ok    las tres se crean de la plantilla, con las tablas de n8n de su propio rol: {"base":"t_qa543_concurrente_a_9d9fc72e","plantilla":"plantilla_n8n_2_42_6_ca8d1ee8260b","n8nTablas":148,"mail":5,"duenos":"t_qa543_concurrente_a_9d9fc72e_n8n"}
+      {"base":"t_qa543_concurrente_b_0dd23e11","plantilla":"plantilla_n8n_2_42_6_ca8d1ee8260b","n8nTablas":148,"mail":5,"duenos":"t_qa543_concurrente_b_0dd23e11_n8n"}
+      {"base":"t_qa543_concurrente_c_5e832a08","plantilla":"plantilla_n8n_2_42_6_ca8d1ee8260b","n8nTablas":148,"mail":5,"duenos":"t_qa543_concurrente_c_5e832a08_n8n"}
+
+## Q5 Lo que escribe el n8n de una base no llega a la plantilla ni a la siguiente base
+ok    la base siguiente, clonada de la misma plantilla, no tiene la fila de la anterior: filas=0
+
+## Q6 PRUEBAS_PLANTILLA_N8N=0 crea la base vacía con init.sql
+ok    sin plantilla: 0 tablas de n8n y el esquema mail de init.sql: {"base":"t_qa543_sin_plantilla_b0ebc03a","plantilla":null,"n8nTablas":0,"mail":5,"duenos":"-"}
+
+## Q7 Si la plantilla no se puede generar (imagen de n8n inexistente), la base se crea vacía y lo avisa
+ok    crearBase no falla: base sin plantilla, con init.sql y con aviso en el log: {"base":"t_qa543_imagen_mala_e431ed1c","plantilla":null,"n8nTablas":0,"mail":5,"duenos":"-"} | aviso: sin plantilla de n8n, la base se crea vacia y su n8n migrara (docker run del n8n de la plantilla: Unable to find image 'docker.n8n.io/n8nio/n8n:0.0.0-qa543-inexistente' locally
+ok    no queda la plantilla a medio crear ni su rol: 0 0
+
+## Q8 Una plantilla a medio crear (proceso muerto) se rehace
+ok    se regenera, queda lista y la base se clona de ella: {"base":"t_qa543_media_864ea5cd","plantilla":"plantilla_n8n_2_42_6_4a79daa1c7e4","n8nTablas":148,"mail":5,"duenos":"t_qa543_media_864ea5cd_n8n"} | lista=true
+ok    no quedan bases de esta prueba ni la plantilla de la sal: 0
+
+Resultado: ok
+turno: slot-2.txt liberado (163.1 s)

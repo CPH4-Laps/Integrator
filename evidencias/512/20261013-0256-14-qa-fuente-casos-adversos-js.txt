@@ -1,0 +1,43 @@
+# Evidencia issue #512 paso 14
+# Comando: QA #529: fuente de qa-512.js
+# Fecha: 2026-10-13 02:56:35 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: 98ef8cf
+# Secretos y correos fuera de example.* enmascarados.
+
+===== Fuente de los casos adversos (qa-512.js, montados sobre la prueba del PR) =====
+// Casos adversos de QA para #512, montados sobre la prueba del PR (copia local con _account_kind).
+const fs = require('fs'), path = require('path');
+const D = path.join(process.env.TEMP, 'qaV');
+let s = fs.readFileSync(path.join(D, 'cid-local.js'), 'utf8');
+const ini = s.indexOf('const casos = [');
+const m = /\r?\n\];\r?\n/.exec(s.slice(ini));
+if (ini < 0 || !m) throw new Error('no encuentro la lista de casos');
+const fin = ini + m.index + m[0].length;
+const muchos = Array.from({ length: 150 }, (_, i) => `falta${i}%40example.test`);
+const casos = `const casos = [
+  { nombre: 'doble codificación (%2540): solo se decodifica una vez, no empareja con @ y se retiene', esperado: 1,
+    item: correo('doble', { cids: ['img%2540x.example.test'], partes: [{ nombre: 'img.png', cid: 'img@x.example.test' }] }) },
+  { nombre: 'misma parte local con otro dominio: no empareja y se retiene', esperado: 1,
+    item: correo('dominio', { cids: ['img%40a.example.test'], partes: [{ nombre: 'img.png', cid: 'img@b.example.test' }] }) },
+  { nombre: 'cid: del html con sufijo extra frente al contentId de Graph: no empareja por prefijo y se retiene', esperado: 1,
+    item: correo('sufijo', { cids: ['img%40x.example.test.otro'], partes: [{ nombre: 'img.png', cid: 'img@x.example.test' }] }) },
+  { nombre: 'contentId de Graph con <> codificados (%3C %3E): no empareja y se retiene (fail-closed)', esperado: 1,
+    item: correo('angulos', { cids: ['img@x.example.test'], partes: [{ nombre: 'img.png', cid: '%3Cimg@x.example.test%3E' }] }) },
+  { nombre: 'cid: con %00 y %0A: no rompe 02 y se retiene', esperado: 1,
+    item: correo('nulo', { cids: ['img%00%0A%40x.example.test'] }) },
+  { nombre: 'cid: con %25 suelto (codificación rota) y sin parte: se retiene', esperado: 1,
+    item: correo('porcentaje', { cids: ['100%%40x.example.test'] }) },
+  { nombre: 'dos cid: que solo difieren en mayúsculas y Graph devuelve uno: cuenta como la misma imagen (igual que antes)', esperado: 0,
+    item: correo('mayus', { cids: ['Foto@x.example.test', 'foto@x.example.test'], partes: [{ nombre: 'foto.png', cid: 'Foto@x.example.test' }] }) },
+  { nombre: '150 cid: codificados sin parte: tope de 100', esperado: 100,
+    item: correo('muchos', { cids: ${JSON.stringify(muchos)} }) },
+  { nombre: 'adjunto normal (no de Graph) con nombre igual a la parte local del cid codificado: inline y nada que retener', esperado: 0,
+    item: correo('binario', { cids: ['image009.png%4001DC.DDDD'], adjuntos: { attachment_0: { fileName: 'image009.png', mimeType: 'image/png', data: PNG.toString('base64') } } }) },
+  { nombre: 'hasAttachments = true: no se calcula inline_sin_obtener (igual que antes)', esperado: 0,
+    item: (() => { const c = correo('con-adjuntos', { cids: ['img%40x.example.test'] }); c.json.hasAttachments = true; return c; })() },
+];
+`;
+s = s.slice(0, ini) + casos + s.slice(fin);
+s = s.replace('# Prueba de #512', '# QA de #512 (casos adversos)');
+fs.writeFileSync(path.join(D, 'qa-512-run.js'), s);
+console.log('ok');

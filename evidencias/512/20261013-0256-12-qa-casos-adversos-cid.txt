@@ -1,0 +1,20 @@
+# Evidencia issue #512 paso 12
+# Comando: QA #529: 10 casos adversos (ningun cid ausente pasa por presente)
+# Fecha: 2026-10-13 02:56:32 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: 98ef8cf
+# Secretos y correos fuera de example.* enmascarados.
+
+===== Casos adversos de QA (10) con el codigo real de Normalizar del head a4883d1; antes = origin/develop 1f48811 =====
+# QA de #512 (casos adversos): cid: codificado frente al contentId de Graph (Normalizar de workflows/02-normalizar-y-guardar.json; antes: origin/develop)
+ok    doble codificación (%2540): solo se decodifica una vez, no empareja con @ y se retiene: esperado 1, inline_sin_obtener=1, 1 partes inline; antes: inline_sin_obtener=1
+ok    misma parte local con otro dominio: no empareja y se retiene: esperado 1, inline_sin_obtener=1, 1 partes inline; antes: inline_sin_obtener=1
+ok    cid: del html con sufijo extra frente al contentId de Graph: no empareja por prefijo y se retiene: esperado 1, inline_sin_obtener=1, 1 partes inline; antes: inline_sin_obtener=1
+ok    contentId de Graph con <> codificados (%3C %3E): no empareja y se retiene (fail-closed): esperado 1, inline_sin_obtener=1, 1 partes inline; antes: inline_sin_obtener=1
+ok    cid: con %00 y %0A: no rompe 02 y se retiene: esperado 1, inline_sin_obtener=1, 0 partes inline; antes: inline_sin_obtener=1
+ok    cid: con %25 suelto (codificación rota) y sin parte: se retiene: esperado 1, inline_sin_obtener=1, 0 partes inline; antes: inline_sin_obtener=1
+ok    dos cid: que solo difieren en mayúsculas y Graph devuelve uno: cuenta como la misma imagen (igual que antes): esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=0
+ok    150 cid: codificados sin parte: tope de 100: esperado 100, inline_sin_obtener=100, 0 partes inline; antes: inline_sin_obtener=100
+ok    adjunto normal (no de Graph) con nombre igual a la parte local del cid codificado: inline y nada que retener: esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=0
+ok    hasAttachments = true: no se calcula inline_sin_obtener (igual que antes): esperado 0, inline_sin_obtener=0, 0 partes inline; antes: inline_sin_obtener=0
+
+Resultado: ok (10 casos)

@@ -1,0 +1,62 @@
+# Evidencia issue #465 paso 14
+# Comando: QA #543: medir-entorno-compartido antes (sin plantilla) y despues
+# Fecha: 2026-10-13 02:27:27 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== ANTES: PRUEBAS_PLANTILLA_N8N=0 node tests/lib/medir-entorno-compartido.js --modo compartido (envoltorio salio con 1 por un archivo en uso de Windows; la prueba termino en ok) =====
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-ia-4, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-ia-4, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: slot-2.txt tras 228.4 s
+# Medicion del entorno compartido (#396) con probar-10
+   2026-10-13T07:18:13.071Z; maquina: 16 CPU, 32 GiB; contenedores en marcha: 19
+
+## Modo compartido: base t_<id> y n8n propios; ClamAV y Tika compartidos
+   entorno compartido: ya estaba sano en 0.1 s
+ok    ejecucion 1: mismos veredictos que probar-10 (extracted, pending_ocr, infected, skipped): pdf=extracted/- docx=extracted/- xlsx=extracted/- ics=extracted/- escaneado=clean/pending_ocr eicar=infected/firma zip=skipped/archive
+ok    duplicado reutiliza el texto sin Tika (dedupe_sha256)
+ok    orden de compra truncada a 300 caracteres
+ok    con Tika inaccesible el DOCX sigue clean (simulado sin parar el Tika compartido)
+ok    con Tika de vuelta se extrae
+   total 191.3 s = entorno 0.1 + base 3.6 + n8n 55.3 + datos 3.9 + ejecuciones 125.8 (12 llamadas a 09/10: 94.2) + limpieza 1.5
+   n8n respondio en 23.2 s sobre una base sin plantilla (migra la base vacia); el resto del arranque es importar credenciales y workflows y publicarlos
+   contenedores propios de la prueba: 2 (n8n); pico de memoria de ese n8n: 1562 MiB
+
+   memoria del entorno compartido (una vez para todas las pruebas): mailhub-pruebas-n8n-53563a95 619.3MiB, mailhub-pruebas-ia555-ollama-ef8446 14.73MiB, mailhub-pruebas-n8n-09a7e593 375.7MiB, mailhub-pruebas-puente12-42342139 22.09MiB, mailhub-pruebas-postgres-1 274.7MiB, mailhub-pruebas-clamav-rest-1 107.1MiB, mailhub-pruebas-tika-1 354.3MiB, mailhub-pruebas-clamd-1 258.2MiB, mailhub-pruebas-freshclam-1 2.57MiB
+
+Resultado: ok
+turno: slot-2.txt liberado (422.7 s)
+
+===== DESPUES: node tests/lib/medir-entorno-compartido.js --modo compartido =====
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt qa-mailhub-511, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt desarrollador-5, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt qa-mailhub-531)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt desarrollador-5)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt qa-adicional, slot-3.txt desarrollador-5)
+turno: slot-3.txt tras 189.3 s
+# Medicion del entorno compartido (#396) con probar-10
+   2026-10-13T07:20:19.801Z; maquina: 16 CPU, 32 GiB; contenedores en marcha: 16
+
+## Modo compartido: base t_<id> y n8n propios; ClamAV y Tika compartidos
+   entorno compartido: ya estaba sano en 0.1 s
+ok    ejecucion 1: mismos veredictos que probar-10 (extracted, pending_ocr, infected, skipped): pdf=extracted/- docx=extracted/- xlsx=extracted/- ics=extracted/- escaneado=clean/pending_ocr eicar=infected/firma zip=skipped/archive
+ok    duplicado reutiliza el texto sin Tika (dedupe_sha256)
+ok    orden de compra truncada a 300 caracteres
+ok    con Tika inaccesible el DOCX sigue clean (simulado sin parar el Tika compartido)
+ok    con Tika de vuelta se extrae
+   total 170.8 s = entorno 0.1 + base 5.3 + n8n 40.4 + datos 3.8 + ejecuciones 119.6 (12 llamadas a 09/10: 89.1) + limpieza 1.4
+   n8n respondio en 12.4 s sobre una base clonada de plantilla_n8n_2_42_6_ca8d1ee8260b; el resto del arranque es importar credenciales y workflows y publicarlos
+   contenedores propios de la prueba: 2 (n8n); pico de memoria de ese n8n: 1643 MiB
+
+   memoria del entorno compartido (una vez para todas las pruebas): mailhub-pruebas-n8n-df89892f 559.7MiB, mailhub-pruebas-t-523a3829-clamav-rest 74.14MiB, mailhub-pruebas-t-523a3829-postgres 13.83MiB, mailhub-pruebas-t-523a3829-pg 416KiB, mailhub-pruebas-puente12-42342139 22.09MiB, mailhub-pruebas-postgres-1 269.3MiB, mailhub-pruebas-clamav-rest-1 107.1MiB, mailhub-pruebas-tika-1 355MiB, mailhub-pruebas-clamd-1 257.8MiB, mailhub-pruebas-freshclam-1 2.574MiB
+
+Resultado: ok
+turno: slot-3.txt liberado (363.6 s)
