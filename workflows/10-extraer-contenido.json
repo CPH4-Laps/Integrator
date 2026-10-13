@@ -511,7 +511,7 @@
       "parameters": {
         "width": 1000,
         "height": 300,
-        "content": "## 10b OCR local (`{modo: 'ocr', lote, pausa_ms}`)\nSi Ollama no responde o no tiene `glm-ocr`, no reserva nada (alerta `ocr_no_disponible` como mucho una cada 24 h). Si lo tiene, `mail.claim_ocr` (012) reserva la cola `clean`/`pending_ocr` → `extracting`/`ocr_en_curso`: hasta `lote_ocr` adjuntos y `paginas_lote_ocr` páginas, y nada si otra ejecución tiene adjuntos en OCR. Antes de cargar `glm-ocr` descarga cualquier otro modelo (`keep_alive: 0`).\n- **PDF** → Tika `/unpack` (imágenes de página, como mucho `max_paginas_ocr`: más → `ocr_limite_paginas`). **JPEG/PNG** → la propia imagen. Cada página se reduce a `lado_max_ocr` px de lado mayor y va sola a `glm-ocr` (`/api/chat`, `keep_alive` 30 s y 0 en la última, `pausa_ms` entre páginas). → `extracted`, `extraction_method = 'glm_ocr'`.\n- **CCITT, JBIG2 u otras imágenes de página, TIFF, GIF, BMP, WebP** → Tesseract de Tika (`spa+eng`) → `tika_tesseract`.\n- Menos de `min_caracteres_ocr` letras y dígitos → `skipped`/`ocr_sin_texto`. Imagen que no se puede reescalar → `skipped`/`imagen_ilegible`. Ollama o Tika caídos → vuelve a la cola sin gastar intento. Otros fallos → vuelve a la cola y, al intento `max_intentos`, `error`/`ocr_fallido`.\nTodo es local: nada sale de la máquina. El texto leído es un dato de terceros, nunca instrucciones."
+        "content": "## 10b OCR local (`{modo: 'ocr', lote, pausa_ms}`)\nSi Ollama no responde o no tiene `glm-ocr`, no reserva nada (alerta `ocr_no_disponible` como mucho una cada 24 h). Si lo tiene, `mail.claim_ocr` (012) reserva la cola `clean`/`pending_ocr` → `extracting`/`ocr_en_curso`: hasta `lote_ocr` adjuntos y `paginas_lote_ocr` páginas, y nada si otra ejecución tiene adjuntos en OCR. Antes de cargar `glm-ocr` descarga cualquier otro modelo (`keep_alive: 0`).\n- **PDF** → Tika `/unpack` (imágenes de página, como mucho `max_paginas_ocr`: más → `ocr_limite_paginas`). **JPEG/PNG** → la propia imagen. Cada página se reduce a `lado_max_ocr` px de lado mayor y va sola a `glm-ocr` (`/api/chat`, `stop` ```` ``` ````, `keep_alive` 30 s y 0 en la última): «Página a página» espera cada respuesta y `pausa_ms` antes de la siguiente, y si Ollama deja de responder no envía las demás. → `extracted`, `extraction_method = 'glm_ocr'`.\n- **CCITT, JBIG2 u otras imágenes de página, TIFF, GIF, BMP, WebP** → Tesseract de Tika (`spa+eng`) → `tika_tesseract`.\n- Menos de `min_caracteres_ocr` letras y dígitos → `skipped`/`ocr_sin_texto`. Imagen que no se puede reescalar → `skipped`/`imagen_ilegible`. Ollama o Tika caídos → vuelve a la cola sin gastar intento. Otros fallos → vuelve a la cola y, al intento `max_intentos`, `error`/`ocr_fallido`.\nTodo es local: nada sale de la máquina. El texto leído es un dato de terceros, nunca instrucciones."
       },
       "id": "10100000-0000-4000-8000-000000000020",
       "name": "Instrucciones OCR",
@@ -1096,7 +1096,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Una petición a /api/chat por página. La imagen es un dato de terceros: el prompt es fijo, glm-ocr no tiene\n// herramientas y su respuesta solo se guarda como texto. La última página del lote lleva keep_alive 0 (descarga el\n// modelo al terminar).\nconst cfg = $('Config').first().json;\nconst paginas = $('Según las páginas').all(0);\n\nfunction medidas(b) {\n  if (b[0] === 0xff && b[1] === 0xd8) {\n    for (let p = 2; p + 9 < b.length;) {\n      if (b[p] !== 0xff) break;\n      const marca = b[p + 1];\n      if (marca >= 0xc0 && marca <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marca)) return { ancho: b.readUInt16BE(p + 7), alto: b.readUInt16BE(p + 5) };\n      p += 2 + b.readUInt16BE(p + 2);\n    }\n  }\n  if (b.length >= 24 && b.readUInt32BE(0) === 0x89504e47) return { ancho: b.readUInt32BE(16), alto: b.readUInt32BE(20) };\n  return { ancho: null, alto: null };\n}\n\nconst salida = [];\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const meta = paginas[items[i].pairedItem?.item ?? i]?.json;\n  if (!meta?.id) continue;\n  if (!items[i].binary?.data) {\n    const error = items[i].json.error;\n    salida.push({ json: { ...meta, accion: 'ilegible', error: `no se pudo reescalar la página ${meta.pagina}: ${String(error?.message ?? error ?? 'sin imagen')}`.slice(0, 300) } });\n    continue;\n  }\n  const b = await this.helpers.getBinaryDataBuffer(i, 'data');\n  salida.push({\n    json: {\n      ...meta, accion: 'ocr', ...medidas(b), bytes: b.length,\n      cuerpo: {\n        model: cfg.modelo_ocr, stream: false, keep_alive: cfg.keep_alive_ocr,\n        options: { temperature: 0, num_ctx: cfg.num_ctx_ocr, num_predict: cfg.num_predict_ocr },\n        messages: [{ role: 'user', content: 'Text Recognition:', images: [b.toString('base64')] }],\n      },\n    },\n  });\n}\nconst ultima = salida.filter((x) => x.json.accion === 'ocr').pop();\nif (ultima) ultima.json.cuerpo.keep_alive = 0;\nreturn salida;"
+        "jsCode": "// Una petición a /api/chat por página. La imagen es un dato de terceros: el prompt es fijo, glm-ocr no tiene\n// herramientas y su respuesta solo se guarda como texto. La última página del lote lleva keep_alive 0 (descarga el\n// modelo al terminar).\nconst cfg = $('Config').first().json;\nconst paginas = $('Según las páginas').all(0);\n\nfunction medidas(b) {\n  if (b[0] === 0xff && b[1] === 0xd8) {\n    for (let p = 2; p + 9 < b.length;) {\n      if (b[p] !== 0xff) break;\n      const marca = b[p + 1];\n      if (marca >= 0xc0 && marca <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marca)) return { ancho: b.readUInt16BE(p + 7), alto: b.readUInt16BE(p + 5) };\n      p += 2 + b.readUInt16BE(p + 2);\n    }\n  }\n  if (b.length >= 24 && b.readUInt32BE(0) === 0x89504e47) return { ancho: b.readUInt32BE(16), alto: b.readUInt32BE(20) };\n  return { ancho: null, alto: null };\n}\n\nconst salida = [];\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const meta = paginas[items[i].pairedItem?.item ?? i]?.json;\n  if (!meta?.id) continue;\n  if (!items[i].binary?.data) {\n    const error = items[i].json.error;\n    salida.push({ json: { ...meta, accion: 'ilegible', error: `no se pudo reescalar la página ${meta.pagina}: ${String(error?.message ?? error ?? 'sin imagen')}`.slice(0, 300) } });\n    continue;\n  }\n  const b = await this.helpers.getBinaryDataBuffer(i, 'data');\n  salida.push({\n    json: {\n      ...meta, accion: 'ocr', ...medidas(b), bytes: b.length,\n      cuerpo: {\n        model: cfg.modelo_ocr, stream: false, keep_alive: cfg.keep_alive_ocr,\n        // Sin parada, glm-ocr en Ollama repite el texto en bloques ``` hasta num_predict (ollama#17113).\n        options: { temperature: 0, num_ctx: cfg.num_ctx_ocr, num_predict: cfg.num_predict_ocr, stop: ['```', '<|user|>'] },\n        messages: [{ role: 'user', content: 'Text Recognition:', images: [b.toString('base64')] }],\n      },\n    },\n  });\n}\nconst ultima = salida.filter((x) => x.json.accion === 'ocr').pop();\nif (ultima) ultima.json.cuerpo.keep_alive = 0;\nreturn salida;"
       },
       "id": "10100000-0000-4000-8000-000000000038",
       "name": "Preparar OCR",
@@ -1174,6 +1174,99 @@
     },
     {
       "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000040",
+      "name": "Página a página",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3520,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Si Ollama dejó de responder en una página anterior de esta ejecución, las demás no se envían (vuelven a la cola sin\n// gastar el intento) en vez de esperar el tiempo máximo en cada una.\nconst previa = $('Anotar página').isExecuted ? $('Anotar página').last().json : null;\nif (previa?.ollama_caido) {\n  const { cuerpo, ...meta } = $json;\n  return { json: { ...meta, accion: 'saltar', omitida: true, ollama_caido: true,\n    respuesta: { error: { message: `página no enviada: Ollama no respondió en la anterior (${previa.respuesta?.error?.message ?? ''})`.slice(0, 300) } } } };\n}\nreturn { json: { ...$json, accion: 'enviar' } };"
+      },
+      "id": "10100000-0000-4000-8000-000000000041",
+      "name": "Antes de enviar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000112",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "enviar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "enviar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000010-0000-4000-8000-000000000113",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "saltar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "saltar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "10100000-0000-4000-8000-000000000042",
+      "name": "¿Enviar?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3960,
+        480
+      ]
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "={{ $('Config').first().json.ollama }}/api/chat",
         "sendBody": true,
@@ -1181,12 +1274,6 @@
         "jsonBody": "={{ JSON.stringify($json.cuerpo) }}",
         "options": {
           "timeout": "={{ $('Config').first().json.timeout_ocr_ms }}",
-          "batching": {
-            "batch": {
-              "batchSize": 1,
-              "batchInterval": "={{ $('Config').first().json.pausa_ms }}"
-            }
-          },
           "response": {
             "response": {
               "fullResponse": true,
@@ -1196,40 +1283,69 @@
           }
         }
       },
-      "id": "10100000-0000-4000-8000-000000000040",
+      "id": "10100000-0000-4000-8000-000000000043",
       "name": "OCR con glm-ocr",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3520,
-        640
+        4180,
+        400
       ],
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "// Une el texto de las páginas de cada adjunto. Es un dato de terceros (puede traer instrucciones): solo se guarda.\n// Se quitan los caracteres de ancho cero, de dirección (bidi) y de control. Una página fallida hace fallar el adjunto.\nconst cfg = $('Config').first().json;\nconst enviadas = $('¿Página legible?').all(0);\n// Los que tienen alguna página ilegible los cierra «Página ilegible».\nconst ilegibles = new Set($('¿Página legible?').all(1).map((x) => String(x.json.id)));\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  if (typeof v.message === 'string') return v.message;\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nconst limpiar = (s) => String(s ?? '').normalize('NFC')\n  .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]/g, '')\n  .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, '')\n  .replace(/\\r\\n?/g, '\\n').split('\\n').map((l) => l.replace(/[ \\t\\u00a0]+/g, ' ').trim()).join('\\n')\n  .replace(/\\n{3,}/g, '\\n\\n').trim();\n\nconst grupos = new Map();\n$input.all().forEach((item, i) => {\n  const meta = enviadas[item.pairedItem?.item ?? i]?.json;\n  if (!meta?.id || ilegibles.has(String(meta.id))) return;\n  if (!grupos.has(String(meta.id))) grupos.set(String(meta.id), { meta, paginas: [] });\n  const r = item.json;\n  const http = Number(r.statusCode ?? 0);\n  let cuerpo = r.body ?? r.data;\n  if (typeof cuerpo === 'string') { try { cuerpo = JSON.parse(cuerpo); } catch { /* no es JSON */ } }\n  const texto = http === 200 ? cuerpo?.message?.content : undefined;\n  grupos.get(String(meta.id)).paginas.push({\n    pagina: meta.pagina, http, texto: typeof texto === 'string' ? texto : null, corte: cuerpo?.done_reason === 'length',\n    error: (http ? `HTTP ${http} ${describir(cuerpo?.error ?? cuerpo).slice(0, 200)}` : describir(r.error) || 'sin respuesta').slice(0, 400),\n  });\n});\n\nconst cerrar = (meta, status, extra = {}) => ({ json: { cierre: { id: meta.id, status, ...extra } } });\nreturn [...grupos.values()].map(({ meta, paginas }) => {\n  const malas = paginas.filter((p) => p.texto === null);\n  const caida = malas.find((p) => !p.http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH/i.test(p.error));\n  // Ollama no responde o ya no tiene el modelo (no es culpa del archivo): vuelve a la cola sin gastar el intento.\n  if (caida) return cerrar(meta, 'deferred', { error: `Ollama no responde: ${caida.error}` });\n  if (malas.some((p) => p.http === 404)) return cerrar(meta, 'deferred', { error: `${cfg.modelo_ocr} no está en Ollama: ${malas[0].error}` });\n  if (malas.length) {\n    const error = `glm-ocr, página ${malas[0].pagina}: ${malas[0].error}`;\n    return Number(meta.attempts) >= cfg.max_intentos\n      ? cerrar(meta, 'error', { reason: 'ocr_fallido', error: `${error} (intento ${meta.attempts})`.slice(0, 500) })\n      : cerrar(meta, 'clean', { error: error.slice(0, 500) });\n  }\n  let texto = paginas.sort((a, b) => a.pagina - b.pagina).map((p) => limpiar(p.texto)).filter(Boolean).join('\\n\\n');\n  let reason = meta.limite ? 'ocr_limite_paginas' : null;\n  if (texto.length > cfg.max_caracteres) { texto = texto.slice(0, cfg.max_caracteres); reason ??= 'truncado'; }\n  const cortes = paginas.filter((p) => p.corte).map((p) => p.pagina);\n  const comun = { extraction_method: 'glm_ocr', extracted_text: texto || null, pages: meta.tipo === 'pdf' ? (Number(meta.pages) || meta.paginas_ocr) : null,\n    error: cortes.length ? `glm-ocr llegó a num_predict en la página ${cortes.join(', ')}` : null };\n  if ((texto.match(/[\\p{L}\\p{N}]/gu) ?? []).length < cfg.min_caracteres_ocr) return cerrar(meta, 'skipped', { ...comun, reason: 'ocr_sin_texto' });\n  return cerrar(meta, 'extracted', { ...comun, reason });\n});"
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Une la respuesta de glm-ocr con los datos de su página (sin la imagen) para «Juntar texto».\nconst { cuerpo, accion, ...meta } = $('Antes de enviar').item.json;\nconst r = $json;\nconst http = Number(r.statusCode ?? 0);\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  const partes = [v.code, v.cause?.code, typeof v.message === 'string' ? v.message : null].filter(Boolean);\n  if (partes.length) return partes.join(' ');\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nconst error = !http ? { message: describir(r.error) || 'sin respuesta' } : undefined;\nconst ollama_caido = !http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ECONNRESET|ETIMEDOUT|ECONNABORTED|timeout|socket hang up/i.test(error.message);\nreturn { json: { ...meta, respuesta: { statusCode: http || null, body: r.body ?? r.data, error }, ollama_caido } };"
       },
-      "id": "10100000-0000-4000-8000-000000000041",
+      "id": "10100000-0000-4000-8000-000000000044",
+      "name": "Anotar página",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $('Config').first().json.pausa_ms / 1000 }}",
+        "unit": "seconds"
+      },
+      "id": "10100000-0000-4000-8000-000000000045",
+      "name": "Pausa entre páginas",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4620,
+        400
+      ],
+      "webhookId": "10100000-0000-4000-8000-0000000009a1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Une el texto de las páginas de cada adjunto. Es un dato de terceros (puede traer instrucciones): solo se guarda.\n// Se quitan los caracteres de ancho cero, de dirección (bidi) y de control. Una página fallida hace fallar el adjunto.\nconst cfg = $('Config').first().json;\n// Los que tienen alguna página ilegible los cierra «Página ilegible».\nconst ilegibles = new Set($('¿Página legible?').all(1).map((x) => String(x.json.id)));\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  if (typeof v.message === 'string') return v.message;\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nconst limpiar = (s) => String(s ?? '').normalize('NFC')\n  .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]/g, '')\n  .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, '')\n  .replace(/\\r\\n?/g, '\\n').split('\\n').map((l) => l.replace(/[ \\t\\u00a0]+/g, ' ').trim()).join('\\n')\n  .replace(/\\n{3,}/g, '\\n\\n').trim();\nconst sinConexion = (p) => !p.http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH/i.test(p.error);\n\nconst grupos = new Map();\nfor (const item of $input.all()) {\n  const meta = item.json;\n  if (!meta?.id || ilegibles.has(String(meta.id))) continue;\n  if (!grupos.has(String(meta.id))) grupos.set(String(meta.id), { meta, paginas: [] });\n  const r = meta.respuesta ?? {};\n  const http = Number(r.statusCode ?? 0);\n  let cuerpo = r.body;\n  if (typeof cuerpo === 'string') { try { cuerpo = JSON.parse(cuerpo); } catch { /* no es JSON */ } }\n  const texto = http === 200 ? cuerpo?.message?.content : undefined;\n  grupos.get(String(meta.id)).paginas.push({\n    pagina: meta.pagina, http, texto: typeof texto === 'string' ? texto : null, corte: cuerpo?.done_reason === 'length', omitida: meta.omitida === true,\n    error: (http ? `HTTP ${http} ${describir(cuerpo?.error ?? cuerpo).slice(0, 200)}` : describir(r.error) || 'sin respuesta').slice(0, 400),\n  });\n}\n\nconst cerrar = (meta, status, extra = {}) => ({ json: { cierre: { id: meta.id, status, ...extra } } });\nreturn [...grupos.values()].map(({ meta, paginas }) => {\n  const malas = paginas.filter((p) => p.texto === null);\n  // Un fallo de la propia página (HTTP 5xx, tiempo máximo) gasta el intento aunque otras no se enviaran.\n  const propia = malas.find((p) => !p.omitida && !sinConexion(p) && p.http !== 404);\n  if (propia) {\n    const error = `glm-ocr, página ${propia.pagina}: ${propia.error}`;\n    return Number(meta.attempts) >= cfg.max_intentos\n      ? cerrar(meta, 'error', { reason: 'ocr_fallido', error: `${error} (intento ${meta.attempts})`.slice(0, 500) })\n      : cerrar(meta, 'clean', { error: error.slice(0, 500) });\n  }\n  // Ollama no responde o ya no tiene el modelo (no es culpa del archivo): vuelve a la cola sin gastar el intento.\n  if (malas.some((p) => p.http === 404)) return cerrar(meta, 'deferred', { error: `${cfg.modelo_ocr} no está en Ollama: ${malas[0].error}`.slice(0, 500) });\n  if (malas.length) return cerrar(meta, 'deferred', { error: `Ollama no responde: ${malas[0].error}`.slice(0, 500) });\n  // glm-ocr en Ollama a veces cierra la página con una línea «thought» que se le escapa al parser del modelo.\n  let texto = paginas.sort((a, b) => a.pagina - b.pagina).map((p) => limpiar(p.texto).replace(/(^|\\n)thought$/, '').trim()).filter(Boolean).join('\\n\\n');\n  let reason = meta.limite ? 'ocr_limite_paginas' : null;\n  if (texto.length > cfg.max_caracteres) { texto = texto.slice(0, cfg.max_caracteres); reason ??= 'truncado'; }\n  const cortes = paginas.filter((p) => p.corte).map((p) => p.pagina);\n  const comun = { extraction_method: 'glm_ocr', extracted_text: texto || null, pages: meta.tipo === 'pdf' ? (Number(meta.pages) || meta.paginas_ocr) : null,\n    error: cortes.length ? `glm-ocr llegó a num_predict en la página ${cortes.join(', ')}` : null };\n  if ((texto.match(/[\\p{L}\\p{N}]/gu) ?? []).length < cfg.min_caracteres_ocr) return cerrar(meta, 'skipped', { ...comun, reason: 'ocr_sin_texto' });\n  return cerrar(meta, 'extracted', { ...comun, reason });\n});"
+      },
+      "id": "10100000-0000-4000-8000-000000000046",
       "name": "Juntar texto",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         3740,
-        640
+        700
       ]
     },
     {
       "parameters": {
         "jsCode": "// No se pudo reescalar alguna página (imagen dañada): reintentarlo no cambiaría nada.\nconst vistos = new Set();\nreturn $input.all().flatMap(({ json: m }) => {\n  if (vistos.has(String(m.id))) return [];\n  vistos.add(String(m.id));\n  return [{ json: { cierre: { id: m.id, status: 'skipped', reason: 'imagen_ilegible', error: m.error } } }];\n});"
       },
-      "id": "10100000-0000-4000-8000-000000000042",
+      "id": "10100000-0000-4000-8000-000000000047",
       "name": "Página ilegible",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
         3520,
-        820
+        860
       ]
     },
     {
@@ -1280,7 +1396,7 @@
           }
         }
       },
-      "id": "10100000-0000-4000-8000-000000000043",
+      "id": "10100000-0000-4000-8000-000000000048",
       "name": "OCR con Tesseract",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -1294,7 +1410,7 @@
       "parameters": {
         "jsCode": "// Respuesta de Tika con Tesseract (spa+eng) para lo que glm-ocr no recibe. Como mucho max_paginas_ocr páginas\n// (<div class=\"page\">); Tesseract las lee todas, pero solo se guardan esas.\nconst cfg = $('Config').first().json;\nconst enviados = $('Según las páginas').all(1);\nconst describir = (v) => {\n  if (v == null) return '';\n  if (typeof v === 'string') return v;\n  if (typeof v.message === 'string') return v.message;\n  try { return JSON.stringify(v) ?? String(v); } catch { return String(v); }\n};\nfunction entidades(s) {\n  const nombres = { amp: '&', lt: '<', gt: '>', quot: '\"', apos: \"'\", nbsp: ' ' };\n  return s.replace(/&(#x[0-9a-f]+|#\\d+|[a-z]+);/gi, (m, e) => {\n    const l = e.toLowerCase();\n    if (l[0] !== '#') return nombres[l] ?? m;\n    const n = l[1] === 'x' ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10);\n    return n > 0 && n < 0x110000 && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : '';\n  });\n}\nconst limpiar = (s) => s.normalize('NFC')\n  .replace(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]/g, '')\n  .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, '')\n  .split('\\n').map((l) => l.replace(/[ \\t\\u00a0]+/g, ' ').trim()).join('\\n').replace(/\\n{3,}/g, '\\n\\n').trim();\n\nconst cerrar = (meta, status, extra = {}) => ({ json: { cierre: { id: meta.id, status, ...extra } } });\nreturn $input.all().map((item, i) => {\n  const meta = enviados[item.pairedItem?.item ?? i].json;\n  const r = item.json;\n  const http = Number(r.statusCode ?? 0);\n  let cuerpo = r.body ?? r.data;\n  if (typeof cuerpo === 'string' && http === 200) { try { cuerpo = JSON.parse(cuerpo); } catch { /* no es JSON */ } }\n  const doc = http === 200 && Array.isArray(cuerpo) ? cuerpo[0] : null;\n  if (doc && typeof doc === 'object') {\n    let html = String(doc['X-TIKA:content'] ?? '').replace(/<head[\\s\\S]*?<\\/head>/i, '').replace(/<(script|style)\\b[\\s\\S]*?<\\/\\1>/gi, '');\n    const partes = html.split(/<div class=\"page\">/i);\n    const limite = partes.length - 1 > cfg.max_paginas_ocr;\n    if (limite) html = partes.slice(0, cfg.max_paginas_ocr + 1).join('<div class=\"page\">');\n    let texto = limpiar(entidades(html.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<\\/?(p|div|li|h[1-6])\\b[^>]*>/gi, '\\n').replace(/<[^>]*>/g, '')));\n    let reason = limite ? 'ocr_limite_paginas' : null;\n    if (texto.length > cfg.max_caracteres) { texto = texto.slice(0, cfg.max_caracteres); reason ??= 'truncado'; }\n    const paginas = Number(doc['xmpTPg:NPages']) || Number(meta.pages) || null;\n    const comun = { extraction_method: 'tika_tesseract', extracted_text: texto || null, pages: meta.tipo === 'pdf' ? paginas : null,\n      error: String(doc['X-TIKA:EXCEPTION:container_exception'] ?? '').split('\\n')[0].slice(0, 500) || null };\n    if ((texto.match(/[\\p{L}\\p{N}]/gu) ?? []).length < cfg.min_caracteres_ocr) return cerrar(meta, 'skipped', { ...comun, reason: 'ocr_sin_texto' });\n    return cerrar(meta, 'extracted', { ...comun, reason });\n  }\n  const detalle = (http ? `HTTP ${http} ${describir(cuerpo).slice(0, 300)}` : describir(r.error) || 'sin respuesta').slice(0, 450);\n  if (!http && /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH/i.test(detalle)) return cerrar(meta, 'deferred', { error: `Tika no responde: ${detalle}` });\n  if (http >= 400 && http < 500) return cerrar(meta, 'skipped', { reason: `tika_${http}`, error: `Tesseract: ${detalle}` });\n  const error = `Tesseract: ${detalle}`;\n  return Number(meta.attempts) >= cfg.max_intentos\n    ? cerrar(meta, 'error', { reason: 'ocr_fallido', error: `${error} (intento ${meta.attempts})`.slice(0, 500) })\n    : cerrar(meta, 'clean', { error: error.slice(0, 500) });\n});"
       },
-      "id": "10100000-0000-4000-8000-000000000044",
+      "id": "10100000-0000-4000-8000-000000000049",
       "name": "Leer Tesseract",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -1312,7 +1428,7 @@
           "queryBatching": "independently"
         }
       },
-      "id": "10100000-0000-4000-8000-000000000045",
+      "id": "10100000-0000-4000-8000-000000000050",
       "name": "Cerrar OCR",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
@@ -1754,7 +1870,7 @@
       "main": [
         [
           {
-            "node": "OCR con glm-ocr",
+            "node": "Página a página",
             "type": "main",
             "index": 0
           }
@@ -1768,11 +1884,80 @@
         ]
       ]
     },
-    "OCR con glm-ocr": {
+    "Página a página": {
       "main": [
         [
           {
             "node": "Juntar texto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Antes de enviar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Antes de enviar": {
+      "main": [
+        [
+          {
+            "node": "¿Enviar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Enviar?": {
+      "main": [
+        [
+          {
+            "node": "OCR con glm-ocr",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Página a página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR con glm-ocr": {
+      "main": [
+        [
+          {
+            "node": "Anotar página",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anotar página": {
+      "main": [
+        [
+          {
+            "node": "Pausa entre páginas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pausa entre páginas": {
+      "main": [
+        [
+          {
+            "node": "Página a página",
             "type": "main",
             "index": 0
           }
