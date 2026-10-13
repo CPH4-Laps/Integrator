@@ -1,0 +1,15 @@
+# QA #678 (#661) head b1a0344 - node evidencias/661/20261013-1250-11-qa-matriz-tipos.js.txt (exit 0), funciones tipo/formato extraidas de workflows/10-extraer-contenido.json
+
+ok    TIFF little endian II*                           vision=tiff  gmVision=no | escaneo=imagen paginaPDF=- gmOcr=no
+ok    TIFF big endian MM*                              vision=tiff  gmVision=no | escaneo=imagen paginaPDF=- gmOcr=no
+ok    BigTIFF II+                                      vision=tiff  gmVision=no | escaneo=otro   paginaPDF=- gmOcr=no
+ok    BigTIFF MM+                                      vision=tiff  gmVision=no | escaneo=otro   paginaPDF=- gmOcr=no
+ok    TIFF disfrazado de PNG (nombre .png, bytes II*)  vision=tiff  gmVision=no | escaneo=imagen paginaPDF=- gmOcr=no
+ok    TIFF disfrazado de JPEG (bytes MM*)              vision=tiff  gmVision=no | escaneo=imagen paginaPDF=- gmOcr=no
+ok    vacio                                            vision=otro  gmVision=no | escaneo=otro   paginaPDF=- gmOcr=no
+ok    truncado II* (3 bytes)                           vision=otro  gmVision=no | escaneo=otro   paginaPDF=- gmOcr=no
+ok    firma PNG incompleta (4 bytes)                   vision=otro  gmVision=no | escaneo=otro   paginaPDF=- gmOcr=no
+ok    firma PNG con byte 8 alterado                    vision=otro  gmVision=no | escaneo=otro   paginaPDF=- gmOcr=no
+ok    PNG valido de control                            vision=png   gmVision=si | escaneo=png    paginaPDF=png gmOcr=si
+ok    JPEG valido de control                           vision=jpeg  gmVision=si | escaneo=jpeg   paginaPDF=jpeg gmOcr=si
+RESULTADO ok: ningun TIFF/BigTIFF (ni disfrazado, vacio o truncado) llega a GraphicsMagick; PNG y JPEG de control si
