@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Genera workflows/pendientes/11-extraccion-llm.json (#77) con prompts/ext-v2 (entrada.js, sistema.txt y esquema.json) y el
+// Genera workflows/pendientes/11-extraccion-llm.json (#77, #78) con prompts/ext-v2 (entrada.js, validacion.js, sistema.txt y esquema.json) y el
 // validador de esquema de scripts/probar-extraccion.js copiados en sus nodos Code. Si cambia el prompt, el esquema o
 // el validador, se vuelve a generar; tests/ia/probar-11.js falla si el workflow no coincide con lo que genera esto.
 // Uso (desde la raíz del repo):
@@ -17,6 +17,7 @@ const VERSION = 'ext-v2';
 function generar() {
   const leer = (...p) => fs.readFileSync(path.join(RAIZ, ...p), 'utf8').replace(/\r\n/g, '\n');
   const entradaSrc = leer('prompts', VERSION, 'entrada.js').replace(/\n+$/, '');
+  const validacionSrc = leer('prompts', VERSION, 'validacion.js').replace(/\n+$/, '');
   const sistema = leer('prompts', VERSION, 'sistema.txt');
   const esquema = JSON.parse(leer('prompts', VERSION, 'esquema.json'));
   const probar = leer('scripts', 'probar-extraccion.js');
@@ -28,7 +29,7 @@ function generar() {
   const PG = { postgres: { id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)' } };
 
   const config = [
-    '// Ajustes de 11. Hasta #78 no lo llama 13; cuando lo haga, puede pasar {lote}.',
+    '// Ajustes de 11. Hasta #79 no lo llama 13; cuando lo haga, puede pasar {lote}.',
     'const entrada = $input.first()?.json ?? {};',
     'return [{ json: {',
     '  lote: Math.min(Math.max(Math.trunc(Number(entrada.lote)) || 40, 1), 200),',
@@ -52,17 +53,25 @@ function generar() {
     "  messages: [{ role: 'system', content: SISTEMA }, { role: 'user', content: texto }],",
     '});',
     'return $input.all().map(({ json: e }) => {',
-    '  const entrada = construirEntrada({',
+    '  const correo = {',
     '    cuenta: e.account,',
     '    recibido: new Date(e.received_at).toISOString(),',
     '    de: e.from_name ? `${e.from_name} <${e.from_addr}>` : e.from_addr,',
     "    asunto: e.subject || '',",
     "    cuerpo: e.cuerpo || '',",
     '    adjuntos: e.adjuntos || [],',
-    '  });',
+    '  };',
+    '  const entrada = construirEntrada(correo);',
+    '  // Texto de cada origen tal como lo ve el modelo, para que «Validación determinista» compruebe las citas (#78).',
+    '  // Solo los adjuntos que entraron en el mensaje: una cita de otro adjunto es de un origen que el modelo no vio.',
+    '  const vistos = new Set(entrada.recortes.adjuntos.map((a) => a.id));',
+    '  const origenes = {',
+    '    recibido: correo.recibido, asunto: limpiar(correo.asunto), cuerpo: limpiar(correo.cuerpo),',
+    '    adjuntos: correo.adjuntos.filter((a) => vistos.has(Number(a.id))).map((a) => ({ id: Number(a.id), texto: limpiar(a.texto) })),',
+    '  };',
     '  return { json: {',
     '    email_id: e.email_id, prompt_version: entrada.prompt_version, texto: entrada.texto, recortes: entrada.recortes,',
-    '    sin_texto: e.sin_texto || [], peticion: peticion(entrada.texto, 0.1), reintento: peticion(entrada.texto, 0),',
+    '    sin_texto: e.sin_texto || [], origenes, peticion: peticion(entrada.texto, 0.1), reintento: peticion(entrada.texto, 0),',
     '  } };',
     '});',
   ].join('\n');
@@ -95,8 +104,8 @@ function generar() {
     "  const truncado = body.done_reason === 'length' ? [{ ruta: '$', regla: 'json_truncado' }] : [];",
     '  return { ms, longitud: contenido.length, json_valido: true, salida, errores: [...truncado, ...validar(ESQUEMA, salida)] };',
     '}',
-    '// Hasta #78 (validación determinista de citas, montos y fechas) lo que cumple el esquema queda partial, para que',
-    '// mail.v_montos y quien lea la extracción no lo den por comprobado. Un rejected no guarda nada de la salida.',
+    '// Lo que cumple el esquema sale como partial y el estado final lo decide «Validación determinista» (#78).',
+    '// Un rejected por esquema no guarda nada de la salida.',
     'function fila(b, r, previo) {',
     '  const comun = { email_id: b.email_id, model: cfg.modelo, prompt_version: b.prompt_version, input_sha256: b.input_sha256,',
     '    duration_ms: (previo ? previo.ms : 0) + r.ms };',
@@ -108,11 +117,10 @@ function generar() {
     '      raw_output: { intentos: intentos.length, longitudes: intentos.map((x) => x.longitud), json_valido: intentos.map((x) => x.json_valido) } };',
     '  }',
     '  const s = sinNul(r.salida);',
-    "  const pendientes = [{ regla: 'validacion_determinista_pendiente' }];",
-    "  if (b.sin_texto.length) pendientes.push({ regla: 'adjuntos_sin_texto', adjuntos: b.sin_texto });",
+    "  const avisos = b.sin_texto.length ? [{ regla: 'adjuntos_sin_texto', adjuntos: b.sin_texto }] : [];",
     '  return { ...comun, categoria: s.categoria, prioridad: s.prioridad, requiere_accion: s.requiere_accion, resumen: s.resumen,',
     "    data: s, raw_output: s, confidence: Math.round(s.confianza * 100) / 100, validation_status: 'partial',",
-    "    validation_errors: pendientes, tags: [`ia:${s.categoria}`, ...(s.requiere_accion ? ['ia:requiere-accion'] : [])] };",
+    "    validation_errors: avisos, tags: [`ia:${s.categoria}`, ...(s.requiere_accion ? ['ia:requiere-accion'] : [])] };",
     '}',
     '// Un correo por vuelta de «Uno a uno»: la última ejecución del nodo de referencia es la de este correo.',
     'const salidas = $input.all().map((item) => {',
@@ -129,6 +137,23 @@ function generar() {
       ].join('\n'),
     '});',
     'return salidas;',
+  ].join('\n');
+
+  const validacionDeterminista = [
+    `// prompts/${VERSION}/validacion.js, copiado tal cual (lo genera scripts/generar-workflow-11.js).`,
+    validacionSrc,
+    '',
+    '// Pasos 2 a 7 y 11 de la sección 6.2 sobre una salida que ya cumple el esquema. Las citas se comparan con el texto',
+    '// de cada origen tal como lo vio el modelo («Construir entrada»), nunca con lo que diga la salida.',
+    'return $input.all().map(({ json }) => {',
+    '  const f = json.fila;',
+    "  if (f.validation_status === 'rejected') return { json };",
+    "  const r = validarExtraccion(f.data, $('Uno a uno').first().json.origenes);",
+    "  const validation_status = r.estado === 'valid' && f.validation_errors.length ? 'partial' : r.estado;",
+    '  return { json: { ...json, fila: { ...f, data: r.data, confidence: r.confianza, validation_status,',
+    '    validation_errors: [...r.errores, ...f.validation_errors].slice(0, 40),',
+    "    tags: validation_status === 'rejected' ? [] : f.tags } } };",
+    '});',
   ].join('\n');
 
   const seleccionar = `-- D9: últimos 30 días sin la etiqueta local boletin (regla 03) ni CATEGORY_PROMOTIONS (Gmail), más los que traen
@@ -193,14 +218,15 @@ SELECT mail.apply_ai_result(p) AS resultado
  WHERE jsonb_array_length(p->'tags') > 0;`;
 
   const nota = `## 11 Extracción estructurada (IA local)
-**Hasta #78 no se conecta a 13 ni se importa en el stack real** (las filas partial sin validar llegarían a \`mail.v_montos\`). Se prueba con \`tests/ia/probar-11.js\`.
+**Hasta #79 no se conecta a 13 ni se importa en el stack real** (el resumen se guardaría sin enmascarar). Se prueba con \`tests/ia/probar-11.js\`.
 
 Toma hasta \`lote\` (40) correos de los últimos 30 días sin \`boletin\` ni \`CATEGORY_PROMOTIONS\`, más los que traen adjuntos, con todos sus adjuntos registrados y en estado terminal (\`pending_ocr\` cuenta como terminal).
 
 - **Entrada:** \`prompts/${VERSION}\` (correo y adjuntos \`extracted\` entre delimitadores, sin caracteres invisibles, con límites). Si esa entrada exacta (\`input_sha256\`) ya tiene extracción, no se llama al modelo.
 - **Modelo:** \`POST /api/chat\` de Ollama, \`qwen3.5:4b\`, \`think:false\`, \`format\` = esquema, \`temperature 0.1\`, \`num_ctx 8192\`, \`num_predict 1024\` y **sin herramientas**. Si la salida no cumple el esquema, un reintento con \`temperature 0\`; si vuelve a fallar, \`rejected\` sin nada de la salida.
 - **Un correo cada vez** (bucle «Uno a uno»): el nodo HTTP no espera una respuesta para enviar la siguiente petición, y Ollama atiende una cada vez; con todas a la vez las encolaría y las últimas agotarían los 300 s de espera.
-- **Resultado:** solo INSERT en \`mail.extractions\` y solo \`ia:<categoria>\` e \`ia:requiere-accion\` con \`mail.apply_ai_result\`; nunca acciones ni alertas. Hasta #78 lo que cumple el esquema queda \`partial\`.
+- **Validación determinista (#78):** cada monto, fecha, compromiso y referencia necesita una \`evidence_quote\` literal de su origen (asunto, cuerpo o un adjunto de este correo); los montos coinciden al céntimo con la cita, la moneda y las fechas deben estar sustentadas y en rango, y subtotal + impuesto ≈ total. Lo que no se sostiene se descarta; con más de la mitad descartada, \`rejected\` y sin etiquetas. \`confidence\` = confianza × (1 − proporción descartada).
+- **Resultado:** solo INSERT en \`mail.extractions\` y solo \`ia:<categoria>\` e \`ia:requiere-accion\` con \`mail.apply_ai_result\`; nunca acciones ni alertas.
 
 El texto de correos y adjuntos es dato no confiable. Se genera con \`node scripts/generar-workflow-11.js\`: no editar los nodos Code a mano.`;
 
@@ -225,7 +251,7 @@ El texto de correos y adjuntos es dato no confiable. Se genera con \`node script
   const code = (nombre, n, posicion, jsCode) => ({ parameters: { jsCode }, id: id(n), name: nombre, type: 'n8n-nodes-base.code', typeVersion: 2, position: posicion });
 
   const nodes = [
-    { parameters: { width: 1100, height: 460, content: nota }, id: id(1), name: 'Instrucciones', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [200, -540] },
+    { parameters: { width: 1100, height: 540, content: nota }, id: id(1), name: 'Instrucciones', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [200, -540] },
     { parameters: {}, id: id(2), name: 'Ejecutar ahora', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0] },
     { parameters: { inputSource: 'passthrough' }, id: id(3), name: 'Llamado desde el orquestador', type: 'n8n-nodes-base.executeWorkflowTrigger', typeVersion: 1.1, position: [0, 200] },
     code('Config', 4, [220, 100], config),
@@ -245,8 +271,9 @@ El texto de correos y adjuntos es dato no confiable. Se genera con \`node script
       id: id(12), name: 'Según la validación', type: 'n8n-nodes-base.switch', typeVersion: 3.2, position: [2200, 200] },
     http('Reintentar con temperatura 0', 13, [2420, 400], 'reintento'),
     code('Validar reintento', 14, [2640, 400], validarNodo(true)),
-    pg('Guardar extracción', 15, [2420, 100], guardar, '={{ JSON.stringify($json.fila) }}', { siempre: true }),
-    pg('Aplicar resultado', 16, [2640, 100], aplicar, '={{ JSON.stringify({ email_id: $json.email_id, tags: $json.tags }) }}', { siempre: true }),
+    code('Validación determinista', 18, [2420, 100], validacionDeterminista),
+    pg('Guardar extracción', 15, [2640, 100], guardar, '={{ JSON.stringify($json.fila) }}', { siempre: true }),
+    pg('Aplicar resultado', 16, [2860, 100], aplicar, '={{ JSON.stringify({ email_id: $json.email_id, tags: $json.tags }) }}', { siempre: true }),
   ];
   const a = (n) => [{ node: n, type: 'main', index: 0 }];
   const connections = {
@@ -261,7 +288,8 @@ El texto de correos y adjuntos es dato no confiable. Se genera con \`node script
     'Uno a uno': { main: [[], a('Extraer con Ollama')] },
     'Extraer con Ollama': { main: [a('Validar')] },
     Validar: { main: [a('Según la validación')] },
-    'Según la validación': { main: [a('Guardar extracción'), a('Reintentar con temperatura 0'), a('Uno a uno')] },
+    'Según la validación': { main: [a('Validación determinista'), a('Reintentar con temperatura 0'), a('Uno a uno')] },
+    'Validación determinista': { main: [a('Guardar extracción')] },
     'Reintentar con temperatura 0': { main: [a('Validar reintento')] },
     'Validar reintento': { main: [a('Según la validación')] },
     'Guardar extracción': { main: [a('Aplicar resultado')] },
