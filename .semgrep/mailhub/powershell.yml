@@ -1,0 +1,41 @@
+# Reglas propias de mailhub para PowerShell. Semgrep no tiene analizador de PowerShell: son reglas de texto (generic)
+# limitadas a *.ps1, sin seguimiento de datos. Las credenciales y TLS de PowerShell están en secretos.yml y tls.yml.
+rules:
+  - id: mailhub.ps-invoke-expression
+    languages: [generic]
+    severity: WARNING
+    message: >-
+      Invoke-Expression (iex) o [scriptblock]::Create ejecutan como código un texto armado en tiempo de ejecución. Si
+      el texto puede traer datos de un correo, de un archivo o de la red, es inyección de código. Llama al comando
+      directamente con & y los argumentos en un array. Avisa (no bloquea) porque en modo texto no se sabe de dónde
+      viene el valor.
+    metadata:
+      category: security
+      cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]
+      confidence: LOW
+      likelihood: LOW
+      impact: HIGH
+    paths:
+      include: ['*.ps1', '*.psm1']
+    pattern-either:
+      - pattern-regex: (?im)^(?!\s*#).*\bInvoke-Expression\b
+      - pattern-regex: (?im)^(?!\s*#).*(\||;|^\s*)\s*iex\b
+      - pattern-regex: (?im)^(?!\s*#).*\[scriptblock\]::Create\(
+
+  - id: mailhub.ps-descarga-y-ejecuta
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Se descarga y ejecuta código remoto (DownloadString, o Invoke-WebRequest/irm canalizados a iex). Descarga el
+      archivo, comprueba su hash y ejecútalo después.
+    metadata:
+      category: security
+      cwe: ['CWE-494: Download of Code Without Integrity Check']
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+    paths:
+      include: ['*.ps1', '*.psm1']
+    pattern-either:
+      - pattern-regex: (?i)\.DownloadString\(
+      - pattern-regex: (?i)\b(Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b[^\n|]*\|\s*(iex|Invoke-Expression)\b

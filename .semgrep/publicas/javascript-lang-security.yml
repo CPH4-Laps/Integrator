@@ -1,0 +1,1343 @@
+# Origen: https://semgrep.dev/c/r/javascript.lang.security (descargado el 2026-10-13). Filtrado con filtrar.py: 22 de 30 reglas.
+# Licencia: Semgrep Rules License v1.0 (uso interno). No editar a mano: ajustes en .semgrep/mailhub/.
+rules:
+- id: javascript.lang.security.audit.dangerous-spawn-shell.dangerous-spawn-shell
+  languages:
+  - javascript
+  - typescript
+  message: Detected non-literal calls to $EXEC(). This could lead to a command injection vulnerability.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-78: Improper Neutralization of Special Elements used in an OS Command (''OS Command Injection'')'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    owasp:
+    - A01:2017 - Injection
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html#do-not-use-dangerous-functions
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9852
+        rule_id: qNUo10
+        rv_id: 1263193
+        url: https://semgrep.dev/playground/r/PkTR3nY/javascript.lang.security.audit.dangerous-spawn-shell.dangerous-spawn-shell
+        version_id: PkTR3nY
+    shortlink: https://sg.run/DJ8v
+    source: https://semgrep.dev/r/javascript.lang.security.audit.dangerous-spawn-shell.dangerous-spawn-shell
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-child-process.js
+    subcategory:
+    - vuln
+    technology:
+    - javascript
+    vulnerability_class:
+    - Command Injection
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: 'require(''child_process'')
+
+          ...
+
+          '
+      - pattern-inside: 'import ''child_process''
+
+          ...
+
+          '
+    - pattern-either:
+      - pattern: spawn(...)
+      - pattern: spawnSync(...)
+      - pattern: $CP.spawn(...)
+      - pattern: $CP.spawnSync(...)
+    - pattern-either:
+      - pattern: '$EXEC("=~/(sh|bash|ksh|csh|tcsh|zsh)/",["-c", $ARG, ...],...)
+
+          '
+      - patterns:
+        - pattern: $EXEC($CMD,["-c", $ARG, ...],...)
+        - pattern-inside: '$CMD = "=~/(sh|bash|ksh|csh|tcsh|zsh)/"
+
+            ...
+
+            '
+      - pattern: '$EXEC("=~/(sh|bash|ksh|csh|tcsh|zsh)/",[$ARG, ...],...)
+
+          '
+      - patterns:
+        - pattern: $EXEC($CMD,[$ARG, ...],...)
+        - pattern-inside: '$CMD = "=~/(sh|bash|ksh|csh|tcsh|zsh)/"
+
+            ...
+
+            '
+    - focus-metavariable: $ARG
+  pattern-sources:
+  - patterns:
+    - pattern-inside: "function ... (...,$FUNC,...) {\n  ...\n}\n"
+    - focus-metavariable: $FUNC
+  severity: ERROR
+- id: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+  languages:
+  - javascript
+  - typescript
+  message: RegExp() called with a `$ARG` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service
+    (ReDoS) within your application as RegExP blocks the main thread. For this reason, it is recommended to use hardcoded
+    regexes instead. If your regex is run on user-controlled input, consider performing input validation or use a regex checking/sanitization
+    library such as https://www.npmjs.com/package/recheck to verify that the regex does not appear vulnerable to ReDoS.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-1333: Inefficient Regular Expression Complexity'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A06:2017 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    references:
+    - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 12685
+        rule_id: zdU1gD
+        rv_id: 1263195
+        url: https://semgrep.dev/playground/r/5PTo1Yn/javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+        version_id: 5PTo1Yn
+    shortlink: https://sg.run/gr65
+    source: https://semgrep.dev/r/javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-non-literal-regexp.js
+    subcategory:
+    - vuln
+    technology:
+    - javascript
+    vulnerability_class:
+    - Denial-of-Service (DoS)
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: new RegExp($ARG, ...)
+      - pattern: RegExp($ARG, ...)
+    - pattern-not: RegExp("...", ...)
+    - pattern-not: new RegExp("...", ...)
+    - pattern-not: RegExp(/.../, ...)
+    - pattern-not: new RegExp(/.../, ...)
+  pattern-sources:
+  - patterns:
+    - pattern-inside: 'function ... (...,$ARG,...) {...}
+
+        '
+    - focus-metavariable: $ARG
+  severity: WARNING
+- id: javascript.lang.security.audit.detect-non-literal-require.detect-non-literal-require
+  languages:
+  - javascript
+  - typescript
+  message: Detected the use of require(variable). Calling require with a non-literal argument might allow an attacker to load
+    and run arbitrary code, or access arbitrary files.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code (''Eval Injection'')'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-non-literal-require.js
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 31706
+        rule_id: AbUEEZ
+        rv_id: 1263196
+        url: https://semgrep.dev/playground/r/GxTke4L/javascript.lang.security.audit.detect-non-literal-require.detect-non-literal-require
+        version_id: GxTke4L
+    shortlink: https://sg.run/AKKg
+    source: https://semgrep.dev/r/javascript.lang.security.audit.detect-non-literal-require.detect-non-literal-require
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-non-literal-require.js
+    subcategory:
+    - vuln
+    technology:
+    - javascript
+    vulnerability_class:
+    - Code Injection
+  mode: taint
+  pattern-sinks:
+  - pattern: require(...)
+  pattern-sources:
+  - patterns:
+    - pattern-inside: function ... (..., $ARG,...) {...}
+    - focus-metavariable: $ARG
+  severity: WARNING
+- id: javascript.lang.security.audit.detect-redos.detect-redos
+  languages:
+  - javascript
+  - typescript
+  message: Detected the use of a regular expression `$REDOS` which appears to be vulnerable to a Regular expression Denial-of-Service
+    (ReDoS). For this reason, it is recommended to review the regex and ensure it is not vulnerable to catastrophic backtracking,
+    and if possible use a library which offers default safety against ReDoS vulnerabilities.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-1333: Inefficient Regular Expression Complexity'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A06:2017 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    references:
+    - https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+    - https://www.regular-expressions.info/redos.html
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 67363
+        rule_id: 0oUbbW
+        rv_id: 1263197
+        url: https://semgrep.dev/playground/r/RGT0LBD/javascript.lang.security.audit.detect-redos.detect-redos
+        version_id: RGT0LBD
+    shortlink: https://sg.run/2GGY
+    source: https://semgrep.dev/r/javascript.lang.security.audit.detect-redos.detect-redos
+    subcategory:
+    - vuln
+    technology:
+    - javascript
+    vulnerability_class:
+    - Denial-of-Service (DoS)
+  patterns:
+  - pattern-either:
+    - pattern: 'new RegExp(/$REDOS/,...)
+
+        '
+    - pattern: 'new RegExp("$REDOS",...)
+
+        '
+    - pattern: '/$REDOS/.test(...)
+
+        '
+    - pattern: '"$REDOS".test(...)
+
+        '
+    - pattern: '$X.match(/$REDOS/)
+
+        '
+    - pattern: '$X.match("$REDOS")
+
+        '
+  - metavariable-analysis:
+      analyzer: redos
+      metavariable: $REDOS
+  severity: WARNING
+- id: javascript.lang.security.audit.hardcoded-hmac-key.hardcoded-hmac-key
+  languages:
+  - javascript
+  - typescript
+  message: Detected a hardcoded hmac key. Avoid hardcoding secrets and consider using an alternate option such as reading
+    the secret from a config file or using an environment variable.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-798: Use of Hard-coded Credentials'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: LOW
+    interfile: true
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A07:2021 - Identification and Authentication Failures
+    - A07:2025 - Authentication Failures
+    references:
+    - https://rules.sonarsource.com/javascript/RSPEC-2068
+    - https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html#key-management
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 22555
+        rule_id: v8UGEw
+        rv_id: 1263198
+        url: https://semgrep.dev/playground/r/A8Tgdyk/javascript.lang.security.audit.hardcoded-hmac-key.hardcoded-hmac-key
+        version_id: A8Tgdyk
+    shortlink: https://sg.run/K9bn
+    source: https://semgrep.dev/r/javascript.lang.security.audit.hardcoded-hmac-key.hardcoded-hmac-key
+    subcategory:
+    - audit
+    technology:
+    - crypto
+    - hmac
+    vulnerability_class:
+    - Hard-coded Secrets
+  options:
+    interfile: true
+  pattern-either:
+  - pattern: $CRYPTO.createHmac($ALGO, '...')
+  - patterns:
+    - pattern-inside: 'const $SECRET = ''...''
+
+        ...
+
+        '
+    - pattern: $CRYPTO.createHmac($ALGO, $SECRET)
+  severity: WARNING
+- id: javascript.lang.security.audit.incomplete-sanitization.incomplete-sanitization
+  languages:
+  - javascript
+  - typescript
+  message: '`$STR.replace` method will only replace the first occurrence when used with a string argument ($CHAR). If this
+    method is used for escaping of dangerous data then there is a possibility for a bypass. Try to use sanitization library
+    instead or use a Regex with a global flag.'
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-116: Improper Encoding or Escaping of Output'
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 13466
+        rule_id: d8UlRq
+        rv_id: 1263199
+        url: https://semgrep.dev/playground/r/BjTkZQD/javascript.lang.security.audit.incomplete-sanitization.incomplete-sanitization
+        version_id: BjTkZQD
+    shortlink: https://sg.run/1GbQ
+    source: https://semgrep.dev/r/javascript.lang.security.audit.incomplete-sanitization.incomplete-sanitization
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Improper Encoding
+  patterns:
+  - pattern: '$STR.replace(($CHAR: string), ...)
+
+      '
+  - metavariable-regex:
+      metavariable: $CHAR
+      regex: ^[\"\']([\'\"\<\>\*\|\{\}\[\]\%\$]{1}|\\n|\\r|\\t|\\&)[\"\']$
+  severity: WARNING
+- id: javascript.lang.security.audit.md5-used-as-password.md5-used-as-password
+  languages:
+  - javascript
+  message: It looks like MD5 is used as a password hash. MD5 is not considered a secure password hash because it can be cracked
+    by an attacker in a short amount of time. Use a suitable password hashing function such as bcrypt. You can use the `bcrypt`
+    node.js package.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-327: Use of a Broken or Risky Cryptographic Algorithm'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    owasp:
+    - A03:2017 - Sensitive Data Exposure
+    - A02:2021 - Cryptographic Failures
+    - A04:2025 - Cryptographic Failures
+    references:
+    - https://tools.ietf.org/id/draft-lvelvindron-tls-md5-sha1-deprecate-01.html
+    - https://security.stackexchange.com/questions/211/how-to-securely-hash-passwords
+    - https://github.com/returntocorp/semgrep-rules/issues/1609
+    - https://www.npmjs.com/package/bcrypt
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 14692
+        rule_id: GdUr5G
+        rv_id: 1263200
+        url: https://semgrep.dev/playground/r/DkTRb3p/javascript.lang.security.audit.md5-used-as-password.md5-used-as-password
+        version_id: DkTRb3p
+    shortlink: https://sg.run/GOEn
+    source: https://semgrep.dev/r/javascript.lang.security.audit.md5-used-as-password.md5-used-as-password
+    subcategory:
+    - vuln
+    technology:
+    - crypto
+    - md5
+    vulnerability_class:
+    - Cryptographic Issues
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern: $FUNCTION(...);
+    - metavariable-regex:
+        metavariable: $FUNCTION
+        regex: (?i)(.*password.*)
+  pattern-sources:
+  - pattern: $CRYPTO.createHash("md5")
+  severity: WARNING
+- id: javascript.lang.security.audit.prototype-pollution.prototype-pollution-assignment.prototype-pollution-assignment
+  languages:
+  - javascript
+  - typescript
+  message: 'Possibility of prototype polluting assignment detected. By adding or modifying attributes of an object prototype,
+    it is possible to create attributes that exist on every object, or replace critical attributes with malicious ones. This
+    can be problematic if the software depends on existence or non-existence of certain attributes, or uses pre-defined attributes
+    of object prototype (such as hasOwnProperty, toString or valueOf). Possible mitigations might be: freezing the object
+    prototype, using an object without prototypes (via Object.create(null) ), blocking modifications of attributes that resolve
+    to object prototype, using Map instead of object.'
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes'
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A08:2021 - Software and Data Integrity Failures
+    - A08:2025 - Software or Data Integrity Failures
+    references:
+    - https://github.com/HoLyVieR/prototype-pollution-nsec18/blob/master/paper/JavaScript_prototype_pollution_attack_in_NodeJS.pdf
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 13371
+        rule_id: 8GUxpp
+        rv_id: 1263202
+        url: https://semgrep.dev/playground/r/0bTKzQJ/javascript.lang.security.audit.prototype-pollution.prototype-pollution-assignment.prototype-pollution-assignment
+        version_id: 0bTKzQJ
+    shortlink: https://sg.run/N8AA
+    source: https://semgrep.dev/r/javascript.lang.security.audit.prototype-pollution.prototype-pollution-assignment.prototype-pollution-assignment
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Mass Assignment
+  patterns:
+  - pattern: '$X[$B] = ...
+
+      '
+  - pattern-not: '$X[$B] = ''...''
+
+      '
+  - pattern-inside: '$X = $SMTH[$A]
+
+      ...
+
+      '
+  - pattern-not-inside: "if (<...'constructor' ...>) {\n  ...\n}\n...\n"
+  - pattern-not-inside: "if (<...'__proto__' ...>) {\n  ...\n}\n...\n"
+  - pattern-not-inside: 'for(var $B = $S; ...; ...) {...}
+
+      '
+  - pattern-not-inside: 'for($B = $S; ...; ...) {...}
+
+      '
+  - pattern-not-inside: '$X.forEach(function $NAME($OBJ, $B,...) {...})
+
+      '
+  - metavariable-pattern:
+      metavariable: $A
+      patterns:
+      - pattern-not: '"..."'
+      - pattern-not: '`...${...}...`
+
+          '
+      - pattern-not: '($A: float)
+
+          '
+  - metavariable-pattern:
+      metavariable: $B
+      patterns:
+      - pattern-not: '"..."'
+      - pattern-not: '`...${...}...`
+
+          '
+      - pattern-not: '($B: float)
+
+          '
+  severity: WARNING
+- id: javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop
+  languages:
+  - typescript
+  - javascript
+  message: 'Possibility of prototype polluting function detected. By adding or modifying attributes of an object prototype,
+    it is possible to create attributes that exist on every object, or replace critical attributes with malicious ones. This
+    can be problematic if the software depends on existence or non-existence of certain attributes, or uses pre-defined attributes
+    of object prototype (such as hasOwnProperty, toString or valueOf). Possible mitigations might be: freezing the object
+    prototype, using an object without prototypes (via Object.create(null) ), blocking modifications of attributes that resolve
+    to object prototype, using Map instead of object.'
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes'
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A08:2021 - Software and Data Integrity Failures
+    - A08:2025 - Software or Data Integrity Failures
+    references:
+    - https://github.com/HoLyVieR/prototype-pollution-nsec18/blob/master/paper/JavaScript_prototype_pollution_attack_in_NodeJS.pdf
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 13373
+        rule_id: QrUpbJ
+        rv_id: 1263203
+        url: https://semgrep.dev/playground/r/K3TKkP7/javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop
+        version_id: K3TKkP7
+    shortlink: https://sg.run/w1DB
+    source: https://semgrep.dev/r/javascript.lang.security.audit.prototype-pollution.prototype-pollution-loop.prototype-pollution-loop
+    subcategory:
+    - audit
+    technology:
+    - typescript
+    vulnerability_class:
+    - Mass Assignment
+  patterns:
+  - pattern-either:
+    - pattern: '$SMTH = $SMTH[$A]
+
+        '
+    - pattern: '$SMTH = $SMTH[$A] = ...
+
+        '
+    - pattern: '$SMTH = $SMTH[$A] && $Z
+
+        '
+    - pattern: '$SMTH = $SMTH[$A] || $Z
+
+        '
+  - pattern-either:
+    - pattern-inside: "for(...) {\n  ...\n}\n"
+    - pattern-inside: "while(...) {\n  ...\n}\n"
+    - pattern-inside: "$X.forEach(function $NAME(...) {\n  ...\n})\n"
+  - pattern-not-inside: 'for(var $A = $S; ...; ...) {...}
+
+      '
+  - pattern-not-inside: 'for($A = $S; ...; ...) {...}
+
+      '
+  - pattern-not-inside: '$X.forEach(function $NAME($OBJ, $A,...) {...})
+
+      '
+  - metavariable-pattern:
+      metavariable: $A
+      patterns:
+      - pattern-not: '"..."'
+      - pattern-not: '`...${...}...`
+
+          '
+      - pattern-not: '($A: float)
+
+          '
+  severity: WARNING
+- id: javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
+  languages:
+  - javascript
+  - typescript
+  message: 'Found ''$SPAWN'' with ''{shell: $SHELL}''. This is dangerous because this call will spawn the command using a
+    shell process. Doing so propagates current shell settings and variables, which makes it much easier for a malicious actor
+    to execute commands. Use ''{shell: false}'' instead.'
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-78: Improper Neutralization of Special Elements used in an OS Command (''OS Command Injection'')'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A01:2017 - Injection
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9853
+        rule_id: lBUdr5
+        rv_id: 1263204
+        url: https://semgrep.dev/playground/r/qkTR79W/javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
+        version_id: qkTR79W
+    shortlink: https://sg.run/Wgeo
+    source: https://semgrep.dev/r/javascript.lang.security.audit.spawn-shell-true.spawn-shell-true
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Command Injection
+  patterns:
+  - pattern-either:
+    - pattern: 'spawn(...,{shell: $SHELL})
+
+        '
+    - pattern: 'spawnSync(...,{shell: $SHELL})
+
+        '
+    - pattern: '$CP.spawn(...,{shell: $SHELL})
+
+        '
+    - pattern: '$CP.spawnSync(...,{shell: $SHELL})
+
+        '
+  - pattern-not: 'spawn(...,{shell: false})
+
+      '
+  - pattern-not: 'spawnSync(...,{shell: false})
+
+      '
+  - pattern-not: '$CP.spawn(...,{shell: false})
+
+      '
+  - pattern-not: '$CP.spawnSync(...,{shell: false})
+
+      '
+  severity: ERROR
+- id: javascript.lang.security.audit.sqli.node-mssql-sqli.node-mssql-sqli
+  languages:
+  - javascript
+  - typescript
+  message: 'Detected string concatenation with a non-literal variable in a `mssql` JS SQL statement. This could lead to SQL
+    injection if the variable is user-controlled and not properly sanitized. In order to prevent SQL injection, use parameterized
+    queries or prepared statements instead. You can use parameterized statements like so: `$REQ.input(''USER_ID'', mssql.Int,
+    id);`'
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-89: Improper Neutralization of Special Elements used in an SQL Command (''SQL Injection'')'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    owasp:
+    - A01:2017 - Injection
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://www.npmjs.com/package/mssql
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 13157
+        rule_id: kxU8Pd
+        rv_id: 1263206
+        url: https://semgrep.dev/playground/r/YDTZezY/javascript.lang.security.audit.sqli.node-mssql-sqli.node-mssql-sqli
+        version_id: YDTZezY
+    shortlink: https://sg.run/lxlB
+    source: https://semgrep.dev/r/javascript.lang.security.audit.sqli.node-mssql-sqli.node-mssql-sqli
+    subcategory:
+    - vuln
+    technology:
+    - mssql
+    vulnerability_class:
+    - SQL Injection
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: 'require(''mssql'');
+
+          ...
+
+          '
+      - pattern-inside: 'import ''mssql'';
+
+          ...
+
+          '
+    - pattern-inside: '$REQ = $POOL.request(...)
+
+        ...
+
+        '
+    - pattern: '$REQ.query($QUERY,...)
+
+        '
+    - focus-metavariable: $QUERY
+  pattern-sources:
+  - patterns:
+    - pattern-inside: "function ... (...,$FUNC,...) {\n  ...\n}\n"
+    - focus-metavariable: $FUNC
+  severity: WARNING
+- id: javascript.lang.security.audit.sqli.node-postgres-sqli.node-postgres-sqli
+  languages:
+  - javascript
+  - typescript
+  message: 'Detected string concatenation with a non-literal variable in a node-postgres JS SQL statement. This could lead
+    to SQL injection if the variable is user-controlled and not properly sanitized. In order to prevent SQL injection, use
+    parameterized queries or prepared statements instead. You can use parameterized statements like so: `client.query(''SELECT
+    $1 from table'', [userinput])`'
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A08:2021 - Software and Data Integrity Failures
+    - A08:2025 - Software or Data Integrity Failures
+    references:
+    - https://node-postgres.com/features/queries
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10710
+        rule_id: ReUPN9
+        rv_id: 1263208
+        url: https://semgrep.dev/playground/r/5PTo1BA/javascript.lang.security.audit.sqli.node-postgres-sqli.node-postgres-sqli
+        version_id: 5PTo1BA
+    shortlink: https://sg.run/0n3v
+    source: https://semgrep.dev/r/javascript.lang.security.audit.sqli.node-postgres-sqli.node-postgres-sqli
+    subcategory:
+    - vuln
+    technology:
+    - node-postgres
+    vulnerability_class:
+    - Mass Assignment
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: "const { $CLIENT } = require('pg')\n ...\n"
+      - pattern-inside: "var { $CLIENT } = require('pg')\n ...\n"
+      - pattern-inside: "let { $CLIENT } = require('pg')\n ...\n"
+    - pattern-either:
+      - pattern-inside: '$DB = new $CLIENT(...)
+
+          ...
+
+          '
+      - pattern-inside: "$NEWPOOL = new $CLIENT(...)\n...\n$NEWPOOL.connect((..., $DB, ...) => {\n    ...\n})\n"
+    - pattern: $DB.query($QUERY,...)
+    - focus-metavariable: $QUERY
+  pattern-sources:
+  - patterns:
+    - pattern-inside: "function ... (...,$FUNC,...) {\n  ...\n}\n"
+    - focus-metavariable: $FUNC
+    - pattern-not-inside: '$F. ... .$SOURCE(...)
+
+        '
+  severity: WARNING
+- id: javascript.lang.security.audit.unsafe-dynamic-method.unsafe-dynamic-method
+  languages:
+  - javascript
+  - typescript
+  message: Using non-static data to retrieve and run functions from the object is dangerous. If the data is user-controlled,
+    it may allow executing arbitrary code.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-94: Improper Control of Generation of Code (''Code Injection'')'
+    cwe2022-top25: true
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 13467
+        rule_id: ZqUgE7
+        rv_id: 1263210
+        url: https://semgrep.dev/playground/r/RGT0LB0/javascript.lang.security.audit.unsafe-dynamic-method.unsafe-dynamic-method
+        version_id: RGT0LB0
+    shortlink: https://sg.run/96dR
+    source: https://semgrep.dev/r/javascript.lang.security.audit.unsafe-dynamic-method.unsafe-dynamic-method
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Code Injection
+  patterns:
+  - pattern-either:
+    - pattern: $OBJ[$X](...)
+    - pattern: '$Y = $OBJ[$X]
+
+        ...
+
+        $Y(...)
+
+        '
+  - metavariable-pattern:
+      metavariable: $X
+      patterns:
+      - pattern-not: '"..."
+
+          '
+      - pattern-not: '($X: float)
+
+          '
+  - pattern-not-inside: 'for (...) {...}
+
+      '
+  - pattern-not-inside: '$SMTH.forEach(...)
+
+      '
+  - pattern-not-inside: '$SMTH.map(...)
+
+      '
+  - pattern-not-inside: '$SMTH.reduce(...)
+
+      '
+  - pattern-not-inside: '$SMTH.reduceRight(...)
+
+      '
+  - pattern-not-inside: "if (<... $OBJ.hasOwnProperty(...) ...>) {\n  ...\n}\n...\n"
+  severity: WARNING
+- id: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+  languages:
+  - javascript
+  - typescript
+  message: Detected string concatenation with a non-literal variable in a util.format / console.log function. If an attacker
+    injects a format specifier in the string, it will forge the log message. Try to use constant values for the format string.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-134: Use of Externally-Controlled Format String'
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A01:2021 - Broken Access Control
+    - A01:2025 - Broken Access Control
+    references:
+    - https://cwe.mitre.org/data/definitions/134.html
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 13582
+        rule_id: ReU3OJ
+        rv_id: 1263211
+        url: https://semgrep.dev/playground/r/A8Tgdyq/javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+        version_id: A8Tgdyq
+    shortlink: https://sg.run/7Y5R
+    source: https://semgrep.dev/r/javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Improper Validation
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - focus-metavariable: $STR
+    - pattern-either:
+      - pattern: 'console.$LOG($STR,$PARAM,...)
+
+          '
+      - patterns:
+        - pattern-inside: '$UTIL = require(''util'')
+
+            ...
+
+            '
+        - pattern: '$UTIL.format($STR,$PARAM,...)
+
+            '
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern: $X + $Y
+      - pattern: $X.concat($Y)
+      - pattern: '`...${...}...`
+
+          '
+    - pattern-not: '"..." + "..."
+
+        '
+    - pattern-not: '$X.concat("...")
+
+        '
+  severity: INFO
+- id: javascript.lang.security.detect-buffer-noassert.detect-buffer-noassert
+  languages:
+  - javascript
+  - typescript
+  message: Detected usage of noassert in Buffer API, which allows the offset the be beyond the end of the buffer. This could
+    result in writing or reading beyond the end of the buffer.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-119: Improper Restriction of Operations within the Bounds of a Memory Buffer'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    references:
+    - https://cwe.mitre.org/data/definitions/119.html
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9312
+        rule_id: j2Uvj8
+        rv_id: 945886
+        url: https://semgrep.dev/playground/r/9lTy1Y6/javascript.lang.security.detect-buffer-noassert.detect-buffer-noassert
+        version_id: 9lTy1Y6
+    shortlink: https://sg.run/qxpO
+    source: https://semgrep.dev/r/javascript.lang.security.detect-buffer-noassert.detect-buffer-noassert
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-buffer-noassert.js
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Memory Issues
+  patterns:
+  - pattern: $OBJ.$API(..., true)
+  - metavariable-regex:
+      metavariable: $API
+      regex: (read|write)(U?Int8|(U?Int(16|32)|Float|Double)(LE|BE))
+  severity: WARNING
+- id: javascript.lang.security.detect-child-process.detect-child-process
+  languages:
+  - javascript
+  - typescript
+  message: 'Detected calls to child_process from a function argument `$FUNC`. This could lead to a command injection if the
+    input is user controllable. Try to avoid calls to child_process, and if it is needed ensure user input is correctly sanitized
+    or sandboxed. '
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-78: Improper Neutralization of Special Elements used in an OS Command (''OS Command Injection'')'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A01:2017 - Injection
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html#do-not-use-dangerous-functions
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9313
+        rule_id: 10UKNB
+        rv_id: 1409399
+        url: https://semgrep.dev/playground/r/5PT7KnG/javascript.lang.security.detect-child-process.detect-child-process
+        version_id: 5PT7KnG
+    shortlink: https://sg.run/l2lo
+    source: https://semgrep.dev/r/javascript.lang.security.detect-child-process.detect-child-process
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-child-process.js
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Command Injection
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: '$CP = require(''child_process'')
+
+          ...
+
+          '
+      - pattern-inside: 'import * as $CP from ''child_process''
+
+          ...
+
+          '
+      - pattern-inside: 'import $CP from ''child_process''
+
+          ...
+
+          '
+    - pattern-either:
+      - pattern: $CP.exec($CMD,...)
+      - pattern: $CP.execSync($CMD,...)
+      - pattern: $CP.spawn($CMD,...)
+      - pattern: $CP.spawnSync($CMD,...)
+    - pattern-not-inside: $CP.$EXEC("...",...)
+    - pattern-not-inside: $CP.$EXEC(["...",...],...)
+    - pattern-not-inside: '$CMD = "..."
+
+        ...
+
+        '
+    - pattern-not-inside: '$CMD = ["...",...]
+
+        ...
+
+        '
+    - focus-metavariable: $CMD
+  - patterns:
+    - pattern-either:
+      - pattern: child_process.exec($CMD,...)
+      - pattern: child_process.execSync($CMD,...)
+      - pattern: child_process.spawn($CMD,...)
+      - pattern: child_process.spawnSync($CMD,...)
+    - pattern-not-inside: child_process.$EXEC("...",...)
+    - pattern-not-inside: child_process.$EXEC(["...",...],...)
+    - pattern-not-inside: '$CMD = "..."
+
+        ...
+
+        '
+    - pattern-not-inside: '$CMD = ["...",...]
+
+        ...
+
+        '
+    - focus-metavariable: $CMD
+  pattern-sources:
+  - patterns:
+    - pattern-inside: "function ... (...,$FUNC,...) {\n  ...\n}\n"
+    - focus-metavariable: $FUNC
+  severity: ERROR
+- id: javascript.lang.security.detect-eval-with-expression.detect-eval-with-expression
+  languages:
+  - javascript
+  - typescript
+  message: Detected use of dynamic execution of JavaScript which may come from user-input, which can lead to Cross-Site-Scripting
+    (XSS). Where possible avoid including user-input in functions which dynamically execute user-input.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code (''Eval Injection'')'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/eval#never_use_eval!
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9315
+        rule_id: yyUngo
+        rv_id: 1263214
+        url: https://semgrep.dev/playground/r/WrTqKkJ/javascript.lang.security.detect-eval-with-expression.detect-eval-with-expression
+        version_id: WrTqKkJ
+    shortlink: https://sg.run/6nwK
+    source: https://semgrep.dev/r/javascript.lang.security.detect-eval-with-expression.detect-eval-with-expression
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-eval-with-expression.js
+    subcategory:
+    - vuln
+    technology:
+    - javascript
+    vulnerability_class:
+    - Code Injection
+  mode: taint
+  pattern-sanitizers:
+  - patterns:
+    - pattern-either:
+      - pattern: location.href = $FUNC(...)
+      - pattern: location.hash = $FUNC(...)
+      - pattern: location.search = $FUNC(...)
+      - pattern: $WINDOW. ... .location.href = $FUNC(...)
+      - pattern: $WINDOW. ... .location.hash = $FUNC(...)
+      - pattern: $WINDOW. ... .location.search = $FUNC(...)
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern: eval(<... $SINK ...>)
+      - pattern: window.eval(<... $SINK ...>)
+      - pattern: new Function(<... $SINK ...>)
+      - pattern: new Function(<... $SINK ...>)(...)
+      - pattern: setTimeout(<... $SINK ...>,...)
+      - pattern: setInterval(<... $SINK ...>,...)
+    - focus-metavariable: $SINK
+  pattern-sources:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: "$PROP = new URLSearchParams($WINDOW. ... .location.search).get('...')\n  ...\n"
+      - pattern-inside: "$PROP = new URLSearchParams(location.search).get('...')\n  ...\n"
+      - pattern-inside: "$PROP = new URLSearchParams($WINDOW. ... .location.hash.substring(1)).get('...')\n  ...\n"
+      - pattern-inside: "$PROP = new URLSearchParams(location.hash.substring(1)).get('...')\n  ...\n"
+    - focus-metavariable: $PROP
+  - patterns:
+    - pattern-either:
+      - pattern-inside: "$PROPS = new URLSearchParams($WINDOW. ... .location.search)\n  ...\n"
+      - pattern-inside: "$PROPS = new URLSearchParams(location.search)\n  ...\n"
+      - pattern-inside: "$PROPS = new\nURLSearchParams($WINDOW. ... .location.hash.substring(1))\n  ...\n"
+      - pattern-inside: '$PROPS = new URLSearchParams(location.hash.substring(1))
+
+          ...
+
+          '
+    - pattern: $PROPS.get('...')
+    - focus-metavariable: $PROPS
+  - patterns:
+    - pattern-either:
+      - pattern: location.href
+      - pattern: location.hash
+      - pattern: location.search
+      - pattern: $WINDOW. ... .location.href
+      - pattern: $WINDOW. ... .location.hash
+      - pattern: $WINDOW. ... .location.search
+  severity: WARNING
+- id: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket
+  languages:
+  - regex
+  message: Insecure WebSocket Detected. WebSocket Secure (wss) should be used for all WebSocket connections.
+  metadata:
+    asvs:
+      control_id: 13.5.1 Insecure WebSocket
+      control_url: https://github.com/OWASP/ASVS/blob/master/4.0/en/0x21-V13-API.md#v135-websocket-security-requirements
+      section: 'V13: API and Web Service Verification Requirements'
+      version: '4'
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A03:2017 - Sensitive Data Exposure
+    - A02:2021 - Cryptographic Failures
+    - A04:2025 - Cryptographic Failures
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 10048
+        rule_id: AbUWeE
+        rv_id: 1263215
+        url: https://semgrep.dev/playground/r/0bTKzQ9/javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket
+        version_id: 0bTKzQ9
+    shortlink: https://sg.run/GWyz
+    source: https://semgrep.dev/r/javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket
+    subcategory:
+    - audit
+    technology:
+    - regex
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-regex: \bws:\/\/
+  - pattern-not-inside: \bws:\/\/localhost.*
+  - pattern-not-inside: \bws:\/\/127.0.0.1.*
+  severity: ERROR
+- id: javascript.lang.security.detect-no-csrf-before-method-override.detect-no-csrf-before-method-override
+  languages:
+  - javascript
+  - typescript
+  message: Detected use of express.csrf() middleware before express.methodOverride(). This can allow GET requests (which are
+    not checked by csrf) to turn into POST requests later.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-352: Cross-Site Request Forgery (CSRF)'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A01:2021 - Broken Access Control
+    - A05:2017 - Broken Access Control
+    - A01:2025 - Broken Access Control
+    references:
+    - https://github.com/nodesecurity/eslint-plugin-security/blob/master/docs/bypass-connect-csrf-protection-by-abusing.md
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9316
+        rule_id: r6UrvQ
+        rv_id: 1263216
+        url: https://semgrep.dev/playground/r/K3TKkPO/javascript.lang.security.detect-no-csrf-before-method-override.detect-no-csrf-before-method-override
+        version_id: K3TKkPO
+    shortlink: https://sg.run/oxoX
+    source: https://semgrep.dev/r/javascript.lang.security.detect-no-csrf-before-method-override.detect-no-csrf-before-method-override
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-no-csrf-before-method-override.js
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Cross-Site Request Forgery (CSRF)
+  pattern: 'express.csrf();
+
+    ...
+
+    express.methodOverride();
+
+    '
+  severity: WARNING
+- id: javascript.lang.security.detect-pseudorandombytes.detect-pseudoRandomBytes
+  languages:
+  - javascript
+  - typescript
+  message: Detected usage of crypto.pseudoRandomBytes, which does not produce secure random numbers.
+  metadata:
+    asvs:
+      control_id: 6.3.1 Insecure Randomness
+      control_url: https://github.com/OWASP/ASVS/blob/master/4.0/en/0x14-V6-Cryptography.md#v63-random-values
+      section: 'V6: Stored Cryptography Verification Requirements'
+      version: '4'
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-338: Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)'
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A02:2021 - Cryptographic Failures
+    - A04:2025 - Cryptographic Failures
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9318
+        rule_id: NbUkR2
+        rv_id: 1263217
+        url: https://semgrep.dev/playground/r/qkTR799/javascript.lang.security.detect-pseudorandombytes.detect-pseudoRandomBytes
+        version_id: qkTR799
+    shortlink: https://sg.run/pxze
+    source: https://semgrep.dev/r/javascript.lang.security.detect-pseudorandombytes.detect-pseudoRandomBytes
+    source-rule-url: https://github.com/nodesecurity/eslint-plugin-security/blob/master/rules/detect-pseudoRandomBytes.js
+    subcategory:
+    - audit
+    technology:
+    - javascript
+    vulnerability_class:
+    - Cryptographic Issues
+  pattern: crypto.pseudoRandomBytes
+  severity: WARNING
+- id: javascript.lang.security.insecure-object-assign.insecure-object-assign
+  languages:
+  - javascript
+  - typescript
+  message: Depending on the context, user control data in `Object.assign` can cause web response to include data that it should
+    not have or can lead to a mass assignment vulnerability.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-601: URL Redirection to Untrusted Site (''Open Redirect'')'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A01:2021 - Broken Access Control
+    - A01:2025 - Broken Access Control
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html
+    - https://en.wikipedia.org/wiki/Mass_assignment_vulnerability
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 12819
+        rule_id: AbUGOq
+        rv_id: 1263219
+        url: https://semgrep.dev/playground/r/YDTZezg/javascript.lang.security.insecure-object-assign.insecure-object-assign
+        version_id: YDTZezg
+    shortlink: https://sg.run/2R0D
+    source: https://semgrep.dev/r/javascript.lang.security.insecure-object-assign.insecure-object-assign
+    subcategory:
+    - vuln
+    technology:
+    - javascript
+    vulnerability_class:
+    - Open Redirect
+  mode: taint
+  pattern-sinks:
+  - pattern: Object.assign(...)
+  pattern-sources:
+  - patterns:
+    - pattern: JSON.parse(...)
+    - pattern-not: JSON.parse("...",...)
+  severity: WARNING
+- id: javascript.lang.security.spawn-git-clone.spawn-git-clone
+  languages:
+  - javascript
+  - typescript
+  message: Git allows shell commands to be specified in ext URLs for remote repositories. For example, git clone 'ext::sh
+    -c whoami% >&2' will execute the whoami command to try to connect to a remote repository. Make sure that the URL is not
+    controlled by external input.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe:
+    - 'CWE-78: Improper Neutralization of Special Elements used in an OS Command (''OS Command Injection'')'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A01:2017 - Injection
+    - A03:2021 - Injection
+    - A05:2025 - Injection
+    references:
+    - https://owasp.org/Top10/A03_2021-Injection
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9319
+        rule_id: kxUkPP
+        rv_id: 1263220
+        url: https://semgrep.dev/playground/r/6xT29A7/javascript.lang.security.spawn-git-clone.spawn-git-clone
+        version_id: 6xT29A7
+    shortlink: https://sg.run/2xrr
+    source: https://semgrep.dev/r/javascript.lang.security.spawn-git-clone.spawn-git-clone
+    subcategory:
+    - audit
+    technology:
+    - git
+    vulnerability_class:
+    - Command Injection
+  patterns:
+  - pattern-either:
+    - pattern: spawn('git', ['clone',...,$F])
+    - pattern: $X.spawn('git', ['clone',...,$F])
+    - pattern: spawn('git', ['clone',...,$P,$F])
+    - pattern: $X.spawn('git', ['clone',...,$P,$F])
+  - pattern-not: spawn('git', ['clone',...,"..."])
+  - pattern-not: $X.spawn('git', ['clone',...,"..."])
+  - pattern-not: spawn('git', ['clone',...,"...","..."])
+  - pattern-not: $X.spawn('git', ['clone',...,"...","..."])
+  severity: ERROR

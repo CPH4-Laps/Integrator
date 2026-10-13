@@ -1,0 +1,691 @@
+# Origen: https://semgrep.dev/c/p/javascript (descargado el 2026-10-13). Filtrado con filtrar.py: 10 de 74 reglas.
+# Licencia: Semgrep Rules License v1.0 (uso interno). No editar a mano: ajustes en .semgrep/mailhub/.
+rules:
+- id: javascript.chrome-remote-interface.security.audit.chrome-remote-interface-compilescript-injection.chrome-remote-interface-compilescript-injection
+  languages:
+  - javascript
+  - typescript
+  message: If unverified user data can reach the `compileScript` method it can result in Server-Side Request Forgery vulnerabilities
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-918: Server-Side Request Forgery (SSRF)'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A10:2021 - Server-Side Request Forgery (SSRF)
+    - A01:2025 - Broken Access Control
+    references:
+    - https://github.com/cyrus-and/chrome-remote-interface
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9246
+        rule_id: qNUjnb
+        rv_id: 1263126
+        url: https://semgrep.dev/playground/r/1QTypkQ/javascript.chrome-remote-interface.security.audit.chrome-remote-interface-compilescript-injection.chrome-remote-interface-compilescript-injection
+        version_id: 1QTypkQ
+    shortlink: https://sg.run/J9kj
+    source: https://semgrep.dev/r/javascript.chrome-remote-interface.security.audit.chrome-remote-interface-compilescript-injection.chrome-remote-interface-compilescript-injection
+    subcategory:
+    - vuln
+    technology:
+    - chrome-remote-interface
+    vulnerability_class:
+    - Server-Side Request Forgery (SSRF)
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: 'require(''chrome-remote-interface'');
+
+          ...
+
+          '
+      - pattern-inside: 'import ''chrome-remote-interface'';
+
+          ...
+
+          '
+    - pattern-either:
+      - pattern: '$RUNTIME.compileScript({expression: $SINK},...)
+
+          '
+      - pattern: '$RUNTIME.evaluate({expression: $SINK},...)
+
+          '
+      - pattern: '$PAGE.navigate({url: $SINK},...)
+
+          '
+      - pattern: '$RUNTIME.printToPDF({headerTemplate: $SINK},...)
+
+          '
+      - pattern: '$RUNTIME.printToPDF({footerTemplate: $SINK},...)
+
+          '
+      - pattern: '$PAGE.setDocumentContent({html: $SINK},...)
+
+          '
+    - focus-metavariable: $SINK
+  pattern-sources:
+  - patterns:
+    - pattern-inside: function ... (..., $ARG,...) {...}
+    - focus-metavariable: $ARG
+  severity: WARNING
+- id: javascript.jsonwebtoken.security.jwt-none-alg.jwt-none-alg
+  languages:
+  - javascript
+  - typescript
+  message: Detected use of the 'none' algorithm in a JWT token. The 'none' algorithm assumes the integrity of the token has
+    already been verified. This would allow a malicious actor to forge a JWT token that will automatically be verified. Do
+    not explicitly use the 'none' algorithm. Instead, use an algorithm such as 'HS256'.
+  metadata:
+    asvs:
+      control_id: 3.5.3 Insecue Stateless Session Tokens
+      control_url: https://github.com/OWASP/ASVS/blob/master/4.0/en/0x12-V3-Session-management.md#v35-token-based-session-management
+      section: 'V3: Session Management Verification Requirements'
+      version: '4'
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-327: Use of a Broken or Risky Cryptographic Algorithm'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A03:2017 - Sensitive Data Exposure
+    - A02:2021 - Cryptographic Failures
+    - A04:2025 - Cryptographic Failures
+    references:
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9301
+        rule_id: 0oU53g
+        rv_id: 1263190
+        url: https://semgrep.dev/playground/r/QkTGqQo/javascript.jsonwebtoken.security.jwt-none-alg.jwt-none-alg
+        version_id: QkTGqQo
+    shortlink: https://sg.run/PJXv
+    source: https://semgrep.dev/r/javascript.jsonwebtoken.security.jwt-none-alg.jwt-none-alg
+    source-rule-url: https://semgrep.dev/blog/2020/hardcoded-secrets-unverified-tokens-and-other-common-jwt-mistakes/
+    subcategory:
+    - vuln
+    technology:
+    - jwt
+    vulnerability_class:
+    - Cryptographic Issues
+  patterns:
+  - pattern-inside: '$JWT = require("jsonwebtoken");
+
+      ...
+
+      '
+  - pattern: $JWT.verify($P, $X, {algorithms:[...,'none',...]},...)
+  severity: ERROR
+- id: javascript.jsonwebtoken.security.jwt-hardcode.hardcoded-jwt-secret
+  languages:
+  - javascript
+  - typescript
+  message: A hard-coded credential was detected. It is not recommended to store credentials in source-code, as this risks
+    secrets being leaked and used by either an internal or external malicious adversary. It is recommended to use environment
+    variables to securely provide credentials or retrieve credentials from a secure vault or HSM (Hardware Security Module).
+  metadata:
+    asvs:
+      control_id: 3.5.2 Static API keys or secret
+      control_url: https://github.com/OWASP/ASVS/blob/master/4.0/en/0x12-V3-Session-management.md#v35-token-based-session-management
+      section: 'V3: Session Management Verification Requirements'
+      version: '4'
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-798: Use of Hard-coded Credentials'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    owasp:
+    - A07:2021 - Identification and Authentication Failures
+    - A07:2025 - Authentication Failures
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9300
+        rule_id: WAUon7
+        rv_id: 1263189
+        url: https://semgrep.dev/playground/r/gETB75D/javascript.jsonwebtoken.security.jwt-hardcode.hardcoded-jwt-secret
+        version_id: gETB75D
+    shortlink: https://sg.run/4xN9
+    source: https://semgrep.dev/r/javascript.jsonwebtoken.security.jwt-hardcode.hardcoded-jwt-secret
+    subcategory:
+    - vuln
+    technology:
+    - jwt
+    - javascript
+    - secrets
+    vulnerability_class:
+    - Hard-coded Secrets
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: '$JWT = require("jsonwebtoken")
+
+          ...
+
+          '
+      - pattern-inside: 'import $JWT from "jsonwebtoken"
+
+          ...
+
+          '
+      - pattern-inside: 'import * as $JWT from "jsonwebtoken"
+
+          ...
+
+          '
+      - pattern-inside: 'import {...,$JWT,...} from "jsonwebtoken"
+
+          ...
+
+          '
+    - pattern-either:
+      - pattern-inside: '$JWT.sign($DATA,$VALUE,...);
+
+          '
+      - pattern-inside: '$JWT.verify($DATA,$VALUE,...);
+
+          '
+    - focus-metavariable: $VALUE
+  pattern-sources:
+  - patterns:
+    - pattern: "$X = '...' \n"
+    - pattern: "$X = '$Y' \n"
+  - patterns:
+    - pattern-either:
+      - pattern-inside: '$JWT.sign($DATA,"...",...);
+
+          '
+      - pattern-inside: '$JWT.verify($DATA,"...",...);
+
+          '
+  severity: WARNING
+- id: javascript.passport-jwt.security.passport-hardcode.hardcoded-passport-secret
+  languages:
+  - javascript
+  - typescript
+  message: A hard-coded credential was detected. It is not recommended to store credentials in source-code, as this risks
+    secrets being leaked and used by either an internal or external malicious adversary. It is recommended to use environment
+    variables to securely provide credentials or retrieve credentials from a secure vault or HSM (Hardware Security Module).
+  metadata:
+    asvs:
+      control_id: 3.5.2 Static API keys or secret
+      control_url: https://github.com/OWASP/ASVS/blob/master/4.0/en/0x12-V3-Session-management.md#v35-token-based-session-management
+      section: 'V3: Session Management Verification Requirements'
+      version: '4'
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-798: Use of Hard-coded Credentials'
+    cwe2021-top25: true
+    cwe2022-top25: true
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    owasp:
+    - A07:2021 - Identification and Authentication Failures
+    - A07:2025 - Authentication Failures
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9333
+        rule_id: QrUzq6
+        rv_id: 1263225
+        url: https://semgrep.dev/playground/r/X0TzyoE/javascript.passport-jwt.security.passport-hardcode.hardcoded-passport-secret
+        version_id: X0TzyoE
+    shortlink: https://sg.run/vz70
+    source: https://semgrep.dev/r/javascript.passport-jwt.security.passport-hardcode.hardcoded-passport-secret
+    subcategory:
+    - vuln
+    technology:
+    - jwt
+    - nodejs
+    - secrets
+    vulnerability_class:
+    - Hard-coded Secrets
+  mode: taint
+  pattern-sinks:
+  - patterns:
+    - pattern-either:
+      - pattern-inside: '$F = require("$I").Strategy
+
+          ...
+
+          '
+      - pattern-inside: '$F = require("$I")
+
+          ...
+
+          '
+      - pattern-inside: 'import { $STRAT as $F } from ''$I''
+
+          ...
+
+          '
+      - pattern-inside: 'import $F from ''$I''
+
+          ...
+
+          '
+    - metavariable-regex:
+        metavariable: $I
+        regex: (passport-.*)
+    - pattern-inside: 'new $F($VALUE,...)
+
+        '
+    - focus-metavariable: $VALUE
+  pattern-sources:
+  - by-side-effect: true
+    patterns:
+    - pattern-either:
+      - pattern: '{..., clientSecret: "...", ...}
+
+          '
+      - pattern: '{..., secretOrKey: "...", ...}
+
+          '
+      - pattern: '{..., consumerSecret: "...", ...}
+
+          '
+      - patterns:
+        - pattern-inside: '$OBJ = {}
+
+            ...
+
+            '
+        - pattern-either:
+          - pattern: '$OBJ.clientSecret = "..."
+
+              '
+          - pattern: '$OBJ.secretOrKey = "..."
+
+              '
+          - pattern: '$OBJ.consumerSecret = "..."
+
+              '
+        - pattern: $OBJ
+      - patterns:
+        - pattern-inside: '$SECRET = ''...''
+
+            ...
+
+            '
+        - pattern-either:
+          - pattern: '{..., clientSecret: $SECRET, ...}
+
+              '
+          - pattern: '{..., secretOrKey: $SECRET, ...}
+
+              '
+          - pattern: '{..., consumerSecret: $SECRET, ...}
+
+              '
+      - patterns:
+        - pattern-inside: '$SECRET = ''...''
+
+            ...
+
+            '
+        - pattern-either:
+          - pattern-inside: '$VALUE = {..., clientSecret: $SECRET, ...}
+
+              ...
+
+              '
+          - pattern-inside: '$VALUE = {..., secretOrKey: $SECRET, ...}
+
+              ...
+
+              '
+          - pattern-inside: '$VALUE = {..., consumerSecret: $SECRET, ...}
+
+              ...
+
+              '
+        - pattern: $VALUE
+  severity: WARNING
+- id: javascript.node-crypto.security.aead-no-final.aead-no-final
+  languages:
+  - javascript
+  - typescript
+  message: The 'final' call of a Decipher object checks the authentication tag in a mode for authenticated encryption. Failing
+    to call 'final' will invalidate all integrity guarantees of the released ciphertext.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-310: CWE CATEGORY: Cryptographic Issues'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    owasp:
+    - A02:2021 - Cryptographic Failures
+    - A04:2025 - Cryptographic Failures
+    references:
+    - https://nodejs.org/api/crypto.html#deciphersetauthtagbuffer-encoding
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures/
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 146569
+        rule_id: 2ZUz884
+        rv_id: 1263222
+        url: https://semgrep.dev/playground/r/zyTb2X0/javascript.node-crypto.security.aead-no-final.aead-no-final
+        version_id: zyTb2X0
+    shortlink: https://sg.run/r6EEA
+    source: https://semgrep.dev/r/javascript.node-crypto.security.aead-no-final.aead-no-final
+    subcategory:
+    - vuln
+    technology:
+    - node-crypto
+    vulnerability_class:
+    - Cryptographic Issues
+  patterns:
+  - pattern: '$DECIPHER = $CRYPTO.createDecipheriv(''$ALGO'', ...)
+
+      ...
+
+      $DECIPHER.update(...)
+
+      '
+  - pattern-not-inside: '$DECIPHER = $CRYPTO.createDecipheriv(''$ALGO'', ...)
+
+      ...
+
+      $DECIPHER.final(...)
+
+      '
+  - metavariable-regex:
+      metavariable: $ALGO
+      regex: .*(-gcm|-ccm|-ocb|chacha20-poly1305)$
+  severity: ERROR
+- id: javascript.node-crypto.security.create-de-cipher-no-iv.create-de-cipher-no-iv
+  languages:
+  - javascript
+  - typescript
+  message: The deprecated functions 'createCipher' and 'createDecipher' generate the same initialization vector every time.
+    For counter modes such as CTR, GCM, or CCM this leads to break of both confidentiality and integrity, if the key is used
+    more than once. Other modes are still affected in their strength, though they're not completely broken. Use 'createCipheriv'
+    or 'createDecipheriv' instead.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-1204: Generation of Weak Initialization Vector (IV)'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: HIGH
+    references:
+    - https://nodejs.org/api/crypto.html#cryptocreatecipheralgorithm-password-options
+    - https://nodejs.org/api/crypto.html#cryptocreatedecipheralgorithm-password-options
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 146570
+        rule_id: X5UQRR7
+        rv_id: 945898
+        url: https://semgrep.dev/playground/r/ZRT3510/javascript.node-crypto.security.create-de-cipher-no-iv.create-de-cipher-no-iv
+        version_id: ZRT3510
+    shortlink: https://sg.run/bw33r
+    source: https://semgrep.dev/r/javascript.node-crypto.security.create-de-cipher-no-iv.create-de-cipher-no-iv
+    subcategory:
+    - vuln
+    technology:
+    - node-crypto
+    vulnerability_class:
+    - Other
+  patterns:
+  - pattern-either:
+    - pattern: '$CRYPTO.createCipher(...)
+
+        '
+    - pattern: '$CRYPTO.createDecipher(...)
+
+        '
+  severity: ERROR
+- id: javascript.node-crypto.security.gcm-no-tag-length.gcm-no-tag-length
+  languages:
+  - javascript
+  - typescript
+  message: The call to 'createDecipheriv' with the Galois Counter Mode (GCM) mode of operation is missing an expected authentication
+    tag length. If the expected authentication tag length is not specified or otherwise checked, the application might be
+    tricked into verifying a shorter-than-expected authentication tag. This can be abused by an attacker to spoof ciphertexts
+    or recover the implicit authentication key of GCM, allowing arbitrary forgeries.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-310: CWE CATEGORY: Cryptographic Issues'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A02:2021 - Cryptographic Failures
+    - A04:2025 - Cryptographic Failures
+    references:
+    - https://www.securesystems.de/blog/forging_ciphertexts_under_Galois_Counter_Mode_for_the_Node_js_crypto_module/
+    - https://nodejs.org/api/crypto.html#cryptocreatedecipherivalgorithm-key-iv-options
+    - https://owasp.org/Top10/A02_2021-Cryptographic_Failures/
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 146571
+        rule_id: j2UgPP3
+        rv_id: 1263223
+        url: https://semgrep.dev/playground/r/pZT03qd/javascript.node-crypto.security.gcm-no-tag-length.gcm-no-tag-length
+        version_id: pZT03qd
+    shortlink: https://sg.run/NbGG1
+    source: https://semgrep.dev/r/javascript.node-crypto.security.gcm-no-tag-length.gcm-no-tag-length
+    subcategory:
+    - vuln
+    technology:
+    - node-crypto
+    vulnerability_class:
+    - Cryptographic Issues
+  patterns:
+  - pattern: '$CRYPTO.createDecipheriv(''$ALGO'', $KEY, $IV)
+
+      '
+  - metavariable-regex:
+      metavariable: $ALGO
+      regex: .*(-gcm)$
+  severity: ERROR
+- id: javascript.intercom.security.audit.intercom-settings-user-identifier-without-user-hash.intercom-settings-user-identifier-without-user-hash
+  languages:
+  - js
+  message: Found an initialization of the Intercom Messenger that identifies a User, but does not specify a `user_hash`. This
+    configuration allows users to impersonate one another. See the Intercom Identity Verification docs for more context https://www.intercom.com/help/en/articles/183-set-up-identity-verification-for-web-and-mobile
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-287: Improper Authentication'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    references:
+    - https://www.intercom.com/help/en/articles/183-set-up-identity-verification-for-web-and-mobile
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 60237
+        rule_id: QrU96W
+        rv_id: 945842
+        url: https://semgrep.dev/playground/r/nWTpzDk/javascript.intercom.security.audit.intercom-settings-user-identifier-without-user-hash.intercom-settings-user-identifier-without-user-hash
+        version_id: nWTpzDk
+    shortlink: https://sg.run/Eb5w
+    source: https://semgrep.dev/r/javascript.intercom.security.audit.intercom-settings-user-identifier-without-user-hash.intercom-settings-user-identifier-without-user-hash
+    subcategory:
+    - audit
+    technology:
+    - intercom
+    vulnerability_class:
+    - Improper Authentication
+  patterns:
+  - pattern-either:
+    - pattern: 'window.intercomSettings = {..., email: $EMAIL, ...};
+
+        '
+    - pattern: 'window.intercomSettings = {..., user_id: $USER_ID, ...};
+
+        '
+    - pattern: 'Intercom(''boot'', {..., email: $EMAIL, ...});
+
+        '
+    - pattern: 'Intercom(''boot'', {..., user_id: $USER_ID, ...});
+
+        '
+    - pattern: '$VAR = {..., email: $EMAIL, ...};
+
+        ...
+
+        Intercom(''boot'', $VAR);
+
+        '
+    - pattern: '$VAR = {..., user_id: $EMAIL, ...};
+
+        ...
+
+        Intercom(''boot'', $VAR);
+
+        '
+  - pattern-not: 'window.intercomSettings = {..., user_hash: $USER_HASH, ...};
+
+      '
+  - pattern-not: 'Intercom(''boot'', {..., user_hash: $USER_HASH, ...});
+
+      '
+  - pattern-not: '$VAR = {..., user_hash: $USER_HASH, ...};
+
+      ...
+
+      Intercom(''boot'', $VAR);
+
+      '
+  severity: WARNING
+- id: problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
+  languages:
+  - javascript
+  - typescript
+  message: Checks for setting the environment variable NODE_TLS_REJECT_UNAUTHORIZED to 0, which disables TLS verification.
+    This should only be used for debugging purposes. Setting the option rejectUnauthorized to false bypasses verification
+    against the list of trusted CAs, which also leads to insecure transport. These options lead to vulnerability to MTM attacks,
+    and should not be used.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp: A03:2017 - Sensitive Data Exposure
+    references:
+    - https://nodejs.org/api/https.html#https_https_request_options_callback
+    - https://stackoverflow.com/questions/20433287/node-js-request-cert-has-expired#answer-29397100
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9423
+        rule_id: OrU3Y6
+        rv_id: 946067
+        url: https://semgrep.dev/playground/r/JdTDybO/problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
+        version_id: JdTDybO
+    shortlink: https://sg.run/9oxr
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification
+    subcategory:
+    - vuln
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  pattern-either:
+  - pattern: 'process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = 0;
+
+      '
+  - pattern: '{rejectUnauthorized:false}
+
+      '
+  severity: WARNING
+- id: javascript.jwt-simple.security.jwt-simple-noverify.jwt-simple-noverify
+  languages:
+  - javascript
+  - typescript
+  message: Detected the decoding of a JWT token without a verify step. JWT tokens must be verified before use, otherwise the
+    token's integrity is unknown. This means a malicious actor could forge a JWT token with any claims. Set 'verify' to `true`
+    before using the token.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-287: Improper Authentication'
+    - 'CWE-345: Insufficient Verification of Data Authenticity'
+    - 'CWE-347: Improper Verification of Cryptographic Signature'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A07:2021 - Identification and Authentication Failures
+    - A02:2025 - Security Misconfiguration
+    - A07:2025 - Authentication Failures
+    references:
+    - https://www.npmjs.com/package/jwt-simple
+    - https://cwe.mitre.org/data/definitions/287
+    - https://cwe.mitre.org/data/definitions/345
+    - https://cwe.mitre.org/data/definitions/347
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 120561
+        rule_id: r6UyNLy
+        rv_id: 1263191
+        url: https://semgrep.dev/playground/r/3ZT4Xxv/javascript.jwt-simple.security.jwt-simple-noverify.jwt-simple-noverify
+        version_id: 3ZT4Xxv
+    shortlink: https://sg.run/zdjod
+    source: https://semgrep.dev/r/javascript.jwt-simple.security.jwt-simple-noverify.jwt-simple-noverify
+    subcategory:
+    - vuln
+    technology:
+    - jwt-simple
+    - jwt
+    vulnerability_class:
+    - Cryptographic Issues
+    - Improper Authentication
+  patterns:
+  - pattern-inside: '$JWT = require(''jwt-simple'');
+
+      ...
+
+      '
+  - pattern: $JWT.decode($TOKEN, $SECRET, $NOVERIFY, ...)
+  - metavariable-pattern:
+      metavariable: $NOVERIFY
+      patterns:
+      - pattern-either:
+        - pattern: 'true
+
+            '
+        - pattern: '"..."
+
+            '
+  severity: ERROR
