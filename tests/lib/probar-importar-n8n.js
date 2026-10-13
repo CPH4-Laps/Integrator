@@ -3,13 +3,17 @@
 // los de "publicar" con un solo docker exec (un import:credentials, un import:workflow --separate y la publicación en
 // una transacción, como publish:workflow), deja lo mismo que el método anterior (uno-a-uno: una invocación de la CLI por archivo y por
 // publish:workflow) y rechaza ids de workflow inválidos, archivos que no existen e ids de "publicar" ajenos antes de
-// tomar turno. Compara las dos importaciones en dos bases clonadas de la plantilla (#465). Solo datos fake.
+// tomar turno. Compara las dos importaciones en dos bases clonadas de la plantilla (#465), cuando el reconciliador de
+// n8n ya ha registrado lo publicado (tests/lib/publicacion-n8n.js), y las columnas de todas las tablas de n8n que
+// cambian al publicar con publish:workflow y con PUBLICAR_JS (#675). Solo datos fake.
 // Uso: .\scripts\turno-prueba.ps1 -- node tests/lib/probar-importar-n8n.js [--salida <archivo.txt>]
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const E = require('./entorno-compartido');
+const { esperarPublicacion } = require('./publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const argumento = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -73,6 +77,9 @@ async function importar(modo) {
   let n8n;
   try {
     n8n = await E.arrancarN8n({ base: db, workflows: WORKFLOWS, publicar: PUBLICAR, importacion: modo, log: (x) => log(`   ${x}`) });
+    // workflow_published_version la escribe el reconciliador del n8n en marcha (cada 10 s), no la publicación.
+    const espera = await esperarPublicacion((sql) => db.valor(sql), PUBLICAR, { tiempoMs: 60000 });
+    log(`   ${modo}: el reconciliador de n8n registro los ${PUBLICAR.length} publicados en ${s(espera.ms)} s`);
     const activos = await n8n.exec(['n8n', 'list:workflow', '--active=true', '--onlyId'], { tiempo: 180000 });
     const e = await n8n.ejecutarWorkflow(WF.id);
     const fila = e.runData?.Consultar?.[0]?.data?.main?.[0]?.[0]?.json;
@@ -116,6 +123,100 @@ async function comparar() {
     sinBase(antes) === sinBase(despues) ? `${antes.workflows.length} workflows y ${antes.credenciales.length} credenciales` : `${sinBase(antes)}\n!=\n${sinBase(despues)}`);
 }
 
+// Todas las filas de todas las tablas de n8n (esquema public), con todas sus columnas.
+const SQL_FOTO = `CREATE FUNCTION pg_temp.foto() RETURNS jsonb LANGUAGE plpgsql AS $f$
+DECLARE r record; salida jsonb := '{}'; v jsonb;
+BEGIN
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1 LOOP
+    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t)), ''[]'') FROM public.%I t', r.tablename) INTO v;
+    salida := salida || jsonb_build_object(r.tablename, v);
+  END LOOP;
+  RETURN salida;
+END $f$;
+SELECT pg_temp.foto();`;
+const claveFila = (f) => String(f.id ?? f.workflowId ?? f.versionId ?? f.key ?? JSON.stringify(f));
+// { tabla: { clave: 'nueva' | 'borrada' | [columnas que cambian] } }
+function cambios(a, b) {
+  const res = {};
+  for (const t of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const A = new Map((a[t] || []).map((f) => [claveFila(f), f]));
+    const B = new Map((b[t] || []).map((f) => [claveFila(f), f]));
+    for (const k of new Set([...A.keys(), ...B.keys()])) {
+      let c;
+      if (!A.has(k)) c = 'nueva';
+      else if (!B.has(k)) c = 'borrada';
+      else {
+        c = [...new Set([...Object.keys(A.get(k)), ...Object.keys(B.get(k))])]
+          .filter((col) => JSON.stringify(A.get(k)[col]) !== JSON.stringify(B.get(k)[col])).sort();
+        if (!c.length) continue;
+      }
+      (res[t] ||= {})[k] = c;
+    }
+  }
+  return res;
+}
+// Los cambios con las claves de fila sustituidas por su papel (manual, sin publicar...), para comparar CLI y SQL.
+const ordenadas = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+const forma = (d, papeles) => JSON.stringify(ordenadas(Object.fromEntries(Object.entries(d).map(([t, filas]) => [t,
+  ordenadas(Object.fromEntries(Object.entries(filas).map(([k, v]) => [papeles[k] || k, v])))]))));
+
+const wfFake = (id, nombre) => ({
+  id, name: nombre, active: false, settings: {}, connections: { Inicio: { main: [[{ node: 'Fijar', type: 'main', index: 0 }]] } },
+  nodes: [
+    { id: `${id}-i`, name: 'Inicio', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
+    { id: `${id}-f`, name: 'Fijar', type: 'n8n-nodes-base.set', typeVersion: 3.4, position: [240, 0],
+      parameters: { assignments: { assignments: [{ id: `${id}-a`, name: 'cuenta', value: 'fake@example.test', type: 'string' }] }, options: {} } },
+  ],
+});
+
+async function columnas() {
+  log('\n## Criterio 3: columnas que cambian al publicar con publish:workflow y con PUBLICAR_JS (#675)');
+  const CLI = ['mhPub556Cli00001', 'mhPub556Cli00002'];
+  const SQL = ['mhPub556Sql00001', 'mhPub556Sql00002'];
+  const QUIETO = 'mhPub556Quieto01';
+  const papeles = { [CLI[0]]: 'primero', [CLI[1]]: 'segundo', [SQL[0]]: 'primero', [SQL[1]]: 'segundo' };
+  const db = await E.crearBase('importar columnas', { migraciones: [], log: (x) => log(`   ${x}`) });
+  let n8n;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-556-'));
+  try {
+    // Sin el servicio de publicación, su reconciliador (cada 10 s) no escribe a la vez y el diff solo ve lo que hace cada método.
+    n8n = await E.arrancarN8n({ base: db, workflows: [...CLI, ...SQL, QUIETO].map((id, i) => wfFake(id, `Prueba publicar 556 ${i + 1}`)),
+      publicar: [], env: { N8N_USE_WORKFLOW_PUBLICATION_SERVICE: 'false' }, log: (x) => log(`   ${x}`) });
+    const foto = async () => JSON.parse(await db.valor(SQL_FOTO));
+    const f0 = await foto();
+    for (const id of CLI) {
+      const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 180000 });
+      if (r.status !== 0) throw new Error(`publish:workflow ${id}: ${r.err || r.out}`);
+    }
+    const f1 = await foto();
+    fs.writeFileSync(path.join(tmp, 'publicar.js'), E.PUBLICAR_JS);
+    fs.writeFileSync(path.join(tmp, 'publicar.json'), JSON.stringify(SQL));
+    const remoto = `/tmp/${path.basename(tmp)}`;
+    if ((await n8n.copiar(tmp, remoto)).status !== 0) throw new Error('docker cp de PUBLICAR_JS');
+    const r = await n8n.exec(['node', `${remoto}/publicar.js`, `${remoto}/publicar.json`]);
+    ok(r.status === 0, 'PUBLICAR_JS publica los suyos', (r.out || r.err).trim());
+    const f2 = await foto();
+    const dCli = cambios(f0, f1);
+    const dSql = cambios(f1, f2);
+    log(`   CLI: ${JSON.stringify(dCli)}`);
+    log(`   SQL: ${JSON.stringify(dSql)}`);
+    const fCli = forma(dCli, papeles);
+    const fSql = forma(dSql, papeles);
+    ok(fCli === fSql, 'publish:workflow y PUBLICAR_JS cambian las mismas tablas, filas y columnas', `CLI ${fCli}\n SQL ${fSql}`);
+    const cols = (d, id) => JSON.stringify(d.workflow_entity?.[id] || []);
+    for (const id of [...CLI, ...SQL]) {
+      const d = CLI.includes(id) ? dCli : dSql;
+      ok(['active', 'activeVersionId', 'updatedAt'].every((c) => (d.workflow_entity?.[id] || []).includes(c)),
+        `${id} (${CLI.includes(id) ? 'CLI' : 'SQL'}): cambian active, activeVersionId y updatedAt`, cols(d, id));
+    }
+    ok(!dCli.workflow_entity?.[QUIETO] && !dSql.workflow_entity?.[QUIETO], `${QUIETO}, sin publicar, no cambia con ninguno de los dos`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    if (n8n) await n8n.parar();
+    await E.borrarBase(db);
+  }
+}
+
 (async () => {
   const t0 = Date.now();
   log('# Prueba de la importacion en bloque del n8n de prueba (#556)');
@@ -123,6 +224,7 @@ async function comparar() {
   try {
     await validaciones();
     await comparar();
+    await columnas();
   } catch (e) {
     ok(false, 'excepcion', e.stack || e.message);
   }
