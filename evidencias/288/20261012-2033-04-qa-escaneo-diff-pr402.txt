@@ -1,0 +1,28 @@
+# Evidencia issue #288 paso 04
+# Comando: node escanear.js (QA) origin/develop...c1cbd4f (PR #402)
+# Fecha: 2026-10-12 20:33:28 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: c71167b
+# Secretos y correos fuera de example.* enmascarados.
+
+Diff origin/develop...refs/qa/402: 6 archivos
+  M    docs/qa/estrategia-pruebas.md
+  A    evidencias/288/20261012-1820-01-enmascarado-por-tuberia.png
+  A    evidencias/288/20261012-1820-01-enmascarado-por-tuberia.txt
+  A    evidencias/288/20261012-1822-02-suite-enmascarado-y-comparacion-con-develop.txt
+  M    scripts/qa/enmascarar.ps1
+  M    tests/qa/probar-enmascarado.ps1
+token conocido: 0
+client_secret con valor: 6
+    +client_secret = "[SECRETO-OCULTO]"
+    +{"client_secret" : "[SECRETO-OCULTO]"}
+    +{"client_secret":"[SECRETO-OCULTO]"}
+    +ok    [+] 12. client_secret entre comillas con espacios | client_secret = "[SECRETO-OCULTO]"
+    +ok    [+] 60. QA02 JSON con espacio antes de : | {"client_secret" : "[SECRETO-OCULTO]"}
+mojibake: 0
+Co-authored-by Cursor: 0
+direcciones fuera de dominios de ejemplo en lineas anadidas: 3
+    [correo-oculto] (2)
+    demo@outlook.com (7)
+    demo@gmail.com (5)
+mencion a Cursor en mensajes de commit: no
+Resultado: REVISAR (1)
