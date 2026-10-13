@@ -1,0 +1,29 @@
+# Cortes de «Trocear» (12) por grafemas: código de respaldo/85-dc9afe4
+
+ok    QA: asunto de 199 letras + emoji (corte del título en 200): 1 trozos de hasta 30 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 199 puntos de código
+ok    QA: asunto «a» + 150 emojis: 1 trozos de hasta 14 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 100 puntos de código
+ok    QA: asunto de 150 emojis (alineado): 1 trozos de hasta 14 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 100 puntos de código
+ok    QA: cuerpo «a» + 1500 emojis sin espacios: 3 trozos de hasta 600 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 13 puntos de código
+ok    QA: cuerpo de 1500 emojis sin espacios (alineado): 3 trozos de hasta 600 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 13 puntos de código
+ok    QA: cuerpo con emojis separados por espacios: 4 trozos de hasta 1049 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 13 puntos de código
+ok    QA: asunto de 250 caracteres con acentos (BMP): 1 trozos de hasta 14 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 200 puntos de código
+ok    cuerpo «a» + 400 familias (ZWJ) sin espacios: 3 trozos de hasta 600 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 13 puntos de código
+FALLO cuerpo «a» + 900 banderas sin espacios: 4 trozos de hasta 600 puntos de código; 0 con mitad suelta; 301 grafemas partidos (p. ej. "🇨"); asunto de 13 puntos de código
+FALLO cuerpo de 900 banderas sin espacios (alineado): 4 trozos de hasta 600 puntos de código; 0 con mitad suelta; 413 grafemas partidos (p. ej. "🇴🇨"); asunto de 13 puntos de código
+FALLO cuerpo «a» + 1300 pulgares con tono de piel: 5 trozos de hasta 600 puntos de código; 0 con mitad suelta; 4 grafemas partidos (p. ej. "👍"); asunto de 13 puntos de código
+FALLO cuerpo «a» + 1300 teclas «1️⃣»: 4 trozos de hasta 1200 puntos de código; 0 con mitad suelta; 6 grafemas partidos (p. ej. "1️"); asunto de 13 puntos de código
+ok    cuerpo de 2000 letras con marca combinada (a + U+0332): 4 trozos de hasta 1200 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 13 puntos de código
+ok    asunto de 199 letras + bandera: 1 trozos de hasta 14 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 199 puntos de código
+ok    asunto de 120 familias (ZWJ): 1 trozos de hasta 14 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 100 puntos de código
+ok    mitades sueltas en la entrada: 1 trozos de hasta 42 puntos de código; 0 con mitad suelta; 0 grafemas partidos; asunto de 11 puntos de código
+
+## Fuentes sin texto visible: no entran y se descartan para marcarlas (#504)
+FALLO las fuentes solo con invisibles o vacías salen en descartadas con su motivo (no se saltan en silencio) y la tercera entra en el lote: {"fuentes":["3"],"descartadas":[]}
+ok    el plan entero se puede enviar como jsonb
+FALLO Trocear informa de que corta por grafemas (Intl.Segmenter disponible): undefined
+
+## Recorte de mensajes de «Reunir» y «Resumen» (acaban en last_stats, jsonb)
+FALLO Reunir: entero() corta en 200 puntos de código sin mitades sueltas: 100, 100, 200
+FALLO Resumen: entero() corta en 200 puntos de código sin mitades sueltas: 100, 100, 200
+
+FALLOS: 8
