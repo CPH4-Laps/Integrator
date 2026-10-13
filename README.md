@@ -421,7 +421,7 @@ Va en el mismo Postgres, sin extensiones ni servicios nuevos ([ADR 001](docs/adr
 
 Las extracciones `rejected` no generan entidades. Devuelve los contadores del lote y los `pendientes`. `mail_reader` solo tiene `SELECT` sobre las tablas y vistas nuevas.
 
-La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entidades distintas. Prueba: `node tests/sql/probar-entidades.js`, en un Postgres efímero.
+La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entidades distintas. Prueba: `node tests/sql/probar-entidades.js`, en una base propia del entorno de pruebas compartido (con `--efimero`, en un Postgres efímero).
 
 **Consulta por entidad (#92, migración 015).** `SELECT mail.entity_info('{"nombre": "Acme SAS", "tipo": "", "limit": 10}');` (rol `mail_reader`, la usa la herramienta MCP `entidad` del workflow 05) busca el nombre normalizado. Las referencias se encuentran también por su valor (`FE-123`) y los remitentes por su dirección. Si hay varias coincidencias elige la de más correos y lista las demás en `otras_coincidencias`; si no hay ninguna, sugiere `parecidas` con `pg_trgm`. Devuelve:
 
@@ -429,7 +429,7 @@ La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entida
 - **Montos por mes.** Mes (hora de Bogotá), moneda y tipo, sumados desde la extracción de cada mención (`extraction_id`), así que un correo reprocesado no cuenta dos veces y las `rejected` no cuentan.
 - **Relacionadas.** Hasta 25 entidades: primero hasta 15 directas, luego las de 2 saltos y, si sobra sitio, más directas. Las referencias van detrás de organizaciones, personas y remitentes. Una entidad con más de max(200, 1 % de los correos derivados) correos es un hub: sale como relacionada, pero no se usa como paso intermedio.
 
-Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba con el conjunto fake de 30 000 correos del spike: `node tests/sql/probar-entidad-mcp.js` (cada consulta tarda menos de 125 ms).
+Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba con el conjunto fake de 30 000 correos del spike: `node tests/sql/probar-entidad-mcp.js`, también en el entorno compartido o con `--efimero` (objetivo: menos de 500 ms por consulta; en el entorno compartido, menos de 170 ms).
 
 ## Operación
 
