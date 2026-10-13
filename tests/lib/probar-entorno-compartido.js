@@ -135,24 +135,26 @@ const pasos = {
     b.liberar();
     ok(!fs.existsSync(a.archivo) && !fs.existsSync(b.archivo) && fs.readdirSync(dir).length === 1, 'liberar borra solo los candados propios');
 
-    // Candados escritos a mano por otros agentes en texto libre, con la hora local.
+    // Candados escritos a mano por otros agentes (sin ficha), en texto libre con la hora local o en "clave: valor". Su
+    // PID suele ser el de una consola de paso: solo caducan por antigüedad.
     const dir2 = path.join(TMP, 'turnos-b2');
     fs.mkdirSync(dir2, { recursive: true });
-    const d = new Date();
     const dos = (n) => String(n).padStart(2, '0');
-    const local = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
-    const libreVivo = `qa-mailhub (PR #1 / HU #2, probar-10) PID ${process.pid} desde ${local}\n`;
-    fs.writeFileSync(path.join(dir2, 'slot-1.txt'), libreVivo);
-    fs.writeFileSync(path.join(dir2, 'slot-2.txt'), `otro-agente (probar-09) PID ${muerto} desde ${local}\n`);
-    const old = new Date(Date.now() - 5 * 60000);
-    fs.utimesSync(path.join(dir2, 'slot-1.txt'), old, old);
-    const c = await T.tomarTurno({ dir: dir2, max: 2, agente: 'reclama-libre', esperaMaxMs: 3000 });
-    ok(path.basename(c.archivo) === 'slot-2.txt' && c.reclamado?.motivo === 'pid muerto' && /otro-agente/.test(c.reclamado.agente),
-      'texto libre "<agente> PID <n> desde <hora local>": con el PID muerto se reclama', `${path.basename(c.archivo)} ${c.reclamado?.motivo}`);
+    const local = (d) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+    const recienteMuerto = `qa-mailhub (PR #1 / HU #2, probar-10) PID ${muerto} desde ${local(new Date())}\n`;
+    const manualMuerto = `agente: otro-agente\npid: ${muerto}\nhora: ${new Date().toISOString()}\n`;
+    fs.writeFileSync(path.join(dir2, 'slot-1.txt'), recienteMuerto);
+    fs.writeFileSync(path.join(dir2, 'slot-2.txt'), manualMuerto);
+    fs.writeFileSync(path.join(dir2, 'slot-3.txt'), `otro-agente (probar-09) PID ${muerto} desde ${local(new Date(Date.now() - 46 * 60000))}\n`);
+    const c = await T.tomarTurno({ dir: dir2, agente: 'reclama-libre', esperaMaxMs: 3000 });
+    ok(path.basename(c.archivo) === 'slot-3.txt' && /escrito a mano/.test(c.reclamado?.motivo || '') && /otro-agente/.test(c.reclamado.agente),
+      'escrito a mano en texto libre "<agente> PID <n> desde <hora local>" de mas de 45 min: se reclama por antiguedad',
+      `${path.basename(c.archivo)} ${c.reclamado?.motivo}`);
     let libre = null;
-    try { await T.tomarTurno({ dir: dir2, max: 2, esperaMaxMs: 2500 }); } catch (e) { libre = e.code; }
-    ok(libre === 'SIN_TURNO' && fs.readFileSync(path.join(dir2, 'slot-1.txt'), 'utf8') === libreVivo,
-      'texto libre con el PID vivo y reciente: no se reclama aunque el archivo tenga minutos', libre);
+    try { await T.tomarTurno({ dir: dir2, esperaMaxMs: 2500 }); } catch (e) { libre = e.code; }
+    ok(libre === 'SIN_TURNO' && fs.readFileSync(path.join(dir2, 'slot-1.txt'), 'utf8') === recienteMuerto
+      && fs.readFileSync(path.join(dir2, 'slot-2.txt'), 'utf8') === manualMuerto,
+      'escritos a mano y recientes (texto libre o clave: valor) con el PID muerto: no se reclaman', libre);
     c.liberar();
   },
 

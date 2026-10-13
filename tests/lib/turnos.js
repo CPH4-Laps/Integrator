@@ -2,7 +2,8 @@
 // Turnos de prueba (#396): semáforo entre procesos para que como mucho haya 3 n8n de prueba a la vez en la máquina.
 // Cada turno es un candado C:\Code\Davi\turnos-prueba\slot-<n>.txt con el agente, el PID y la hora. Se toma creando
 // el archivo de forma atómica (archivo temporal + link, que falla si ya existe) y se libera borrándolo solo si sigue
-// siendo nuestro. Un candado de más de 45 minutos o con el PID muerto se puede reclamar (bajo un mutex corto).
+// siendo nuestro. Un candado de más de 45 minutos o con el PID muerto se puede reclamar (bajo un mutex corto); los
+// escritos a mano, solo por antigüedad.
 // Uso como biblioteca: const t = await tomarTurno({ agente }); try { ... } finally { t.liberar(); }
 // Uso como envoltorio: node tests/lib/turnos.js ejecutar [--agente <nombre>] -- <comando> [args...]
 //                      node tests/lib/turnos.js estado
@@ -56,10 +57,13 @@ function leer(archivo) {
   return c;
 }
 // Huérfano: PID muerto o más viejo que caducaMs. Sin PID legible solo cuenta la antigüedad (hora o, si no, el archivo).
+// Los candados escritos a mano (sin ficha) suelen llevar el PID de una consola de paso que ya terminó mientras la prueba
+// sigue: en esos, el PID no cuenta y solo caducan por antigüedad.
 function motivoHuerfano(c, caducaMs, ahora = Date.now()) {
   if (!c) return null;
   const desde = Number.isNaN(c.horaMs) ? c.mtime : c.horaMs;
   const viejo = ahora - desde > caducaMs;
+  if (!c.ficha) return viejo ? `mas de ${Math.round(caducaMs / 60000)} min (candado escrito a mano)` : null;
   if (!Number.isInteger(c.pid) || c.pid <= 0) return viejo ? `mas de ${Math.round(caducaMs / 60000)} min (sin PID legible)` : null;
   if (!pidVivo(c.pid)) return 'pid muerto';
   return viejo ? `mas de ${Math.round(caducaMs / 60000)} min` : null;
