@@ -23,7 +23,7 @@ Ejemplo: `evidencias/31/20261012-0930-01-volumen-montado.png`.
 ## Formato
 
 - **PNG** para capturas (≤ 500 KB por archivo; recorta a la zona relevante).
-- **TXT** (UTF-8) para salidas de consola completas o largas. El PNG es la evidencia visual; el `.txt` permite buscar y comparar.
+- **TXT** (UTF-8 sin BOM) para salidas de consola completas o largas. El PNG es la evidencia visual; el `.txt` permite buscar y comparar. No guardes la salida con `> archivo` ni la captures en una variable en PowerShell 5.1: queda en UTF-16 o con los acentos rotos (`├│` en vez de `ó`). Usa `scripts/qa/evidencia.ps1` o `Start-Process -RedirectStandardOutput`. `node scripts/validate-workflows.js` lo comprueba.
 - Nada de ZIP, binarios de fixtures ni muestras de malware. **El EICAR nunca se guarda aquí** (ni en ningún disco de Windows).
 
 ## Cómo generarlas: `scripts/qa/evidencia.ps1`

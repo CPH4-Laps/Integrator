@@ -1,9 +1,9 @@
-Postgres ef├¡mero postgres:17-alpine (mailhub-prueba-mig-390be9ee, --network none) con sql/init.sql
+Postgres efímero postgres:17-alpine (mailhub-prueba-mig-390be9ee, --network none) con sql/init.sql
 Datos fake antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
 
 ## Mecanismo de migraciones (scripts/migrate.ps1)
 ok    -List muestra 001-adjuntos pendiente
-ok    una migraci├│n que falla corta la ejecuci├│n
+ok    una migración que falla corta la ejecución
 ok    y se deshace entera: ni mail.prueba_rota ni fila en mail.schema_migrations
 ok    rechaza nombres que no siguen NNN-slug.sql
       > Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika
@@ -18,15 +18,15 @@ ok    aplica 001-adjuntos sobre una base con datos fake
 ok    copia de seguridad previa (scripts/backup.ps1, SQL UTF-8): mailhub-20261012-155831-antes-de-001-adjuntos.sql (30221 bytes)
 ok    sin perder filas: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
 ok    objetos creados: mail.attachments, mail.attachments_safe(bigint), mail.batch_runs, mail.claim_attachments(text,text,integer), mail.finish_attachment(jsonb), mail.register_attachments(jsonb), mail.schema_migrations, mail.try_lease(text,integer)
-ok    segunda ejecuci├│n: no reaplica nada
-ok    mail.schema_migrations tiene una fila por migraci├│n (001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika) y no se hizo otra copia
+ok    segunda ejecución: no reaplica nada
+ok    mail.schema_migrations tiene una fila por migración (001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika) y no se hizo otra copia
 ok    -List muestra 001-adjuntos aplicada
 
 ## Registro de adjuntos (mail_app)
-ok    registra un PDF pending y un p├¡xel skipped
+ok    registra un PDF pending y un píxel skipped
 ok    registrar otra vez el mismo correo no duplica (idempotente)
 ok    un adjunto blocked genera una alerta
-ok    texto de la alerta: extensi├│n enga├▒osa
+ok    texto de la alerta: extensión engañosa
 ok    y el forward pendiente de ese correo pasa a error
 ok    registrar un adjunto como clean falla
 ok    storage_path con ".." falla
@@ -35,13 +35,13 @@ ok    correo inexistente falla
 
 ## Transiciones (criterio 3) y antivirus (criterio 7)
 ok    claim_attachments('pending','scanning') reserva el PDF
-ok    finish_attachment scanning -> extracted falla con ┬½transici├│n no permitida┬╗
+ok    finish_attachment scanning -> extracted falla con «transición no permitida»
 ok    finish_attachment infected guarda la firma y la fecha de escaneo
 ok    hay una alerta 'antivirus'
 ok    el forward pendiente pasa a error con 'bloqueado por antivirus'
-ok    las dem├ís acciones del correo no cambian
+ok    las demás acciones del correo no cambian
 ok    infected -> clean por finish_attachment falla
-ok    infected -> clean con UPDATE directo tambi├®n falla (trigger)
+ok    infected -> clean con UPDATE directo también falla (trigger)
 ok    blocked -> pending con UPDATE directo falla (trigger)
 ok    claim_attachments('pending','clean') falla
 
@@ -54,7 +54,7 @@ ok    claim_attachments('clean','extracting')
 ok    attachments_safe: correo sin adjuntos -> true
 ok    attachments_safe: imagen inline sin veredicto (has_attachments = false) -> false
 ok    attachments_safe: con un adjunto infected -> false
-ok    attachments_safe: con un adjunto a├║n en scanning -> false
+ok    attachments_safe: con un adjunto aún en scanning -> false
 ok    attachments_safe: has_attachments sin adjuntos registrados -> false
 ok    attachments_safe: todos clean/extracted -> true
 ok    attachments_safe: correo inexistente -> false
@@ -62,21 +62,21 @@ ok    attachments_safe: correo inexistente -> false
 ## try_lease (criterio 4)
 ok    secuencial: la primera llamada gana y la segunda no
 ok    minutos fuera de rango falla
-ok    dos llamadas simult├íneas (lease nuevo): f en 3261 ms, t en 1706 ms
-ok    dos llamadas simult├íneas (lease vencido): t en 1766 ms, f en 3250 ms
+ok    dos llamadas simultáneas (lease nuevo): f en 3261 ms, t en 1706 ms
+ok    dos llamadas simultáneas (lease vencido): t en 1766 ms, f en 3250 ms
 
 ## Permisos (criterio 6)
 ok    mail_reader no lee storage_path
 ok    mail_reader no lee extracted_text
 ok    mail_reader no puede SELECT *
-ok    mail_reader s├¡ lee los metadatos (7 adjuntos)
+ok    mail_reader sí lee los metadatos (7 adjuntos)
 ok    mail_reader no lee mail.batch_runs
 ok    mail_reader no ejecuta finish_attachment
 ok    mail_app no lee mail.schema_migrations
-ok    PUBLIC no puede ejecutar ninguna funci├│n nueva (001 y 004)
+ok    PUBLIC no puede ejecutar ninguna función nueva (001 y 004)
 ok    mail_reader no lee mail.av_service
 
-## Regresi├│n de lo existente
+## Regresión de lo existente
 ok    claim_actions sigue igual (solo el mark_read; los forward bloqueados no salen)
 ok    search_emails (mail_reader) sigue funcionando
 
@@ -85,9 +85,9 @@ ok    restore.ps1 sin errores
 ok    la base vuelve a como estaba antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones, sin mail.attachments ni migraciones registradas
 ok    y se puede volver a migrar
 
-## Instalaci├│n nueva (volumen vac├¡o, como bootstrap.ps1 tras init.sql)
-ok    aplica 001-adjuntos sin copia de seguridad (bandeja vac├¡a)
+## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)
+ok    aplica 001-adjuntos sin copia de seguridad (bandeja vacía)
 ok    quedan registradas en mail.schema_migrations
-ok    sin contenedores ni vol├║menes de la prueba (2 contenedores y 2 vol├║menes an├│nimos borrados)
+ok    sin contenedores ni volúmenes de la prueba (2 contenedores y 2 volúmenes anónimos borrados)
 
 Resultado: ok

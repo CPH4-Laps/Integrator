@@ -17,7 +17,7 @@ ok    mail.check_av_signatures (la funcion que llama 09) crea la alerta antiviru
 ok    la alerta tiene email_id NULL
 
 Resultado de alertas_recientes como mail_reader:
-      {"rule":"antivirus_firmas_desactualizadas","email_id":null,"account":null,"message":"Firmas del antivirus con m├ís de 3 d├¡as (ClamAV fake 1.0): revisa freshclam"}
+      {"rule":"antivirus_firmas_desactualizadas","email_id":null,"account":null,"message":"Firmas del antivirus con más de 3 días (ClamAV fake 1.0): revisa freshclam"}
       {"rule":"facturas","email_id":2,"account":"fake.outlook@example.test","message":"Factura de proveedor.example.test (Outlook)"}
       {"rule":"facturas","email_id":1,"account":"fake.gmail@example.test","message":"Factura de proveedor.example.test"}
 

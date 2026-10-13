@@ -1,4 +1,4 @@
-Contenedor ef├¡mero docker.n8n.io/n8nio/n8n:2.42.6 (mailhub-prueba-eicar-63852a6b, --network none) con el volumen de prueba mailhub-prueba-eicar-63852a6b en /home/node/.n8n-files
+Contenedor efímero docker.n8n.io/n8nio/n8n:2.42.6 (mailhub-prueba-eicar-63852a6b, --network none) con el volumen de prueba mailhub-prueba-eicar-63852a6b en /home/node/.n8n-files
       Defender antes: antivirus activo, tiempo real activo, 0 detecciones en el historial
 
 ## Guardia sobre el repo (criterio 1)
@@ -8,7 +8,7 @@ ok    guardia-eicar.js sobre el repo: ok    sin la firma EICAR en 676 archivos
 ## Fuera de un contenedor
 ok    eicar.js se niega a ejecutarse en Windows y no crea nada
 
-## Generaci├│n en el volumen (criterio 2)
+## Generación en el volumen (criterio 2)
 ok    eicar.ps1 rechaza el destino /tmp/fuera
 ok    eicar.ps1 rechaza el destino /home/node/.n8n-files/../fuera
 ok    eicar.ps1 rechaza el destino /home/node/.n8n/fixtures
@@ -29,20 +29,20 @@ ok    ni en %TEMP% ni en el repo hay eicar.com, eicar.zip ni carpetas mailhub-ei
 ## Guardia con archivos de prueba dentro del contenedor (criterio 4)
 ok    directorio de prueba con un archivo limpio y una copia de eicar.js (solo fragmentos)
 ok    sin la firma completa la guardia pasa: ok    sin la firma EICAR en 2 archivos
-ok    se a├▒aden la firma en claro y en base64 en las tres alineaciones
-      > ERROR claro.txt: contiene la firma EICAR completa (en claro). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragmentos en t...
-      > ERROR sub/base64-0.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragme...
-      > ERROR sub/base64-1.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragme...
-      > ERROR sub/base64-2.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondr├¡a el archivo en cuarentena. Comp├│n la firma por fragme...
-ok    la guardia falla y se├▒ala los cuatro archivos
-ok    con un mensaje claro de c├│mo corregirlo
+ok    se añaden la firma en claro y en base64 en las tres alineaciones
+      > ERROR claro.txt: contiene la firma EICAR completa (en claro). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragmentos en t...
+      > ERROR sub/base64-0.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragme...
+      > ERROR sub/base64-1.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragme...
+      > ERROR sub/base64-2.json: contiene la firma EICAR completa (en base64). Microsoft Defender pondría el archivo en cuarentena. Compón la firma por fragme...
+ok    la guardia falla y señala los cuatro archivos
+ok    con un mensaje claro de cómo corregirlo
 ok    se borran los archivos de prueba de la guardia del contenedor
 
 ## Limpieza
 ok    contenedor mailhub-prueba-eicar-63852a6b eliminado
 ok    volumen mailhub-prueba-eicar-63852a6b eliminado
 ok    sin restos en Windows
-      Defender despu├®s: 0 detecciones en el historial (0 con "eicar" o "mailhub" en la ruta)
+      Defender después: 0 detecciones en el historial (0 con "eicar" o "mailhub" en la ruta)
 ok    Defender activo y sin detecciones nuevas durante la prueba
 
 Resultado: ok
