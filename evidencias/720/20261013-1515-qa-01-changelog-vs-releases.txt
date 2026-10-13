@@ -1,0 +1,73 @@
+QA del PR #722 (Closes #720), head 163e00e, base develop 2fd7caa.
+CHANGELOG.md del head comparado con las notas de las releases v0.1.0 a v0.14.1
+(gh api repos/CPH4-Laps/Integrator/releases) y con CHANGELOG.md de 6c3464d (develop al desplegar v0.14.1).
+- Issues: bullets "- [#N](.../issues/N)"; PR sin issue: bullets "- [#N](.../pull/N)"; evidencias: línea "PR de evidencias de QA:".
+- 0.12.0 a 0.14.1: cada línea de "Desplegado" (sin el prefijo "Copia previa: ") debe aparecer literal en la release.
+- Secciones anteriores: se comparan quitando solo la línea de evidencias y la frase del cifrado con age.
+
+== Etiquetas ==
+v0.13.0 -> 9ac7d08
+v0.14.0 -> b5515a0
+v0.14.1 -> 6c3464d
+v0.13.0 ancestro de v0.14.0: sí
+v0.14.0 ancestro de v0.14.1: sí
+v0.14.1 ancestro de origin/develop: sí
+Release Latest (api releases/latest): v0.14.1
+Commits en origin/develop después de 6c3464d (v0.14.1):
+2fd7caa 2026-10-13T15:06:11-05:00 test(qa): evidencias de la tercera ronda de QA del PR #683 (#677, #715) (#723)
+024c885 2026-10-13T15:05:19-05:00 feat(reglas): fase A de reglas de correo, solo etiquetar (#677) (#683)
+Commit head del PR: 163e00e 2026-10-13T15:04:45-05:00
+
+== Por versión: CHANGELOG (head) vs release ==
+v0.1.0: issues 0/0; PR sin issue []; evidencias QA [] -> OK
+v0.2.0: issues 20/20; PR sin issue [149]; evidencias QA [] -> OK
+v0.3.0: issues 8/8; PR sin issue []; evidencias QA [] -> OK
+v0.4.0: issues 4/4; PR sin issue []; evidencias QA [] -> OK
+v0.5.0: issues 4/4; PR sin issue []; evidencias QA [] -> OK
+v0.6.0: issues 5/5; PR sin issue []; evidencias QA [] -> OK
+v0.7.0: issues 1/1; PR sin issue []; evidencias QA [] -> OK
+v0.8.0: issues 4/4; PR sin issue []; evidencias QA [] -> OK
+v0.9.0: issues 12/12; PR sin issue [412]; evidencias QA [362,392,404,432,455] -> OK
+v0.9.1: issues 6/6; PR sin issue []; evidencias QA [466,467,493,494,498] -> OK
+v0.10.0: issues 3/3; PR sin issue []; evidencias QA [499,501] -> OK
+v0.11.0: issues 24/24; PR sin issue [332,517]; evidencias QA [513,525,526,532,552,557,558,560,562,568,577,589,595,598,619,624,633,639,645,648] -> OK
+v0.12.0: issues 6/6; PR sin issue [531]; evidencias QA [] -> OK
+   Desplegado: 4/4 líneas literales en la release; resumen igual; nota age changelog=true release=true
+v0.13.0: issues 12/12; PR sin issue [495]; evidencias QA [671,681,689,690,692,698,701] -> OK
+   Desplegado: 5/5 líneas literales en la release; resumen igual; nota age changelog=true release=true
+v0.14.0: issues 6/6; PR sin issue []; evidencias QA [708,710,711,713,716,717,719] -> OK
+   Desplegado: 7/7 líneas literales en la release; resumen igual; nota age changelog=true release=true
+v0.14.1: issues 1/1; PR sin issue []; evidencias QA [] -> OK
+   Desplegado: 4/4 líneas literales en la release; resumen igual; nota age changelog=true release=true
+Discrepancias: 0
+#649 en "Aplicado" de v0.14.0: release=true changelog=true
+
+== Secciones anteriores (0.1.0–0.13.0) vs 6c3464d, quitando la línea "PR de evidencias de QA" y la frase de age ==
+0.13.0: sin otros cambios [añade línea de evidencias, nota age]
+0.12.0: sin otros cambios [nota age]
+0.11.0: sin otros cambios [añade línea de evidencias]
+0.10.0: sin otros cambios [añade línea de evidencias]
+0.9.1: sin otros cambios [añade línea de evidencias]
+0.9.0: sin otros cambios [añade línea de evidencias]
+0.8.0: sin otros cambios
+0.7.0: sin otros cambios
+0.6.0: sin otros cambios
+0.5.0: sin otros cambios
+0.4.0: sin otros cambios
+0.3.0: sin otros cambios
+0.2.0: sin otros cambios
+0.1.0: sin otros cambios
+Secciones con otros cambios: 0
+
+== Menciones a Cursor/agentes ==
+CHANGELOG.md: 1
+  47: - [#700](https://github.com/CPH4-Laps/Integrator/issues/700) CHANGELOG sin los PR sin issue de las releases y rol de agente en flujo-de-ramas (QA de #695) (PR [
+VERSION: 0
+
+VERSION = 0.14.1
+[Sin publicar]: Lo fusionado en `develop` después de `v0.14.1` y aún no desplegado en el stack real. Nada todavía.
+Enlaces:
+  [Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.1...HEAD
+  [0.14.1]: https://github.com/CPH4-Laps/Integrator/compare/v0.14.0...v0.14.1
+  [0.14.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...v0.14.0
+  [0.13.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...v0.13.0
