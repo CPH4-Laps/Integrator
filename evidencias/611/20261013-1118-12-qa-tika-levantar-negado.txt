@@ -1,0 +1,4 @@
+PS> .\tests\tika\probar-servicio.ps1 -Levantar   (exit 1, con ENTORNO-UNICO-ACTIVO.txt)
+FALLO    -Levantar no se permite con el entorno de pruebas unico activo (C:\Code\Davi\turnos-prueba\ENTORNO-UNICO-ACTIVO.txt): solo puede haber un Tika. Ejecuta la prueba sin -Levantar.
+
+Resultado: 1 fallos
