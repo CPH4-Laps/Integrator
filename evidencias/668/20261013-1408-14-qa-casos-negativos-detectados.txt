@@ -1,7 +1,7 @@
 # Evidencia issue #668 paso 14
 # Comando: QA PR 696 paso 14
-# Fecha: 2026-10-13 14:05:21 -05:00
-# Rama: HEAD  Commit: f8c1be9
+# Fecha: 2026-10-13 14:08:46 -05:00
+# Rama: HEAD  Commit: 8892e67 (con cambios sin commitear)
 # Secretos y correos fuera de example.* enmascarados.
 
 QA #696 (commit f8c1be9). Casos negativos introducidos TEMPORALMENTE en el worktree (sin commitear, revertidos despues):
@@ -21,36 +21,36 @@ Semgrep sin red (--network none) termino con codigo 0 en 40 s
 Semgrep: 6 ERROR (bloquea), 5 WARNING (avisa), 0 INFO; 11 descartados con motivo en .semgrep/excepciones.json.
 ERROR   mailhub.credencial-en-codigo
         scripts/qa-negativo-696.js:3
-        Credencial escrita en el c├│digo (apiKey). L├®ela de la credencial de n8n, de una variable de entorno o de un secreto de Actions. Si es un valor fake de prueba, usa un valor que lo diga (fake, prueba, example.test) o m├í...
+        Credencial escrita en el código (apiKey). Léela de la credencial de n8n, de una variable de entorno o de un secreto de Actions. Si es un valor fake de prueba, usa un valor que lo diga (fake, prueba, example.test) o má...
 ERROR   mailhub.sql-concatenado
         scripts/qa-negativo-696.js:5
-        SQL armado con concatenaci├│n o con una plantilla con ${...}. Si el valor viene del correo, de un item de n8n o de un argumento, permite inyecci├│n SQL. Usa par├ímetros: marcadores posicionales con queryReplacement en el...
+        SQL armado con concatenación o con una plantilla con ${...}. Si el valor viene del correo, de un item de n8n o de un argumento, permite inyección SQL. Usa parámetros: marcadores posicionales con queryReplacement en el...
 ERROR   mailhub.sql-concatenado
         scripts/qa-negativo-696.js:8
-        SQL armado con concatenaci├│n o con una plantilla con ${...}. Si el valor viene del correo, de un item de n8n o de un argumento, permite inyecci├│n SQL. Usa par├ímetros: marcadores posicionales con queryReplacement en el...
+        SQL armado con concatenación o con una plantilla con ${...}. Si el valor viene del correo, de un item de n8n o de un argumento, permite inyección SQL. Usa parámetros: marcadores posicionales con queryReplacement en el...
 ERROR   mailhub.credencial-en-codigo
         scripts/qa-negativo-696.js:9
-        Credencial escrita en el c├│digo (apiKey). L├®ela de la credencial de n8n, de una variable de entorno o de un secreto de Actions. Si es un valor fake de prueba, usa un valor que lo diga (fake, prueba, example.test) o m├í...
+        Credencial escrita en el código (apiKey). Léela de la credencial de n8n, de una variable de entorno o de un secreto de Actions. Si es un valor fake de prueba, usa un valor que lo diga (fake, prueba, example.test) o má...
 ERROR   mailhub.credencial-en-powershell
         scripts/qa-negativo-696.ps1:4
-        Credencial escrita en un script de PowerShell. L├®ela del .env (que no se versiona) o p├¡dela con Read-Host -AsSecureString; nunca en el script.
+        Credencial escrita en un script de PowerShell. Léela del .env (que no se versiona) o pídela con Read-Host -AsSecureString; nunca en el script.
 ERROR   mailhub.sql-concatenado
-        workflows/06-asistente-local-ollama.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 1 del c├│digo
-        SQL armado con concatenaci├│n o con una plantilla con ${...}. Si el valor viene del correo, de un item de n8n o de un argumento, permite inyecci├│n SQL. Usa par├ímetros: marcadores posicionales con queryReplacement en el...
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 1 del código
+        SQL armado con concatenación o con una plantilla con ${...}. Si el valor viene del correo, de un item de n8n o de un argumento, permite inyección SQL. Usa parámetros: marcadores posicionales con queryReplacement en el...
 WARNING mailhub.ps-invoke-expression
         scripts/qa-negativo-696.ps1:3
-        Invoke-Expression (iex) o [scriptblock]::Create ejecutan como c├│digo un texto armado en tiempo de ejecuci├│n. Si el texto puede traer datos de un correo, de un archivo o de la red, es inyecci├│n de c├│digo. Llama al coma...
+        Invoke-Expression (iex) o [scriptblock]::Create ejecutan como código un texto armado en tiempo de ejecución. Si el texto puede traer datos de un correo, de un archivo o de la red, es inyección de código. Llama al coma...
 WARNING mailhub.prompt-correo-sin-envoltura
-        workflows/06-asistente-local-ollama.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 7 del c├│digo
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 7 del código
         Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
 WARNING mailhub.prompt-correo-sin-envoltura
-        workflows/06-asistente-local-ollama.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 8 del c├│digo
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 8 del código
         Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us...
 WARNING mailhub.prompt-correo-sin-envoltura
-        workflows/07-asistente-gemini.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 6 del c├│digo
+        workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 6 del código
         Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
 WARNING mailhub.prompt-correo-sin-envoltura
-        workflows/07-asistente-gemini.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 7 del c├│digo
+        workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 7 del código
         Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us...
 Aviso: 4 archivos con partes sin analizar (ver errors en semgrep.json).
 EXIT=1
