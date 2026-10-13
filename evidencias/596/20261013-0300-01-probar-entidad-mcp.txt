@@ -1,0 +1,94 @@
+# #596: verificacion sobre develop 1f48811, donde la linea 57 de tests/sql/probar-entidad-mcp.js ya inserta las cuentas fake con kind 'personal' (entro con #406, commit a66c309)
+# Entorno compartido mailhub-pruebas (bases t_* propias, borradas al terminar), turno con scripts/turno-prueba.ps1, datos fake example.test.
+
+## Turno
+turno: slot-2.txt tras 0.0 s
+develop 1f48811
+### node tests/sql/probar-entidad-mcp.js
+exit=0
+### comprobacion de kind sin DEFAULT
+exit=0
+turno: slot-2.txt liberado (51.0 s)
+
+
+## Criterio 1: node tests/sql/probar-entidad-mcp.js
+base t_entidad_mcp_0bf32093 (roles t_entidad_mcp_0bf32093_app, t_entidad_mcp_0bf32093_reader, t_entidad_mcp_0bf32093_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-5889bf84, con sql/init.sql y 30000 correos fake del spike #90
+
+## Migración 015 con scripts/migrate.ps1
+ok    aplica 015-consultas-entidad junto con las anteriores
+ok    segunda ejecución: no reaplica nada
+
+## Permisos y seguridad de la función
+ok    mail.entity_info es STABLE y SECURITY INVOKER (lee con los permisos de mail_reader)
+ok    solo mail_reader la ejecuta (ni mail_app ni PUBLIC)
+ok    la función no lee body_text, snippet, cita, raw ni raw_output
+ok    índice trigram entities_clave_trgm_idx para nombres parecidos y referencias por valor
+
+## Datos fake y derivación (mail.derive_entities por lotes de 5000)
+      carga: 30054 correos, 30055 extracciones en 5328 ms
+      derivación: 6 lotes en 23115 ms; 25117 entidades, 98937 menciones, 209382 aristas
+ok    no quedan correos pendientes de derivar
+
+## Criterio: montos por mes de un proveedor, por el extraction_id de la mención
+ok    encuentra «Proveedor Ficticio S.A.S.» con 49 correos (24 facturas, 24 recordatorios y la cadena): {"tipo":"organizacion","es_hub":false,"nombre":"Proveedor Ficticio S.A.S.","correos":49}
+ok    24 meses (2024-11 a 2026-10), uno por factura, con 1 000 000 + 10 000·m COP: 2026-10=1230000, 2026-09=1220000, 2026-08=1210000...
+ok    suma 26 760 000 COP (sin el 5 de la extracción reprocesada ni el 999 999 999 de la rejected): 26760000
+ok    cada mes cuenta 1 correo con monto (los recordatorios no tienen monto)
+
+## Criterio: variantes del nombre
+ok    «PROVEEDOR FICTICIO SAS» resuelve a la misma entidad y los mismos montos
+ok    «proveedor ficticio s.a.s» resuelve a la misma entidad y los mismos montos
+ok    «  Proveedor   Fíctício, S.A.S. » resuelve a la misma entidad y los mismos montos
+ok    la referencia «FE-PF-5» se encuentra por su valor (factura y recordatorio)
+ok    un remitente se encuentra por su dirección (sin distinguir mayúsculas) con sus 24 facturas; la rejected no cuenta
+ok    el filtro tipo se respeta: «Contadora Ficticia» no es una organización
+ok    sin coincidencia exacta sugiere nombres parecidos: ["Proveedor Ficticio S.A.S.","cartera@proveedor-ficticio.example.test","facturacion@proveedor-ficticio.example.test","contabilidad@proveedor-ficticio.example.test"]
+
+## Criterio: relaciones a 2 saltos, como mucho 25, sin atravesar entidades muy frecuentes
+ok    25 relacionadas de 30 posibles (28 directas y 2 a 2 saltos): 25
+ok    Contadora Ficticia a 1 salto
+ok    Cliente Ficticio Ltda. y el remitente de la contadora a 2 saltos (a través de la contadora)
+ok    Transportes Aislados S.A. (3 saltos) no aparece
+ok    Intrusa Ficticia (solo en una extracción rejected) no aparece
+ok    las directas van primero, con la persona y los remitentes antes que los 24 números de factura: ["cartera@proveedor-ficticio.example.test","facturacion@proveedor-ficticio.example.test","Contadora Ficticia","contabilidad@proveedor-ficticio.example.test","FE-PF-0"]
+ok    «Empresa Fake 00001 S.A.S.» es hub: 1715 correos > umbral 291 (max(200, 1 %))
+ok    el hub devuelve 25 relacionadas (máximo 25)
+ok    Aislada → hub → Lejana: el hub sale a 1 salto pero no se atraviesa (Lejana no aparece): ["EMPRESA FAKE 00001 SAS/1","uno@aislada-ficticia.example.test/1"]
+
+## Criterio: sin datos del cuerpo y con aviso de datos no confiables
+ok    ninguna respuesta contiene el cuerpo, el extracto ni las citas (marcas ausentes)
+ok    los correos solo traen id, cuenta, remitente, asunto, fecha y categoría (limit 5 → 5): {"id":10000123,"fecha":"2026-10-15T15:00:00+00:00","asunto":"Recordatorio FE-PF-23","cuenta":"fake.gmail@example.test","categoria":"pago_o_cobro","remitente":"cartera@proveedor-ficticio.example.test"}
+ok    cada respuesta trae el aviso de datos no confiables
+
+## Límites de entrada
+ok    nombre vacío: error
+ok    nombre de 101 caracteres: error
+ok    nombre que no es texto: error
+ok    sin nombre: error
+ok    p que no es un objeto: error
+ok    tipo inválido: error
+ok    limit 1000 se acota a 30 correos
+ok    limit negativo se acota a 1
+ok    limit no numérico usa 10
+ok    tipo vacío (el valor por defecto del nodo) busca en todos
+ok    un nombre con SQL se trata como dato: no encuentra nada y mail.emails sigue ahí
+ok    «%» no actúa como comodín de LIKE
+
+## Herramienta MCP «entidad» del workflow 05
+ok    nodo postgresTool «entidad» con la credencial de solo lectura (mail_reader)
+ok    conectado al MCP Server como herramienta
+ok    las instrucciones del servidor MCP mencionan entidad
+ok    el parámetro que arma n8n: {"nombre":"Proveedor Ficticio S.A.S.","tipo":"","limit":5}
+ok    la consulta del nodo con $1 (\bind, como hace n8n) devuelve lo mismo que la función
+ok      y tampoco contiene datos del cuerpo
+
+## Rendimiento (EXPLAIN ANALYZE con mail_reader, tras calentar caché; objetivo < 500 ms)
+ok    proveedor («Proveedor Ficticio S.A.S.», encontrada: true): 73.5 ms
+ok    entidad media («EMPRESA FAKE 00043 SAS», encontrada: true): 74.7 ms
+ok    hub («Empresa Fake 00001 S.A.S.», encontrada: true): 123.4 ms
+ok    referencia («FE-PF-5», encontrada: true): 129.4 ms
+ok    remitente («facturacion@proveedor-ficticio.example.test», encontrada: true): 83.3 ms
+ok    sin coincidencia («Proveedr Ficticio», encontrada: false): 66.8 ms
+ok    sin restos de la prueba (compartido): ni contenedor, ni volúmenes, ni base, ni roles
+
+Resultado: ok
