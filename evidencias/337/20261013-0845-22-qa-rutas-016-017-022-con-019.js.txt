@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// QA de #337 (PR #531), caso propio de QA: con la 019 aplicada en el orden real del stack (001-013, 015-018, 021, 022
+// y despues 019), las funciones reales que pasan por finish_attachment (ahora SECURITY DEFINER de mail_av) o que tocan
+// adjuntos siguen funcionando como mail_app: finish_ocr (016/017), finish_vision (017), claim_ocr y claim_vision,
+// y la retencion de la 011/022 (expired_attachment_files y attachment_file_purged). Datos fake example.test.
+// Uso: scripts\turno-prueba.ps1 -- node tests/sql/qa-337-rutas-016-017-022.js
+'use strict';
+const E = require('../lib/entorno-compartido');
+
+const ORDEN = ['001', '002', '003', '004', '005', '006', '007', '008', '009', '010', '011', '012', '013', '015', '016', '017', '018', '021', '022', '019'];
+const CUENTA = 'qa.rutas337@example.test';
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? `\n      ${String(d).trim()}` : ''}`); };
+const lit = (v) => `$j$${typeof v === 'string' ? v : JSON.stringify(v)}$j$`;
+const sha = (n) => n.toString(16).padStart(64, '0');
+
+(async () => {
+  let db = null;
+  try {
+    db = await E.crearBase('qa337-rutas', { migraciones: ORDEN, log: (x) => console.log(`      ${x}`) });
+    const orden = await db.valor("SELECT string_agg(left(version, 3), ',' ORDER BY applied_at, version) FROM mail.schema_migrations;");
+    ok(/,021,022,019$/.test(orden), `orden real: ${orden}`);
+    const app = (q) => db.sql(q, 'mail_app');
+    await db.valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal');`);
+    const email = Number(await db.valor(`SELECT email_id FROM mail.upsert_email(${lit({ provider: 'gmail', account: CUENTA, message_id: 'qa-rutas-1',
+      subject: 'Factura fake', from_addr: 'envios@proveedor.example.test', has_attachments: true, received_at: new Date().toISOString() })}::jsonb);`, 'mail_app'));
+    const adj = (i, extra = {}) => ({ part_index: i, filename: `fake-${i}.png`, declared_mime: 'image/png', detected_mime: 'image/png',
+      size_bytes: 5000 + i, sha256: sha(100 + i), storage_path: `${sha(100 + i)}.bin`, ...extra });
+    await db.valor(`SELECT mail.register_attachments(${lit({ email_id: email, attachments: [0, 1, 2, 3, 4, 5].map((i) => adj(i)) })}::jsonb);`, 'mail_app');
+    const id = async (i) => Number(await db.valor(`SELECT id FROM mail.attachments WHERE email_id = ${email} AND part_index = ${i};`));
+    const ids = []; for (let i = 0; i < 6; i++) ids.push(await id(i));
+    // Estado de partida con veredicto (superusuario, como datos de prueba): en OCR o en vision.
+    const r0 = await db.sql(`UPDATE mail.attachments SET status = 'scanning' WHERE email_id = ${email};
+UPDATE mail.attachments SET status = 'clean', av_engine = 'ClamAV fake', av_scanned_at = now() WHERE email_id = ${email};
+UPDATE mail.attachments SET status = 'extracting', status_reason = 'ocr_en_curso' WHERE id IN (${ids[0]}, ${ids[1]}, ${ids[2]});
+UPDATE mail.attachments SET status = 'extracting', status_reason = 'vision_en_curso' WHERE id IN (${ids[3]}, ${ids[4]});
+UPDATE mail.attachments SET is_inline = true, width_px = 100, height_px = 80 WHERE id = ${ids[2]};`);
+    ok(r0.ok, 'adjuntos fake preparados (3 en OCR, 2 en vision, 1 clean)', r0.err);
+    const st = async (x) => db.valor(`SELECT status || '/' || coalesce(status_reason, '-') || '/' || mail.attachment_forwardable(status, av_scanned_at) FROM mail.attachments WHERE id = ${x};`);
+
+    let r = await app(`SELECT mail.finish_ocr(${lit({ id: ids[0], status: 'extracted', extraction_method: 'glm_ocr', extracted_text: 'texto fake del OCR', pages: 1 })}::jsonb);`);
+    ok(r.ok && (await st(ids[0])) === 'extracted/-/true', `finish_ocr extracted (via finish_attachment de mail_av) como mail_app: ${await st(ids[0])}`, r.err);
+    r = await app(`SELECT mail.finish_ocr(${lit({ id: ids[1], status: 'vision' })}::jsonb);`);
+    ok(r.ok && (await st(ids[1])) === 'clean/pending_vision/true', `finish_ocr vision -> clean/pending_vision: ${await st(ids[1])}`, r.err);
+    r = await app(`SELECT mail.finish_ocr(${lit({ id: ids[2], status: 'vision' })}::jsonb);`);
+    ok(r.ok && (await st(ids[2])) === 'skipped/ocr_sin_texto/true', `finish_ocr vision de una inline pequena -> skipped/ocr_sin_texto (finish_attachment): ${await st(ids[2])}`, r.err);
+    r = await app(`SELECT mail.finish_vision(${lit({ id: ids[3], status: 'extracted', extraction_method: 'vlm', extracted_text: 'descripcion fake' })}::jsonb);`);
+    ok(r.ok && (await st(ids[3])) === 'extracted/-/true', `finish_vision extracted (finish_attachment) como mail_app: ${await st(ids[3])}`, r.err);
+    r = await app(`SELECT mail.finish_vision(${lit({ id: ids[4], status: 'error', reason: 'vision_fallida', error: 'fallo fake' })}::jsonb);`);
+    ok(r.ok && /^error\/vision_fallida\//.test(await st(ids[4])), `finish_vision error (finish_attachment) como mail_app: ${await st(ids[4])}`, r.err);
+    r = await app('SELECT count(*) FROM mail.claim_ocr();');
+    ok(r.ok, `claim_ocr() como mail_app sin error (${r.out})`, r.err);
+    r = await app('SELECT count(*) FROM mail.claim_vision();');
+    ok(r.ok, `claim_vision() como mail_app sin error (${r.out}; reserva el pending_vision)`, r.err);
+    r = await app('SELECT count(*) FROM mail.expired_attachment_files();');
+    ok(r.ok, `expired_attachment_files() (022) como mail_app sin error (${r.out})`, r.err);
+    r = await app(`SELECT mail.attachment_file_purged(${lit({ storage_path: `${sha(105)}.bin`, ids: [ids[5]] })}::jsonb);`);
+    const purgado = await db.valor(`SELECT (storage_path IS NULL) || '/' || (binary_purged_at IS NOT NULL) FROM mail.attachments WHERE id = ${ids[5]};`);
+    ok(r.ok && r.out === '1' && purgado === 'true/true', `attachment_file_purged (retencion) como mail_app vacia storage_path: ${r.out} ${purgado}`, r.err);
+    const avisos = await db.valor("SELECT count(*) FROM mail.notifications WHERE rule = 'antivirus';");
+    ok(avisos === '0', `ninguna alerta antivirus espuria en estas rutas (${avisos})`);
+  } catch (e) {
+    fallos++;
+    console.log(`FALLO ${e.stack || e.message}`);
+  } finally {
+    if (db) {
+      const n = await E.borrarBase(db).catch((e) => { fallos++; console.log(`FALLO borrar: ${e.message}`); return null; });
+      if (n) console.log(`      base ${n} borrada con sus roles`);
+    }
+    console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();

@@ -1,0 +1,86 @@
+# QA de #337 hallazgo 3 (PR #531), commit evaluado f519e1b (rama fix/337-guardia-adjuntos-clean, contiene develop salvo 3 commits de evidencias de QA). Entorno compartido mailhub-pruebas con turno, solo datos fake example.test, stack real no tocado.
+# Comando: .\scripts\turno-prueba.ps1 -- node tests\sql\probar-veredicto-337.js (migraciones en orden numerico)
+
+powershell : turno: slot-1.txt tras 0.0 s
+En C:\Users\hilde\AppData\Local\Temp\ps-script-33674746-e992-4b74-b223-d63e4015235a.ps1: 94 Carácter: 90
++ ... EMP\qa531"; powershell -NoProfile -ExecutionPolicy Bypass -File $tp - ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+      base t_veredicto_337_ffeceb27 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 9.6 s
+      base t_veredicto_337_antes_9a84f4d7 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 19 migraciones en 8.3 s
+ok    base t_veredicto_337_ffeceb27 con init.sql y 20 migraciones (001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 017, 018, 019, 021, 022), 019 registrada
+
+## Rol mail_av, funciones y trigger
+ok    mail_av sin login ni superusuario; no es miembro de mail_app ni de mail_reader, ni ellos de mail_av (false false false false false false)
+ok    mail.finish_attachment(jsonb): SECURITY DEFINER de mail_av, search_path fijo; la ejecuta mail_app y no mail_reader (true mail_av search_path=mail, pg_temp true false)
+ok    mail.reuse_clean_scan(bigint): SECURITY DEFINER de mail_av, search_path fijo; la ejecuta mail_app y no mail_reader (true mail_av search_path=mail, pg_temp true false)
+ok    tablas de mail con permisos de mail_av: actions:S/U, attachments:S/U, notifications:I
+ok    columnas que lee mail_av por los triggers de la 009 (sin cuerpo, asunto ni remitente): accounts.address,accounts.kind,accounts.provider,emails.account,emails.id,emails.provider,notifications.message,notifications.rule
+ok    funciones M365 que ejecuta mail_av: alert_m365_forward:true,cancel_m365_forwards:false,m365_forward_reason:true
+ok    attachments_guard salta con INSERT y con UPDATE de av_engine,av_scanned_at,av_signature,email_id,part_index,sha256,size_bytes,status,storage_path
+
+## mail_app no puede dejar un adjunto apto para reenviar a mano (hallazgo 3)
+ok    pending -> scanning a mano sigue permitido (no da aptitud; es lo que hace claim_attachments)
+ok    scanning -> clean sin veredicto (el caso de la issue): ERROR:  transición scanning -> clean no permitida sin veredicto del antivirus (adjunto 1): usa mail.finish_scan o mail.reuse_clean_scan
+ok    scanning -> clean anotando a mano motor y fecha: ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 1: usa mail.finish_scan o mail.reuse_clean_scan
+ok    pending -> skipped con av_scanned_at (apto desde la 007): ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 2: usa mail.finish_scan o mail.reuse_clean_scan
+ok    pending -> extracting: ERROR:  transición pending -> extracting no permitida sin veredicto del antivirus (adjunto 2): usa mail.finish_scan o mail.reuse_clean_scan
+ok    pending -> extracted: ERROR:  transición pending -> extracted no permitida sin veredicto del antivirus (adjunto 2): usa mail.finish_scan o mail.reuse_clean_scan
+ok    rellenar av_scanned_at de una inline filtrada sin escanear: ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 3: usa mail.finish_scan o mail.reuse_clean_scan
+ok    inline filtrada pending -> skipped con av_scanned_at: ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 3: usa mail.finish_scan o mail.reuse_clean_scan
+ok    INSERT de un adjunto skipped con av_scanned_at: ERROR:  un adjunto nuevo no puede traer veredicto del antivirus (av_scanned_at, av_engine, av_signature)
+ok    INSERT de un adjunto con av_engine: ERROR:  un adjunto nuevo no puede traer veredicto del antivirus (av_scanned_at, av_engine, av_signature)
+ok    el correo sigue sin poder reenviarse: attachments_safe false y claim_actions no reclama su forward (false 0)
+
+## El flujo real de 08, 09 y 10 sigue funcionando (consultas de los workflows, como mail_app)
+ok    09 "Reservar adjuntos": reserva los 5 adjuntos pending (1, 2, 3, 4, 7)
+ok    09 "Cerrar adjunto" clean: clean con motor y fecha del veredicto ({"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/27800/Fake","av_signature":null,"veredicto":true,"storage_path":"0000000000000000000000000000000000000000000000000000000000000001.bin","sha256":"0000000000000000000000000000000000000000000000000000000000000001","attempts":1,"apto":true})
+ok    09 "Cerrar adjunto" infected: firma, alerta antivirus y forward del correo bloqueado (error 99 bloqueado por antivirus)
+ok    09 inline filtrada limpia: skipped con su motivo y veredicto ({"status":"skipped","status_reason":"tracking_pixel","av_engine":"ClamAV 1.5.4/27800/Fake","av_signature":null,"veredicto":true,"storage_path":"0000000000000000000000000000000000000000000000000000000000000003.bin","sha256":"0000000000000000000000000000000000000000000000000000000000000003","attempts":1,"apto":true})
+ok    09 deferred: vuelve a pending sin gastar el intento ({"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"veredicto":false,"storage_path":"0000000000000000000000000000000000000000000000000000000000000004.bin","sha256":"0000000000000000000000000000000000000000000000000000000000000004","attempts":0,"apto":false})
+ok    09 "Reutilizar veredicto": el mismo PDF en otro correo queda clean dedupe_24h con el veredicto copiado ({"status":"clean","status_reason":"dedupe_24h","av_engine":"ClamAV 1.5.4/27800/Fake","av_signature":null,"veredicto":true,"storage_path":"0000000000000000000000000000000000000000000000000000000000000001.bin","sha256":"0000000000000000000000000000000000000000000000000000000000000001","attempts":1,"apto":true})
+ok    09 "Por neutralizar" y attachment_neutralized: vacían el binario del infectado y de la inline filtrada (2, 3)
+ok    10 "Reservar adjuntos": clean -> extracting (1, 7)
+ok    10 "Cerrar adjunto": extracted y deferred (extracting -> clean) como antes
+ok    10 "Reutilizar texto": el segundo PDF copia el texto (extracted dedupe_sha256)
+ok    claim_actions reclama solo el forward del correo limpio 2, no el del infectado 1 (reclamados: 2)
+
+## mail_app no puede cambiar a qué binario apunta un veredicto
+ok    cambiar storage_path de un adjunto limpio a otro archivo: ERROR:  no se puede cambiar el correo, la parte, el sha256, el tamaño ni la ruta del binario del adjunto 7 (la ruta solo puede vaciarse)
+ok    cambiar el sha256 de un adjunto limpio: ERROR:  no se puede cambiar el correo, la parte, el sha256, el tamaño ni la ruta del binario del adjunto 7 (la ruta solo puede vaciarse)
+ok    mover un adjunto limpio a otro correo: ERROR:  no se puede cambiar el correo, la parte, el sha256, el tamaño ni la ruta del binario del adjunto 7 (la ruta solo puede vaciarse)
+ok    cambiar el tamaño de un adjunto limpio: ERROR:  no se puede cambiar el correo, la parte, el sha256, el tamaño ni la ruta del binario del adjunto 7 (la ruta solo puede vaciarse)
+ok    vaciar storage_path sigue permitido (retención de binarios, #376)
+
+## Transiciones de los PR abiertos de OCR, visión y retención (#502, #511, #376), como mail_app
+ok    clean pending_ocr -> extracting ocr_en_curso (claim del OCR): permitido
+ok    extracting -> clean pending_ocr (OCR aplazado): permitido
+ok    clean -> skipped limite_vision (visión, #511): permitido
+ok    clean -> extracting -> error ocr_fallido: permitido
+ok      el skipped por límite de visión conserva el veredicto y sigue apto ({"status":"skipped","status_reason":"limite_vision","av_engine":"ClamAV 1.5.4/27800/Fake","av_signature":null,"veredicto":true,"storage_path":"000000000000000000000000000000000000000000000000000000000000000a.bin","sha256":"000000000000000000000000000000000000000000000000000000000000000a","attempts":2,"apto":true})
+ok    error -> clean a mano: ERROR:  transición error -> clean no permitida sin veredicto del antivirus (adjunto 9)
+
+## 09 cierra infected y unscannable con un forward pendiente (triggers de la política M365, 009)
+ok    cuenta personal, unscannable: cierra con veredicto, alerta antivirus y forward bloqueado (error 99 bloqueado por antivirus)
+ok    cuenta m365, infected: cierra con firma, alerta antivirus, forward cerrado por la política M365 y su alerta (error 99 bloqueado: política M365 (el correo de cuentas m365 nunca se reenvía))
+ok    09 "Por neutralizar" incluye el infectado de m365 (11)
+
+## El superusuario (migraciones y restauraciones) y mail_reader
+ok    el superusuario sí puede fijar un veredicto (migraciones, datos de prueba, restauraciones)
+ok    mail_reader no ejecuta finish_attachment: ERROR:  permission denied for function finish_attachment
+
+## Reproducción del hallazgo en una base sin la 019
+ok    sin la 019, mail_app dejaba el correo apto para reenviar sin antivirus (scanning -> clean y skipped con av_scanned_at): attachments_safe t
+
+## La 019 se puede volver a ejecutar
+ok    segunda ejecución sin errores, con un solo trigger
+ok    sin el aviso de adjuntos aptos sin veredicto: todos los de la prueba lo tienen
+ok    con un adjunto apto sin veredicto (puesto por el superusuario, como un cambio a mano antiguo), la migración avisa y no lo toca: NOTICE:  019: 1 adjuntos aptos para reenviar sin av_scanned_at (posible cambio a mano anterior a la 019): revisalos
+      base t_veredicto_337_ffeceb27 borrada con sus roles
+      base t_veredicto_337_antes_9a84f4d7 borrada con sus roles
+
+Resultado: ok (53.9 s)
+turno: slot-1.txt liberado (54.3 s)
+EXIT=0

@@ -1,0 +1,17 @@
+# QA de #337 hallazgo 3 (PR #531), commit evaluado f519e1b (rama fix/337-guardia-adjuntos-clean, contiene develop salvo 3 commits de evidencias de QA). Entorno compartido mailhub-pruebas con turno, solo datos fake example.test, stack real no tocado.
+# Comprobaciones estaticas
+
+node scripts/validate-workflows.js -> codigo 0 (sin EICAR en el repo, evidencias UTF-8 sin BOM, solo dominios .test)
+git diff origin/develop...HEAD: 0 coincidencias de AIza|sk-|-----BEGIN|client_secret|N8N_ENCRYPTION_KEY; ningun archivo de .cursor/ ni .env
+Alcance: sql/migrations/019-veredicto-antivirus-protegido.sql (nueva), tests/sql/probar-veredicto-337.js (nueva),
+  tests/av/probar-09.js (+2 -1: scanning -> clean directo ahora rechazado), evidencias/337/*. Ningun workflow cambia.
+Numeracion: develop tiene 001-013, 015-018, 021 y 022; ningun otro PR abierto usa la 019.
+Workflows: ninguno escribe av_scanned_at/av_engine/av_signature ni pone clean/skipped a mano (la unica coincidencia,
+  09 "Por neutralizar", es un SELECT); 10, 13 y 14 usan mailhubPgApp0001 y llaman a finish_ocr/finish_vision/
+  finish_attachment/claim_*/expired_attachment_files/attachment_file_purged, cubiertos por 22-qa-rutas.
+019 en el orden real del stack: migrate.ps1 -List la muestra pendiente entre 018 y 021; migrate.ps1 la aplica (codigo 0);
+  orden registrado ...018,021,022,019; finish_attachment y reuse_clean_scan quedan SECURITY DEFINER de mail_av;
+  claim_actions (021) y expired_attachment_files (022) no cambian de dueno ni de modo.
+Bloqueante anterior (EICAR en scanning con forward pendiente): resuelto. probar-09 113 ok / 0 fallos; probar-91 32 ok / 0
+  fallos (EICAR infected, sin binario, 1 alerta, reenvio error 99 bloqueado por antivirus); en orden real, "cuenta personal,
+  unscannable" y "cuenta m365, infected" con forward pendiente cierran con veredicto, alerta y forward bloqueado.
