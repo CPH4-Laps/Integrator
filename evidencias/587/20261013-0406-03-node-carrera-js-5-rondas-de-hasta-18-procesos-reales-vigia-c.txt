@@ -1,0 +1,57 @@
+# Evidencia issue #587 paso 03
+# Comando: QA #597: carreras entre procesos (nuevo + anterior)
+# Fecha: 2026-10-13 04:06:17 -05:00
+# Rama: qa/587-evidencias-597  Commit: 359bade
+# Secretos y correos fuera de example.* enmascarados.
+
+
+## max-turnos.txt con 4 y memoria holgada (6 GiB, mínimo 2): 12 nuevos y 6 anteriores
+ok    12 procesos nuevos y 6 anteriores a la vez: todos consiguen turno y lo liberan: 18 registros, 0 errores
+ok    nunca hay más de 4 candados a la vez (vigía cada 5 ms): pico 4
+ok    ningún slot lo tienen dos procesos a la vez: 0 solapes
+ok    el turnos.js anterior nunca usa un slot extra: 0
+      usos por slot: {"slot-2.txt":6,"slot-3.txt":4,"slot-1.txt":6,"slot-4.txt":2}; pico de candados vistos por los hijos: 4
+ok    al terminar no quedan candados, temporales ni lápidas: nada
+ok    con holgura se usa el turno 4: 2
+
+## max-turnos.txt con 4 y poca memoria (1 GiB, mínimo 2): 8 nuevos y 4 anteriores
+ok    8 procesos nuevos y 4 anteriores a la vez: todos consiguen turno y lo liberan: 12 registros, 0 errores
+ok    nunca hay más de 3 candados a la vez (vigía cada 5 ms): pico 3
+ok    ningún slot lo tienen dos procesos a la vez: 0 solapes
+ok    el turnos.js anterior nunca usa un slot extra: 0
+      usos por slot: {"slot-2.txt":5,"slot-3.txt":3,"slot-1.txt":4}; pico de candados vistos por los hijos: 3
+ok    al terminar no quedan candados, temporales ni lápidas: nada
+ok    sin holgura nadie usa el turno 4: 0
+
+## sin max-turnos.txt: 8 nuevos y 4 anteriores
+ok    8 procesos nuevos y 4 anteriores a la vez: todos consiguen turno y lo liberan: 12 registros, 0 errores
+ok    nunca hay más de 3 candados a la vez (vigía cada 5 ms): pico 3
+ok    ningún slot lo tienen dos procesos a la vez: 0 solapes
+ok    el turnos.js anterior nunca usa un slot extra: 0
+      usos por slot: {"slot-1.txt":5,"slot-3.txt":3,"slot-2.txt":4}; pico de candados vistos por los hijos: 3
+ok    al terminar no quedan candados, temporales ni lápidas: nada
+
+## huérfano (pid muerto) en slot-4 y 10 nuevos con holgura compitiendo por reclamarlo
+ok    10 procesos nuevos y 0 anteriores a la vez: todos consiguen turno y lo liberan: 10 registros, 0 errores
+ok    nunca hay más de 4 candados a la vez (vigía cada 5 ms): pico 4
+ok    ningún slot lo tienen dos procesos a la vez: 0 solapes
+ok    el turnos.js anterior nunca usa un slot extra: 0
+      usos por slot: {"slot-2.txt":3,"slot-1.txt":3,"slot-3.txt":2,"slot-4.txt":2}; pico de candados vistos por los hijos: 4
+ok    al terminar no quedan candados, temporales ni lápidas: nada
+ok    solo un proceso reclama el huérfano: 1
+
+## max-turnos.txt con 5: dos extra con holgura, 12 nuevos y 4 anteriores
+ok    12 procesos nuevos y 4 anteriores a la vez: todos consiguen turno y lo liberan: 16 registros, 0 errores
+ok    nunca hay más de 5 candados a la vez (vigía cada 5 ms): pico 5
+ok    ningún slot lo tienen dos procesos a la vez: 0 solapes
+ok    el turnos.js anterior nunca usa un slot extra: 0
+      usos por slot: {"slot-1.txt":5,"slot-2.txt":5,"slot-3.txt":3,"slot-4.txt":2,"slot-5.txt":1}; pico de candados vistos por los hijos: 5
+ok    al terminar no quedan candados, temporales ni lápidas: nada
+
+## Formato de max-turnos.txt escrito a mano en Windows
+INFO  UTF-16LE con BOM (lo que escribe "Out-File" o "> archivo" en PowerShell 5.1): max 3, holgura 3
+INFO  UTF-8 con BOM (Set-Content -Encoding UTF8 en PS 5.1): max 4
+INFO  ASCII/ANSI (Set-Content sin -Encoding en PS 5.1): max 4
+INFO  "holgura_gib: 2,5" (coma decimal): holgura 2
+
+Resultado: ok (22.6 s)

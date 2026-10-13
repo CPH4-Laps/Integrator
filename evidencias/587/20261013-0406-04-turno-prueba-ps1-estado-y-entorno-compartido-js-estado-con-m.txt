@@ -1,0 +1,32 @@
+# Evidencia issue #587 paso 04
+# Comando: QA #597: criterio 1, estado sin y con max-turnos.txt temporal
+# Fecha: 2026-10-13 04:06:22 -05:00
+# Rama: qa/587-evidencias-597  Commit: 359bade
+# Secretos y correos fuera de example.* enmascarados.
+
+$env:MAILHUB_TURNOS_DIR = <carpeta temporal en %TEMP%> (no se toca C:\Code\Davi\turnos-prueba)
+
+## 1) sin max-turnos.txt ni MAILHUB_TURNOS_MAX
+> .\scripts\turno-prueba.ps1 -Estado
+slot-1.txt: libre
+slot-2.txt: libre
+slot-3.txt: libre
+> node tests/lib/entorno-compartido.js estado   (lineas de turnos)
+slot-1.txt: libre
+slot-2.txt: libre
+slot-3.txt: libre
+
+## 2) max-turnos.txt temporal con "4" y "holgura_gib: 3" (medicion real, solo lectura)
+> .\scripts\turno-prueba.ps1 -Estado
+slot-1.txt: libre
+slot-2.txt: libre
+slot-3.txt: libre
+slot-4.txt: libre (extra: con 3 GiB libres)
+turnos extra disponibles: 9.6 GiB libres
+> node tests/lib/entorno-compartido.js estado   (lineas de turnos)
+slot-1.txt: libre
+slot-2.txt: libre
+slot-3.txt: libre
+slot-4.txt: libre (extra, solo con memoria libre)
+
+max-turnos.txt real (C:\Code\Davi\turnos-prueba): existe = False

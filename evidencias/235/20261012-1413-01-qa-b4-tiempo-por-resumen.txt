@@ -1,0 +1,41 @@
+# Evidencia issue #235 paso 01
+# Comando: CP-222-02: B4 (40 correos) x2 en modo suave
+# Fecha: 2026-10-12 14:13:04 -05:00
+# Rama: qa/222-evidencias  Commit: 517238f
+# Secretos y correos fuera de example.* enmascarados.
+
+> node scripts/medir-resumen-06.js --variantes actual --bandejas B4 --repeticiones 2   (PR #252 @ 517238f, modo suave)
+Más la repetición de B4 de la tanda QA-R1 (CP-222-01): 3 repeticiones de B4 en total.
+total_s = suma de las 3 llamadas por cuenta sin las pausas del modo suave; reloj_s incluye las pausas.
+
+GPU (gpu-estado.ps1, umbral 5,5 GiB / 85 C; lock c:\Code\Davi\ollama-en-uso.txt por tanda):
+[antes QA-R2 medir B4 x2] GPU 14:03:53 vram=4021 MiB (3.93 GiB) de 6141 MiB temp=64 C potencia=2.48 W uso=10 % limites=0x0000000000000001
+[durante QA-R2 medir B4 x2] MAXIMO vram=4034 MiB (3.94 GiB) temp=69 C (51 lecturas cada 3 s)
+[despues QA-R2 medir B4 x2] GPU 14:06:28 vram=4033 MiB (3.94 GiB) de 6141 MiB temp=66 C potencia=2.61 W uso=5 % limites=0x0000000000000001
+
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"variante":"actual","rep":1,"bandeja":"B4","correos":40,"citados":39,"cobertura_sin_publicidad":"29/30","con_cuenta":39,"cuenta_ok":39,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"95 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":416,"tokens_llamadas":"416 383 384","cortadas":0,"salida_tokens":1183,"total_s":39.7,"reloj_s":51.8,"tok_s":31.1,"errores_cuenta":"-","errores_seccion":"F10→urgente P05→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":2,"bandeja":"B4","correos":40,"citados":39,"cobertura_sin_publicidad":"29/30","con_cuenta":39,"cuenta_ok":39,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"92 %","citado_fuera":3,"degradados":0,"llamadas":3,"max_tokens_llamada":448,"tokens_llamadas":"448 381 409","cortadas":0,"salida_tokens":1238,"total_s":41.3,"reloj_s":98.4,"tok_s":31,"errores_cuenta":"-","errores_seccion":"P09→informativo F10→urgente P05→informativo"}
+== Por bandeja
+┌─────────┬──────────┬─────┬─────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┬──────────┬────────────────────┬─────────────────┬──────────┬───────────────┬─────────┬─────────┬───────┬────────────────┬───────────────────────────────────────────────┐
+│ (index) │ variante │ rep │ bandeja │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │ llamadas │ max_tokens_llamada │ tokens_llamadas │ cortadas │ salida_tokens │ total_s │ reloj_s │ tok_s │ errores_cuenta │ errores_seccion                               │
+├─────────┼──────────┼─────┼─────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┼──────────┼────────────────────┼─────────────────┼──────────┼───────────────┼─────────┼─────────┼───────┼────────────────┼───────────────────────────────────────────────┤
+│ 0       │ 'actual' │ 1   │ 'B4'    │ 40      │ 39      │ '29/30'                  │ 39         │ 39        │ '100 %'          │ '100 %'          │ '95 %'            │ 2            │ 0          │ 3        │ 416                │ '416 383 384'   │ 0        │ 1183          │ 39.7    │ 51.8    │ 31.1  │ '-'            │ 'F10→urgente P05→informativo'                 │
+│ 1       │ 'actual' │ 2   │ 'B4'    │ 40      │ 39      │ '29/30'                  │ 39         │ 39        │ '100 %'          │ '100 %'          │ '92 %'            │ 3            │ 0          │ 3        │ 448                │ '448 381 409'   │ 0        │ 1238          │ 41.3    │ 98.4    │ 31    │ '-'            │ 'P09→informativo F10→urgente P05→informativo' │
+└─────────┴──────────┴─────┴─────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┴──────────┴────────────────────┴─────────────────┴──────────┴───────────────┴─────────┴─────────┴───────┴────────────────┴───────────────────────────────────────────────┘
+== Total por variante
+┌─────────┬──────────┬──────────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┐
+│ (index) │ variante │ repeticiones │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │
+├─────────┼──────────┼──────────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┤
+│ 0       │ 'actual' │ 2            │ 80      │ 78      │ '58/60'                  │ 78         │ 78        │ '100 %'          │ '100 %'          │ '94 %'            │ 5            │ 0          │
+└─────────┴──────────┴──────────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┘
+== Tokens de salida por llamada
+┌─────────┬──────────┬─────────────┬──────────┬─────┬─────┬─────┬─────┬──────────┬─────────┐
+│ (index) │ variante │ num_predict │ llamadas │ p50 │ p95 │ p99 │ max │ cortadas │ errores │
+├─────────┼──────────┼─────────────┼──────────┼─────┼─────┼─────┼─────┼──────────┼─────────┤
+│ 0       │ 'actual' │ 1900        │ 6        │ 384 │ 448 │ 448 │ 448 │ 0        │ 0       │
+└─────────┴──────────┴─────────────┴──────────┴─────┴─────┴─────┴─────┴──────────┴─────────┘
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":6,"p50":384,"p95":448,"p99":448,"max":448,"cortadas":0,"errores":0}]
+RESUMEN [{"variante":"actual","repeticiones":2,"correos":80,"citados":78,"cobertura_sin_publicidad":"58/60","con_cuenta":78,"cuenta_ok":78,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"94 %","citado_fuera":5,"degradados":0}]

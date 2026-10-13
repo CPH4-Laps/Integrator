@@ -1,0 +1,69 @@
+# Evidencia issue #337 paso 25
+# Comando: QA #531: casos propios de la 019 (flujo real, saltos, permisos, restauracion)
+# Fecha: 2026-10-13 02:29:48 -05:00
+# Rama: qa/337-evidencias-531  Commit: d0c21b6
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA531_FORWARD_DESPUES=1 turno-prueba.ps1 -Agente qa-mailhub-531 -- node %TEMP%\qa531\qa531-extra.js <worktree> (script en el paso 26) sobre la fusión local develop c1a0ac2 + #531 d0c21b6 (merge fe06592), entorno compartido mailhub-pruebas con turno. Con QA531_FORWARD_DESPUES=1 los forward se crean después de cerrar infected/unscannable para esquivar el bloqueo del paso 23 y probar el resto.
+
+node.exe : turno: slot-1.txt tras 0.0 s
+En <repo>\Integrator-qa-531\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+      base t_qa531_5ccffc57 creada con init.sql y 16 migraciones en 6.3 s
+ok    base t_qa531_5ccffc57: init.sql + 16 migraciones (001, 002, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 018, 019)
+ok    la 019 se aplica la última, después de la 011 (#376), la 016 (#502) y la 018
+
+## 1. Permisos, dueños y miembros
+ok    mail.finish_attachment(jsonb): EXECUTE solo para mail_app (y su dueño mail_av); ni PUBLIC, ni mail_reader, ni mail_ai ({mail_av=X/mail_av,mail_app=X/mail_av})
+ok    mail.reuse_clean_scan(bigint): EXECUTE solo para mail_app (y su dueño mail_av); ni PUBLIC, ni mail_reader, ni mail_ai ({mail_av=X/mail_av,mail_app=X/mail_av})
+ok    mail_av no tiene miembros: nadie puede hacer SET ROLE mail_av (0)
+ok    las demás funciones de adjuntos siguen INVOKER (no heredan los permisos de mail_av): attachment_file_purged:false:prueba, attachment_neutralized:false:prueba, claim_attachments:false:prueba, claim_extraction:false:prueba, claim_ocr:false:prueba, expired_attachment_files:false:prueba, finish_extraction:false:prueba, finish_ocr:false:prueba, finish_scan:false:prueba, register_attachments:false:prueba, reuse_extraction:false:prueba
+INFO  funciones SECURITY DEFINER de mail tras la 019: mail.request_draft(jsonb)@mail_app, mail.apply_ai_result(jsonb)@mail_app, mail.finish_attachment(jsonb)@mail_av, mail.derive_entities(integer)@prueba, mail.reuse_clean_scan(bigint)@mail_av
+ok    todas las SECURITY DEFINER de mail fijan search_path = mail, pg_temp (0 sin fijar)
+ok    mail_app no tiene DELETE ni TRUNCATE en mail.attachments (no puede borrar el adjunto infectado de un correo)
+INFO  triggers en attachments, actions y notifications (corren como mail_av dentro de las funciones): [correo-oculto], [correo-oculto], [correo-oculto]
+
+## 2. Flujo real 08 -> 09 -> 10 (Tika) -> OCR (016) -> retención (011), como mail_app con las consultas de los workflows
+ok    09 Reservar adjuntos: 6 pending -> scanning
+ok    09 Cerrar adjunto (finish_scan -> finish_attachment DEFINER): 5 clean y 1 unscannable
+ok    10 Reservar adjuntos (claim_extraction): 5 clean -> extracting
+ok    10 Cerrar adjunto (finish_extraction): extracted, clean/pending_ocr (escaneo) y deferred (extracting -> clean) permitidos
+ok    OCR Reservar escaneos (claim_ocr): clean/pending_ocr -> extracting/ocr_en_curso (2, 3, 4)
+ok    OCR Cerrar OCR (finish_ocr): extracted, deferred y clean vuelven a la cola como antes (clean/pending_ocr, clean/pending_ocr)
+ok    OCR skipped imagen_ilegible (finish_ocr -> finish_attachment): permitido y sigue apto (tiene veredicto)
+ok    claim_ocr cierra como error/ocr_fallido el OCR atascado que agotó los intentos (error/ocr_fallido)
+ok    error -> extracting a mano (ganaría aptitud): ERROR:  transición error -> extracting no permitida sin veredicto del antivirus (adjunto 4): usa mail.finish_scan o mail.reuse_clean_scan
+ok    09 Reutilizar veredicto (reuse_clean_scan DEFINER): el mismo PDF en otro correo copia el veredicto
+ok    10 Reutilizar texto (reuse_extraction): extracting -> extracted permitido
+ok    14 Buscar binarios vencidos (011): 00000000…=[1,7], 00000000…=[6]
+ok    14 Anotar neutralizado (attachment_file_purged, INVOKER como mail_app): storage_path NULL y binary_purged_at en el archivo compartido y en el unscannable; el estado no cambia
+ok    volver a poner una ruta en un adjunto ya vaciado: ERROR:  no se puede cambiar el correo, la parte, el sha256, el tamaño ni la ruta del binario del adjunto 1 (la ruta solo puede vaciarse)
+
+## 3. Intentos de salto que no cubre la prueba del PR (como mail_app)
+ok    finish_attachment clean sobre un adjunto pending: ERROR:  transición pending -> clean no permitida (adjunto 8)
+ok    finish_ocr extracted sobre un adjunto pending: ERROR:  transición pending -> extracted no permitida (adjunto 8)
+ok    cambiar el sha256 de un adjunto en scanning al de un PDF limpio para que reuse_clean_scan copie su veredicto: ERROR:  no se puede cambiar el correo, la parte, el sha256, el tamaño ni la ruta del binario del adjunto 9 (la ruta solo puede vaciarse)
+ok      y reuse_clean_scan no encuentra veredicto que copiar: sigue en scanning
+ok    DELETE del adjunto infectado para que el correo parezca limpio: ERROR:  permission denied for table attachments
+ok    refrescar av_scanned_at de un adjunto limpio (alargaría la ventana de 24 h del dedupe): ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 8: usa mail.finish_scan o mail.reuse_clean_scan
+ok    borrar la firma de un infectado: ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 10: usa mail.finish_scan o mail.reuse_clean_scan
+ok    aunque mail_app vuelva a poner el forward en pending, claim_actions no lo reclama: el infectado sigue sin aptitud (0)
+ok    SET ROLE mail_av: ERROR:  permission denied to set role "mail_av"
+ok    ALTER FUNCTION finish_attachment SECURITY INVOKER: ERROR:  must be owner of function mail.finish_attachment
+ok    CREATE OR REPLACE de reuse_clean_scan: ERROR:  permission denied for schema mail
+INFO  riesgo residual declarado en el PR: un mail_app comprometido aún puede cerrar con finish_scan un adjunto en scanning con un veredicto inventado (permitido)
+
+## 4. Copia y restauración como backup.ps1 (pg_dump -Fp -E UTF8) y restore.ps1 (psql -1 ON_ERROR_STOP)
+ok    pg_dump de t_qa531_5ccffc57: 144 KiB, con OWNER TO mail_av y SECURITY DEFINER
+ok    restauración en t_qa531rest_94aa88c0 en una sola transacción, sin errores
+ok    tras restaurar: dueño mail_av, SECURITY DEFINER y el trigger (finish_attachment:true:mail_av,reuse_clean_scan:true:mail_av | 1)
+ok    en la base restaurada (SET ROLE mail_app): scanning -> clean a mano rechazado (ERROR:  transición scanning -> clean no permitida sin veredicto del antivirus (adjunto 12): usa mail.finish_scan o mail.reuse_clean_scan) y finish_scan clean sigue funcionando (clean true)
+      base t_qa531_5ccffc57 borrada
+      base t_qa531rest_94aa88c0 borrada
+
+Resultado: ok (27.0 s)
+turno: slot-1.txt liberado (27.1 s)
