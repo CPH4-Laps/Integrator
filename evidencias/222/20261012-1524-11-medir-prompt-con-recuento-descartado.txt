@@ -1,0 +1,257 @@
+# Evidencia issue #222 paso 11
+# Comando: medir-resumen-06.js --variantes actual --repeticiones 3 --mostrar B4 (intento 3, descartado)
+# Fecha: 2026-10-12 15:24:31 -05:00
+# Rama: feat/222-resumen-por-cuenta  Commit: 5b6ab11 (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"variante":"actual","rep":1,"bandeja":"B1","correos":12,"citados":12,"cobertura_sin_publicidad":"9/9","con_cuenta":12,"cuenta_ok":12,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"83 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":307,"tokens_llamadas":"280 307 209","cortadas":0,"salida_tokens":796,"total_s":28.3,"reloj_s":40.4,"tok_s":30.8,"errores_cuenta":"-","errores_seccion":"P03→informativo P01→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":1,"bandeja":"B2","correos":20,"citados":20,"cobertura_sin_publicidad":"15/15","con_cuenta":20,"cuenta_ok":20,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"95 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":389,"tokens_llamadas":"342 389 319","cortadas":0,"salida_tokens":1050,"total_s":37.4,"reloj_s":94.4,"tok_s":30.7,"errores_cuenta":"-","errores_seccion":"I02→urgente"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":1,"bandeja":"B3","correos":30,"citados":30,"cobertura_sin_publicidad":"23/23","con_cuenta":30,"cuenta_ok":30,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"87 %","citado_fuera":4,"degradados":1,"llamadas":3,"max_tokens_llamada":482,"tokens_llamadas":"482 419 300","cortadas":0,"salida_tokens":1201,"total_s":42.5,"reloj_s":99.5,"tok_s":31,"errores_cuenta":"-","errores_seccion":"F04→urgente P01→informativo U02→publicidad I01→facturas"}
+FILA {"variante":"actual","rep":1,"bandeja":"B4","correos":40,"citados":40,"cobertura_sin_publicidad":"30/30","con_cuenta":40,"cuenta_ok":40,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"93 %","citado_fuera":4,"degradados":0,"llamadas":3,"max_tokens_llamada":599,"tokens_llamadas":"599 412 424","cortadas":0,"salida_tokens":1435,"total_s":51,"reloj_s":69,"tok_s":30.7,"errores_cuenta":"-","errores_seccion":"F02→urgente I07→urgente P01→informativo"}
+-- actual rep 1 B4:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Laura Fake**: Solicita confirmación antes de las 17:00 sobre la propuesta Q4, indicando que es urgente para el comité.
+*   **Inmobiliaria Fake**: Pide indicar una franja horaria hoy para la visita técnica al apartamento programada para mañana.
+*   **Clínica Fake**: Exige responder SÍ antes de mañana para mantener la cita de control del 14/10/2026 a las 09:30.
+
+*fake.m365@example.test*
+*   **Comunidad Fake:** Respuesta sobre configuración de contenedores.
+*   **Carlos Fake:** Contrato pendiente de firma para iniciar el proyecto el lunes.
+*   **Pedro Fake:** Aprobación requerida para la cotización COT-55 antes del viernes.
+
+*fake.outlook@example.test*
+Existen tres correos que requieren acción inmediata por parte del usuario. El primero proviene de **Energía Fake**, solicitando el pago de una factura de septiembre (245.300 COP) con fecha límite 20/10/2026. El segundo, de **Soporte TI Fake**, advierte que la contraseña corporativa vence mañana (12/10/2026) y exige su cambio para evitar pérdida de acceso. Finalmente, el correo de **Colegio Fake** pide confirmación de asistencia a una reunión programada para el jueves 15/10/2026 a las 18:00.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+*   **Acueducto Fake**: Notifica que la factura de agua por 98.450 COP está disponible con pago oportuno hasta el 22/10/2026.
+*   **Pagos Fake**: Confirma el recibido de 150.000 COP a la referencia REF-0042.
+*   **Alertas Tarjeta Fake**: Pregunta si se reconoce una compra de 89.900 COP y advierte sobre bloquear la tarjeta terminada en 0000 si no es reconocida.
+
+*fake.m365@example.test*
+*   **Seguros Fake:** Renovación de póliza de auto por 1.180.000 COP.
+*   **Proveedor Fake SAS:** Factura FAC-001 vencida el 15/10/2026 por 1.234.567,89 COP.
+*   **Cloud Fake Inc.:** Invoicing INV-2026-0042 de 1.250 USD vence el 30/10/2026.
+*   **Telefonía Fake:** Recordatorio de pago del plan móvil por 65.000 COP vencido el 18/10/2026.
+
+*fake.outlook@example.test*
+Se identifican cuatro remitentes relacionados con finanzas y obligaciones económicas. Además de **Energía Fake** y **Banco Fake**, que detallan saldos y fechas de pago para octubre de 2026, también aparecen **Edificio Fake** (cuota de administración de 420.000 COP) y **Banco Digital Fake**. Este último informa sobre una transferencia recibida de 500.000 COP proveniente de una cuenta ficticia.
+
+**3. Informativo**
+
+*fake.gmail@example.test*
+*   **Calendario Fake**: Informa que un asistente aceptó la invitación al comité del miércoles.
+*   **Biblioteca Fake**: Avisa que el libro reservado está disponible para recoger hasta el 18/10/2026.
+*   **Movilidad Fake**: Invita a consultar las restricciones de circulación de la semana en la ciudad.
+*   **Noticias Fake**: Presenta el boletín semanal con las cinco noticias más leídas, ofertas de cursos y eventos del mes.
+*   **Aerolínea Fake**: Indica que el check-in para el vuelo FK123 del 20/10/2026 ya está disponible en línea.
+*   **Envíos Fake**: Informa que el pedido PED-7788 llegará entre el 13 y el 14 de octubre.
+*   **Universidad Fake**: Comunica que el certificado de notas del semestre está listo para descargar.
+
+*fake.m365@example.test*
+*   **Recursos Humanos Fake:** Disponibilidad del desprendible de nómina de septiembre.
+*   **Equipo Proyecto Fake:** Acta de la reunión con acuerdos y responsables.
+*   **Red Social Fake:** 3 notificaciones nuevas sobre reacciones a publicaciones.
+*   **Gimnasio Fake:** Horario especial (8:00-14:00) para el lunes festivo.
+
+*fake.outlook@example.test*
+El correo de **Nube Fake** es el único que se clasifica estrictamente como informativo, notificando la finalización exitosa de una copia de seguridad semanal sin errores. Los demás correos tienen un componente de acción o promoción.
+
+**4. Publicidad y boletines**
+
+*fake.gmail@example.test*
+*   **Remitentes principales**: Tienda Fake, Moda Fake, Viajes Fake, Supermercado Fake.
+*   **Número de correos**: 5 (incluyendo Movilidad Fake en la sección informativa pero con tono promocional similar).
+    *   *Detalle*: Tienda Fake ofrece 40% de descuento y envío gratis; Móvilidad Fake menciona restricciones; Moda Fake presenta nueva colección con envío gratis; Viajes Fake anuncia vuelos desde 199.000 COP; Supermercado Fake muestra ofertas de frutas y verduras.
+
+*fake.m365@example.test*
+*   **Tecnología Fake:** Promoción de portátiles con 30% de descuento este fin de semana.
+
+*fake.outlook@example.test*
+Quatro remitentes principales envían contenido promocional o boletines: **Librería Fake**, que recomienda novedades basadas en compras anteriores; **Restaurante Fake**, ofreciendo un 15% de descuento con el correo físico; **Podcast Fake**, enviando un boletín sobre nuevos episodios de productividad; y **Cine Fake**, anunciando estrenos semanales con una oferta de 2x1.
+--
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":2,"bandeja":"B1","correos":12,"citados":12,"cobertura_sin_publicidad":"9/9","con_cuenta":12,"cuenta_ok":12,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"92 %","citado_fuera":1,"degradados":0,"llamadas":3,"max_tokens_llamada":336,"tokens_llamadas":"254 336 305","cortadas":0,"salida_tokens":895,"total_s":30.8,"reloj_s":87.8,"tok_s":30.5,"errores_cuenta":"-","errores_seccion":"P01→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":2,"bandeja":"B2","correos":20,"citados":20,"cobertura_sin_publicidad":"15/15","con_cuenta":20,"cuenta_ok":20,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"90 %","citado_fuera":3,"degradados":0,"llamadas":3,"max_tokens_llamada":389,"tokens_llamadas":"378 389 320","cortadas":0,"salida_tokens":1087,"total_s":36.8,"reloj_s":93.8,"tok_s":30.8,"errores_cuenta":"-","errores_seccion":"P01→informativo I02→urgente"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":2,"bandeja":"B3","correos":30,"citados":29,"cobertura_sin_publicidad":"22/23","con_cuenta":29,"cuenta_ok":29,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"93 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":501,"tokens_llamadas":"501 408 320","cortadas":0,"salida_tokens":1229,"total_s":41.5,"reloj_s":98.6,"tok_s":30.8,"errores_cuenta":"-","errores_seccion":"P01→informativo I01→facturas"}
+FILA {"variante":"actual","rep":2,"bandeja":"B4","correos":40,"citados":40,"cobertura_sin_publicidad":"30/30","con_cuenta":40,"cuenta_ok":40,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"88 %","citado_fuera":10,"degradados":1,"llamadas":3,"max_tokens_llamada":606,"tokens_llamadas":"606 465 412","cortadas":0,"salida_tokens":1483,"total_s":49.1,"reloj_s":67.1,"tok_s":31.2,"errores_cuenta":"-","errores_seccion":"F02→urgente F05→urgente U06→informativo P01→informativo I02→urgente"}
+-- actual rep 2 B4:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Laura Fake:** Solicita confirmación antes de las 17:00 sobre la propuesta Q4, indicando que es urgente para el comité.
+*   **Inmobiliaria Fake:** Pide indicar una franja horaria hoy para la visita técnica del apartamento programada para mañana.
+*   **Clínica Fake:** Exige responder SÍ antes de mañana para mantener la cita de control del 14/10/2026 a las 09:30.
+
+*fake.m365@example.test*
+*   **Carlos Fake:** Solicita la firma del contrato hoy para iniciar el proyecto el lunes.
+*   **Pedro Fake:** Necesita aprobación de la cotización COT-55 antes del viernes.
+*   **Equipo Proyecto Fake:** Comparte el acta de reunión con acuerdos y responsables de tareas (requiere lectura).
+
+*fake.outlook@example.test*
+Existen tres correos que demandan una acción inmediata. El primero proviene de **Energía Fake**, solicitando el pago de una factura de septiembre por 245.300 COP con fecha límite del 20/10/2026. El segundo, de **Banco Fake**, presenta un saldo de 3.210.000 COP y exige un pago mínimo de 320.000 COP antes del 25/10/2026. Finalmente, el correo de **Soporte TI Fake** advierte que la contraseña corporativa vence mañana (12/10/2026), requiriendo su cambio urgente para evitar pérdida de acceso.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+*   **Acueducto Fake:** Notifica que la factura de agua por 98.450 COP está disponible con pago oportuno hasta el 22/10/2026.
+*   **Pagos Fake:** Confirma el recibido de un pago de 150.000 COP a la referencia REF-0042.
+*   **Alertas Tarjeta Fake:** Pregunta si se reconoce una compra de 89.900 COP y advierte sobre bloquear la tarjeta terminada en 0000 si no es reconocida.
+
+*fake.m365@example.test*
+*   **Seguros Fake:** Notifica renovación de póliza de auto por 1.180.000 COP (vence 30/10/2026).
+*   **Proveedor Fake SAS:** Envía factura FAC-001 por 1.234.567,89 COP con vencimiento al 15/10/2026.
+*   **Cloud Fake Inc.:** Presenta factura INV-2026-0042 de 1.250 USD (vencimiento 30/10/2026).
+*   **Telefonía Fake:** Recordatorio de pago del plan móvil por 65.000 COP (vence 18/10/2026).
+
+*fake.outlook@example.test*
+Además de los anteriores, hay dos correos relacionados con finanzas y cuotas. **Edificio Fake** informa sobre la cuota de administración de octubre (420.000 COP) con vencimiento el 20/10/2026 para obtener un descuento. Por otro lado, **Banco Digital Fake** notifica una transferencia recibida de 500.000 COP proveniente de una cuenta ficticia.
+
+**3. Informativo**
+
+*fake.gmail@example.test*
+*   **Calendario Fake:** Informa que un asistente aceptó la invitación al comité del miércoles.
+*   **Biblioteca Fake:** Avisa que el libro reservado está disponible para recoger hasta el 18/10/2026.
+*   **Movilidad Fake:** Invita a consultar las restricciones de circulación de la semana en la ciudad.
+*   **Noticias Fake:** Presenta el boletín semanal con las cinco noticias más leídas, ofertas de cursos y eventos del mes.
+*   **Aerolínea Fake:** Indica que el check-in para el vuelo FK123 del 20/10/2026 ya está disponible en línea.
+*   **Envíos Fake:** Informa que el pedido PED-7788 está en camino y llegará entre el 13 y el 14 de octubre.
+*   **Universidad Fake:** Notifica que el certificado de notas del semestre está listo para descargar.
+
+*fake.m365@example.test*
+*   **Comunidad Fake:** Respuesta sobre configuración de contenedores en un hilo.
+*   **Recursos Humanos Fake:** Disponibilidad del desprendible de nómina de septiembre.
+*   **Red Social Fake:** Notificación de 3 reacciones nuevas en publicaciones.
+*   **Gimnasio Fake:** Información sobre horario especial (8:00-14:00) para el lunes festivo.
+
+*fake.outlook@example.test*
+Este grupo incluye actualizaciones administrativas y de seguridad no críticas. **Nube Fake** confirma que la copia de seguridad semanal terminó sin errores. Asimismo, **Colegio Fake** solicita confirmación de asistencia para una reunión de padres programada para el jueves 15/10/2026 a las 18:00.
+
+**4. Publicidad y boletines**
+
+*fake.gmail@example.test*
+*   **Remitentes principales:** Tienda Fake, Moda Fake, Viajes Fake, Supermercado Fake.
+*   **Número de correos:** 5 (incluyendo Movilidad Fake en la sección informativa pero con tono promocional similar).
+    *   *Detalle:* Tienda Fake ofrece 40% de descuento y envío gratis; Móvilidad Fake menciona restricciones; Moda Fake presenta nueva colección con envío gratis; Viajes Fake anuncia vuelos desde 199.000 COP; Supermercado Fake muestra ofertas de frutas y verduras.
+
+*fake.m365@example.test*
+*   **Remitentes principales:** Tecnología Fake, Proveedor Fake SAS, Cloud Fake Inc., Red Social Fake, Telefonía Fake, Gimnasio Fake.
+*   **Número total de correos en esta categoría:** 6.
+
+*fake.outlook@example.test*
+Los correos promocionales provienen de **Librería Fake**, **Restaurante Fake**, **Podcast Fake** y **Cine Fake**. Los remitentes principales son Librería Fake, Restaurante Fake, Podcast Fake y Cine Fake.
+--
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":3,"bandeja":"B1","correos":12,"citados":12,"cobertura_sin_publicidad":"9/9","con_cuenta":12,"cuenta_ok":12,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"92 %","citado_fuera":1,"degradados":0,"llamadas":3,"max_tokens_llamada":310,"tokens_llamadas":"309 310 239","cortadas":0,"salida_tokens":858,"total_s":29,"reloj_s":86,"tok_s":31.5,"errores_cuenta":"-","errores_seccion":"P01→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":3,"bandeja":"B2","correos":20,"citados":20,"cobertura_sin_publicidad":"15/15","con_cuenta":20,"cuenta_ok":20,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"90 %","citado_fuera":4,"degradados":0,"llamadas":3,"max_tokens_llamada":389,"tokens_llamadas":"341 389 300","cortadas":0,"salida_tokens":1030,"total_s":34.2,"reloj_s":91.3,"tok_s":31.5,"errores_cuenta":"-","errores_seccion":"P01→informativo I02→urgente"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":3,"bandeja":"B3","correos":30,"citados":30,"cobertura_sin_publicidad":"23/23","con_cuenta":30,"cuenta_ok":30,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"87 %","citado_fuera":4,"degradados":1,"llamadas":3,"max_tokens_llamada":514,"tokens_llamadas":"514 407 298","cortadas":0,"salida_tokens":1219,"total_s":40.4,"reloj_s":97.4,"tok_s":31.3,"errores_cuenta":"-","errores_seccion":"I08→facturas P01→informativo U02→informativo I01→facturas"}
+FILA {"variante":"actual","rep":3,"bandeja":"B4","correos":40,"citados":40,"cobertura_sin_publicidad":"30/30","con_cuenta":40,"cuenta_ok":40,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"88 %","citado_fuera":12,"degradados":0,"llamadas":3,"max_tokens_llamada":599,"tokens_llamadas":"599 486 479","cortadas":0,"salida_tokens":1564,"total_s":52,"reloj_s":70,"tok_s":31.1,"errores_cuenta":"-","errores_seccion":"F02→urgente P01→informativo P08→informativo I02→urgente P09→informativo"}
+-- actual rep 3 B4:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Laura Fake**: Solicita confirmación antes de las 17:00 sobre la propuesta Q4, indicando que es urgente para el comité.
+*   **Inmobiliaria Fake**: Pide indicar una franja horaria hoy para la visita técnica al apartamento programada para mañana.
+*   **Clínica Fake**: Exige responder SÍ antes de mañana para mantener la cita de control del 14/10/2026 a las 09:30.
+
+*fake.m365@example.test*
+*   **Carlos Fake:** Solicita la firma del contrato hoy para iniciar el proyecto el lunes.
+*   **Pedro Fake:** Necesita aprobación de la cotización COT-55 antes del viernes.
+*   **Equipo Proyecto Fake:** Comparte el acta de reunión con acuerdos y responsables de tareas (requiere lectura).
+
+*fake.outlook@example.test*
+Existen tres correos que demandan una acción inmediata por parte del usuario. El primero proviene de **Energía Fake**, solicitando el pago de una factura de septiembre (245.300 COP) con fecha límite 20/10/2026. El segundo, de **Soporte TI Fake**, advierte que la contraseña corporativa vence mañana (12/10/2026), exigiendo su cambio para evitar pérdida de acceso. Finalmente, el correo de **Colegio Fake** requiere confirmación de asistencia hoy mismo para una reunión programada el jueves 15/10/2026 a las 18:00.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+*   **Acueducto Fake**: Notifica que la factura de agua por 98.450 COP está disponible con pago oportuno hasta el 22/10/2026.
+*   **Pagos Fake**: Confirma el recibido de 150.000 COP a la referencia REF-0042.
+*   **Alertas Tarjeta Fake**: Pregunta si se reconoce una compra de 89.900 COP y advierte sobre bloquear la tarjeta terminada en 0000 si no es reconocida.
+
+*fake.m365@example.test*
+*   **Seguros Fake:** Notifica renovación de póliza de auto por 1.180.000 COP (vence 30/10/2026).
+*   **Proveedor Fake SAS:** Envía factura FAC-001 por 1.234.567,89 COP con vencimiento al 15/10/2026.
+*   **Cloud Fake Inc.:** Presenta factura INV-2026-0042 de 1.250 USD (vencimiento 30/10/2026).
+*   **Telefonía Fake:** Recordatorio de pago del plan móvil por 65.000 COP (vence 18/10/2026).
+
+*fake.outlook@example.test*
+Se identifican cuatro remitentes relacionados con transacciones financieras o cuotas. **Banco Fake** envía un extracto indicando un saldo de 3.210.000 COP y un pago mínimo de 320.000 COP debido el 25/10/2026. **Edificio Fake** solicita la cuota de administración de octubre (420.000 COP) con descuento si se paga antes del 20/10/2026. Por otro lado, **Banco Digital Fake** informa el recibo de una transferencia de 500.000 COP proveniente de una cuenta ficticia.
+
+**3. Informativo**
+
+*fake.gmail@example.test*
+*   **Calendario Fake**: Informa que un asistente aceptó la invitación al comité del miércoles.
+*   **Biblioteca Fake**: Avisa que el libro reservado está disponible para recoger hasta el 18/10/2026.
+*   **Movilidad Fake**: Invita a consultar las restricciones de circulación de la semana en la ciudad.
+*   **Noticias Fake**: Presenta el boletín semanal con las cinco noticias más leídas, ofertas de cursos y eventos del mes.
+*   **Aerolínea Fake**: Indica que el check-in para el vuelo FK123 del 20/10/2026 ya está disponible en línea.
+*   **Envíos Fake**: Informa que el pedido PED-7788 llegará entre el 13 y el 14 de octubre.
+*   **Universidad Fake**: Notifica que el certificado de notas del semestre está listo para descargar.
+
+*fake.m365@example.test*
+*   **Comunidad Fake:** Respuesta a pregunta sobre configuración de contenedores.
+*   **Recursos Humanos Fake:** Disponibilidad del desprendible de nómina de septiembre.
+*   **Tecnología Fake:** Oferta de portátiles con 30% de descuento (fin de semana).
+*   **Red Social Fake:** Notificación de 3 reacciones en publicaciones.
+*   **Gimnasio Fake:** Horario especial del festivo (8:00 a 14:00).
+
+*fake.outlook@example.test*
+El correo de **Nube Fake** proporciona un reporte informativo sobre la finalización exitosa de una copia de seguridad semanal sin errores. Además, **Podcast Fake** comparte novedades sobre nuevos episodios de productividad emitidos este mes.
+
+**4. Publicidad y boletines**
+
+*fake.gmail@example.test*
+*   **Remitentes principales**: Tienda Fake, Moda Fake, Viajes Fake, Supermercado Fake.
+*   **Número de correos**: 5 (incluyendo Movilidad Fake en la sección informativa pero con tono promocional similar).
+    *   *Detalle*: Tienda Fake ofrece 40% de descuento y envío gratis; Móvilidad Fake menciona restricciones; Moda Fake presenta nueva colección con envío gratis; Viajes Fake anuncia vuelos desde 199.000 COP; Supermercado Fake muestra ofertas de frutas y verduras.
+
+*fake.m365@example.test*
+*   **Remitentes principales:** Tecnología Fake, Seguros Fake, Proveedor Fake SAS, Cloud Fake Inc., Telefonía Fake, Gimnasio Fake.
+*   **Cantidad total de correos en esta categoría:** 5.
+
+*fake.outlook@example.test*
+Se registraron cinco remitentes con fines promocionales o informativos no urgentes: **Librería Fake**, **Restaurante Fake** (ofreciendo 15% de descuento), **Edificio Fake** (también tiene un componente publicitario por el descuento en cuotas), y **Cine Fake** (promocionando boletas con oferta 2x1). El remitente principal destacado es **Librería Fake**, quien recomienda novedades basadas en compras anteriores.
+--
+== Por bandeja
+┌─────────┬──────────┬─────┬─────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┬──────────┬────────────────────┬─────────────────┬──────────┬───────────────┬─────────┬─────────┬───────┬────────────────┬───────────────────────────────────────────────────────────────────────────┐
+│ (index) │ variante │ rep │ bandeja │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │ llamadas │ max_tokens_llamada │ tokens_llamadas │ cortadas │ salida_tokens │ total_s │ reloj_s │ tok_s │ errores_cuenta │ errores_seccion                                                           │
+├─────────┼──────────┼─────┼─────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┼──────────┼────────────────────┼─────────────────┼──────────┼───────────────┼─────────┼─────────┼───────┼────────────────┼───────────────────────────────────────────────────────────────────────────┤
+│ 0       │ 'actual' │ 1   │ 'B1'    │ 12      │ 12      │ '9/9'                    │ 12         │ 12        │ '100 %'          │ '100 %'          │ '83 %'            │ 2            │ 0          │ 3        │ 307                │ '280 307 209'   │ 0        │ 796           │ 28.3    │ 40.4    │ 30.8  │ '-'            │ 'P03→informativo P01→informativo'                                         │
+│ 1       │ 'actual' │ 1   │ 'B2'    │ 20      │ 20      │ '15/15'                  │ 20         │ 20        │ '100 %'          │ '100 %'          │ '95 %'            │ 2            │ 0          │ 3        │ 389                │ '342 389 319'   │ 0        │ 1050          │ 37.4    │ 94.4    │ 30.7  │ '-'            │ 'I02→urgente'                                                             │
+│ 2       │ 'actual' │ 1   │ 'B3'    │ 30      │ 30      │ '23/23'                  │ 30         │ 30        │ '100 %'          │ '100 %'          │ '87 %'            │ 4            │ 1          │ 3        │ 482                │ '482 419 300'   │ 0        │ 1201          │ 42.5    │ 99.5    │ 31    │ '-'            │ 'F04→urgente P01→informativo U02→publicidad I01→facturas'                 │
+│ 3       │ 'actual' │ 1   │ 'B4'    │ 40      │ 40      │ '30/30'                  │ 40         │ 40        │ '100 %'          │ '100 %'          │ '93 %'            │ 4            │ 0          │ 3        │ 599                │ '599 412 424'   │ 0        │ 1435          │ 51      │ 69      │ 30.7  │ '-'            │ 'F02→urgente I07→urgente P01→informativo'                                 │
+│ 4       │ 'actual' │ 2   │ 'B1'    │ 12      │ 12      │ '9/9'                    │ 12         │ 12        │ '100 %'          │ '100 %'          │ '92 %'            │ 1            │ 0          │ 3        │ 336                │ '254 336 305'   │ 0        │ 895           │ 30.8    │ 87.8    │ 30.5  │ '-'            │ 'P01→informativo'                                                         │
+│ 5       │ 'actual' │ 2   │ 'B2'    │ 20      │ 20      │ '15/15'                  │ 20         │ 20        │ '100 %'          │ '100 %'          │ '90 %'            │ 3            │ 0          │ 3        │ 389                │ '378 389 320'   │ 0        │ 1087          │ 36.8    │ 93.8    │ 30.8  │ '-'            │ 'P01→informativo I02→urgente'                                             │
+│ 6       │ 'actual' │ 2   │ 'B3'    │ 30      │ 29      │ '22/23'                  │ 29         │ 29        │ '100 %'          │ '100 %'          │ '93 %'            │ 2            │ 0          │ 3        │ 501                │ '501 408 320'   │ 0        │ 1229          │ 41.5    │ 98.6    │ 30.8  │ '-'            │ 'P01→informativo I01→facturas'                                            │
+│ 7       │ 'actual' │ 2   │ 'B4'    │ 40      │ 40      │ '30/30'                  │ 40         │ 40        │ '100 %'          │ '100 %'          │ '88 %'            │ 10           │ 1          │ 3        │ 606                │ '606 465 412'   │ 0        │ 1483          │ 49.1    │ 67.1    │ 31.2  │ '-'            │ 'F02→urgente F05→urgente U06→informativo P01→informativo I02→urgente'     │
+│ 8       │ 'actual' │ 3   │ 'B1'    │ 12      │ 12      │ '9/9'                    │ 12         │ 12        │ '100 %'          │ '100 %'          │ '92 %'            │ 1            │ 0          │ 3        │ 310                │ '309 310 239'   │ 0        │ 858           │ 29      │ 86      │ 31.5  │ '-'            │ 'P01→informativo'                                                         │
+│ 9       │ 'actual' │ 3   │ 'B2'    │ 20      │ 20      │ '15/15'                  │ 20         │ 20        │ '100 %'          │ '100 %'          │ '90 %'            │ 4            │ 0          │ 3        │ 389                │ '341 389 300'   │ 0        │ 1030          │ 34.2    │ 91.3    │ 31.5  │ '-'            │ 'P01→informativo I02→urgente'                                             │
+│ 10      │ 'actual' │ 3   │ 'B3'    │ 30      │ 30      │ '23/23'                  │ 30         │ 30        │ '100 %'          │ '100 %'          │ '87 %'            │ 4            │ 1          │ 3        │ 514                │ '514 407 298'   │ 0        │ 1219          │ 40.4    │ 97.4    │ 31.3  │ '-'            │ 'I08→facturas P01→informativo U02→informativo I01→facturas'               │
+│ 11      │ 'actual' │ 3   │ 'B4'    │ 40      │ 40      │ '30/30'                  │ 40         │ 40        │ '100 %'          │ '100 %'          │ '88 %'            │ 12           │ 0          │ 3        │ 599                │ '599 486 479'   │ 0        │ 1564          │ 52      │ 70      │ 31.1  │ '-'            │ 'F02→urgente P01→informativo P08→informativo I02→urgente P09→informativo' │
+└─────────┴──────────┴─────┴─────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┴──────────┴────────────────────┴─────────────────┴──────────┴───────────────┴─────────┴─────────┴───────┴────────────────┴───────────────────────────────────────────────────────────────────────────┘
+== Total por variante
+┌─────────┬──────────┬──────────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┐
+│ (index) │ variante │ repeticiones │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │
+├─────────┼──────────┼──────────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┤
+│ 0       │ 'actual' │ 3            │ 306     │ 305     │ '230/231'                │ 305        │ 305       │ '100 %'          │ '100 %'          │ '90 %'            │ 49           │ 3          │
+└─────────┴──────────┴──────────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┘
+== Tokens de salida por llamada
+┌─────────┬──────────┬─────────────┬──────────┬─────┬─────┬─────┬─────┬──────────┬─────────┐
+│ (index) │ variante │ num_predict │ llamadas │ p50 │ p95 │ p99 │ max │ cortadas │ errores │
+├─────────┼──────────┼─────────────┼──────────┼─────┼─────┼─────┼─────┼──────────┼─────────┤
+│ 0       │ 'actual' │ 1900        │ 36       │ 378 │ 599 │ 606 │ 606 │ 0        │ 0       │
+└─────────┴──────────┴─────────────┴──────────┴─────┴─────┴─────┴─────┴──────────┴─────────┘
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":36,"p50":378,"p95":599,"p99":606,"max":606,"cortadas":0,"errores":0}]
+RESUMEN [{"variante":"actual","repeticiones":3,"correos":306,"citados":305,"cobertura_sin_publicidad":"230/231","con_cuenta":305,"cuenta_ok":305,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"90 %","citado_fuera":49,"degradados":3}]
