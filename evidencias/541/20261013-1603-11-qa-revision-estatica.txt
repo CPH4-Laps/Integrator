@@ -1,0 +1,36 @@
+# QA del PR #553 (#541), head 99e3fd1 sobre develop b632859. Entorno compartido mailhub-pruebas con turno (scripts/turno-prueba.ps1),
+# en serie, sin Ollama, solo datos fake example.test. Stack real mailhub sin tocar.
+
+## estatico.txt
+# QA #553 (99e3fd1 sobre develop b632859): revision estatica
+## git diff --stat b632859..99e3fd1
+ docs/postgres-pgvector.md                          |   8 +-
+ ...61013-0022-01-probar-migraciones-compartido.txt | 162 +++++++++++++++++++
+ ...013-0022-02-probar-migraciones-modo-antiguo.txt | 157 +++++++++++++++++++
+ .../541/20261013-0022-03-comparacion-modos.txt     |  19 +++
+ ...-04-probar-migraciones-develop-con-retoques.txt | 172 +++++++++++++++++++++
+ tests/sql/probar-migraciones.js                    |  17 +-
+ 6 files changed, 526 insertions(+), 9 deletions(-)
+## archivos fuera de alcance (tests/lib, base-prueba.js, workflows, sql, scripts, compose, .env)
+ninguno
+## secretos en el diff (AIza, sk-, BEGIN, client_secret, password=, token)
+ninguno
+## dominios de correo en el diff distintos de example.test
+ninguno
+## node --check tests/sql/probar-migraciones.js
+exit=0
+## git diff --check
+evidencias/541/20261013-0022-03-comparacion-modos.txt:8: trailing whitespace.
+evidencias/541/20261013-0022-03-comparacion-modos.txt:10: trailing whitespace.
+evidencias/541/20261013-1541-04-probar-migraciones-develop-con-retoques.txt:28: trailing whitespace.
+evidencias/541/20261013-1541-04-probar-migraciones-develop-con-retoques.txt:31: trailing whitespace.
+## node scripts/validate-workflows.js
+ok    1185 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok    solo dominios .test en las direcciones de 39 workflows y fixtures
+ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03
+exit=0
+## node scripts/guardia-evidencias.js evidencias/541
+ok    4 evidencias .txt en UTF-8 sin BOM ni mojibake
+exit=0
+## commit
+99e3fd1 test(sql): retoques de probar-migraciones en el entorno compartido (#541)
