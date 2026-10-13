@@ -145,7 +145,7 @@ async function stackPrueba(opciones = {}) {
       if (propioRest) {
         await auxiliar(nombre, ['--memory', '256m', '--memory-swap', '256m', '--cpus', '1', '--pids-limit', '100', '--read-only',
           '--tmpfs', '/tmp:size=16m', '-e', 'NODE_ENV=production', '-e', 'APP_PORT=8080', '-e', 'APP_FORM_KEY=FILES',
-          '-e', 'APP_MAX_FILE_SIZE=26214400', '-e', 'APP_MAX_FILES_NUMBER=1', '-e', 'CLAMD_IP=clamd', '-e', 'CLAMD_PORT=3310',
+          '-e', 'APP_MAX_FILE_SIZE=26214401', '-e', 'APP_MAX_FILES_NUMBER=1', '-e', 'CLAMD_IP=clamd', '-e', 'CLAMD_PORT=3310',
           '-e', 'CLAMD_TIMEOUT=120000', '--health-cmd',
           "node -e \"fetch('http://127.0.0.1:8080/api/v1/version').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))\"",
           '--health-interval', '30s', '--health-timeout', '10s', '--health-retries', '3', '--health-start-period', '1m',
