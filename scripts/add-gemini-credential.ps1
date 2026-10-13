@@ -90,7 +90,7 @@ Write-Host 'Credencial "Google Gemini (API key)" creada o actualizada en n8n.'
 
 if (-not $SkipWorkflow) {
     Invoke-Docker compose exec -T n8n n8n import:workflow --input=/import/workflows/07-asistente-gemini.json
-    Write-Host 'Workflow "07 Asistente Gemini" importado (sin publicar).'
+    Write-Host 'Workflow "07 Asistente Gemini" importado (sin publicar: n8n import:workflow lo despublica si lo estaba).'
 }
 
 Write-Host ''
