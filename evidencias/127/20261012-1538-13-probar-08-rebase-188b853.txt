@@ -1,0 +1,108 @@
+# #127: node tests/av/probar-08.js --semilla mailhub-prueba-firmas tras rebasar sobre #230 d3e311c (develop 188b853, con la 006 de #293) | 2026-10-12 15:38 | exit 0
+
+# Prueba del workflow 08 (#44) y su encadenado con 09: proyecto mailhub-prueba-08-04cff9
+ok    proyecto sin puertos publicados (postgres y n8n con ports: !reset [])
+ok    firmas copiadas de mailhub-prueba-firmas (sin descarga)
+
+## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)
+ok    stack efimero healthy en 28.0 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001 y 004
+
+## n8n: credencial de mail_app, workflows 08 y 09 publicados y adjuntos fake (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    mhAdjGuardar0008 importado del repo y publicado (sub-workflow)
+ok    mhAntivirusAdj09 importado del repo y publicado (sub-workflow)
+ok    42 archivos fake generados en el contenedor (/home/node/.n8n-files/fake-08)
+ok    08 solo usa Code, Crypto, Postgres, Switch y Read/Write Files: ni HTTP, ni comandos, ni extraccion antes del antivirus: stickyNote, executeWorkflowTrigger, code, crypto, postgres, switch, readWriteFile
+
+## Correo con PDF, archivo vacio y nombre hostil
+ok    08 termina sin error en 5.7 s
+ok    PDF -> pending, detected_mime application/pdf, guardado como ~/.n8n-files/<sha256>: {"part_index":0,"filename":"factura.pdf","declared_mime":"application/pdf","detected_mime":"application/pdf","size_bytes":859,"sha256":"fc0c7081efb6f8e447cb6104243ee729d97ca9731d4add455d62e06b31915035","is_inline":false,"width_px":null,"height_px":null,"storage_path":"fc0c7081efb6f8e447cb6104243ee729d97ca9731d4add455d62e06b31915035","status":"pending","status_reason":null,"attempts":0}
+ok    el archivo en disco tiene el tamano del adjunto
+ok    archivo de 0 bytes -> pending y guardado vacio (09 lo cerrara como clean/empty): {"part_index":1,"filename":"vacio.txt","declared_mime":"text/plain","detected_mime":null,"size_bytes":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","is_inline":false,"width_px":null,"height_px":null,"storage_path":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","status":"pending","status_reason":null,"attempts":0}
+ok    nombre ../../etc/passwd.pdf: el nombre se guarda solo como dato y la ruta es su sha256: {"part_index":2,"filename":"../../etc/passwd.pdf","declared_mime":"application/pdf","detected_mime":"application/pdf","size_bytes":865,"sha256":"acbf501b5d1496d5c9a86f17804408290edff8beabc20631b56c7520d26e8ff0","is_inline":false,"width_px":null,"height_px":null,"storage_path":"acbf501b5d1496d5c9a86f17804408290edff8beabc20631b56c7520d26e8ff0","status":"pending","status_reason":null,"attempts":0}
+ok    ningun archivo con el nombre original: en ~/.n8n-files solo hay nombres sha256 (y los fake de la prueba)
+ok    el forward del correo queda retenido (adjuntos pending, C6)
+
+## Topes: 30 MB, mas de 50 MiB por correo y 21 adjuntos
+ok    08 termina sin error en 10.9 s (110 MiB en 25 adjuntos)
+ok    archivo de 30 MB -> unscannable/too_large, con su sha256 y sin guardar el binario: {"part_index":0,"filename":"informe.pdf","declared_mime":"application/pdf","detected_mime":null,"size_bytes":31457280,"sha256":"27faa2234456565006aaf702479f2ae649d1a5002c3bac65e2983b825e6652ed","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"unscannable","status_reason":"too_large","attempts":0}
+ok    correo de 60 MiB: los dos primeros de 20 MiB pending y el tercero unscannable/limits_exceeded sin binario: pending/null, pending/null, unscannable/limits_exceeded
+ok    21 adjuntos: 20 pending y el 21 unscannable/limits_exceeded sin binario: 21 filas; ultima unscannable/limits_exceeded
+ok    el forward del correo con 21 adjuntos queda bloqueado: {"status":"error","last_error":"bloqueado por antivirus"}
+ok    3 alertas: no escaneable por tamano, por tope del correo y por numero de adjuntos: Adjunto no escaneable: informe.pdf (too_large) | Adjunto no escaneable: parte-20mb-3.bin (limits_exceeded) | Adjunto no escaneable: pequeno-21.txt (limits_exceeded)
+
+## Imagenes inline: pixel, icono y logo repetido
+ok    08 termina sin error (primer lote)
+ok    08 termina sin error (segundo y tercer correo con el logo)
+ok    pixel 1x1 inline -> pending/tracking_pixel, guardado como ~/.n8n-files/<sha256> para el antivirus (#291): {"part_index":0,"filename":"pixel.png","declared_mime":"image/png","detected_mime":"image/png","size_bytes":67,"sha256":"46d3772d507f07b70fe2ff86477ecce5b34736fa21c272239bf49be1cfb2d70c","is_inline":true,"width_px":1,"height_px":1,"storage_path":"46d3772d507f07b70fe2ff86477ecce5b34736fa21c272239bf49be1cfb2d70c","status":"pending","status_reason":"tracking_pixel","attempts":0}
+ok    icono 60x60 inline (mas de 2 KB) -> pending/icon, guardado: {"part_index":1,"filename":"icono.png","declared_mime":"image/png","detected_mime":"image/png","size_bytes":3926,"sha256":"3888a71a9bc8845f2e49b2b7d50e2a6d0d3676e2a7c6e9b83de4a029d3b77fcc","is_inline":true,"width_px":60,"height_px":60,"storage_path":"3888a71a9bc8845f2e49b2b7d50e2a6d0d3676e2a7c6e9b83de4a029d3b77fcc","status":"pending","status_reason":"icon","attempts":0}
+ok    logo 300x100 inline, primera vez -> pending sin motivo: {"part_index":2,"filename":"logo.png","declared_mime":"image/png","detected_mime":"image/png","size_bytes":31804,"sha256":"a8746f1e4deb82912fceba8db5b4ec31f0931d05ceba4029138b195c938abe0b","is_inline":true,"width_px":300,"height_px":100,"storage_path":"a8746f1e4deb82912fceba8db5b4ec31f0931d05ceba4029138b195c938abe0b","status":"pending","status_reason":null,"attempts":0}
+ok    la misma imagen como adjunto normal (no inline) no se filtra
+ok    logo inline en 3 correos de remitentes distintos: el tercero -> pending/repeated_logo, guardado: pending, pending/repeated_logo
+ok    mismo logo en 2 correos del mismo remitente: el segundo -> pending/repeated_logo: pending, pending/repeated_logo
+ok    correo cuya unica parte es un pixel inline sin escanear: 04 no reclama su forward: []
+
+## Tipos bloqueados y extensiones enganosas
+ok    08 termina sin error
+ok    factura.pdf que empieza por MZ -> blocked/mime_mismatch: factura.pdf:blocked/mime_mismatch
+ok    .js, .ps1, .html y .svg -> blocked/blocked_type: script.js:blocked/blocked_type, script.ps1:blocked/blocked_type, pagina.html:blocked/blocked_type, imagen.svg:blocked/blocked_type
+ok    documento.pdf que es HTML -> blocked/mime_mismatch: documento.pdf:blocked/mime_mismatch
+ok    aviso.js. (punto final) -> blocked/blocked_type: aviso.js.:blocked/blocked_type
+ok    programa.exe con cabecera MZ -> blocked/blocked_type (no engana): programa.exe:blocked/blocked_type
+ok    ningun bloqueado se guarda en disco
+ok    8 alertas, 2 de ellas de extension enganosa: Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch) | Adjunto BLOQUEADO: script.js (blocked_type) | Adjunto BLOQUEADO: script.ps1 (blocked_type) | Adjunto BLOQUEADO: pagina.html (blocked_type) | Adjunto BLOQUEADO: imagen.svg (blocked_type) | Adjunto BLOQUEADO, extensión engañosa: documento.pdf (mime_mismatch) | Adjunto BLOQUEADO: aviso.js. (blocked_type) | Adjunto BLOQUEADO: programa.exe (blocked_type)
+ok    el forward del correo queda bloqueado: {"status":"error","last_error":"bloqueado por antivirus"}
+
+## Reproceso, archivo compartido, binario ausente y fallo al escribir
+ok    08 termina sin error
+ok    reprocesar el mismo correo no duplica filas (UNIQUE email_id, part_index)
+ok    mismo contenido en otro correo: misma ruta y el archivo no se reescribe: {"part_index":0,"filename":"copia-factura.pdf","declared_mime":"application/pdf","detected_mime":"application/pdf","size_bytes":859,"sha256":"fc0c7081efb6f8e447cb6104243ee729d97ca9731d4add455d62e06b31915035","is_inline":false,"width_px":null,"height_px":null,"storage_path":"fc0c7081efb6f8e447cb6104243ee729d97ca9731d4add455d62e06b31915035","status":"pending","status_reason":null,"attempts":0}
+ok    adjunto declarado sin binario -> unscannable/missing_binary (marcador de hash): {"part_index":0,"filename":"perdido.pdf","declared_mime":null,"detected_mime":null,"size_bytes":0,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"unscannable","status_reason":"missing_binary","attempts":0}
+ok    no se puede escribir en ~/.n8n-files -> unscannable/save_failed con alerta (fail-closed, el correo no queda sin filas): {"part_index":0,"filename":"sin-escritura.txt","declared_mime":"text/plain","detected_mime":null,"size_bytes":104,"sha256":"3f4fe770b41ede22608a905357401fa097f89d62fc65e2186034964d53f64527","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"unscannable","status_reason":"save_failed","attempts":0}
+
+## Encadenado con 09: veredictos, reenvios y archivo neutralizado que vuelve a llegar
+ok    08 registra el EICAR (no tiene marca peligrosa ni extension bloqueada) como pending
+ok    09 termina sin error en 11.2 s
+ok    correo basico: PDF clean, vacio clean/empty y el del nombre hostil clean: clean/null, clean/empty, clean/null
+ok    EICAR -> infected y su archivo sobrescrito con 0 bytes: {"part_index":0,"filename":"eicar.com","declared_mime":"application/octet-stream","detected_mime":null,"size_bytes":68,"sha256":"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"infected","status_reason":"firma","attempts":1}
+ok    no queda nada pending ni scanning tras 09: 0
+ok    se reclama el forward del correo limpio; los del EICAR, los 21 adjuntos y los bloqueados no: [1,3]
+ok    el forward del correo con solo un pixel inline se reclama cuando 09 lo da por limpio (#291): [1,3]
+ok    el mismo EICAR en otro correo: como el anterior esta neutralizado, 08 vuelve a escribir el archivo: 68
+ok    y 09 lo vuelve a dar por infectado y lo neutraliza: {"part_index":0,"filename":"otra-vez.com","declared_mime":"application/octet-stream","detected_mime":null,"size_bytes":68,"sha256":"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"infected","status_reason":"firma","attempts":1}
+
+## Inline filtradas tras 09 (#291): veredicto, binario, reutilizacion y reenvios
+ok    pixel inline escaneado limpio -> skipped/tracking_pixel con av_engine y av_scanned_at, y su binario vaciado (D8): skipped/tracking_pixel av_engine=si av_scanned_at=si binario=no | skipped/tracking_pixel av_engine=si av_scanned_at=si binario=no
+ok    icono inline escaneado limpio -> skipped/icon con veredicto y binario vaciado: skipped/icon av_engine=si av_scanned_at=si binario=no
+ok    logo repetido escaneado -> skipped/repeated_logo; el binario se conserva porque lo comparte el logo no filtrado (clean): skipped/repeated_logo av_engine=si av_scanned_at=si binario=si | logo clean/ av_engine=si av_scanned_at=si binario=si
+ok    logo del mismo remitente -> skipped/repeated_logo con veredicto: skipped/repeated_logo av_engine=si av_scanned_at=si binario=si
+ok    ninguna inline filtrada queda clean: no pasa a extraccion (10 solo reserva clean) ni a la IA
+ok    08 termina sin error
+ok    cuarto correo con el logo -> pending/repeated_logo: pending/repeated_logo av_engine=no av_scanned_at=no binario=si
+ok    skipped sin veredicto del antivirus (como lo dejaba 08 antes de #291): 04 no reclama su forward: []
+ok    09 termina sin error en 5.6 s
+ok    logo repetido con escaneo limpio < 24 h: reutiliza el veredicto -> skipped/repeated_logo con av_scanned_at copiado (no clean/dedupe_24h): skipped/repeated_logo av_engine=si av_scanned_at=si binario=si
+ok    PDF no inline con el mismo sha256 limpio < 24 h -> clean/dedupe_24h, como antes: clean/dedupe_24h av_engine=si av_scanned_at=si binario=si
+ok    un skipped sin av_scanned_at con el mismo sha256 no sirve de origen: el adjunto se escanea (clean, no dedupe_24h): clean/ av_engine=si av_scanned_at=si binario=si
+ok    inline filtrada que sale infected: como cualquier adjunto, infected y binario en 0 bytes: infected/firma av_engine=si av_scanned_at=si binario=no
+ok    y su forward queda en error "bloqueado por antivirus" con una alerta antivirus: {"status":"error","last_error":"bloqueado por antivirus"} Adjunto EN CUARENTENA: pixel.gif (Eicar-Test-Signature)
+ok    tras 09 siguen sin reclamarse el del skipped sin veredicto y el del infectado: []
+
+## Topes con imagenes inline (#291) y 25 MiB exactos (nota de QA de #44)
+ok    08 termina sin error en 8.5 s
+ok    25 MiB exactos -> unscannable/too_large sin binario (clamav-rest ya rechaza ese tamano): {"part_index":0,"filename":"exacto.pdf","declared_mime":"application/pdf","detected_mime":null,"size_bytes":26214400,"sha256":"7ed081c9d7a622319f1125a268059ce19a02c42fb673d8a0d893e19dd5e4cdb6","is_inline":false,"width_px":null,"height_px":null,"storage_path":null,"status":"unscannable","status_reason":"too_large","attempts":0}
+ok    25 MiB menos 1 byte -> pending y guardado: {"part_index":0,"filename":"casi.pdf","declared_mime":"application/pdf","detected_mime":null,"size_bytes":26214399,"sha256":"dc5419eb5170d57ad9f58e546f84d603040e12fdd608ee720207f456b24a8553","is_inline":false,"width_px":null,"height_px":null,"storage_path":"dc5419eb5170d57ad9f58e546f84d603040e12fdd608ee720207f456b24a8553","status":"pending","status_reason":null,"attempts":0}
+ok    21 partes con 5 iconos inline: las inline cuentan para el tope; 4 iconos pending/icon y la parte 21 (un icono) unscannable/limits_exceeded sin binario: pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/,pending/icon,pending/icon,pending/icon,pending/icon,unscannable/limits_exceeded
+ok    su forward queda bloqueado con una alerta antivirus: {"status":"error","last_error":"bloqueado por antivirus"} Adjunto no escaneable: icono.png (limits_exceeded)
+ok    el mismo correo procesado dos veces no duplica filas
+ok    09 termina sin error en 10.0 s
+ok    clamav-rest acepta 25 MiB menos 1 byte: clean: clean/ av_engine=si av_scanned_at=si binario=si
+ok    los 4 iconos -> skipped/icon (veredicto reutilizado del icono anterior) y binario vaciado: skipped/icon av_engine=si av_scanned_at=si binario=no | skipped/icon av_engine=si av_scanned_at=si binario=no | skipped/icon av_engine=si av_scanned_at=si binario=no | skipped/icon av_engine=si av_scanned_at=si binario=no
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-08-04cff9 (4 volumenes borrados)
+
+Resultado: ok (247.6 s)

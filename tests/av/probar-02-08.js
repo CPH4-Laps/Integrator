@@ -108,9 +108,13 @@ function esperado08(esc, a, parte) {
   };
 }
 const conBinarios = (esc) => esc.esperado.adjuntos.filter((a) => a.clave != null);
+// Outlook con hasAttachments=false y un cid: sin binario: 92 no pasa por 01 (no pide nada a Graph), así que 02 anuncia
+// 0 partes y 1 inline sin obtener, llama a 08 sin partes y el reenvío queda retenido (#127).
+const SIN_OBTENER = 'ADJ-OUTLOOK-INLINE-01';
 
 async function correosDe(prefijo = '') {
-  const r = await filas(`SELECT e.id, e.message_id, e.has_attachments, p.expected AS partes,
+  const r = await filas(`SELECT e.id, e.message_id, e.has_attachments, p.expected AS partes, p.inline_missing AS faltan,
+      (SELECT count(*)::int FROM mail.notifications n WHERE n.email_id = e.id AND n.rule = 'inline_sin_obtener') AS alertas_inline,
       (SELECT count(*)::int FROM mail.attachments a WHERE a.email_id = e.id) AS adjuntos,
       (SELECT coalesce(json_agg(json_build_object('action', x.action, 'payload', x.payload) ORDER BY x.action, x.payload::text), '[]')
          FROM mail.actions x WHERE x.email_id = e.id) AS acciones
@@ -181,9 +185,9 @@ const pasos = {
     '02: Solo nuevos -> Con adjuntos -> (si) Anunciar partes -> Preparar -> Guardar adjuntos (08) -> Seguir con reglas -> 03; (no) -> 03 directamente');
     const an = w02.nodes.find((n) => n.name === 'Anunciar partes');
     ok(an && an.credentials?.postgres?.id === 'mailhubPgApp0001' && /mail\.register_attachments\(\$1::jsonb\)/.test(an.parameters.query)
-      && /parts: Math\.min\(\(\$\('Normalizar'\)\.item\.json\.attachments_meta \|\| \[\]\)\.length, 100\), attachments: \[\]/.test(an.parameters.options.queryReplacement)
+      && /parts: Math\.min\(\(\$\('Normalizar'\)\.item\.json\.attachments_meta \|\| \[\]\)\.length, 100\), inline_missing: Math\.min\(\$\('Normalizar'\)\.item\.json\.inline_sin_obtener \|\| 0, 100\), attachments: \[\]/.test(an.parameters.options.queryReplacement)
       && !an.onError,
-    '02: Anunciar partes registra con mail_app las partes de attachments_meta (inline incluidos) antes de 08; si falla, 02 para antes de 03');
+    '02: Anunciar partes registra con mail_app las partes de attachments_meta (inline incluidos) y las inline de Outlook sin obtener (#127) antes de 08; si falla, 02 para antes de 03');
   },
 
   async levantar() {
@@ -245,7 +249,8 @@ const pasos = {
     const con = ESCENARIOS.filter((e) => conBinarios(e).length);
     const ej = await ejecuciones(ID.w08);
     E.ej08 = ej;
-    ok(ej.success === con.length && !ej.error, `08 se llama una vez por correo nuevo con binarios (${con.length}) y ninguna por los demas`, JSON.stringify(ej));
+    ok(ej.success === con.length + 1 && !ej.error,
+      `08 se llama una vez por correo nuevo con binarios (${con.length}) y por ${SIN_OBTENER} (sin partes, #127), y ninguna por los demas`, JSON.stringify(ej));
 
     const difs = [];
     const forma = [];
@@ -270,7 +275,11 @@ const pasos = {
       if (JSON.stringify(reales) !== JSON.stringify(esperadas)) {
         difs.push(`${esc.id}:\n  real     ${JSON.stringify(reales)}\n  esperado ${JSON.stringify(esperadas)}`);
       }
-      if ((c.partes ?? 0) !== esperadas.length || (esperadas.length === 0 && c.partes !== null)) difs.push(`${esc.id}: partes ${c.partes}, esperadas ${esperadas.length}`);
+      if (esc.id === SIN_OBTENER) {
+        if (c.partes !== 0 || c.faltan !== 1 || c.alertas_inline !== 1) difs.push(`${esc.id}: partes ${c.partes}, faltan ${c.faltan}, alertas ${c.alertas_inline}; esperadas 0, 1 y 1`);
+      } else if ((c.partes ?? 0) !== esperadas.length || (esperadas.length === 0 && c.partes !== null) || (c.faltan ?? 0) !== 0) {
+        difs.push(`${esc.id}: partes ${c.partes}, faltan ${c.faltan}, esperadas ${esperadas.length} y 0`);
+      }
       if (accionesBd(c) !== accionesManifiesto(esc)) difs.push(`${esc.id}: acciones ${accionesBd(c)}, esperadas ${accionesManifiesto(esc)}`);
       for (const a of reales.filter((x) => x.is_inline)) forma.push(`${esc.id} (${esc.proveedor}) ${a.filename}: inline, cid ${a.content_id ?? 'null'}, ${a.status}${a.status_reason ? `/${a.status_reason}` : ''}`);
     }
@@ -278,8 +287,8 @@ const pasos = {
     log('      Inline segun el proveedor (forma real):');
     for (const f of forma) log(`        ${f}`);
     const sinBin = ESCENARIOS.filter((e) => e.esperado.adjuntos.some((a) => a.clave == null)).map((e) => `${e.id}: ${correos[e.message_id]?.adjuntos} filas`);
-    ok(sinBin.length === 1 && sinBin[0] === 'ADJ-OUTLOOK-INLINE-01: 0 filas',
-      'Outlook con hasAttachments=false y una imagen inline: el trigger no la descarga (#127), sin filas ni llamada a 08', sinBin.join(', '));
+    ok(sinBin.length === 1 && sinBin[0] === `${SIN_OBTENER}: 0 filas`,
+      'Outlook con hasAttachments=false y una imagen inline sin binario: sin filas, 1 inline sin obtener y una alerta inline_sin_obtener (#127)', sinBin.join(', '));
     const archivos = await docker(['exec', C.n8n, 'sh', '-c', "ls /home/node/.n8n-files | grep -c -E '^[0-9a-f]{64}$'"]);
     const enDisco = Number(await valor(`SELECT count(DISTINCT storage_path) FROM mail.attachments WHERE storage_path IS NOT NULL;`));
     ok(Number(archivos.out.trim()) === enDisco && enDisco > 0, `binarios guardados en ~/.n8n-files con su sha256 como nombre (${enDisco})`, archivos.out + archivos.err);
@@ -311,13 +320,13 @@ const pasos = {
     const con = ESCENARIOS.filter((e) => conBinarios(e).length);
     const ej = await ejecuciones(ID.w08);
     ok(!r.error && Object.keys(correos).length === ESCENARIOS.length, `02 termina sin error y guarda los ${ESCENARIOS.length} correos nuevos`, r.error || Object.keys(correos).length);
-    ok((ej.error ?? 0) - (E.ej08.error ?? 0) === con.length && ej.success === E.ej08.success,
-      `08 se llama por cada correo con binarios (${con.length}) y falla en todos`, JSON.stringify(ej));
+    ok((ej.error ?? 0) - (E.ej08.error ?? 0) === con.length && ej.success === E.ej08.success + 1,
+      `08 se llama por cada correo con binarios (${con.length}) y falla en todos; la llamada sin partes de ${SIN_OBTENER} no falla`, JSON.stringify(ej));
     const difs = [];
     for (const esc of ESCENARIOS) {
       const c = correos[esc.message_id];
       if (!c) continue;
-      const partes = conBinarios(esc).length || null;
+      const partes = esc.id === SIN_OBTENER ? 0 : conBinarios(esc).length || null;
       if (c.adjuntos !== 0 || c.partes !== partes) difs.push(`${esc.id}: ${c.adjuntos} filas, partes ${c.partes}, esperadas ${partes}`);
       if (accionesBd(c) !== accionesManifiesto(esc)) difs.push(`${esc.id}: acciones ${accionesBd(c)}, esperadas ${accionesManifiesto(esc)}`);
     }
@@ -330,7 +339,7 @@ const pasos = {
     const txt = correos[ESCENARIOS.find((e) => e.id === 'TXT-01').message_id];
     const inline = correos[ESCENARIOS.find((e) => e.id === 'ADJ-SOLO-INLINE-01').message_id];
     const outlookInline = correos[escOutlook.message_id];
-    const sinDescarga = correos[ESCENARIOS.find((e) => e.id === 'ADJ-OUTLOOK-INLINE-01').message_id];
+    const sinDescarga = correos[ESCENARIOS.find((e) => e.id === SIN_OBTENER).message_id];
     const cuentaOutlook = 'fake.outlook@example.test';
     await valor(`UPDATE mail.accounts SET enabled = true WHERE address IN ('${cuenta}', '${cuentaOutlook}');`);
     const forward = async (emailId, minutos = 0, proveedor = 'gmail', de = cuenta) => Number(await valor(`INSERT INTO mail.actions (provider, account, email_id, action, payload, source, created_at)
@@ -353,9 +362,9 @@ const pasos = {
     ok(!ids.includes(fInline) && !ids.includes(fOutlook),
       'activo: tambien quedan retenidos los correos con solo imagenes inline (Gmail y Outlook, has_attachments false) cuyo 08 fallo sin registrar filas',
       JSON.stringify(ids));
-    ok(ids.includes(fSinDescarga) && sinDescarga.partes === null && sinDescarga.adjuntos === 0,
-      'riesgo aceptado (#127): Outlook con hasAttachments=false no descarga la imagen inline, 02 no tiene partes que anunciar y el reenvio sale',
-      JSON.stringify({ partes: sinDescarga.partes, adjuntos: sinDescarga.adjuntos }));
+    ok(!ids.includes(fSinDescarga) && sinDescarga.faltan === 1 && sinDescarga.adjuntos === 0 && sinDescarga.alertas_inline === 1,
+      'activo: Outlook con hasAttachments=false y la imagen inline sin binario (#127): falta 1 inline, hay una alerta y el reenvio queda retenido',
+      JSON.stringify({ partes: sinDescarga.partes, faltan: sinDescarga.faltan, adjuntos: sinDescarga.adjuntos, alertas: sinDescarga.alertas_inline }));
     const retenidos = [[fPdf, pdf], [fInline, inline], [fOutlook, outlookInline]];
     await valor(`UPDATE mail.actions SET created_at = now() - interval '61 minutes' WHERE id IN (${retenidos.map(([f]) => f).join(',')});`);
     ids = await reclamar();
@@ -374,6 +383,10 @@ const pasos = {
     ok(off.status === 0 && /reenvio: off/.test(off.texto) && ids.includes(fPdf2)
       && (await filas(`SELECT 1 FROM mail.notifications WHERE rule = 'adjuntos_sin_procesar' AND email_id = ${pdf.id}`)).length === 1,
     'apagado: el mismo reenvio sin filas sale aunque tenga 2 h (el fail-open que cierra el modo estricto) y no hay alerta nueva', off.texto);
+    const sd = await filas(`SELECT status, attempts FROM mail.actions WHERE id = ${fSinDescarga}`);
+    const alertasSd = await filas(`SELECT rule FROM mail.notifications WHERE email_id = ${sinDescarga.id} AND rule IN ('inline_sin_obtener', 'adjuntos_sin_procesar')`);
+    ok(!ids.includes(fSinDescarga) && sd[0]?.status === 'pending' && alertasSd.length === 1,
+      `apagado: el reenvio de ${SIN_OBTENER} sigue retenido, sin bloqueo por tiempo ni segunda alerta`, JSON.stringify({ sd, alertasSd }));
     await valor(`DELETE FROM mail.actions WHERE id IN (${[fPdf, fTxt, fInline, fOutlook, fSinDescarga, fPdf2].join(',')});
       UPDATE mail.accounts SET enabled = false WHERE address IN ('${cuenta}', '${cuentaOutlook}');`);
   },
