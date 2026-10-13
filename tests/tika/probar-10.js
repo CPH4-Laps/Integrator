@@ -20,6 +20,7 @@ const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
 // Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
 const REENVIOS = require('../lib/reenvios');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -247,6 +248,7 @@ const pasos = {
       r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
       ok(r.status === 0, `${id} publicado como en bootstrap.ps1`, r.status ? r.err || r.out : '');
     }
+    await esperarPublicacion((q) => valor(q), [ID09, ID10]);
 
     await docker(['exec', C.n8n, 'mkdir', '-p', `${BASE}/prueba-10`]);
     r = await docker(['cp', `${FIXTURES}${path.sep}.`, `${C.n8n}:${BASE}/prueba-10/`]);

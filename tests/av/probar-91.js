@@ -21,6 +21,7 @@ const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
 // Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
 const REENVIOS = require('../lib/reenvios');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -214,6 +215,7 @@ const pasos = {
       r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
       if (r.status !== 0) errores.push(`${id}: ${r.err}`);
     }
+    if (!errores.length) await esperarPublicacion((q) => valor(q), [ID.w02, ID.w03, ID.w08, ID.w09]).catch((e) => errores.push(e.message));
     ok(errores.length === 0, '02, 03, 08, 09, 90 y 91 importados del repo; 02, 03, 08 y 09 publicados (91 es manual y no se publica)', errores.join('\n'));
   },
 
