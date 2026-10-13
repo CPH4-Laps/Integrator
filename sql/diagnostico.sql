@@ -212,7 +212,7 @@ SELECT 'Alertas', translate(a.rule, '|', '/'),
        format('%s en %s h, ultima %s', a.n, :horas, :edad),
        CASE WHEN a.rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar',
                             'inline_sin_obtener', 'inline_bloqueado', 'politica_m365', 'reenvios_retenidos',
-                            'tika_no_disponible', 'ocr_no_disponible', 'vision_no_disponible') THEN 'AVISO' ELSE 'INFO' END,
+                            'tika_no_disponible', 'ocr_no_disponible', 'vision_no_disponible', 'adjunto_formato_bloqueado') THEN 'AVISO' ELSE 'INFO' END,
        'R-2, A-3'
   FROM (SELECT rule, count(*) AS n, extract(epoch FROM now() - max(created_at)) / 60 AS m
           FROM mail.notifications WHERE created_at > now() - make_interval(hours => :horas) GROUP BY rule) a
