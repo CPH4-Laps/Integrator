@@ -1,0 +1,43 @@
+QA del PR #640 (#588): commit propio 9260c67 aplicado con cherry-pick sobre origin/develop 8daa11d (sin conflictos), equivalente al rebase pendiente del PR
+Comando: node tests/lib/probar-latido-turnos.js (carpetas de turnos temporales y procesos simulados)
+
+# Prueba del latido de los turnos (#588)
+# 2026-10-13T17:31:23.151Z | rama Integrator-qa-lote
+
+## El bug: el dueño vivo no pierde el turno por la duración de la prueba
+ok    el candado lleva tomado y latido, y el vigilante está vivo: latido 0.3 s, tomado 2026-10-13T17:31:23.267Z, vigilante pid 24184
+ok    el latido renueva hora; tomado y ficha no cambian: 2026-10-13T17:31:23.267Z -> 2026-10-13T17:31:24.674Z
+ok    con la caducidad por antigüedad vencida, no se reclama (SIN_TURNO): SIN_TURNO
+ok    el turnos.js anterior (c1a0ac2) tampoco lo reclama: ve hora renovada: SIN_TURNO
+
+## El dueño muere: el vigilante para y el turno se reclama al momento
+ok    el vigilante termina al cerrarse la tubería del dueño: vigilante pid 24184
+ok    se reclama por pid muerto: pid muerto
+
+## El dueño bloquea su bucle de eventos (como execFileSync): el latido sigue
+ok    durante 5 s de bloqueo, con latido caducando a 1,5 s, no se reclama: SIN_TURNO
+ok    el vigilante renovó la hora mientras el dueño estaba bloqueado: 4.6 s más
+
+## Latido parado con el PID vivo (PID reutilizado por Windows o vigilante caído)
+ok    latido de hace 11 min (limite 10): se reclama: sin latido desde hace 11 min
+ok    latido de hace 5 min y 5 h con turno, PID vivo: no se reclama: SIN_TURNO
+ok    el estado muestra desde cuándo tiene el turno, el latido y el aviso de más de 3 h: 2026-10-13T12:31:41.763Z, latido hace 304 s, 5 h con turno
+ok    turnos.js estado lo muestra igual: slot-1.txt: larguisima pid 23080 desde 2026-10-13T12:31:41.763Z (latido hace 304 s; 5 h con turno) simulado
+
+## liberar y salir sin liberar no dejan candados ni vigilantes
+ok    el turno tiene vigilante: pid 12264
+ok    tras liberar no queda candado (el vigilante no lo recrea) ni vigilante
+ok    renovar no crea un candado que no existe
+ok    renovar no toca el candado de otro
+ok    un dueño que termina sin liberar sale solo (el vigilante no lo retiene) y borra su candado: salió con 0
+ok    y su vigilante termina
+
+## El envoltorio "ejecutar" late por la prueba envuelta
+ok    la prueba envuelta hereda el turno y la hora se renueva mientras corre: 2026-10-13T17:31:47.674Z -> 2026-10-13T17:31:49.447Z
+ok    al terminar, el envoltorio libera el turno
+
+## Candados sin latido (turnos.js anterior a #588): las reglas de antes
+ok    sin latido, con el PID vivo y 46 min: se reclama como antes: mas de 45 min
+ok    sin latido, con el PID vivo y 20 min: no se reclama: SIN_TURNO
+
+Resultado: ok (29.2 s)
