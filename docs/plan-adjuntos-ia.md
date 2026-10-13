@@ -559,6 +559,17 @@ Probado en `tests/av/probar-08.js`.
 - Si Tika no responde, 10 no reserva nada y crea la alerta `tika_no_disponible` como mucho una vez cada 24 h. Si deja de responder a mitad del lote, el adjunto vuelve a `clean` sin gastar el intento. Un 4xx de Tika deja el adjunto `skipped` / `tika_<código>`; otros fallos se reintentan y al quinto intento (contando el del antivirus) queda `error` / `extraccion_fallida`.
 - Lo que pasa del límite de caracteres se guarda recortado con `status_reason = 'truncado'`.
 
+**Aplicado en la Fase 3 (#75, workflow 10 en modo `ocr` y migración 012).** Diferencias con la tabla:
+
+- 10 tiene dos fases. `tika` es la de la Fase 2 y la que corre «Ejecutar ahora». `ocr` la pide quien llama a 10 con `{modo: 'ocr'}` (13, cuando la añada a su lista `fases`; mientras tanto, a mano o desde `tests/tika/probar-10b-ocr.js`).
+- La fase `ocr` reserva la cola `clean` / `pending_ocr` con `mail.claim_ocr`: hasta 5 adjuntos y 40 páginas por ejecución, en orden de llegada. Un PDF cuenta como mucho 20 páginas y el primero entra aunque pase del tope. Solo corre una ejecución de OCR a la vez: si hay un adjunto en `extracting` / `ocr_en_curso` desde hace menos de 30 min, no reserva nada. Los atascados más de 30 min se recuperan; si ya gastaron los 5 intentos, pasan a `error` / `ocr_fallido`. `mail.claim_extraction` no toma ni la cola ni los atascados.
+- Antes de reservar pregunta a Ollama por `/api/tags`. Si no responde o no tiene `glm-ocr`, no reserva nada, no descarga el modelo y crea la alerta `ocr_no_disponible` como mucho una vez cada 24 h. Antes de la primera página descarga cualquier otro modelo cargado (`/api/ps` y `keep_alive: 0`), así que `glm-ocr` nunca está cargado a la vez que `qwen3.5:4b`.
+- Cada página va sola a `/api/chat` con el prompt fijo `Text Recognition:`, `temperature 0`, `keep_alive: 30s` (`0` en la última página de la ejecución) y una pausa entre páginas (`pausa_ms`, 5 s por defecto). Las imágenes se reescalan a 1600 px de lado mayor con el nodo Edit Image (GraphicsMagick) y se mandan en JPEG; las pequeñas no se amplían.
+- PDF: Tika `/unpack` saca las imágenes de página y las JPEG y PNG van a `glm-ocr`, las 20 primeras (si hay más, `status_reason = 'ocr_limite_paginas'`). Si alguna es CCITT, JBIG2 u otro formato, o el PDF no trae imágenes, el documento entero va a Tesseract en Tika (`/rmeta/html` con `ocr_only` y `spa+eng`) y queda `extraction_method = 'tika_tesseract'`. Las imágenes TIFF, GIF, WEBP y BMP también van a Tesseract.
+- El texto se guarda como dato, nunca como instrucción: `extraction_method = 'glm_ocr'`, sin caracteres de ancho cero, de dirección (bidi) ni de control. Con menos de 30 letras y dígitos el adjunto queda `skipped` / `ocr_sin_texto` (la visión de #76 tomará esas imágenes). Una imagen que GraphicsMagick no puede reescalar queda `skipped` / `imagen_ilegible`, sin reintentos.
+- Si Ollama deja de responder a mitad de la ejecución, o ya no tiene el modelo, el adjunto vuelve a `clean` / `pending_ocr` sin gastar el intento. Los demás fallos (un HTTP 5xx de `glm-ocr`, el tiempo máximo de 180 s por página) gastan el intento, y al quinto el adjunto queda `error` / `ocr_fallido`.
+- Nada sale de la máquina: 10 solo habla con `http://ollama:11434` y con Tika dentro de la red de Docker.
+
 ---
 
 ## 6. Esquema JSON de extracción (borrador) y validación determinista
