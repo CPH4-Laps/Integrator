@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Prueba del workflow 08 (guardar adjuntos, #44) y de su encadenado con 09 en un proyecto efímero
+// Prueba del workflow 08 (guardar adjuntos, #44), de su encadenado con 09 y del tope común de 25 MiB exactos (#339)
+// en un proyecto efímero
 // (mailhub-prueba-08-<hex>) levantado desde el docker-compose.yml real con perfil av y sin puertos publicados:
 // Postgres con las migraciones, n8n con 08 y 09 importados y publicados, y ClamAV con su propio volumen de firmas.
 // Un workflow de prueba (no se guarda en workflows/) construye correos fake con sus binarios, como los dejará 02
@@ -208,7 +209,7 @@ const pasos = {
     }
     r = await docker(['exec', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/archivos-08.js', FAKE]);
     M = r.status === 0 ? JSON.parse(r.out) : {};
-    ok(r.status === 0 && Object.keys(M).length === 40, `40 archivos fake generados en el contenedor (${FAKE})`, r.err);
+    ok(r.status === 0 && Object.keys(M).length === 43, `43 archivos fake generados en el contenedor (${FAKE})`, r.err);
     const permitidos = ['stickyNote', 'executeWorkflowTrigger', 'code', 'crypto', 'postgres', 'switch', 'readWriteFile'];
     const tipos = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8')).nodes.map((n) => n.type.replace('n8n-nodes-base.', ''));
     ok(tipos.every((t) => permitidos.includes(t)), '08 solo usa Code, Crypto, Postgres, Switch y Read/Write Files: ni HTTP, ni comandos, ni extraccion antes del antivirus',
@@ -395,6 +396,73 @@ const pasos = {
     const [e2] = await adjuntos(E.eicar2);
     ok(!r.error && e2?.status === 'infected' && !e2.storage_path && (await enDisco())[M['eicar.com'].sha256]?.bytes === 0,
       'y 09 lo vuelve a dar por infectado y lo neutraliza', JSON.stringify(e2));
+  },
+
+  async limite25MiB() {
+    log('\n## Tope de 25 MiB exactos (#339): 08 y clamav-rest admiten el mismo tamano');
+    const MIB = 1024 * 1024;
+    ok(M['limite-25mib.bin']?.bytes === 25 * MIB && M['limite-25mib-mas-1.bin']?.bytes === 25 * MIB + 1 && M['limite-25mib-eicar.zip']?.bytes === 25 * MIB,
+      'archivos fake: 26214400 bytes limpio, 26214401 bytes limpio y ZIP con EICAR de 26214400 bytes');
+
+    const sonda = path.join(TMP, 'frontera.js');
+    fs.writeFileSync(sonda, [
+      "const fs = require('fs');",
+      '(async () => {',
+      '  for (const ruta of process.argv.slice(2)) {',
+      '    const datos = fs.readFileSync(ruta);',
+      '    const form = new FormData();',
+      "    form.append('FILES', new Blob([datos]), ruta.split('/').pop());",
+      "    const r = await fetch('http://clamav-rest:8080/api/v1/scan', { method: 'POST', body: form });",
+      '    console.log(JSON.stringify({ bytes: datos.length, http: r.status, cuerpo: (await r.text()).slice(0, 160) }));',
+      '  }',
+      '})();',
+    ].join('\n'));
+    await docker(['cp', sonda, `${C.n8n}:/tmp/frontera.js`]);
+    const f = await docker(['exec', C.n8n, 'node', '/tmp/frontera.js', `${FAKE}/limite-25mib.bin`, `${FAKE}/limite-25mib-mas-1.bin`], { tiempo: 300000 });
+    const [a, b] = f.out.trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return {}; } });
+    ok(f.status === 0 && a.bytes === 25 * MIB && a.http === 200 && /"is_infected":false/.test(a.cuerpo || ''),
+      'clamav-rest directo: 26214400 bytes -> HTTP 200, no infectado', f.out.trim() || f.err);
+    ok(f.status === 0 && b.bytes === 25 * MIB + 1 && b.http === 413, 'clamav-rest directo: 26214401 bytes -> HTTP 413', f.out.trim() || f.err);
+
+    E.limite = await correo('limite-25mib');
+    E.fwdLimite = await reenvio(E.limite);
+    E.limiteMas1 = await correo('limite-25mib-mas-1');
+    E.limiteEicar = await correo('limite-25mib-eicar');
+    E.fwdLimiteEicar = await reenvio(E.limiteEicar);
+    let r = await ejecutar08([
+      { email_id: E.limite, adjuntos: [adj('limite-25mib.bin', { nombre: 'informe-25mib.pdf', mime: 'application/pdf' })] },
+      { email_id: E.limiteMas1, adjuntos: [adj('limite-25mib-mas-1.bin', { nombre: 'informe-25mib-mas-1.pdf', mime: 'application/pdf' })] },
+      { email_id: E.limiteEicar, adjuntos: [adj('limite-25mib-eicar.zip', { nombre: 'paquete.zip', mime: 'application/zip' })] },
+    ]);
+    ok(!r.error, `08 termina sin error en ${(r.ms / 1000).toFixed(1)} s (3 adjuntos de 25 MiB)`, r.error || '');
+    let disco = await enDisco();
+    const [l] = await adjuntos(E.limite);
+    ok(l?.status === 'pending' && Number(l.size_bytes) === 25 * MIB && l.storage_path === l.sha256 && disco[l.sha256]?.bytes === 25 * MIB,
+      '08: 26214400 bytes -> pending y guardado entero (su tope es > 25 MiB)', JSON.stringify(l));
+    const [m] = await adjuntos(E.limiteMas1);
+    ok(m?.status === 'unscannable' && m.status_reason === 'too_large' && !m.storage_path && m.sha256 === M['limite-25mib-mas-1.bin'].sha256 && !disco[m.sha256],
+      '08: 26214401 bytes -> unscannable/too_large, con su sha256 y sin guardar el binario', JSON.stringify(m));
+    const alertas = await filas(`SELECT email_id, message FROM mail.notifications WHERE rule = 'antivirus' AND email_id IN (${E.limite}, ${E.limiteMas1}) ORDER BY id`);
+    ok(alertas.length === 1 && Number(alertas[0].email_id) === E.limiteMas1, '08: una alerta para el de 26214401 bytes y ninguna para el de 25 MiB',
+      alertas.map((x) => x.message).join(' | '));
+    const [z] = await adjuntos(E.limiteEicar);
+    ok(z?.status === 'pending' && Number(z.size_bytes) === 25 * MIB && disco[z.sha256]?.bytes === 25 * MIB, '08: ZIP de 25 MiB con EICAR -> pending, a la espera de 09', JSON.stringify(z));
+
+    r = await ejecutar09();
+    ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
+    const v = await filas(`SELECT email_id, status, status_reason, av_signature, attempts, last_error, storage_path FROM mail.attachments
+      WHERE email_id IN (${E.limite}, ${E.limiteEicar}) ORDER BY email_id`);
+    const de = (id) => v.find((x) => Number(x.email_id) === id) || {};
+    ok(de(E.limite).status === 'clean' && de(E.limite).status_reason === null && de(E.limite).attempts === 1 && de(E.limite).storage_path,
+      '09: 26214400 bytes limpio -> clean (no unscannable/too_large), al primer intento', JSON.stringify(de(E.limite)));
+    disco = await enDisco();
+    ok(de(E.limiteEicar).status === 'infected' && /Eicar/i.test(de(E.limiteEicar).av_signature || '') && !de(E.limiteEicar).storage_path && disco[z.sha256]?.bytes === 0,
+      '09: ZIP de 25 MiB exactos con EICAR -> infected con av_signature y neutralizado (el nuevo limite no abre hueco)', JSON.stringify(de(E.limiteEicar)));
+    const fi = (await filas(`SELECT status, last_error FROM mail.actions WHERE id = ${E.fwdLimiteEicar}`))[0];
+    ok(fi.status === 'error' && fi.last_error === 'bloqueado por antivirus', 'forward del correo con el ZIP infectado -> bloqueado por antivirus', JSON.stringify(fi));
+    const reclamadas = (await filas('SELECT id FROM mail.claim_actions(20)', 'mail_app')).map((x) => Number(x.id));
+    ok(reclamadas.includes(E.fwdLimite) && !reclamadas.includes(E.fwdLimiteEicar),
+      'se reclama el forward del correo con el adjunto de 25 MiB exactos (no se retiene); el del ZIP infectado no', JSON.stringify(reclamadas));
   },
 };
 
