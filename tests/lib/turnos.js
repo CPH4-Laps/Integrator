@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Turnos de prueba (#396): semáforo entre procesos para que como mucho haya 3 n8n de prueba a la vez en la máquina.
+// Turnos de prueba (#396): semáforo entre procesos para que como mucho haya 3 n8n de prueba a la vez en la máquina
+// (o los que fije max-turnos.txt, ver más abajo).
 // Cada turno es un candado C:\Code\Davi\turnos-prueba\slot-<n>.txt con el agente, el PID y la hora. Se toma creando
 // el archivo de forma atómica (archivo temporal + link, que falla si ya existe) y se libera borrándolo solo si sigue
 // siendo nuestro. Un candado de más de 45 minutos o con el PID muerto se puede reclamar (bajo un mutex corto); los
@@ -7,7 +8,12 @@
 // Uso como biblioteca: const t = await tomarTurno({ agente }); try { ... } finally { t.liberar(); }
 // Uso como envoltorio: node tests/lib/turnos.js ejecutar [--agente <nombre>] -- <comando> [args...]
 //                      node tests/lib/turnos.js estado
-// Variables: MAILHUB_TURNOS_DIR (carpeta), MAILHUB_TURNOS_MAX (3), MAILHUB_AGENTE (nombre en el candado).
+// Variables: MAILHUB_TURNOS_DIR (carpeta), MAILHUB_TURNOS_MAX (3), MAILHUB_TURNOS_HOLGURA_GIB (3), MAILHUB_AGENTE
+// (nombre en el candado), MAILHUB_TURNOS_CONTENEDOR (dónde leer /proc/meminfo; mailhub-pruebas-postgres-1).
+// Turnos extra (#587): <carpeta>/max-turnos.txt puede subir el máximo (primera cifra, hasta 6; MAILHUB_TURNOS_MAX manda
+// sobre él) y fijar "holgura_gib: N" (3 por defecto). Los turnos por encima de 3 solo se dan si la VM de Docker tiene al
+// menos esa memoria disponible (MemAvailable de /proc/meminfo, leído en el Postgres compartido) y no hubo eventos OOM de
+// Docker en 30 min; si no se puede medir, no se dan. Un turnos.js anterior solo mira slot-1..3, así que convive.
 // Un proceso lanzado por "ejecutar" hereda MAILHUB_TURNO=<candado>|<ficha>: si pide turno, reutiliza el del padre
 // (sin esto, envolver una prueba que ya pide turno podría bloquear la máquina con 3 envoltorios esperando).
 'use strict';
@@ -16,19 +22,74 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 
 const DIR_POR_DEFECTO = process.platform === 'win32' ? 'C:\\Code\\Davi\\turnos-prueba' : path.join(os.tmpdir(), 'turnos-prueba');
 const MAX_POR_DEFECTO = 3;
+const MAX_TOPE = 6;
+const HOLGURA_GIB_POR_DEFECTO = 3;
+const SIN_OOM_MS = 30 * 60 * 1000;
+const CACHE_HOLGURA_MS = 15 * 1000;
+const CONTENEDOR_MEMORIA = process.env.MAILHUB_TURNOS_CONTENEDOR || 'mailhub-pruebas-postgres-1';
 const CADUCA_MS = 45 * 60 * 1000;
 const MUTEX_CADUCA_MS = 30 * 1000;
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
-const opcionesBase = (o = {}) => ({
-  dir: o.dir || process.env.MAILHUB_TURNOS_DIR || DIR_POR_DEFECTO,
-  max: Number(o.max || process.env.MAILHUB_TURNOS_MAX || MAX_POR_DEFECTO),
-  caducaMs: o.caducaMs ?? CADUCA_MS,
+
+// max-turnos.txt: "4" en la primera línea y, opcional, "holgura_gib: 3".
+function leerConfig(dir) {
+  let texto;
+  try { texto = fs.readFileSync(path.join(dir, 'max-turnos.txt'), 'utf8'); } catch { return {}; }
+  const max = Number((/^\s*(\d+)/.exec(texto) || [])[1]);
+  const holgura = Number((/holgura_gib\s*[:=]\s*([\d.]+)/i.exec(texto) || [])[1]);
+  return { max: max > 0 ? max : undefined, holguraGib: holgura > 0 ? holgura : undefined };
+}
+const opcionesBase = (o = {}) => {
+  const dir = o.dir || process.env.MAILHUB_TURNOS_DIR || DIR_POR_DEFECTO;
+  const conf = leerConfig(dir);
+  return {
+    dir,
+    max: Math.min(MAX_TOPE, Number(o.max || process.env.MAILHUB_TURNOS_MAX || conf.max || MAX_POR_DEFECTO)),
+    base: MAX_POR_DEFECTO,
+    holguraGib: Number(o.holguraGib || process.env.MAILHUB_TURNOS_HOLGURA_GIB || conf.holguraGib || HOLGURA_GIB_POR_DEFECTO),
+    medirHolgura: o.medirHolgura || medirHolgura,
+    caducaMs: o.caducaMs ?? CADUCA_MS,
+  };
+};
+
+const docker = (args) => new Promise((resolver) => {
+  execFile('docker', args, { encoding: 'utf8', timeout: 20000, windowsHide: true },
+    (error, stdout, stderr) => resolver({ status: error ? 1 : 0, out: stdout || '', err: stderr || (error && error.message) || '' }));
 });
+
+// Memoria disponible de la VM de Docker (GiB) y contenedores con OOM en los últimos 30 min. null si no se pudo medir.
+let cacheHolgura = null;
+async function medirHolgura() {
+  if (cacheHolgura && Date.now() - cacheHolgura.t < CACHE_HOLGURA_MS) return cacheHolgura.r;
+  const m = await docker(['exec', CONTENEDOR_MEMORIA, 'cat', '/proc/meminfo']);
+  const kb = Number((/^MemAvailable:\s+(\d+)/m.exec(m.out) || [])[1]);
+  const ahora = Math.floor(Date.now() / 1000);
+  const ev = await docker(['events', '--since', String(ahora - SIN_OOM_MS / 1000), '--until', String(ahora),
+    '--filter', 'event=oom', '--format', '{{.Actor.Attributes.name}}']);
+  const r = {
+    libreGib: m.status === 0 && kb > 0 ? kb / 1048576 : null,
+    oom: ev.status === 0 ? ev.out.split('\n').map((x) => x.trim()).filter(Boolean) : null,
+    error: m.status !== 0 ? `sin /proc/meminfo de ${CONTENEDOR_MEMORIA}` : ev.status !== 0 ? 'sin docker events' : null,
+  };
+  cacheHolgura = { t: Date.now(), r };
+  return r;
+}
+
+// ¿Se puede dar un turno extra? { ok, motivo, libreGib }
+async function hayHolgura(o) {
+  let h;
+  try { h = await o.medirHolgura(); } catch (e) { h = { error: e.message }; }
+  const libre = h?.libreGib;
+  if (h?.error || libre == null || !Array.isArray(h.oom)) return { ok: false, motivo: `no se pudo medir la memoria (${h?.error || 'sin datos'})` };
+  if (h.oom.length) return { ok: false, libreGib: libre, motivo: `OOM en los ultimos 30 min (${[...new Set(h.oom)].join(', ')})` };
+  if (libre < o.holguraGib) return { ok: false, libreGib: libre, motivo: `${libre.toFixed(1)} GiB libres, minimo ${o.holguraGib}` };
+  return { ok: true, libreGib: libre, motivo: `${libre.toFixed(1)} GiB libres` };
+}
 
 function pidVivo(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -110,10 +171,10 @@ function slots(o) { return Array.from({ length: o.max }, (_, i) => path.join(o.d
 
 function estado(opciones) {
   const o = opcionesBase(opciones);
-  return slots(o).map((archivo) => {
+  return slots(o).map((archivo, i) => {
     const c = leer(archivo);
     return { slot: path.basename(archivo), libre: !c, agente: c?.agente, pid: c?.pid, hora: c?.hora, comando: c?.comando,
-      huerfano: motivoHuerfano(c, o.caducaMs) };
+      huerfano: motivoHuerfano(c, o.caducaMs), extra: i >= o.base };
   });
 }
 
@@ -126,11 +187,21 @@ function turnoHeredado() {
   return c && c.ficha === ficha ? { archivo, ficha, heredado: true, liberar() {} } : null;
 }
 
-// Intenta tomar un turno libre o huérfano; devuelve el archivo o null.
+// Intenta tomar un turno libre o huérfano; devuelve el archivo o null. Los extra (por encima de o.base) solo con holgura
+// de memoria: o.holgura guarda la última medición para el aviso de espera.
 async function intentar(o, candado) {
   const contenido = serializar(candado);
-  for (const archivo of slots(o)) if (crearAtomico(archivo, contenido)) return { archivo };
-  const huerfanos = slots(o).map((a) => [a, leer(a)]).filter(([, c]) => motivoHuerfano(c, o.caducaMs));
+  const todos = slots(o);
+  for (const archivo of todos.slice(0, o.base)) if (crearAtomico(archivo, contenido)) return { archivo };
+  const extra = todos.slice(o.base);
+  let extraOk = false;
+  if (extra.some((a) => !fs.existsSync(a) || motivoHuerfano(leer(a), o.caducaMs))) {
+    o.holgura = await hayHolgura(o);
+    extraOk = o.holgura.ok;
+  }
+  if (extraOk) for (const archivo of extra) if (crearAtomico(archivo, contenido)) return { archivo, extra: o.holgura };
+  const candidatos = extraOk ? todos : todos.slice(0, o.base);
+  const huerfanos = candidatos.map((a) => [a, leer(a)]).filter(([, c]) => motivoHuerfano(c, o.caducaMs));
   if (!huerfanos.length) return null;
   return conMutex(o.dir, async () => {
     for (const [archivo, visto] of huerfanos) {
@@ -155,7 +226,8 @@ async function intentar(o, candado) {
 
 /**
  * Espera un turno libre. opciones: agente, comando, dir, max, caducaMs, esperaMaxMs (sin límite por defecto),
- * pid (PID que figura en el candado; por defecto el de este proceso), alEsperar(estado) cada ~30 s.
+ * pid (PID que figura en el candado; por defecto el de este proceso), alEsperar(estado, holgura) cada ~30 s,
+ * holguraGib y medirHolgura (async () => { libreGib, oom: [], error }) para los turnos extra.
  */
 async function tomarTurno(opciones = {}) {
   const heredado = turnoHeredado();
@@ -176,7 +248,7 @@ async function tomarTurno(opciones = {}) {
     const r = await intentar(o, candado);
     if (r) {
       const turno = {
-        archivo: r.archivo, ficha: candado.ficha, reclamado: r.reclamado, esperaMs: Date.now() - inicio,
+        archivo: r.archivo, ficha: candado.ficha, reclamado: r.reclamado, extra: r.extra, esperaMs: Date.now() - inicio,
         // Libera solo si el candado sigue siendo nuestro (pudo reclamarse tras 45 min).
         liberar() {
           const c = leer(r.archivo);
@@ -192,7 +264,7 @@ async function tomarTurno(opciones = {}) {
       e.code = 'SIN_TURNO';
       throw e;
     }
-    if (opciones.alEsperar && Date.now() - aviso > 30000) { aviso = Date.now(); opciones.alEsperar(estado(o)); }
+    if (opciones.alEsperar && Date.now() - aviso > 30000) { aviso = Date.now(); opciones.alEsperar(estado(o), o.holgura); }
     await dormir(1000 + Math.random() * 1500);
   }
 }
@@ -219,7 +291,15 @@ function lanzar(cmd, args, env) {
 async function cli(argv) {
   const [orden, ...resto] = argv;
   if (orden === 'estado') {
-    for (const s of estado()) console.log(s.libre ? `${s.slot}: libre` : `${s.slot}: ${s.agente} pid ${s.pid} desde ${s.hora}${s.huerfano ? ` (huerfano: ${s.huerfano})` : ''} ${s.comando || ''}`);
+    const o = opcionesBase();
+    for (const s of estado()) {
+      const extra = s.extra ? ` (extra: con ${o.holguraGib} GiB libres)` : '';
+      console.log(s.libre ? `${s.slot}: libre${extra}` : `${s.slot}: ${s.agente} pid ${s.pid} desde ${s.hora}${s.huerfano ? ` (huerfano: ${s.huerfano})` : ''}${extra} ${s.comando || ''}`);
+    }
+    if (o.max > o.base) {
+      const h = await hayHolgura(o);
+      console.log(`turnos extra ${h.ok ? 'disponibles' : 'parados'}: ${h.motivo}`);
+    }
     return 0;
   }
   if (orden !== 'ejecutar') {
@@ -235,8 +315,10 @@ async function cli(argv) {
   const textoComando = comando.join(' ');
   const t0 = Date.now();
   const turno = await tomarTurno({ agente, comando: textoComando,
-    alEsperar: (e) => console.error(`turno: esperando (${e.map((s) => (s.libre ? `${s.slot} libre` : `${s.slot} ${s.agente}`)).join(', ')})`) });
+    alEsperar: (e, h) => console.error(`turno: esperando (${e.map((s) => (s.libre ? `${s.slot} libre` : `${s.slot} ${s.agente}`)).join(', ')})`
+      + `${h && !h.ok ? `; turno extra sin holgura: ${h.motivo}` : ''}`) });
   console.error(`turno: ${path.basename(turno.archivo)}${turno.heredado ? ' (heredado)' : ''} tras ${((Date.now() - t0) / 1000).toFixed(1)} s`
+    + `${turno.extra ? ` (turno extra: ${turno.extra.motivo})` : ''}`
     + `${turno.reclamado ? ` (reclamado a ${turno.reclamado.agente}, pid ${turno.reclamado.pid}: ${turno.reclamado.motivo})` : ''}`);
   // Ctrl+C llega también al hijo: el envoltorio espera a que termine y libera el turno.
   const ignorar = () => {};
@@ -250,6 +332,6 @@ async function cli(argv) {
   }
 }
 
-module.exports = { tomarTurno, estado, conCandado, pidVivo, leer, motivoHuerfano, DIR_POR_DEFECTO, CADUCA_MS };
+module.exports = { tomarTurno, estado, conCandado, pidVivo, leer, motivoHuerfano, medirHolgura, hayHolgura, opcionesBase, DIR_POR_DEFECTO, CADUCA_MS };
 
 if (require.main === module) cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e.stack || e); process.exit(1); });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Entorno de pruebas compartido (#396): Postgres, ClamAV y Tika del proyecto mailhub-pruebas (docker-compose.pruebas.yml),
 // uno solo para todas las pruebas, y lo mínimo propio por prueba: una base t_<id> y, si hace falta, un n8n unido a
-// mailhub-pruebas-net con los workflows de la rama actual (como mucho 3 a la vez en la máquina: tests/lib/turnos.js).
+// mailhub-pruebas-net con los workflows de la rama actual (como mucho 3 a la vez en la máquina, o 4 con memoria libre: tests/lib/turnos.js).
 // Nunca toca el proyecto mailhub real: todos los contenedores, redes y volúmenes que maneja empiezan por mailhub-pruebas.
 //
 //   const E = require('../lib/entorno-compartido');
@@ -539,7 +539,7 @@ async function cli([orden, ...resto]) {
     const bases = await psql('postgres', "SELECT string_agg(datname, ', ' ORDER BY datname) FROM pg_database WHERE datname LIKE 't\\_%';");
     log(`bases de prueba: ${bases.ok ? bases.out || 'ninguna' : 'postgres no responde'}`);
     log(`n8n de prueba: ${(await docker(['ps', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}} ({{.Status}})'])).out.trim().split('\n').join(', ') || 'ninguno'}`);
-    for (const s of turnos.estado()) log(`${s.slot}: ${s.libre ? 'libre' : `${s.agente} pid ${s.pid} desde ${s.hora}${s.huerfano ? ` (huerfano: ${s.huerfano})` : ''}`}`);
+    for (const s of turnos.estado()) log(`${s.slot}: ${s.libre ? 'libre' : `${s.agente} pid ${s.pid} desde ${s.hora}${s.huerfano ? ` (huerfano: ${s.huerfano})` : ''}`}${s.extra ? ' (extra, solo con memoria libre)' : ''}`);
   } else {
     console.error('Uso: node tests/lib/entorno-compartido.js estado | levantar [--con postgres,clamav,tika,dobles] | recrear | parar | limpiar');
     return 2;
