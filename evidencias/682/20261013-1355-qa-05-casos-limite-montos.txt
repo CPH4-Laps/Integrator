@@ -1,0 +1,66 @@
+# QA #682 / PR #693: casos limite de QA (formatos, NBSP, negativos, citas que no coinciden, regresion, 20.000 caracteres)
+# Commit evaluado: 690b068 (fix/682-montos-miles-es-co); referencia antes: origin/develop ffc1d5b
+# Sin Docker, sin Ollama, solo datos fake (example.test)
+
+PS> node qa-casos-limite-682.js . origin/develop   # script en 20261013-1355-qa-05b-casos-limite-script.js.txt
+
+# QA #682 / PR #693: lectura de montos. Referencia «antes»: origin/develop
+
+## 1. cifras(): lectura de cada formato (antes -> ahora)
+ok    "$ 98.450" (es-CO, un separador seguido de 3 cifras = miles): antes [98.45,98450] -> ahora [98450]
+ok    "$98.450" (es-CO sin espacio tras $): antes [98.45,98450] -> ahora [98450]
+ok    "COP 98.450,00" (es-CO con decimales): antes [98450,9845000] -> ahora [98450]
+ok    "$ 1.234.567,89" (es-CO completo): antes [1234567.89,123456789] -> ahora [1234567.89]
+ok    "1.000.000" (es-CO millones sin decimales): antes [1000000] -> ahora [1000000]
+ok    "98,450.00" (en con decimales): antes [98450,9845000] -> ahora [98450]
+ok    "USD 1,234,567.89" (en completo): antes [1234567.89,123456789] -> ahora [1234567.89]
+ok    "1,500 USD" (en, un separador seguido de 3 cifras = miles): antes [1.5,1500] -> ahora [1500]
+ok    "98,45" (decimal con coma): antes [98.45,9845] -> ahora [98.45]
+ok    "98.45" (decimal con punto): antes [98.45,9845] -> ahora [98.45]
+ok    "0,50" (menor que 1): antes [0.5,50] -> ahora [0.5]
+ok    "1234,56" (decimal sin separador de miles (es-CO)): antes [1234.56,123456] -> ahora [1234.56]
+ok    "1234.56" (decimal sin separador de miles (en)): antes [1234.56,123456] -> ahora [1234.56]
+ok    "98450" (sin separador): antes [98450] -> ahora [98450]
+ok    "1.234" (ambiguo sin moneda: miles (regla del issue)): antes [1.234,1234] -> ahora [1234]
+ok    "1,234" (ambiguo sin moneda (en): miles): antes [1.234,1234] -> ahora [1234]
+ok    "98 450" (NBSP como separador de miles; trozos sueltos ya existían antes): antes [98,450,98450] -> ahora [98,450,98450]
+ok    "$ 98.450" (NBSP entre $ y cifra): antes [98.45,98450] -> ahora [98450]
+ok    "1 234 567,89" (NNBSP (U+202F); trozos sueltos ya existían antes): antes [1,234,567.89,56789,1234567.89,123456789] -> ahora [1,234,567.89,1234567.89]
+ok    "1 234 567,89" (espacio de miles; trozos sueltos ya existían antes): antes [1,234,567.89,56789,1234567.89,123456789] -> ahora [1,234,567.89,1234567.89]
+ok    "1'234.567" (apóstrofo de millones): antes [1,234.567,234567] -> ahora [1234567]
+ok    "９８.４５０" (dígitos de ancho completo (NFKC)): antes [98.45,98450] -> ahora [98450]
+ok    "-98.450" (negativo con guion (el signo se compara en valor absoluto)): antes [98.45,98450] -> ahora [98450]
+ok    "−98.450" (negativo con signo menos U+2212): antes [98.45,98450] -> ahora [98450]
+ok    "(98.450)" (negativo contable entre paréntesis): antes [98.45,98450] -> ahora [98450]
+ok    "10.000.00" (mal formado: sin lectura): antes [1000000] -> ahora []
+ok    "1.2345" (mal formado: sin lectura): antes [1.2345,12345] -> ahora []
+ok    "USD 0.125" (3 decimales: sin lectura (riesgo documentado en el PR)): antes [0.125,125] -> ahora []
+ok    "0.450" (primer grupo 0 con 3 cifras: sin lectura): antes [0.45,450] -> ahora []
+ok    "1.234,567.89" (separadores mezclados: sin lectura): antes [123456789] -> ahora []
+
+## 2. validarExtraccion(): el monto se acepta o se descarta según su cita
+ok    valor 98450 con «Valor a pagar: $ 98.450» -> aceptado: antes partial ["moneda_inferida"]; ahora partial ["moneda_inferida"]
+ok    valor 98.45 con «Valor a pagar: $ 98.450» -> monto_sin_cifra: antes partial ["moneda_inferida"]; ahora rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]
+ok    valor 1234567.89 con «Saldo: $ 1.234.567,89» -> aceptado: antes partial ["moneda_inferida"]; ahora partial ["moneda_inferida"]
+ok    valor 1234.56789 con «Saldo: $ 1.234.567,89» -> monto_sin_cifra: antes rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]; ahora rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]
+ok    valor 98450 con «Total due: 98,450.00 USD» -> aceptado: antes valid []; ahora valid []
+ok    valor 98.45 con «Total due: 98,450.00 USD» -> monto_sin_cifra: antes rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]; ahora rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]
+ok    valor 98.45 con «Cargo: 98,45 EUR» -> aceptado: antes valid []; ahora valid []
+ok    valor 9845 con «Cargo: 98,45 EUR» -> monto_sin_cifra: antes valid []; ahora rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]
+ok    valor 98450 con «Neto: 98450 COP» -> aceptado: antes valid []; ahora valid []
+ok    valor -98450 con «Nota credito: -98.450 COP» -> aceptado: antes valid []; ahora valid []
+ok    valor -98.45 con «Nota credito: -98.450 COP» -> monto_sin_cifra: antes valid []; ahora rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]
+ok    valor 10000 con «Ref 10.000.00» -> monto_sin_cifra: antes rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]; ahora rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]
+ok    valor 98450 con «Valor a pagar: $ 99.450» -> cita_no_literal: antes rejected ["cita_no_literal","mas_de_la_mitad_descartada"]; ahora rejected ["cita_no_literal","mas_de_la_mitad_descartada"]
+ok    valor 98450 con «Total a pagar: $ 98.450» -> cita_no_literal: antes rejected ["cita_no_literal","mas_de_la_mitad_descartada"]; ahora rejected ["cita_no_literal","mas_de_la_mitad_descartada"]
+ok    valor "98450" con «Valor a pagar: $ 98.450» -> monto_sin_cifra: antes rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]; ahora rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]
+
+## 3. Regresión: cifras bien escritas que antes daban su valor correcto lo siguen dando
+ok    156 cifras bien escritas (es-CO, en, espacio y sin miles; con y sin decimales) que antes daban su valor: 0 perdidas
+
+## 4. Límite: cita de 20.000 caracteres
+ok    20.000 caracteres: 98450 sí, 98.45 no, 3.2 ms
+
+Resultado: ok
+
+exit=0

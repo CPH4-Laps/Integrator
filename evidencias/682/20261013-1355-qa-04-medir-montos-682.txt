@@ -1,0 +1,58 @@
+# QA #682 / PR #693: metrica de montos antes y despues con el conjunto de #74
+# Commit evaluado: 690b068 (fix/682-montos-miles-es-co); referencia antes: origin/develop ffc1d5b
+# Sin Docker, sin Ollama, solo datos fake (example.test)
+
+PS> node tests/ia/medir-montos-682.js --referencia origin/develop
+
+# #682: métrica de montos de la validación determinista con el conjunto de #74 (40 correos, 38 montos anotados)
+Referencia «antes»: origin/develop. Montos cuya cita tiene un separador seguido de 3 cifras (98.450, 1,500...): 32.
+
+| Validación | Monto correcto aceptado | Errores de escala aceptados | Precisión de los montos aceptados |
+| --- | --- | --- | --- |
+| antes | 38/38 (100.0 %) | 35/228 (15.4 %) | 52.1 % |
+| ahora | 38/38 (100.0 %) | 0/228 (0.0 %) | 100.0 % |
+
+## Errores de escala que la validación antes acepta (35)
+- EV01 «Total a pagar: 245.300,00 COP» 245300 -> 24530000
+- EV02 «Subtotal: 1.037.452,01» 1037452.01 -> 103745201
+- EV02 «IVA 19 %: 197.115,88» 197115.88 -> 19711588
+- EV02 «Total a pagar: 1.234.567,89 COP» 1234567.89 -> 123456789
+- EV03 «Valor del servicio: 84.000,00» 84000 -> 8400000
+- EV03 «IVA 19 %: 15.960,00» 15960 -> 1596000
+- EV03 «99.960 pesos» 99960 -> 99.96
+- EV04 «SUBTOTAL: 650.000,00» 650000 -> 65000000
+- EV04 «IVA 19%: 123.500,00» 123500 -> 12350000
+- EV04 «TOTAL: $ 773.500,00» 773500 -> 77350000
+- EV05 «VALOR: $ 412.000» 412000 -> 412
+- EV06 «Subtotal: USD 1,040.00» 1040 -> 104000
+- EV06 «Sales tax 8%: USD 83.20» 83.2 -> 8320
+- EV06 «Total due: USD 1,123.20» 1123.2 -> 112320
+- EV07 «Total: US$ 12,500.00» 12500 -> 1250000
+- EV08 «TOTAL DUE: USD 2,310.40» 2310.4 -> 231040
+- EV10 «Amount due: USD 2450.75» 2450.75 -> 245075
+- EV11 «Saldo total: 3.210.000,00 COP» 3210000 -> 321000000
+- EV11 «Pago mínimo: 320.000,00 COP» 320000 -> 32000000
+- EV11 «Abono recibido                -500.000,00» 500000 -> 50000000
+- EV12 «Saldo disponible al 10/10/2026: 2.586.450,00 COP» 2586450 -> 258645000
+- EV13 «30/09/2026 | Saldo final | 10.048.639,00» 10048639 -> 1004863900
+- EV13 «Rendimientos | 52.300,00» 52300 -> 5230000
+- EV14 «Closing balance          USD 15,342.55» 15342.55 -> 1534255
+- EV14 «Dividend ETF Ejemplo     USD 112.45» 112.45 -> 11245
+- EV17 «Valor pagado: $ 180.000» 180000 -> 180
+- EV19 «El valor del trámite es de $ 182.000» 182000 -> 182
+- EV21 «Total pagado: $ 389.900» 389900 -> 389.9
+- EV23 «Total: US$ 264.99» 264.99 -> 26499
+- EV24 «TOTAL               $ 35.800» 35800 -> 35.8
+- EV27 «desde $ 79.900» 79900 -> 79.9
+- EV29 «por $ 1.234.567,89» 1234567.89 -> 123456789
+- EV33 «por $ 560.000» 560000 -> 560
+- EV36 «TOTAL: $ 98.000» 98000 -> 98
+- EV38 «Valor a pagar: $ 98.450» 98450 -> 98.45
+
+## Errores de escala que la validación ahora acepta (0)
+
+## EV38 (salida real de qwen3.5:4b en la evidencia de #682): cita «Valor a pagar: $ 98.450»
+- antes: valor 98.45 -> partial ["moneda_inferida"]; valor 98450 -> partial ["moneda_inferida"]
+- ahora: valor 98.45 -> rejected ["monto_sin_cifra","mas_de_la_mitad_descartada"]; valor 98450 -> partial ["moneda_inferida"]
+
+exit=0
