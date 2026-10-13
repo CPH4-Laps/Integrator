@@ -497,5 +497,8 @@ tests/n8n/                 Workflows de prueba manual (el bootstrap no los impor
 tests/sql/                 Pruebas en un Postgres efímero: migraciones, copia/restauración, aviso de reenvíos retenidos y retención de binarios (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 docs/guia-prueba-real.md   Prueba final con cuentas reales: arranque, checklist por funcionalidad, riesgos y rollback
+docs/flujo-de-ramas.md     Ramas, promociones y versionado SemVer (etiquetas vX.Y.Z y releases)
+CHANGELOG.md               Cambios de cada versión (Keep a Changelog)
+VERSION                    Versión del código, la de la última etiqueta (la muestra scripts/diagnostico.ps1)
 .cursor/mcp.json           Conexión MCP de Cursor
 ```
