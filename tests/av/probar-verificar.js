@@ -180,7 +180,7 @@ const pasos = {
     log('\n## Solo ha corrido 08 (como sin el perfil av): verificar.js --hasta 08');
     let r = await verificar('--hasta', '08');
     ok(r.status === 0 && /adjuntos comparados con el estado tras 08: [1-9]\d*\b/.test(r.out) && /Todo coincide con el manifiesto\.\s*$/.test(r.out),
-      '--hasta 08: blocked, unscannable y skipped de 08 y el resto pending; sale con 0', resumen(r));
+      '--hasta 08: blocked y unscannable de 08, inline filtradas pending con su motivo (#291) y el resto pending; sale con 0', resumen(r));
     log(r.out.split('\n').filter((l) => /^ok {3}ADJ-(MZ|PIXEL|LOGO-02|ICONO-01|21-ADJUNTOS|PDF)-01\b/.test(l)).map((l) => `      ${l}`).join('\n'));
     const alertas = await filas(`SELECT e.message_id, n.message FROM mail.notifications n JOIN mail.emails e ON e.id = n.email_id
       WHERE n.rule = 'antivirus' ORDER BY n.id`);
@@ -200,7 +200,7 @@ const pasos = {
     }
     log(`      estados tras 09: ${JSON.stringify(await estados())}`);
     const r = await verificar('--hasta', '09');
-    ok(r.status === 0 && /Todo coincide con el manifiesto\.\s*$/.test(r.out), '--hasta 09: lo de 08 igual y el resto clean (o clean/dedupe_24h); sale con 0', resumen(r));
+    ok(r.status === 0 && /Todo coincide con el manifiesto\.\s*$/.test(r.out), '--hasta 09: lo de 08 igual, inline filtradas skipped con su motivo y el resto clean (o clean/dedupe_24h); sale con 0', resumen(r));
   },
 
   async tras10() {

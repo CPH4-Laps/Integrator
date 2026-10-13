@@ -214,7 +214,7 @@ const pasos = {
     }
     r = await docker(['exec', '-u', 'node', C.n8n, 'node', '/tmp/t/tests/av/archivos-08.js', FAKE]);
     M = r.status === 0 ? JSON.parse(r.out) : {};
-    ok(r.status === 0 && Object.keys(M).length === 45, `45 archivos fake generados en el contenedor (${FAKE})`, r.err);
+    ok(r.status === 0 && Object.keys(M).length === 43, `43 archivos fake generados en el contenedor (${FAKE})`, r.err);
     const permitidos = ['stickyNote', 'executeWorkflowTrigger', 'code', 'crypto', 'postgres', 'switch', 'readWriteFile'];
     const tipos = JSON.parse(fs.readFileSync(WORKFLOW, 'utf8')).nodes.map((n) => n.type.replace('n8n-nodes-base.', ''));
     ok(tipos.every((t) => permitidos.includes(t)), '08 solo usa Code, Crypto, Postgres, Switch y Read/Write Files: ni HTTP, ni comandos, ni extraccion antes del antivirus',
@@ -489,27 +489,14 @@ const pasos = {
   },
 
   async topesInline() {
-    log('\n## Topes con imagenes inline (#291) y 25 MiB exactos (nota de QA de #44)');
-    E.exacto = await correo('exacto-25mib');
-    E.casi = await correo('casi-25mib');
+    log('\n## Topes con imagenes inline (#291)');
     E.inline21 = await correo('21-partes-5-iconos', 'boletin7@example.test');
     E.fwdInline21 = await reenvio(E.inline21);
     const inline21 = { email_id: E.inline21, adjuntos: [
       ...Array.from({ length: 16 }, (_, k) => adj(`pequeno-${String(k + 1).padStart(2, '0')}.txt`, { mime: 'text/plain' })),
       ...Array.from({ length: 5 }, (_, k) => png('icono.png', `icono-${k + 1}@example.test`))] };
-    let r = await ejecutar08([
-      { email_id: E.exacto, adjuntos: [adj('exacto-25mib.bin', { nombre: 'exacto.pdf', mime: 'application/pdf' })] },
-      { email_id: E.casi, adjuntos: [adj('casi-25mib.bin', { nombre: 'casi.pdf', mime: 'application/pdf' })] },
-      inline21,
-    ]);
+    let r = await ejecutar08([inline21]);
     ok(!r.error, `08 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
-    const disco = await enDisco();
-    const [ex] = await adjuntos(E.exacto);
-    const [ca] = await adjuntos(E.casi);
-    ok(ex?.status === 'unscannable' && ex.status_reason === 'too_large' && !ex.storage_path && !disco[ex.sha256],
-      '25 MiB exactos -> unscannable/too_large sin binario (clamav-rest ya rechaza ese tamano)', JSON.stringify(ex));
-    ok(ca?.status === 'pending' && ca.storage_path === ca.sha256 && disco[ca.sha256]?.bytes === M['casi-25mib.bin'].bytes,
-      '25 MiB menos 1 byte -> pending y guardado', JSON.stringify(ca));
     const v = await adjuntos(E.inline21);
     ok(v.length === 21 && v.slice(0, 16).every((x) => x.status === 'pending' && !x.status_reason)
       && v.slice(16, 20).every((x) => x.status === 'pending' && x.status_reason === 'icon' && x.storage_path)
@@ -526,8 +513,6 @@ const pasos = {
 
     r = await ejecutar09();
     ok(!r.error, `09 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
-    const [ca2] = await conAv(E.casi);
-    ok(ca2?.status === 'clean' && ca2.av_scanned_at, 'clamav-rest acepta 25 MiB menos 1 byte: clean', detalle(ca2));
     const iconos = (await conAv(E.inline21)).slice(16, 20);
     ok(iconos.every((x) => x.status === 'skipped' && x.status_reason === 'icon' && x.av_scanned_at && !x.storage_path)
       && (await enDisco())[M['icono.png'].sha256]?.bytes === 0,

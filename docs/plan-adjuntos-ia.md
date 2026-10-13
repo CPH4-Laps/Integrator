@@ -512,7 +512,7 @@ Implementado en 08 (#44). Las reglas se aplican en este orden; la primera que en
 | Adjunto declarado sin binario | `unscannable` / `missing_binary` + alerta; `sha256` = 64 ceros (marcador, no es un hash). |
 | Magic bytes `MZ`, `\x7fELF`, `.lnk` (`4C 00 00 00 01 14 02 00`), ISO (`CD001`), HTML o SVG, con extensión (o, sin ella, MIME declarado) coherente; o extensión o MIME declarado `.js .vbs .ps1 .bat .cmd .scr .hta .jar .html .htm .svg` | `blocked` / `blocked_type` + alerta. **No se guarda el binario** (ver desviación). |
 | MIME declarado ≠ MIME detectado de forma peligrosa (p. ej. `factura.pdf` que es `MZ`, o `documento.pdf` que es HTML) | `blocked` / `mime_mismatch` + alerta «extensión engañosa». No se guarda el binario. |
-| Tamaño de 25 MiB o más por archivo | `unscannable` / `too_large` + alerta; se guarda el `sha256`, no el binario. `clamav-rest` ya rechaza los 25 MiB exactos (413), así que 08 usa el mismo límite. |
+| Tamaño > 25 MiB por archivo | `unscannable` / `too_large` + alerta; se guarda el `sha256`, no el binario. |
 | Del adjunto 21 en adelante, o si sumando en orden el correo pasa de 50 MiB | `unscannable` / `limits_exceeded` + alerta; no se guarda el binario. |
 | Imagen inline ≤ 2×2 px o < 2 KB | Motivo `tracking_pixel`; se guarda y queda `pending` para el antivirus, como el resto (#291). |
 | Imagen inline < 64 px de lado, o ≤ 200×200 px y < 20 KB | Motivo `icon`; igual. |

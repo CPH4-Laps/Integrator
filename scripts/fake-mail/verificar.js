@@ -68,17 +68,21 @@ const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const accionComparable = (a) => ({ action: a.action, payload: a.payload || {} });
 
 // Estado de un adjunto tras la fase indicada. El manifiesto guarda el estado final, con el OCR de la Fase 3:
-// - 08 decide blocked, los topes (unscannable por too_large o limits_exceeded) y las inline descartadas (skipped por
-//   tracking_pixel, icon o repeated_logo); el resto queda pending.
-// - 09 decide infected y el resto de unscannable (encrypted...); lo demás queda clean (clean/empty si pesa 0 bytes).
+// - 08 decide blocked y los topes (unscannable por too_large o limits_exceeded); el resto queda pending. Las inline
+//   filtradas (tracking_pixel, icon o repeated_logo) quedan pending con su motivo para el antivirus (#291).
+// - 09 decide infected y el resto de unscannable (encrypted...); cierra las inline filtradas limpias en skipped con su
+//   motivo y lo demás queda clean (clean/empty si pesa 0 bytes).
 // - 10 extrae (extracted), descarta (skipped por archive, unsupported o empty) o deja para el OCR (clean/pending_ocr).
 // Un sha256 repetido puede reutilizar el veredicto de 09 (dedupe_24h) o el texto de 10 (dedupe_sha256), según cómo
 // caigan los lotes: cuenta como el mismo estado.
-const MOTIVOS_08 = { blocked: null, skipped: ['tracking_pixel', 'icon', 'repeated_logo'], unscannable: ['too_large', 'limits_exceeded'] };
+const MOTIVOS_08 = { blocked: null, unscannable: ['too_large', 'limits_exceeded'] };
+const INLINE_FILTRADAS = ['tracking_pixel', 'icon', 'repeated_logo'];
 function esperadoTras(a, hasta) {
   const de08 = a.estado in MOTIVOS_08 && (MOTIVOS_08[a.estado] === null || MOTIVOS_08[a.estado].includes(a.motivo));
   if (de08) return { status: a.estado, motivos: [a.motivo] };
-  if (hasta === '08') return { status: 'pending', motivos: [null] };
+  const filtrada = a.estado === 'skipped' && INLINE_FILTRADAS.includes(a.motivo);
+  if (hasta === '08') return { status: 'pending', motivos: [filtrada ? a.motivo : null] };
+  if (filtrada) return { status: a.estado, motivos: [a.motivo] };
   if (a.estado === 'infected' || a.estado === 'unscannable') return { status: a.estado, motivos: [a.motivo] };
   if (hasta === '09') return a.motivo === 'empty' ? { status: 'clean', motivos: ['empty'] } : { status: 'clean', motivos: [null, 'dedupe_24h'] };
   if (a.estado === 'extracted' && a.ruta === 'ocr') return { status: 'clean', motivos: ['pending_ocr'] };
