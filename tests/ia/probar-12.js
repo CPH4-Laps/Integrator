@@ -29,6 +29,7 @@ const ID = { w09: 'mhAntivirusAdj09', w10: 'mhExtraerConte10', w12: 'mhEmbedding
 const MODELO = 'qwen3-embedding:0.6b';
 const CUENTA = 'prueba.embeddings@example.test';
 const OLLAMA_STACK = 'mailhub-ollama-1';
+const RED_OLLAMA = 'mailhub_ollama_net';   // la de Ollama en el stack desde #405 (ya no está en mailhub_default)
 const CANDADO = path.resolve(RAIZ, '..', 'ollama-en-uso.txt');
 const CON_MODELO = process.argv.includes('--modelo');
 const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
@@ -234,7 +235,7 @@ const pasos = {
 
   async sinMigracion014() {
     log('\n## Sin la 014: la fase 12 para como no_instalado y 09/10 siguen');
-    await valor('DROP FUNCTION mail.embedding_pending(text);');
+    await valor('DROP FUNCTION mail.embedding_pending(text); DROP FUNCTION mail.has_visible_text(text);');
     await correo('previo', { asunto: 'Correo previo a la 014', cuerpo: 'Texto fake para que haya algo que vectorizar (example.test).' });
     const r = await lote13();
     ok(!r.error && r.f12.motivo === 'no_instalado' && r.f12.rondas === 0 && r.de12.length === 0 && r.f09.motivo === 'sin_trabajo',
@@ -438,6 +439,41 @@ const pasos = {
     await modoPuente('falso');
   },
 
+  async raros() {
+    log('\n## Emojis en los cortes (#503) y textos solo con invisibles (#504)');
+    await modoPuente('falso', true);
+    const suelto = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    // Con «a» delante, cada emoji (2 unidades UTF-16) ocupa las posiciones impar y par: los cortes duros en posición par
+    // (sin espacios en la ventana, y el asunto a 200) caen entre sus dos mitades.
+    await correo('emoji', { asunto: `a${'\u{1F600}'.repeat(150)} fin`, cuerpo: `a${'\u{1F600}'.repeat(1500)}` });
+    let r = await lote13();
+    let s = r.de12[0] ?? {};
+    const t = await trozosDe(E.emoji);
+    ok(!r.error && !s.error && s.fuentes === 1 && t.length >= 3 && s.guardados === t.length && t.every((x) => !suelto.test(x.content) && !x.content.includes('\uFFFD'))
+      && (await pendientes()).length === 0,
+      `cuerpo «a» + 1500 emojis sin espacios y asunto «a» + 150 emojis: ${t.length} trozos guardados, sin mitades sueltas ni U+FFFD, nada pendiente`,
+      JSON.stringify({ error: r.error || s.error, f12: r.f12, trozos: t.length }));
+    const cab = t.map((x) => x.content.split('\n')[0]);
+    ok(cab.every((c) => c === `Asunto: a${'\u{1F600}'.repeat(99)}`), 'el asunto se corta en 199 unidades (antes del par que cruzaba la 200)', cab[0]?.length);
+
+    await correo('invisible', { asunto: 'Solo invisibles', cuerpo: '\u200B\u200B\u2060\u00AD\uFEFF \u3000\u2028' });
+    await correo('invisible_snippet', { asunto: 'Invisibles con snippet', cuerpo: '\u200B\u200D', snippet: 'Resumen visible del correo fake.' });
+    await adjunto('invisible_adj', E.invisible, 'vacio-invisible.txt', ['scanning', 'clean', 'extracting', 'extracted'], '\u200B\u00AD\uFEFF');
+    const p = await pendientes();
+    ok(p.length === 1 && p[0].email_id === E.invisible_snippet && p[0].source === 'body',
+      'mail.embedding_pending: ni el cuerpo ni el adjunto solo con invisibles quedan pendientes; con snippet visible, cuenta el snippet',
+      JSON.stringify(p));
+    r = await lote13();
+    s = r.de12[0] ?? {};
+    const sn = await trozosDe(E.invisible_snippet);
+    ok(!r.error && s.guardados === 1 && sn[0]?.content.endsWith('Resumen visible del correo fake.') && (await pendientes()).length === 0
+      && r.f12.motivo === 'sin_trabajo', 'el lote guarda el snippet y no queda nada pendiente (13 termina con sin_trabajo)', JSON.stringify({ s, f12: r.f12 }));
+    const hv = await valor(`SELECT string_agg(coalesce(mail.has_visible_text(x)::text, ''), ',' ORDER BY n) FROM (VALUES (1, 'a'), (2, E' \\t\\n'),
+      (3, U&'\\200B\\00AD\\FEFF\\3000'), (4, NULL), (5, U&'\\00A0x'), (6, U&'\\2028\\2029\\202F\\205F')) v(n, x)`);
+    ok(hv === 'true,false,false,,true,false', 'mail.has_visible_text: texto, espacios, invisibles, NULL, espacio duro + letra, separadores', hv);
+    await valor(`DELETE FROM mail.emails WHERE id IN (${[E.emoji, E.invisible, E.invisible_snippet].join(',')});`);
+  },
+
   async modelo() {
     if (!CON_MODELO) { log('\n## Modelo real: omitido (usa --modelo)'); return; }
     log(`\n## Modelo real: ${MODELO} en el Ollama unico del stack (${OLLAMA_STACK}), con candado y modo suave`);
@@ -448,8 +484,8 @@ const pasos = {
     const lista = (await docker(['exec', OLLAMA_STACK, 'ollama', 'list'])).out;
     ok(lista.includes(MODELO), `${MODELO} ya esta descargado en el stack (sin ollama pull)`, lista.split('\n').find((l) => l.startsWith('qwen3-embedding')) || '');
     if (!lista.includes(MODELO)) return;
-    const r0 = await docker(['network', 'connect', 'mailhub_default', C.puente]);
-    ok(r0.status === 0, 'puente conectado a mailhub_default solo para llegar a mailhub-ollama-1 (el n8n de prueba sigue sin ver el stack)', r0.err);
+    const r0 = await docker(['network', 'connect', RED_OLLAMA, C.puente]);
+    ok(r0.status === 0, `puente conectado a ${RED_OLLAMA} solo para llegar a ${OLLAMA_STACK} (el n8n de prueba sigue sin ver el stack)`, r0.err);
     const turno = await tomarCandado();
     log(`      candado tomado tras ${turno.esperaS} s; GPU antes: ${turno.gpu.usada} MiB de ${turno.gpu.total}, ${turno.gpu.temp} °C`);
     const muestras = [];
@@ -500,7 +536,7 @@ const pasos = {
       midiendo = false;
       await medidor;
       await modoPuente('falso').catch(() => {});
-      await docker(['network', 'disconnect', 'mailhub_default', C.puente]);
+      await docker(['network', 'disconnect', RED_OLLAMA, C.puente]);
       soltarCandado();
       log('      candado soltado; el modelo se descarga solo al minuto (keep_alive 1m)');
     }
@@ -510,8 +546,9 @@ const pasos = {
     log('\n## Deshacer la 003 tambien quita la 014 (y lo que dependa de mail.chunks); se vuelven a aplicar');
     const r = await sql(fs.readFileSync(path.join(RAIZ, 'sql', 'deshacer', '003-trozos-pgvector.sql'), 'utf8'));
     const queda = await valor("SELECT to_regprocedure('mail.embedding_pending(text)') IS NULL AND to_regclass('mail.chunks') IS NULL "
+      + "AND to_regprocedure('mail.has_visible_text(text)') IS NULL "
       + "AND NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version IN ('003-trozos-pgvector', '014-embeddings-pendientes'));");
-    ok(r.ok && queda === 't', 'sql/deshacer/003 borra mail.chunks, mail.embedding_pending y las dos filas de schema_migrations', r.err);
+    ok(r.ok && queda === 't', 'sql/deshacer/003 borra mail.chunks, mail.embedding_pending, mail.has_visible_text y las dos filas de schema_migrations', r.err);
     const errores = [];
     for (const f of ['003-trozos-pgvector.sql', '014-embeddings-pendientes.sql']) {
       const m = await aplicarMigracion(f);
@@ -541,7 +578,7 @@ async function limpiar() {
   const t = Date.now();
   try {
     for (const paso of ['preparar', 'levantar', 'migrar', 'prepararN8n', 'sinMigracion014', 'datos', 'primera', 'repetir', 'extraccionNueva',
-      'fallos', 'volumen', 'recorte', 'modelo', 'deshacer']) {
+      'fallos', 'volumen', 'recorte', 'raros', 'modelo', 'deshacer']) {
       await pasos[paso]();
     }
   } catch (e) {

@@ -3,8 +3,16 @@
 
 \set ON_ERROR_STOP on
 
+-- ¿Queda algo después de quitar lo que «Trocear» de 12 limpia (controles, invisibles y espacios de Unicode)? Un texto
+-- solo con eso no produce trozos, así que no puede contar como pendiente: quedaría así para siempre (#504).
+CREATE FUNCTION mail.has_visible_text(t text)
+RETURNS boolean
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT t ~ '[^[:space:][:cntrl:]\u00A0\u00AD\u1680\u2000-\u200F\u2028-\u202F\u205F-\u2064\u2066-\u2069\u3000\uFEFF]'
+$$;
+
 -- Fuentes pendientes de vectorizar con p_model, una fila por fuente:
---   body        cuerpo del correo (body_text o, si está vacío, snippet), si aún no tiene trozos con p_model;
+--   body        cuerpo del correo (body_text o, si no tiene texto visible, snippet), si aún no tiene trozos con p_model;
 --   attachment  texto de un adjunto en estado extracted, si aún no tiene trozos con p_model. Ningún otro estado
 --               entra: infected, pending, scanning, clean, blocked, unscannable o error no se vectorizan nunca;
 --   extraction  la última extracción valid o partial del correo (categoría y resumen), si no tiene trozos con
@@ -15,9 +23,9 @@ CREATE FUNCTION mail.embedding_pending(p_model text)
 RETURNS TABLE (email_id bigint, attachment_id bigint, source text, received_at timestamptz, title text, content text)
 LANGUAGE sql STABLE AS $$
     SELECT e.id, NULL::bigint, 'body'::text, e.received_at, e.subject,
-           coalesce(nullif(btrim(e.body_text), ''), btrim(e.snippet))
+           CASE WHEN mail.has_visible_text(e.body_text) THEN btrim(e.body_text) ELSE btrim(e.snippet) END
       FROM mail.emails e
-     WHERE coalesce(nullif(btrim(e.body_text), ''), nullif(btrim(e.snippet), '')) IS NOT NULL
+     WHERE (mail.has_visible_text(e.body_text) OR mail.has_visible_text(e.snippet))
        AND NOT EXISTS (SELECT 1 FROM mail.chunks c
                         WHERE c.email_id = e.id AND c.source = 'body' AND c.model = p_model)
     UNION ALL
@@ -26,7 +34,7 @@ LANGUAGE sql STABLE AS $$
       FROM mail.attachments a
       JOIN mail.emails e ON e.id = a.email_id
      WHERE a.status = 'extracted'
-       AND nullif(btrim(a.extracted_text), '') IS NOT NULL
+       AND mail.has_visible_text(a.extracted_text)
        AND NOT EXISTS (SELECT 1 FROM mail.chunks c
                         WHERE c.attachment_id = a.id AND c.source = 'attachment' AND c.model = p_model)
     UNION ALL

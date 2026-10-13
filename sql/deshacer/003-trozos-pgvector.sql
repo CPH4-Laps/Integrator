@@ -5,6 +5,7 @@
 BEGIN;
 -- La 014 (#85) solo usa mail.chunks desde una función: sin la tabla no sirve, así que se va con ella.
 DROP FUNCTION IF EXISTS mail.embedding_pending(text);
+DROP FUNCTION IF EXISTS mail.has_visible_text(text);
 DELETE FROM mail.schema_migrations WHERE version = '014-embeddings-pendientes';
 DROP TABLE mail.chunks;
 DROP FUNCTION mail.chunks_fill();
