@@ -83,7 +83,7 @@ function limpiarClientesHuerfanos() {
 /**
  * Prepara la base de una prueba con sql/init.sql y las migraciones indicadas ([] por defecto: las aplica la prueba
  * con migrate.ps1, o 'todas', o una lista). Devuelve { modo, base, contenedor, descripcion, red, psql(), valor(),
- * retirar() }; psql y valor son sincronos; retirar() devuelve { quedan } (vacio si no queda nada de la prueba).
+ * restablecerBase(), retirar() }; psql y valor son sincronos; retirar() devuelve { quedan } (vacio si no queda nada).
  */
 async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
   const lista = resolverMigraciones(migraciones);
@@ -142,12 +142,22 @@ async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
     return r.out;
   };
   if (MODO === 'efimero') aplicarMigraciones(valor, lista);
+  const metadatos = MODO === 'compartido'
+    ? valor("SELECT coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = current_database();") : '';
   log(descripcion);
   return {
     modo: MODO, base, contenedor, red, descripcion, migraciones: lista, psql, valor,
     filas: (texto, rol) => JSON.parse(valor(`SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, rol)),
     // Base con la que se conecta n8n (host postgres de la red de la prueba).
     conexion: { host: 'postgres', base, usuario: SUPERUSUARIO, clave: CLAVE.prueba },
+    // restore.ps1 recrea la base con createdb: pierde el COMMENT con los metadatos (limpiarHuerfanas) y los permisos
+    // de conexión de crearBase. Se vuelven a poner tras cada restauración; en efimero no hace falta.
+    restablecerBase() {
+      if (MODO !== 'compartido') return;
+      valor(`COMMENT ON DATABASE ${base} IS '${metadatos.replace(/'/g, "''")}';
+REVOKE ALL ON DATABASE ${base} FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO mail_app, mail_reader;`);
+    },
     async retirar() {
       const quedan = retirarContenedor(contenedor);
       if (MODO === 'compartido') {

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// Prueba de ida y vuelta de scripts/backup.ps1 y scripts/restore.ps1 (#165) en un Postgres efímero
-// (docker run --rm, sin red) con sql/init.sql y datos fake example.test con acentos, ñ, emojis y comillas.
-// Reproduce también el fallo anterior ("pg_dump ... >" en Windows PowerShell 5.1). No toca el stack.
-// Uso (Windows, Docker Desktop): node tests/sql/probar-backup.js
+// Prueba de ida y vuelta de scripts/backup.ps1 y scripts/restore.ps1 (#165) sobre una base con sql/init.sql y datos
+// fake example.test con acentos, ñ, emojis y comillas. Reproduce también el fallo anterior ("pg_dump ... >" en Windows
+// PowerShell 5.1). Por defecto, base propia en el Postgres compartido de mailhub-pruebas (#396): los scripts reciben el
+// contenedor cliente y restore.ps1 recrea solo esa base; con --efimero, un Postgres propio en tmpfs. No toca el stack.
+// Uso (Windows, Docker Desktop): node tests/sql/probar-backup.js [--efimero]
 'use strict';
 
 const { spawnSync } = require('child_process');
@@ -11,17 +12,17 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const P = require('./base-prueba');
+
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
-const NOMBRE = `mailhub-prueba-backup-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-backup-'));
+let pg = null;
 let fallos = 0;
 
 // Texto difícil: acentos, ñ, emojis de 4 bytes, «comillas», "dobles", 'simples', barra, tabulador, salto de línea y CJK.
 const TEXTO = 'Ñandú pidió «información» — café ☕ y 🦜🇨🇴, "dobles" y \'simples\', barra \\ tab\tsalto\nde línea, 日本語 ç ü ß';
 const TROZO = 'Ñandú pidió «información» — café ☕ y 🦜🇨🇴';
 
-const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const hex = (buf, n) => [...buf.subarray(0, n)].map((b) => b.toString(16).padStart(2, '0')).join(' ');
 
@@ -32,11 +33,8 @@ function ok(condicion, texto, detalle) {
 
 const docker = (args, opciones = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opciones });
 
-function psql(sql, rol) {
-  const r = spawnSync('docker', ['exec', '-i', NOMBRE, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n', '-At', '-f', '-'],
-    { input: (rol ? `SET ROLE ${rol};\n` : '') + sql });
-  return { status: r.status, out: r.stdout, err: r.stderr.toString('utf8') };
-}
+// Salida cruda de psql (bytes, sin decodificar) para comparar instantáneas.
+const psql = (sql, rol) => pg.psql(sql, rol, { bytes: true });
 
 function valor(sql, rol) {
   const r = psql(sql, rol);
@@ -46,35 +44,8 @@ function valor(sql, rol) {
 
 function ps(script, ...args) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(RAIZ, 'scripts', script), '-Container', NOMBRE, ...args], { encoding: 'utf8' });
+    path.join(RAIZ, 'scripts', script), '-Container', pg.contenedor, ...args], { encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
-}
-
-// docker rm -f sin -v deja el volumen anónimo de /var/lib/postgresql/data (#284): se anotan los volúmenes del
-// contenedor, se borra con -v y se quita lo que quede (si el autoborrado de --rm gana la carrera).
-function retirar(nombre) {
-  const montajes = (docker(['inspect', '-f', '{{range .Mounts}}{{.Type}}={{.Name}} {{end}}', nombre]).stdout || '').trim().split(/\s+/);
-  const vols = montajes.filter((m) => m.startsWith('volume=')).map((m) => m.slice('volume='.length)).filter(Boolean);
-  docker(['rm', '-f', '-v', nombre]);
-  for (const v of vols) if (docker(['volume', 'inspect', v]).status === 0) docker(['volume', 'rm', '-f', v]);
-  const quedan = [...(docker(['ps', '-aq', '--filter', `name=^${nombre}$`]).stdout || '').trim().split(/\s+/).filter(Boolean),
-    ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0)];
-  return { vols, quedan };
-}
-
-function arrancar() {
-  const r = docker(['run', '-d', '--rm', '--name', NOMBRE, '--network', 'none',
-    '-e', 'POSTGRES_USER=n8n', '-e', 'POSTGRES_PASSWORD=prueba-no-secreta', '-e', 'POSTGRES_DB=n8n',
-    '-e', 'MAIL_APP_PASSWORD=prueba-no-secreta-app', '-e', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
-    '-v', `${path.join(RAIZ, 'sql', 'init.sql')}:/docker-entrypoint-initdb.d/10-init.sql:ro`, IMAGEN]);
-  if (r.status !== 0) throw new Error(`docker run falló: ${r.stderr}`);
-  const limite = Date.now() + 90000;
-  while (Date.now() < limite) {
-    const logs = docker(['logs', NOMBRE]);
-    if (/PostgreSQL init process complete/.test(`${logs.stdout}${logs.stderr}`) && psql('SELECT 1;').status === 0) return;
-    dormir(1000);
-  }
-  throw new Error('Postgres efímero no arrancó en 90 s');
 }
 
 const correo = (mid, cuenta, proveedor, extra) => `SELECT mail.upsert_email($j$${JSON.stringify({
@@ -99,15 +70,15 @@ const instantanea = () => {
   return r.out;
 };
 const hexAsunto = () => valor("SELECT encode(convert_to(subject, 'UTF8'), 'hex') FROM mail.emails WHERE message_id = 'bk-1';");
-const sinTemporal = () => valor("SELECT count(*) FROM pg_database WHERE datname = 'n8n_restaurando';") === '0';
-const tmpLimpio = () => !/mailhub-/.test(docker(['exec', NOMBRE, 'ls', '/tmp']).stdout);
+const sinTemporal = () => valor(`SELECT count(*) FROM pg_database WHERE datname = '${pg.base}_restaurando';`) === '0';
+const tmpLimpio = () => !/mailhub-/.test(docker(['exec', pg.contenedor, 'ls', '/tmp']).stdout);
 const estropear = () => valor(`DELETE FROM mail.emails WHERE message_id = 'bk-2';
   UPDATE mail.emails SET subject = 'cambiado' WHERE message_id = 'bk-1';
   ${correo('bk-9', 'fake.gmail@example.test', 'gmail', { subject: 'posterior a la copia' })}`);
 
-function main() {
-  console.log(`Postgres efímero ${IMAGEN} (${NOMBRE}, --network none) con sql/init.sql`);
-  arrancar();
+async function main() {
+  pg = await P.prepararBase('backup');
+  console.log(`${pg.descripcion}, con sql/init.sql`);
   valor(SEMILLA, 'mail_app');
   valor(DIGEST);
   const original = instantanea();
@@ -117,7 +88,7 @@ function main() {
 
   console.log('\n## Antes (#165): "pg_dump ... > archivo" en Windows PowerShell 5.1');
   const viejo = path.join(TMP, 'viejo.sql');
-  const pv = spawnSync('powershell.exe', ['-NoProfile', '-Command', `docker exec ${NOMBRE} pg_dump -U n8n n8n > '${viejo}'`], { encoding: 'utf8' });
+  const pv = spawnSync('powershell.exe', ['-NoProfile', '-Command', `docker exec ${pg.contenedor} pg_dump > '${viejo}'`], { encoding: 'utf8' });
   const bv = fs.readFileSync(viejo);
   const tv = bv.toString('utf16le');
   console.log(`      primeros bytes: ${hex(bv, 8)}; ${bv.length} bytes`);
@@ -157,10 +128,15 @@ function main() {
     ok(Buffer.compare(instantanea(), original) !== 0, 'cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9');
     r = ps('restore.ps1', '-Path', copia, '-Force');
     ok(r.status === 0 && /Restaurada/.test(r.out), 'restore.ps1 restaura', r.out);
+    if (r.status === 0 && pg.modo === 'compartido') {
+      pg.restablecerBase();
+      ok(valor(`SELECT has_database_privilege('public', '${pg.base}', 'CONNECT')::text || ' ' || (shobj_description(oid, 'pg_database') LIKE '{"pid":%')::text
+        FROM pg_database WHERE datname = '${pg.base}';`) === 'false true', '  la base restaurada recupera sus metadatos de prueba y sigue cerrada a PUBLIC');
+    }
     const despues = instantanea();
     ok(Buffer.compare(despues, original) === 0, `comparación byte a byte de todas las tablas de mail: idénticas (${despues.length} bytes, sha256 ${sha256(despues).slice(0, 16)}...)`);
     ok(hexAsunto() === hexEsperado, 'el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8');
-    ok(sinTemporal() && tmpLimpio(), 'no quedan la base temporal n8n_restaurando ni archivos en /tmp del contenedor');
+    ok(sinTemporal() && tmpLimpio(), `no quedan la base temporal ${pg.base}_restaurando ni archivos en /tmp del contenedor`);
     ok(valor("SELECT count(*) FROM mail.search_emails('{\"q\":\"Ñandú\"}');", 'mail_reader') === '1', 'permisos restaurados: mail_reader busca «Ñandú» con search_emails');
     const ins = psql("INSERT INTO mail.digests (period_start, period_end, emails, summary) VALUES (now(), now(), 0, 'x');", 'mail_reader');
     ok(ins.status !== 0 && /permission denied/.test(ins.err), 'y sigue sin poder escribir');
@@ -177,16 +153,19 @@ function main() {
   ok(Buffer.compare(instantanea(), antes) === 0 && sinTemporal() && tmpLimpio(), 'la base actual queda intacta y se limpia la temporal');
 }
 
-try {
-  main();
-} catch (error) {
-  fallos++;
-  console.log(`FALLO ${error.message}`);
-} finally {
-  const r = retirar(NOMBRE);
-  ok(r.quedan.length === 0 && r.vols.length === 1, `sin contenedor ni volúmenes de la prueba (${r.vols.length} volumen anónimo borrado)`,
-    `quedan: ${r.quedan.join(', ')}; volúmenes: ${r.vols.join(', ')}`);
-  fs.rmSync(TMP, { recursive: true, force: true });
-  console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
-  process.exitCode = fallos ? 1 : 0;
-}
+(async () => {
+  try {
+    await main();
+  } catch (error) {
+    fallos++;
+    console.log(`FALLO ${error.message}`);
+  } finally {
+    if (pg) {
+      const r = await pg.retirar();
+      ok(r.quedan.length === 0, 'sin restos de la prueba (contenedor, volúmenes, bases o red)', `quedan: ${r.quedan.join(', ')}`);
+    }
+    fs.rmSync(TMP, { recursive: true, force: true });
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();
