@@ -1,0 +1,78 @@
+turno: slot-1.txt tras 0.0 s
+# Prueba del modo estricto de reenvio (#225): entorno compartido mailhub-pruebas
+
+## Entorno compartido: base y n8n propios en mailhub-pruebas
+   base t_probar_estricto_8edadc6e creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 2.7 s
+   n8n de prueba mailhub-pruebas-n8n-6955ae4e listo en 13.3 s, respondio en 13.2 s (slot-1.txt heredado)
+   stack compartido de la prueba listo en 20.9 s: base t_probar_estricto_8edadc6e, red mailhub-pruebas-t-4cb57b02, mailhub-pruebas-n8n-6955ae4e (slot-1.txt), servicios postgres
+ok    stack de la prueba listo en 20.9 s (base t_probar_estricto_8edadc6e)
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001, 004 y 005
+ok    instalacion nueva: modo estricto apagado y bloqueo a los 60 min
+
+## Modo apagado: igual que la 004
+ok    correo con has_attachments y sin filas: el forward se reclama (como la 004)
+ok    correo con un adjunto pending: retenido por la 004
+ok    correo con 1 de 3 partes registrada (skipped): se reclama, el hueco que cierra el modo estricto
+ok    forward de hace 2 h sin filas: se reclama y no se bloquea
+
+## scripts/modo-estricto.ps1: solo activa con el pipeline completo
+ok    sin parametros muestra el estado (off, 60 min): Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+ok    -Activar sin pipeline falla, dice que falta y no cambia nada: Modo estricto sin activar. Falta: 01 no descarga adjuntos en Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com; 01 no marca _attachments_downloaded tras Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com; 02 no llama a 08 (mhAdjGuardar0008); mhAdjGuardar0008 no esta publicado en n8n; mhAntivirusAdj09 no esta publicado en n8n.
+ok    triggers que descargan pero sin _attachments_downloaded en Cuenta: no activa: Modo estricto sin activar. Falta: 01 no marca _attachments_downloaded tras Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com; mhAdjGuardar0008 no esta publicado en n8n; mhAntivirusAdj09 no esta publicado en n8n.
+ok    -Activar -SiProcede (bootstrap) sin pipeline: lo explica, termina sin error y sigue apagado: Modo estricto sin activar. Falta: 01 no descarga adjuntos en Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com; 01 no marca _attachments_downloaded tras Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com; 02 no llama a 08 (mhAdjGuardar0008); mhAdjGuardar0008 no esta publicado en n8n; mhAntivirusAdj09 no esta publicado en n8n. Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+ok    con 01 y 02 listos y 08 publicado, falta 09: no activa: Modo estricto sin activar. Falta: mhAntivirusAdj09 no esta publicado en n8n.
+ok    con 01 descargando, 02 llamando a 08 y 08 y 09 publicados: -Activar -SiProcede lo activa: Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+ok    si luego falta algo, bootstrap avisa pero no lo desactiva: Modo estricto sin activar. Falta: 01 no descarga adjuntos en Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com; 01 no marca _attachments_downloaded tras Gmail: tu.cuenta@gmail.com, Outlook: tu@outlook.com, M365: tu@empresa.com; 02 no llama a 08 (mhAdjGuardar0008). ADVERTENCIA: El modo estricto ya estaba activo: los reenvios con adjuntos que 08 no registre se bloquearan. Si no es lo que quieres: scripts\modo-estricto.ps1 -Desactivar Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+
+## Modo activo: retiene hasta que 08 registra todas las partes
+ok    has_attachments sin filas: el forward queda retenido
+ok    las demas acciones del mismo correo (mark_read) no se retienen
+ok    1 de 3 partes registrada (08 fallo a mitad): retenido aunque la registrada sea skipped
+ok    solo imagenes inline (has_attachments false) con 1 de 2 partes: retenido
+ok    has_attachments con 0 partes anunciadas y sin filas: retenido (fail-closed)
+ok    correo sin adjuntos: se reclama como siempre
+ok    con todas las partes registradas pero pending: retenido por la 004 hasta el antivirus
+ok    solo inline con sus 2 partes skipped: se reclama
+ok    con todas las partes limpias (09): se reclama
+ok    reprocesar con menos partes no rebaja las esperadas (se queda el mayor) y, completas y limpias, se reclama
+
+## Modo activo: bloqueo tras el tiempo maximo, con alerta
+ok    forward de hace 61 min sin adjuntos registrados -> bloqueado (error, attempts 99): {"status":"error","attempts":99,"last_error":"bloqueado: adjuntos sin procesar (modo estricto)"}
+ok    una sola alerta adjuntos_sin_procesar por correo aunque tenga dos forward: Reenvío BLOQUEADO: los adjuntos de "Estricto viejo-sin-filas" no se registraron en 60 min. No se reenvía sin escanear: revisa 02 y 08.
+ok    a los 59 min sigue retenido, sin bloquear: {"status":"pending","attempts":0,"last_error":null}
+ok    un forward viejo con todo registrado y limpio se reclama: el tiempo maximo solo bloquea lo incompleto
+ok    un forward en error (1 intento) e incompleto tambien se bloquea: {"status":"error","attempts":99,"last_error":"bloqueado: adjuntos sin procesar (modo estricto)"}
+ok    otra vuelta de 04: ni se reclama ni repite la alerta
+ok    si 08 registra despues del bloqueo, el forward sigue bloqueado (no sale)
+ok    con -TimeoutMin 5, un forward de 6 min sin filas se bloquea: Modo estricto de reenvio: on (bloqueo tras 5 min esperando a 08)
+
+## Permisos y validaciones
+ok    mail_app no puede cambiar el ajuste: ERROR:  permission denied for table settings
+ok    mail_app si puede leerlo
+ok    mail_reader no gana permisos sobre mail.settings: ERROR:  permission denied for table settings
+ok    mail_reader no gana permisos sobre mail.attachment_parts: ERROR:  permission denied for table attachment_parts
+ok    mail_reader no gana permisos sobre mail.attachments_incomplete: ERROR:  permission denied for function attachments_incomplete
+ok    attachments_pipeline = 'yes' se rechaza (CHECK): ERROR:  new row for relation "settings" violates check constraint "settings_check"
+      DETAIL:  Failing row contains (attachments_pipeline, yes, 2026-10-13 17:37:21.882996+00).
+ok    attachments_pipeline_timeout_min = '3' se rechaza (CHECK): ERROR:  new row for relation "settings" violates check constraint "settings_check1"
+      DETAIL:  Failing row contains (attachments_pipeline_timeout_min, 3, 2026-10-13 17:37:37.260104+00).
+ok    attachments_pipeline_timeout_min = 'abc' se rechaza (CHECK): ERROR:  new row for relation "settings" violates check constraint "settings_check1"
+      DETAIL:  Failing row contains (attachments_pipeline_timeout_min, abc, 2026-10-13 17:37:37.260104+00).
+ok    attachments_pipeline_timeout_min = '2000' se rechaza (CHECK): ERROR:  new row for relation "settings" violates check constraint "settings_check1"
+      DETAIL:  Failing row contains (attachments_pipeline_timeout_min, 2000, 2026-10-13 17:37:37.260104+00).
+ok    register_attachments rechaza parts = 101: ERROR:  parts debe estar entre 0 y 100
+ok    register_attachments rechaza parts = -1: ERROR:  parts debe estar entre 0 y 100
+ok    register_attachments rechaza parts = "x": ERROR:  invalid input syntax for type integer: "x"
+ok    register_attachments rechaza parts = null: ERROR:  parts debe estar entre 0 y 100
+ok    sin parts (llamada antigua) funciona como en la 001 y no anota nada
+
+## -Desactivar: vuelve al comportamiento de la 004
+ok    apagado: el forward viejo sin filas se reclama y no se bloquea: Modo estricto de reenvio: off (bloqueo tras 60 min esperando a 08)
+
+## Limpieza
+ok    sin contenedores, red, base ni roles de la prueba en el entorno compartido (el entorno sigue en marcha)
+
+Resultado: ok (94.9 s)
+turno: slot-1.txt liberado (95.6 s)
