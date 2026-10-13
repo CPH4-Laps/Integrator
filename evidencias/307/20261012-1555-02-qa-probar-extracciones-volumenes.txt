@@ -5,18 +5,18 @@ Rama fix/307-volumen-probar-extracciones en 2b5333f7540fde7f041e0afcaaadb59abee5
 antes: 22 | despues de la prueba en verde y de la prueba con excepcion: 22 | volumenes nuevos: ninguno; contenedores mailhub-prueba-ext-* restantes: ninguno
 
 ## 1. node tests/sql/probar-extracciones.js (exit 0, 34 s)
-Postgres ef├¡mero postgres:17-alpine (mailhub-prueba-ext-46b1dc67, --network none) con sql/init.sql y correos fake
+Postgres efímero postgres:17-alpine (mailhub-prueba-ext-46b1dc67, --network none) con sql/init.sql y correos fake
 
-## Criterio 1: la migraci├│n se aplica con scripts/migrate.ps1
-ok    instalaci├│n existente: 001 y 004 ya aplicadas (como en develop antes de este cambio)
-ok    -List muestra 002-extracciones pendiente aunque 004 ya est├® aplicada
+## Criterio 1: la migración se aplica con scripts/migrate.ps1
+ok    instalación existente: 001 y 004 ya aplicadas (como en develop antes de este cambio)
+ok    -List muestra 002-extracciones pendiente aunque 004 ya esté aplicada
 ok    aplica solo 002-extracciones
-ok    segunda ejecuci├│n: no reaplica nada
+ok    segunda ejecución: no reaplica nada
 ok    existen mail.extractions, mail.v_montos y mail.apply_ai_result(jsonb)
 
 ## Criterio 1: permisos
 ok    mail_app puede insertar y leer extracciones
-ok    mail_app no puede modificar ni borrar extracciones (registro de auditor├¡a)
+ok    mail_app no puede modificar ni borrar extracciones (registro de auditoría)
 ok    mail_app ejecuta apply_ai_result
 ok    PUBLIC no ejecuta apply_ai_result
 ok    mail_reader no ejecuta apply_ai_result
@@ -25,14 +25,14 @@ ok    mail_reader no lee raw_output
 ok    mail_reader lee el resto de columnas de mail.extractions
 
 ## Criterio 2: solo etiquetas ia:<nombre>
-ok    etiqueta "reenviar" se rechaza con ┬½solo se permiten etiquetas ia:<nombre>┬╗
-ok      y no aplica nada (tampoco ia:factura): la llamada es at├│mica
-ok    etiqueta en may├║sculas (ia:Factura) se rechaza
-ok    etiqueta con nombre vac├¡o (ia:) se rechaza
+ok    etiqueta "reenviar" se rechaza con «solo se permiten etiquetas ia:<nombre>»
+ok      y no aplica nada (tampoco ia:factura): la llamada es atómica
+ok    etiqueta en mayúsculas (ia:Factura) se rechaza
+ok    etiqueta con nombre vacío (ia:) se rechaza
 ok    etiqueta con espacios se rechaza
 ok    etiqueta que no es texto (123) se rechaza
-ok    etiqueta de m├ís de 40 caracteres se rechaza
-ok    m├ís de 10 etiquetas se rechaza
+ok    etiqueta de más de 40 caracteres se rechaza
+ok    más de 10 etiquetas se rechaza
 ok    tags que no es lista se rechaza
 ok    alerta con regla "antivirus" se rechaza
 ok    alerta sin mensaje se rechaza
@@ -47,14 +47,14 @@ ok    actions que no es lista tampoco encola nada; repetir una etiqueta no la du
 ok    claim_actions no tiene nada que reclamar
 
 ## Criterio 4: misma entrada y prompt_version, una sola fila
-ok    primera inserci├│n
-ok    segunda inserci├│n igual con ON CONFLICT DO NOTHING: no inserta
+ok    primera inserción
+ok    segunda inserción igual con ON CONFLICT DO NOTHING: no inserta
 ok      hay una sola fila (1)
-ok    sin ON CONFLICT, la segunda se rechaza por la restricci├│n ├║nica
-ok    otra prompt_version u otra entrada s├¡ crean fila nueva (3)
+ok    sin ON CONFLICT, la segunda se rechaza por la restricción única
+ok    otra prompt_version u otra entrada sí crean fila nueva (3)
 
 ## Restricciones de mail.extractions
-ok    input_sha256 en may├║sculas se rechaza
+ok    input_sha256 en mayúsculas se rechaza
 ok    prompt_version con espacios se rechaza
 ok    data que no es objeto se rechaza
 ok    confidence 1,5 se rechaza
@@ -65,26 +65,26 @@ ok    prioridad 'urgente' se rechaza
       v_montos (mail_reader): Extracto bancario 89900 partial | Factura FAC-001 1234567.89 valid | Factura reenviada dos veces 200 valid | Montos mal formados NULL valid | Valida y luego rechazada 300 valid
 ok    solo salen valid y partial
 ok    los montos de extracciones rejected no salen (999999 y 301)
-ok    sale el monto de la extracci├│n partial
-ok    de un correo con varias extracciones solo sale la ├║ltima (200, no 100)
-ok    si la ├║ltima es rejected, sale la ├║ltima valid (300)
-ok    un valor no num├®rico sale como NULL sin romper la vista
-ok    una extracci├│n cuyo montos no es lista no aporta filas ni rompe la vista
+ok    sale el monto de la extracción partial
+ok    de un correo con varias extracciones solo sale la última (200, no 100)
+ok    si la última es rejected, sale la última valid (300)
+ok    un valor no numérico sale como NULL sin romper la vista
+ok    una extracción cuyo montos no es lista no aporta filas ni rompe la vista
 ok    el valor conserva los decimales (1234567.89)
 ok    la vista incluye cuenta, origen_tipo y moneda
 
-## Retenci├│n y regresi├│n
+## Retención y regresión
 ok    al borrar el correo se borran sus extracciones (ON DELETE CASCADE)
 ok    las reglas (apply_rule_result) siguen pudiendo encolar acciones
 ok    search_emails (mail_reader) sigue funcionando
-ok    sin contenedor ni vol├║menes de la prueba (1 volumen an├│nimo borrado)
+ok    sin contenedor ni volúmenes de la prueba (1 volumen anónimo borrado)
 
 Resultado: ok
 
 ## 2. Excepcion: copia temporal de QA (no versionada) que lanza un error justo despues de arrancar Postgres (exit 1)
-Postgres ef├¡mero postgres:17-alpine (mailhub-prueba-ext-bcc39bec, --network none) con sql/init.sql y correos fake
+Postgres efímero postgres:17-alpine (mailhub-prueba-ext-bcc39bec, --network none) con sql/init.sql y correos fake
 FALLO excepcion inyectada por QA tras arrancar Postgres
-ok    sin contenedor ni vol├║menes de la prueba (1 volumen an├│nimo borrado)
+ok    sin contenedor ni volúmenes de la prueba (1 volumen anónimo borrado)
 
 Resultado: 1 fallos
 
