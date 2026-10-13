@@ -317,6 +317,47 @@ docker compose --profile tika ps         # tika en "healthy"
 
 Para pararlo: `docker compose --profile tika stop tika`.
 
+## Entorno de pruebas compartido (#396)
+
+Las pruebas pesadas comparten un solo Postgres, un solo ClamAV y un solo Tika, en lugar de levantar cada una su stack completo. Cada prueba pone solo lo mínimo propio: una base `t_<id>` y, si lo necesita, un n8n. Como mucho puede haber 3 n8n de prueba a la vez en la máquina.
+
+- **Proyecto aparte del stack real**: `docker-compose.pruebas.yml`, proyecto `mailhub-pruebas`, contenedores `mailhub-pruebas-*`, red interna `mailhub-pruebas-net` (sin salida a Internet) y volúmenes `mailhub-pruebas-postgres` y `mailhub-pruebas-firmas-clamav`. No publica puertos, todos los servicios tienen healthcheck y límite de memoria, y no hay Ollama (la GPU es del stack real). ClamAV y Tika usan las mismas imágenes y los mismos `config/clamav/*.conf` que los perfiles `av` y `tika`. El doble `tests/av/clamav-falso.js` está en el perfil `dobles` (`http://clamav-falso:8080`); como escribe una línea por petición de todas las pruebas, la prueba que cuente peticiones debe seguir usando su propio doble.
+- **Postgres**: la imagen es la del `docker-compose.yml` de la rama (con #83, la de pgvector) o la que fije `PRUEBAS_POSTGRES_IMAGEN`. Los roles `mail_app` y `mail_reader` son globales del servidor y se crean una sola vez. Cada base solo admite conexiones de esos dos roles (`GRANT CONNECT` por base) y tiene sus propios permisos de `init.sql` y las migraciones.
+- **Firmas de ClamAV**: la primera vez se copian del volumen semilla `mailhub-prueba-firmas`, si existe (`PRUEBAS_SEMILLA_FIRMAS` para otro). Después freshclam las mantiene. Nunca se copian de los volúmenes `mailhub_*` del stack real.
+- **Copia estable**: el entorno se levanta desde `C:\Code\Davi\entorno-pruebas`, una copia del compose y de los `.conf`, para que borrar el worktree que lo levantó no lo rompa. Con todo sano no se llama a `docker compose`. Si falta algo, un solo proceso a la vez ejecuta `up --no-recreate`, que nunca recrea contenedores en uso. Si cambias `docker-compose.pruebas.yml` o los `.conf`, aplícalos con `recrear`.
+
+Uso desde una prueba (Node):
+
+```js
+const E = require('../lib/entorno-compartido');
+const db = await E.crearBase('prueba-09', { migraciones: 'todas' });   // o ['001-adjuntos', '004'], o []
+const n8n = await E.arrancarN8n({ base: db, workflows: ['09-antivirus-adjuntos.json'], publicar: ['mhAntivirusAdj09'],
+  servicios: ['postgres', 'clamav'] });                                  // espera turno si ya hay 3
+try {
+  await db.valor("SELECT ...", 'mail_app');                             // psql dentro del contenedor (mail_app, mail_reader o superusuario)
+  const r = await n8n.ejecutarWorkflow('mhAntivirusAdj09');
+} finally {
+  await n8n.parar();                                                    // docker rm -f -v y libera el turno
+  await E.borrarBase(db);
+}
+```
+
+`crearBase` devuelve también la cadena de conexión (`db.url`, con el host `postgres` de `mailhub-pruebas-net`). El n8n de prueba monta `workflows/` de la rama actual en `/import/workflows` y trae importadas las credenciales fijas `mailhubPgApp0001` y `mailhubPgRead001`, apuntando a su base. Llega a `postgres`, `clamav-rest` y `tika` por esos nombres. Las bases y los n8n de pruebas cuyo proceso murió se borran solos pasados 10 minutos (o con `limpiar`).
+
+**Turnos para las pruebas actuales**, sin cambiarlas: `.\scripts\turno-prueba.ps1 -Agente <nombre> -- node tests\tika\probar-10.js --semilla mailhub-prueba-firmas` espera turno, ejecuta el comando, libera el turno aunque falle y devuelve su código de salida. Si la prueba pide turno por su cuenta, reutiliza el del envoltorio. Los candados son `C:\Code\Davi\turnos-prueba\slot-1..3.txt`, con el agente, el PID y la hora. Un candado de más de 45 minutos o con el PID muerto se reclama. `.\scripts\turno-prueba.ps1 -Estado` muestra quién ocupa cada turno. PowerShell 5.1 quita las comillas dobles de los argumentos que pasa a programas nativos: para `node -e "..."`, usa mejor un archivo `.js`.
+
+| Tarea | Cómo |
+| --- | --- |
+| Ver el estado (servicios, bases, n8n de prueba y turnos) | `node tests/lib/entorno-compartido.js estado` |
+| Levantar (normalmente lo hace la propia prueba) | `node tests/lib/entorno-compartido.js levantar [--con postgres,clamav,tika,dobles]` |
+| Aplicar cambios del compose o de los `.conf` | `node tests/lib/entorno-compartido.js recrear` (recrea los servicios que cambien; espera a que no haya pruebas en marcha) |
+| **Parar sin borrar nada** | `node tests/lib/entorno-compartido.js parar` (equivale a `docker compose -p mailhub-pruebas stop`; avisa si hay n8n de prueba en marcha). Solo toca el proyecto `mailhub-pruebas`: el stack real (`mailhub`) sigue igual. Las bases y las firmas se conservan para la próxima vez |
+| Borrar restos de pruebas muertas | `node tests/lib/entorno-compartido.js limpiar` |
+| Probar la infraestructura | `.\scripts\turno-prueba.ps1 -- node tests/lib/probar-entorno-compartido.js` (turnos, huérfanos, arranque concurrente, bases aisladas, recuperación y n8n por prueba; las partes que paran servicios solo se ejecutan si nadie más usa el entorno) |
+| Medir con `probar-10` | `.\scripts\turno-prueba.ps1 -- node tests/lib/medir-entorno-compartido.js [--modo efimero\|compartido\|ambos]` |
+
+No uses `docker compose down -v`, `docker volume rm` ni `docker system prune` para «limpiar»: no hace falta, y con el nombre equivocado borrarías los volúmenes del stack real (`mailhub_*`).
+
 ## Operación
 
 | Tarea | Cómo |
@@ -353,6 +394,7 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 
 ```
 docker-compose.yml         Postgres 17 con pgvector + n8n 2.42.6 (+ Ollama con GPU y --profile ai, + ClamAV con --profile av, + Tika con --profile tika), solo en 127.0.0.1
+docker-compose.pruebas.yml Entorno de pruebas compartido mailhub-pruebas: Postgres, ClamAV y Tika para todas las pruebas, sin puertos
 docker/postgres/           Dockerfile de postgres:17-alpine con pgvector y vuelta-atras.yml (docs/postgres-pgvector.md)
 config/clamav/             clamd.conf y freshclam.conf (los de la imagen con los límites del plan)
 .env.example               Variables; .env se genera con scripts/new-env.ps1
@@ -361,8 +403,9 @@ sql/migrations/            Cambios de esquema posteriores (NNN-slug.sql), los ap
 tests/fixtures/            Correos fake: catálogo, manifiesto (verdad esperada) y fixtures del spike #22
 tests/av/                  Pruebas del antivirus y de los workflows 08 y 09 en proyectos Docker efímeros (probar-antivirus.js, probar-08.js, probar-09.js, probar-estricto.js, probar-02-08.js)
 tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker efímeros (probar-servicio.ps1, probar-10.js)
+tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 workflows/                 Workflows de n8n (se importan con el bootstrap)
-scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, set-mcp-token, validate-workflows
+scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, set-mcp-token, validate-workflows, turno-prueba
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
 tests/sql/                 Pruebas en un Postgres efímero: migraciones, copia/restauración y aviso de reenvíos retenidos (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso

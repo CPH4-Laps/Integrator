@@ -44,20 +44,25 @@ function leer(archivo) {
   try { texto = fs.readFileSync(archivo, 'utf8'); mtime = fs.statSync(archivo).mtimeMs; } catch { return null; }
   const c = { texto, mtime };
   for (const l of texto.split(/\r?\n/)) {
-    const i = l.indexOf(':');
-    if (i > 0) c[l.slice(0, i).trim()] = l.slice(i + 1).trim();
+    const m = /^(agente|pid|hora|ficha|comando):\s*(.*)$/.exec(l.trim());
+    if (m) c[m[1]] = m[2].trim();
   }
+  // Candados escritos a mano en texto libre ("qa-mailhub ... PID 13256 desde 2026-10-12 18:29", hora local).
+  if (!c.pid) c.pid = (/\bPID[:\s]+(\d+)/i.exec(texto) || [])[1];
+  if (!c.hora) c.hora = ((/(\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z?)/.exec(texto) || [])[1] || '').replace(' ', 'T');
+  if (!c.agente) c.agente = texto.split(/\r?\n/)[0].trim().slice(0, 120);
   c.pid = Number(c.pid);
   c.horaMs = Date.parse(c.hora);
   return c;
 }
-// Huérfano: PID muerto, más viejo que caducaMs o ilegible y con el archivo de hace más de un minuto.
+// Huérfano: PID muerto o más viejo que caducaMs. Sin PID legible solo cuenta la antigüedad (hora o, si no, el archivo).
 function motivoHuerfano(c, caducaMs, ahora = Date.now()) {
   if (!c) return null;
-  if (!Number.isInteger(c.pid) || Number.isNaN(c.horaMs)) return ahora - c.mtime > 60000 ? 'ilegible' : null;
+  const desde = Number.isNaN(c.horaMs) ? c.mtime : c.horaMs;
+  const viejo = ahora - desde > caducaMs;
+  if (!Number.isInteger(c.pid) || c.pid <= 0) return viejo ? `mas de ${Math.round(caducaMs / 60000)} min (sin PID legible)` : null;
   if (!pidVivo(c.pid)) return 'pid muerto';
-  if (ahora - c.horaMs > caducaMs) return `mas de ${Math.round(caducaMs / 60000)} min`;
-  return null;
+  return viejo ? `mas de ${Math.round(caducaMs / 60000)} min` : null;
 }
 
 function crearAtomico(archivo, contenido) {
