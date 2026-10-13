@@ -18,9 +18,6 @@ param([switch]$WithAI, [switch]$SkipWorkflows)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-# Workflows que solo usan credenciales creadas por este script, así que pueden publicarse ya.
-$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09',
-                  'mhRetencionAdj14'
 Set-Location $root
 
 if (-not (Test-Path '.env')) { throw "Falta .env. Ejecuta primero: .\scripts\new-env.ps1" }
@@ -108,18 +105,11 @@ try {
 
 if (-not $SkipWorkflows) {
     Invoke-Docker compose exec -T n8n n8n import:workflow --separate --input=/import/workflows
-    # n8n 2.x solo deja llamar a sub-workflows publicados. Los que tienen triggers con OAuth
-    # se publican desde la UI cuando ya tienen sus credenciales.
-    foreach ($id in $autoPublishIds) {
-        Invoke-Docker compose exec -T n8n n8n publish:workflow --id=$id
-    }
-    # Modo estricto de reenvio (#225): solo se activa si 01 descarga adjuntos, 02 llama a 08 y 08 y 09 estan
-    # publicados; si falta algo, lo dice y sigue. Nunca lo desactiva.
-    & (Join-Path $PSScriptRoot 'modo-estricto.ps1') -Activar -SiProcede
-    # 10 (#60) es la fase de extraccion de 13: solo se publica si tika responde; si no, avisa y sigue.
-    & (Join-Path $PSScriptRoot 'publicar-extraccion.ps1')
-    # 13 (#65) llama a 09 y 10 cada 15 min: solo se publica si clamav-rest responde; si no, avisa y sigue.
-    & (Join-Path $PSScriptRoot 'publicar-orquestador.ps1')
+    # n8n 2.x solo deja llamar a sub-workflows publicados e import:workflow despublica. Las reglas de publicacion
+    # estan en publicar-workflows.ps1, que tambien usa importar-workflow.ps1: 02, 03, 05, 08, 09 y 14 siempre; modo
+    # estricto de reenvio si el pipeline de adjuntos esta completo (nunca lo desactiva); 10 si tika responde; 13 si
+    # clamav-rest responde. Los que tienen triggers con OAuth se publican desde la UI con sus credenciales.
+    & (Join-Path $PSScriptRoot 'publicar-workflows.ps1')
     Invoke-Docker compose restart n8n
 }
 

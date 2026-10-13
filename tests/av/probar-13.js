@@ -244,9 +244,11 @@ const pasos = {
   async publicarExtraccion() {
     log('\n## scripts/publicar-extraccion.ps1 (lo llama bootstrap.ps1): publica 10 solo si tika responde');
     const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
-    ok(boot.indexOf('publicar-extraccion.ps1') > 0 && boot.indexOf('publicar-extraccion.ps1') < boot.indexOf('publicar-orquestador.ps1')
-      && !/'mhExtraerConte10'/.test(boot.match(/\$autoPublishIds = .*/)[0]),
-    'bootstrap.ps1 llama a publicar-extraccion.ps1 antes de publicar-orquestador.ps1 (y de reiniciar n8n) y 10 no esta en $autoPublishIds');
+    const reglas = fs.readFileSync(path.join(RAIZ, 'scripts', 'publicar-workflows.ps1'), 'utf8');
+    ok(boot.indexOf('publicar-workflows.ps1') > 0 && boot.indexOf('publicar-workflows.ps1') < boot.lastIndexOf('compose restart n8n')
+      && reglas.lastIndexOf('publicar-extraccion.ps1') < reglas.lastIndexOf('publicar-orquestador.ps1')
+      && !/'mhExtraerConte10'/.test(reglas.match(/\$autoPublishIds = .*/)[0]),
+    'bootstrap.ps1 publica con publicar-workflows.ps1 antes de reiniciar n8n; este llama a publicar-extraccion.ps1 antes que a publicar-orquestador.ps1 y 10 no esta en $autoPublishIds');
     ok(await publicado(ID.w10) === 'false', '10 importado y sin publicar');
     const parar = await docker(['stop', '-t', '5', C.tika]);
     let r = await script('publicar-extraccion.ps1', 15);
@@ -462,9 +464,10 @@ const pasos = {
   async publicarOrquestador() {
     log('\n## scripts/publicar-orquestador.ps1 (lo llama bootstrap.ps1): publica 13 solo si clamav-rest responde');
     const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
-    ok(/publicar-orquestador\.ps1/.test(boot) && boot.indexOf('publicar-orquestador.ps1') < boot.lastIndexOf('compose restart n8n')
-      && !/'mhOrquestaLote13'/.test(boot.match(/\$autoPublishIds = .*/)[0]),
-    'bootstrap.ps1 llama a publicar-orquestador.ps1 antes de reiniciar n8n y 13 no esta en $autoPublishIds');
+    const reglas = fs.readFileSync(path.join(RAIZ, 'scripts', 'publicar-workflows.ps1'), 'utf8');
+    ok(/publicar-orquestador\.ps1/.test(reglas) && boot.indexOf('publicar-workflows.ps1') < boot.lastIndexOf('compose restart n8n')
+      && !/'mhOrquestaLote13'/.test(reglas.match(/\$autoPublishIds = .*/)[0]),
+    'publicar-workflows.ps1 (lo llama bootstrap.ps1 antes de reiniciar n8n) llama a publicar-orquestador.ps1 y 13 no esta en $autoPublishIds');
     const publicado = async () => await valor(`SELECT coalesce((SELECT (active AND "activeVersionId" IS NOT NULL)::text
       FROM public.workflow_entity WHERE id = '${ID.w13}'), 'ausente');`);
     const script = async () => {

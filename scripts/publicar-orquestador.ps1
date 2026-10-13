@@ -11,8 +11,8 @@
       despublica: si ya estaba publicado, sigue publicado.
   Si clamav-rest existe pero aun esta arrancando, reintenta hasta -EsperaSeg segundos. Si el nombre no resuelve
   (perfil av sin levantar), no espera.
-  bootstrap.ps1 lo llama tras publicar el resto, antes de reiniciar n8n. Si lo ejecutas a mano, reinicia n8n
-  despues (docker compose restart n8n) para que el schedule arranque.
+  Lo llama publicar-workflows.ps1 (desde bootstrap.ps1 e importar-workflow.ps1) tras publicar el resto, antes de
+  reiniciar n8n. Si lo ejecutas a mano, reinicia n8n despues (docker compose restart n8n) para que el schedule arranque.
 
 .PARAMETER EsperaSeg
   Segundos maximos esperando a que clamav-rest responda (0 a 300; por defecto 60).

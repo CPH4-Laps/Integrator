@@ -13,7 +13,8 @@
       Cuenta que les sigue marca _attachments_downloaded = true,
     - workflows/02 llama a 08 (mhAdjGuardar0008),
     - 08 y 09 estan publicados en n8n.
-  bootstrap.ps1 lo llama con -Activar -SiProcede despues de publicar 08 y 09.
+  publicar-workflows.ps1 (desde bootstrap.ps1, o desde importar-workflow.ps1 al reimportar 01, 02, 08 o 09) lo llama
+  con -Activar -SiProcede despues de publicar 08 y 09.
   El ajuste se cambia como superusuario dentro del contenedor de Postgres: mail_app solo puede leerlo.
 
 .PARAMETER Activar
