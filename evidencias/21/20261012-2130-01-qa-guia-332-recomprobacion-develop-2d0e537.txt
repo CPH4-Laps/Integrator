@@ -1,0 +1,62 @@
+# Evidencia issue #21 paso 01
+# Comando: QA #332: guía 5d40092 contra develop 2d0e537 (50 comprobaciones, 9 desfases)
+# Fecha: 2026-10-12 21:30:39 -05:00
+# Rama: qa/evidencias-lote-qay  Commit: 2d0e537
+# Secretos y correos fuera de example.* enmascarados.
+
+Guía: refs/qaY/332 | develop: origin/develop 2d0e537
+Comprobaciones: 50; correctas: 41; desfases: 9
+
+== DESFASES
+MAL :141-149 migrate -List: guía [001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika] / develop [001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 010-aviso-reenvios-retenidos.sql]
+MAL :126 bootstrap publica 6 workflows: 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14' (la guía dice 02, 03, 05, 08 y 09)
+MAL :78/100 docker-compose usa mailhub-postgres:17-pgvector y la guía no menciona pasar-a-pgvector.ps1
+MAL :151,344,391,590 PR #361 está fusionado en origin/develop y la guía lo cita como PR abierto
+MAL :423,597 PR #381 está fusionado en origin/develop y la guía lo cita como PR abierto
+MAL :512,595 PR #402 está fusionado en origin/develop y la guía lo cita como PR abierto
+MAL :3,583 la guía fija develop en a7403b4; develop actual es 2d0e537
+MAL :471 crear_borrador_nuevo en m365 solo admite destinatarios del dominio de la cuenta (#412) y la guía propone "otra cuenta tuya"
+MAL :375 A-3 no incluye la alerta reenvios_retenidos de la migración 010
+
+== CORRECTAS
+OK  :32 archivo scripts/validate-workflows.js
+OK  :44 enlace docs/setup-oauth.md
+OK  :58 archivo scripts/new-env.ps1
+OK  :81 archivo scripts/backup.ps1
+OK  :106 archivo scripts/bootstrap.ps1
+OK  :109 archivo scripts/set-mcp-token.ps1
+OK  :115 archivo scripts/publicar-extraccion.ps1
+OK  :116 archivo scripts/publicar-orquestador.ps1
+OK  :124 archivo scripts/migrate.ps1
+OK  :159 archivo scripts/modo-estricto.ps1
+OK  :161 archivo scripts/fake-mail/fixtures-91.ps1
+OK  :161 enlace tests/fixtures/README.md#workflow-91-prueba-de-adjuntos
+OK  :161 workflow id mhPruebaAdjunt91
+OK  :165 archivo scripts/gpu-estado.ps1
+OK  :198 enlace README.md#probar-sin-cuentas-reales
+OK  :455 enlace docs/mediciones/gpu-ollama.md#estabilidad-de-la-gpu-257
+OK  :461 enlace README.md#servidor-mcp-cursor--claude
+OK  :509 archivo scripts/qa/evidencia.ps1
+OK  :509 archivo scripts/qa/enmascarar.ps1
+OK  :524 enlace README.md#ia-100-local-con-ollama-opcional
+OK  :534 archivo scripts/restore.ps1
+OK  :564 enlace docs/gemini.md
+OK  :- workflow 01 (01-ingesta-correo.json)
+OK  :- workflow 02 (02-normalizar-y-guardar.json)
+OK  :- workflow 03 (03-reglas.json)
+OK  :- workflow 04 (04-ejecutor-acciones.json)
+OK  :- workflow 05 (05-servidor-mcp.json)
+OK  :- workflow 06 (06-asistente-local-ollama.json)
+OK  :- workflow 07 (07-asistente-gemini.json)
+OK  :- workflow 08 (08-guardar-adjuntos.json)
+OK  :- workflow 09 (09-antivirus-adjuntos.json)
+OK  :- workflow 10 (10-extraer-contenido.json)
+OK  :- workflow 13 (13-orquestador-lotes.json)
+OK  :- workflow 14 (14-retencion-adjuntos.json)
+OK  :- workflow 90 (90-prueba-sin-cuentas.json)
+OK  :- workflow 91 (91-prueba-adjuntos.json)
+OK  PR #394: fusionado; citado en :-
+OK  PR #407: fusionado; citado en :-
+OK  PR #412: fusionado; citado en :-
+OK  PR #403: fusionado; citado en :-
+OK  PR #391: fusionado; citado en :-
