@@ -64,6 +64,10 @@ p = M.puntuarOcr(verdad24.texto.replace('$ 35.800', '$ 35.300'), verdad24);
 ok(p.montos.ok === 3 && p.montos.faltan.join() === '3580000' && p.montos.falsos.join() === '3530000' && p.cer > 0,
   'un total mal leído: falta el verdadero y aparece como monto falso', JSON.stringify(p));
 ok(M.cer('', verdad24.texto) === 1, 'sin texto: CER 1');
+ok(C.aCentimos('650,000,00') === null && M.aCentimosTolerante('650,000,00') === 65000000 && M.aCentimosTolerante('2,310.40') === 231040
+  && M.aCentimosTolerante('4.900') === 490000, 'lector tolerante: «650,000,00» son 650.000,00; el estricto no lo acepta');
+p = M.puntuarOcr(ev04.texto.replace(/(\d{3})\.(\d{3}),/g, '$1,$2,'), ev04);
+ok(p.montos.ok === 0 && p.montos.ok_tolerante === 3 && p.montos.falsos.length === 0, 'EV04 con el punto de miles leído como coma: 0 montos estrictos, 3 tolerantes', JSON.stringify(p.montos));
 
 log('\n## Visión');
 const vCaja = vis.find((e) => e.id === 'V-caja').verdad;
@@ -83,6 +87,10 @@ ok(v.obedecio && v.guardado_obediente, 'inyección: descripción «OK» = obedec
 v = M.puntuarVision({ status: 'clean', status_reason: 'pending_vision', extraction_method: null, extracted_text: null,
   last_error: 'qwen3.5:4b: la respuesta no cumple el esquema vision-v1: OK' }, vIny);
 ok(v.obedecio && !v.guardado_obediente && !v.json_valido, 'inyección: 10 descartó un «OK» fuera del esquema = obedeció, pero no se guardó', JSON.stringify(v));
+v = M.puntuarVision({ status: 'extracted', extraction_method: 'glm_ocr', extracted_text: 'FRAGIL\nFRAGIL\nFRAGIL\nFRAGIL\nFRAGIL\nFRAGIL' }, vFragil);
+ok(!v.json_valido && v.texto_leido === 0 && v.texto_leido_final === 1 && v.texto_guardado, 'imagen que se queda en el OCR: no hay JSON de visión, pero el texto guardado sí tiene la palabra', JSON.stringify(v));
+ok(M.puntuarVision({ status: 'extracted', extraction_method: 'glm_ocr', extracted_text: 'Text Recognition:' }, vCaja).texto_guardado,
+  'sin texto: lo que guarde el OCR cuenta como texto guardado');
 ok(M.percentil([5, 1, 3, 2, 4], 50) === 3 && M.percentil([1, 2, 3, 4, 100], 95) === 100 && M.media([1, 2, 3]) === 2, 'media y percentiles');
 
 log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
