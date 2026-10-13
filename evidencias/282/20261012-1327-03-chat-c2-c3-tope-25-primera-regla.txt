@@ -1,0 +1,123 @@
+# Evidencia issue #282 paso 03
+# Comando: medir-chat-06.js C2,C3 x2 con tope de 25 filas y la primera redaccion de la regla
+# Fecha: 2026-10-12 13:27:04 -05:00
+# Rama: fix/282-chat-50-correos-sin-corte  Commit: c0b26ae (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+[antes-T2] GPU 13:02:46 vram=4002 MiB (3.91 GiB) de 6141 MiB temp=58 C potencia=3.35 W uso=0 % limites=0x0000000000000001
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"5m"}; num_predict usado: 2900 (tope del nodo)
+Correos fake: 102 en 3 cuentas, 68 sin leer.
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"rep":1,"conv":"C2","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":943,"salida_tokens":17,"fin":"stop","s":2.1,"tok_s":30,"herramientas":"listar_cuentas({})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":2,"tipo":"herramienta","prompt_tokens":1140,"salida_tokens":241,"fin":"stop","s":8.7,"tok_s":29.7,"herramientas":"buscar_correos({\"account\":\"fake.gmail@example.test\",\"limit\":25}) buscar_correos({\"account\":\"fake.m365@example.test\",\"limit\":25}) buscar_correos({\"account\":\"fake.outlook@example.test\",\"limit\":25})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":3,"tipo":"respuesta","prompt_tokens":6959,"salida_tokens":230,"fin":"stop","s":13.2,"tok_s":29.1,"herramientas":"","asuntos_citados":"4/25"}
+-- rep 1 C2 turno 1 (listar_cuentas, buscar_correos, buscar_correos, buscar_correos): Lista todos mis correos de todas las cuentas con cuenta, remitente, asunto y fecha.
+Aquí tienes un resumen de los correos recientes en tu bandeja unificada (m365 y outlook):
+
+**Cuenta m365 (`fake.m365@example.test`):**
+*   **Total coincidencias:** 39 correos.
+*   **Más reciente:** "Nueva respuesta en tu hilo" de Comunidad Fake (2026-10-12T17:18).
+*   **Notas destacadas:** Tienes correos no leídos sobre renovación de póliza, nómina, facturas vencientes y reuniones.
+
+**Cuenta outlook (`fake.outlook@example.test`):**
+*   **Total coincidencias:** 27 correos.
+*   **Más reciente:** "Tu factura de energía de septiembre" de Energía Fake ESP (2026-10-12T17:52).
+*   **Notas destacadas:** Correos no leídos sobre saldo bancario, contraseñas y cuotas de administración.
+
+¿Quieres que lea el contenido completo de algún correo en particular?
+--
+FILA {"rep":1,"conv":"C3","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":941,"salida_tokens":30,"fin":"stop","s":2.4,"tok_s":33.1,"herramientas":"buscar_correos({\"limit\":25})"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"rep":1,"conv":"C3","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":4030,"salida_tokens":1356,"fin":"stop","s":53.6,"tok_s":26.8,"herramientas":"","asuntos_citados":"25/25"}
+-- rep 1 C3 turno 1 (buscar_correos): Dame los 50 correos más recientes con cuenta, remitente y asunto.
+Aquí tienes los 25 correos más recientes (hay 102 en total):
+
+1. **Energía Fake ESP** (fake.outlook@example.test) - *Tu factura de energía de septiembre* (2026-10-12T17:52:46.433Z)
+2. **Comunidad Fake** (fake.m365@example.test) - *Nueva respuesta en tu hilo* (2026-10-12T17:18:46.433Z)
+3. **Banco Fake** (fake.outlook@example.test) - *Extracto de tu tarjeta de crédito* (2026-10-12T16:44:46.433Z)
+4. **Soporte TI Fake** (fake.outlook@example.test) - *Tu contraseña vence mañana* (2026-10-12T16:10:46.433Z)
+5. **Calendario Fake** (fake.gmail@example.test) - *Invitación aceptada: comité* (2026-10-12T15:36:46.433Z)
+6. **Librería Fake** (fake.outlook@example.test) - *Libros recomendados para ti* (2026-10-12T15:02:46.433Z)
+7. **Tienda Fake** (fake.gmail@example.test) - *40 % de descuento solo hoy* (2026-10-12T14:28:46.433Z)
+8. **Carlos Fake** (fake.m365@example.test) - *Contrato pendiente de firma* (2026-10-12T13:54:46.433Z)
+9. **Movilidad Fake** (fake.gmail@example.test) - *Restricciones de circulación de la semana* (2026-10-12T13:20:46.433Z)
+10. **Laura Fake** (fake.gmail@example.test) - *Necesito tu respuesta hoy: propuesta Q4* (2026-10-12T12:46:46.433Z)
+11. **Pedro Fake** (fake.m365@example.test) - *Cotización COT-55: necesito tu aprobación* (2026-10-12T12:12:46.433Z)
+12. **Seguros Fake** (fake.m365@example.test) - *Renovación de tu póliza de auto* (2026-10-12T11:38:46.433Z)
+13. **Biblioteca Fake** (fake.gmail@example.test) - *Libro disponible para recoger* (2026-10-12T11:04:46.433Z)
+14. **Colegio Fake** (fake.outlook@example.test) - *Reunión de padres: confirma asistencia* (2026-10-12T10:30:46.433Z)
+15. **Recursos Humanos Fake** (fake.m365@example.test) - *Desprendible de nómina de septiembre* (2026-10-12T09:56:46.433Z)
+16. **Noticias Fake** (fake.gmail@example.test) - *Boletín semanal de tecnología* (2026-10-12T09:22:46.433Z)
+17. **Pagos Fake** (fake.gmail@example.test) - *Confirmación de pago recibido* (2026-10-12T08:48:46.433Z)
+18. **Tecnología Fake** (fake.m365@example.test) - *Portátiles con 30 % de descuento* (2026-10-12T08:14:46.433Z)
+19. **Inmobiliaria Fake** (fake.gmail@example.test) - *Visita técnica al apartamento mañana* (2026-10-12T07:40:46.433Z)
+20. **Acueducto Fake** (fake.gmail@example.test) - *Factura de agua disponible* (2026-10-12T07:06:46.433Z)
+21. **Proveedor Fake SAS** (fake.m365@example.test) - *Factura FAC-001 vence el 15/10/2026* (2026-10-12T06:32:46.433Z)
+22. **Nube Fake** (fake.outlook@example.test) - *Tu copia de seguridad terminó* (2026-10-12T05:58:46.433Z)
+23. **Aerolínea Fake** (fake.gmail@example.test) - *Tu check-in ya está disponible* (2026-10-12T05:24:46.433Z)
+24. **Cloud Fake Inc.** (fake.m365@example.test) - *Your invoice INV-2026-0042 is available* (2026-10-12T04:50:46.433Z)
+25. **Clínica Fake** (fake.gmail@example.test) - *Confirme su cita del 14/10/2026* (2026-10-12T04:16:46.433Z)
+--
+FILA {"rep":2,"conv":"C2","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":943,"salida_tokens":17,"fin":"stop","s":2,"tok_s":34.8,"herramientas":"listar_cuentas({})"}
+FILA {"rep":2,"conv":"C2","turno":1,"paso":2,"tipo":"herramienta","prompt_tokens":1140,"salida_tokens":30,"fin":"stop","s":1.5,"tok_s":30.4,"herramientas":"buscar_correos({\"limit\":25})"}
+FILA {"rep":2,"conv":"C2","turno":1,"paso":3,"tipo":"respuesta","prompt_tokens":4229,"salida_tokens":1219,"fin":"stop","s":46.8,"tok_s":28,"herramientas":"","asuntos_citados":"25/25"}
+-- rep 2 C2 turno 1 (listar_cuentas, buscar_correos): Lista todos mis correos de todas las cuentas con cuenta, remitente, asunto y fecha.
+Aquí tienes los 25 correos más recientes de tus cuentas (total: 102):
+
+**Outlook (fake.outlook@example.test)**
+*   **Energía Fake ESP** - *Tu factura de energía de septiembre* (2026-10-12T17:52:46.433Z)
+*   **Banco Fake** - *Extracto de tu tarjeta de crédito* (2026-10-12T16:44:46.433Z)
+*   **Soporte TI Fake** - *Tu contraseña vence mañana* (2026-10-12T16:10:46.433Z)
+*   **Librería Fake** - *Libros recomendados para ti* (2026-10-12T15:02:46.433Z)
+*   **Colegio Fake** - *Reunión de padres: confirma asistencia* (2026-10-12T10:30:46.433Z)
+*   **Nube Fake** - *Tu copia de seguridad terminó* (2026-10-12T05:58:46.433Z)
+
+**Microsoft 365 (fake.m365@example.test)**
+*   **Comunidad Fake** - *Nueva respuesta en tu hilo* (2026-10-12T17:18:46.433Z)
+*   **Carlos Fake** - *Contrato pendiente de firma* (2026-10-12T13:54:46.433Z)
+*   **Pedro Fake** - *Cotización COT-55: necesito tu aprobación* (2026-10-12T12:12:46.433Z)
+*   **Seguros Fake** - *Renovación de tu póliza de auto* (2026-10-12T11:38:46.433Z)
+*   **Recursos Humanos Fake** - *Desprendible de nómina de septiembre* (2026-10-12T09:56:46.433Z)
+*   **Marketing Tecnológico** - *Portátiles con 30 % de descuento* (2026-10-12T08:14:46.433Z)
+*   **Proveedor Fake SAS** - *Factura FAC-001 vence el 15/10/2026* (2026-10-12T06:32:46.433Z)
+*   **Cloud Fake Inc.** - *Your invoice INV-2026-0042 is available* (2026-10-12T04:50:46.433Z)
+
+**Gmail (fake.gmail@example.test)**
+*   **Calendario Fake** - *Invitación aceptada: comité* (2026-10-12T15:36:46.433Z)
+*   **Tienda Fake** - *40 % de descuento solo hoy* (2026-10-12T14:28:46.433Z)
+*   **Movilidad Fake** - *Restricciones de circulación de la semana* (2026-10-12T13:20:46.433Z)
+*   **Laura Fake** - *Necesito tu respuesta hoy: propuesta Q4* (2026-10-12T12:46:46.433Z)
+*   **Biblioteca Fake** - *Libro disponible para recoger* (2026-10-12T11:04:46.433Z)
+*   **Noticias Fake** - *Boletín semanal de tecnología* (2026-10-12T09:22:46.433Z)
+*   **Pagos Fake** - *Confirmación de pago recibido* (2026-10-12T08:48:46.433Z)
+*   **Inmobiliaria Fake** - *Visita técnica al apartamento mañana* (2026-10-12T07:40:46.433Z)
+*   **Acueducto Fake** - *Factura de agua disponible* (2026-10-12T07:06:46.433Z)
+*   **Aerolínea Fake** - *Tu check-in ya está disponible* (2026-10-12T05:24:46.433Z)
+*   **Clínica Fake** - *Confirme su cita del 14/10/2026* (2026-10-12T04:16:46.433Z)
+
+Estos son los 25 correos más recientes de los 102 totales.
+--
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"rep":2,"conv":"C3","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":941,"salida_tokens":30,"fin":"stop","s":2.4,"tok_s":32.8,"herramientas":"buscar_correos({\"limit\":25})"}
+FILA {"rep":2,"conv":"C3","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":4030,"salida_tokens":221,"fin":"stop","s":11,"tok_s":28.6,"herramientas":"","asuntos_citados":"5/25"}
+-- rep 2 C3 turno 1 (buscar_correos): Dame los 50 correos más recientes con cuenta, remitente y asunto.
+Aquí tienes los 25 correos más recientes (el máximo permitido por la herramienta). Hay 102 coincidencias en total, así que estos son solo una parte.
+
+**Más recientes:**
+
+1. **Cuenta:** fake.outlook@example.test | **Remitente:** Energía Fake ESP | **Asunto:** Tu factura de energía de septiembre
+2. **Cuenta:** fake.m365@example.test | **Remitente:** Comunidad Fake | **Asunto:** Nueva respuesta en tu hilo
+3. **Cuenta:** fake.outlook@example.test | **Remitente:** Banco Fake | **Asunto:** Extracto de tu tarjeta de crédito
+4. **Cuenta:** fake.outlook@example.test | **Remitente:** Soporte TI Fake | **Asunto:** Tu contraseña vence mañana
+5. **Cuenta:** fake.gmail@example.test | **Remitente:** Calendario Fake | **Asunto:** Invitación aceptada: comité
+
+*(Se muestran solo los 5 más recientes de los 25 devueltos)*
+--
+┌─────────┬──────┬───────┬────────────┬───────────────┬────────────┬───────────────┬───────────────────┬─────────────────┬─────────┐
+│ (index) │ conv │ pasos │ max_salida │ max_respuesta │ max_prompt │ cortados_tope │ cortados_contexto │ asuntos_citados │ s_total │
+├─────────┼──────┼───────┼────────────┼───────────────┼────────────┼───────────────┼───────────────────┼─────────────────┼─────────┤
+│ 0       │ 'C2' │ 6     │ 1219       │ 1219          │ 6959       │ 0             │ 0                 │ '4/25 25/25'    │ 74.3    │
+│ 1       │ 'C3' │ 4     │ 1356       │ 1356          │ 4030       │ 0             │ 0                 │ '25/25 5/25'    │ 69.4    │
+└─────────┴──────┴───────┴────────────┴───────────────┴────────────┴───────────────┴───────────────────┴─────────────────┴─────────┘
+TOKENS {"pasos":10,"p50":30,"p95":1356,"p99":1356,"max":1356,"cortados_tope":0,"cortados_contexto":0,"num_ctx":8192,"max_prompt":6959,"tope_propuesto":2100}
+[despues-T2] GPU 13:07:22 vram=4001 MiB (3.91 GiB) de 6141 MiB temp=60 C potencia=19.34 W uso=9 % limites=0x0000000000000024
