@@ -1,0 +1,54 @@
+# Evidencia issue #510 paso 18
+# Comando: Causa del FALLO de probar-borrador-m365-05: la migracion 018 (#337, PR #517) deja obsoleta la comprobacion; bug #575
+# Fecha: 2026-10-13 01:58:35 -05:00
+# Rama: qa/evidencias-510-qa  Commit: c1a0ac2
+# Secretos y correos fuera de example.* enmascarados.
+
+# Causa del FALLO de probar-borrador-m365-05 en el arbol ade87bc (PR #527 + develop 3cce37c): bug #575, ajeno a #527
+
+## La comprobacion que falla (el cuerpo de la prueba no lo cambia #527)
+tests/sql/probar-borrador-m365-05.js:100:     ['subdominio de la cuenta', { account: M365, to: ['alguien@sub.example.test'], subject: 'Hola', body: 'Texto fake' }],
+tests/sql/probar-borrador-m365-05.js:101:     ['cuenta en mayusculas', { account: 'FAKE.M365@example.test', to: ['cliente@otra-empresa.example.test'], subject: 'Hola', body: 'Texto fake' }],
+tests/sql/probar-borrador-m365-05.js:102:   ];
+tests/sql/probar-borrador-m365-05.js:103:   for (const [nombre, p] of rechazos) {
+tests/sql/probar-borrador-m365-05.js:104:     const antes = acciones();
+tests/sql/probar-borrador-m365-05.js:105:     const r = herramienta(NUEVO, p);
+tests/sql/probar-borrador-m365-05.js:106:     const res = r.resultado || {};
+tests/sql/probar-borrador-m365-05.js:107:     ok(typeof res.error === 'string' && /m365/.test(res.error) && /@example\.test/.test(res.error) && res.action_id === undefined,
+tests/sql/probar-borrador-m365-05.js:108:       `${nombre}: error claro y sin action_id`, JSON.stringify(r));
+tests/sql/probar-borrador-m365-05.js:109:     ok(res.account === M365 && JSON.stringify(res.to) === JSON.stringify(p.to), `${nombre}: repite la cuenta y los destinatarios`, JSON.stringify(res));
+tests/sql/probar-borrador-m365-05.js:110:     ok(acciones() === antes, `${nombre}: no se encola ninguna accion en mail.actions`);
+tests/sql/probar-borrador-m365-05.js:111:   }
+tests/sql/probar-borrador-m365-05.js:112:   const mensaje = (herramienta(NUEVO, rechazos[0][1]).resultado || {}).error;
+tests/sql/probar-borrador-m365-05.js:113:   console.log(`      mensaje: ${mensaje}`);
+tests/sql/probar-borrador-m365-05.js:114:   const antes = acciones();
+tests/sql/probar-borrador-m365-05.js:115:   const viejo = herramienta(ANTERIOR, rechazos[0][1]);
+tests/sql/probar-borrador-m365-05.js:116:   ok(viejo.resultado && Number.isInteger(viejo.resultado.action_id) && acciones() === antes + 1,
+tests/sql/probar-borrador-m365-05.js:117:     'con la consulta anterior (solo request_draft) se encolaba el borrador externo desde m365: reproduce el hallazgo', JSON.stringify(viejo));
+tests/sql/probar-borrador-m365-05.js:118: 
+
+## La migracion 018 (#337, PR #517) lleva la regla m365 a mail.request_draft
+sql/migrations/018-rol-ia-y-borradores-m365.sql:90:     END IF;
+sql/migrations/018-rol-ia-y-borradores-m365.sql:91:     -- Cualquier fila m365 con esa dirección (la misma comprobación que el workflow 05).
+sql/migrations/018-rol-ia-y-borradores-m365.sql:92:     IF EXISTS (SELECT 1 FROM mail.accounts a WHERE a.address = v_account.address AND a.kind = 'm365')
+sql/migrations/018-rol-ia-y-borradores-m365.sql:93:        AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(p->'to') t
+sql/migrations/018-rol-ia-y-borradores-m365.sql:94:                     WHERE lower(split_part(t, '@', 2)) <> split_part(v_account.address, '@', 2)) THEN
+sql/migrations/018-rol-ia-y-borradores-m365.sql:95:         RAISE EXCEPTION 'las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@%); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook',
+sql/migrations/018-rol-ia-y-borradores-m365.sql:96:             split_part(v_account.address, '@', 2);
+
+## La 018 no esta en la rama del PR (34d44fd): no
+f078a33: f078a33 2026-10-12T23:14:08-05:00 fix(sql): migración 018 con rol mail_ai y regla m365 en request_draft (#337)
+fusion en develop: 25844e0 2026-10-13T00:13:39-05:00 Merge pull request #517 from CPH4-Laps/fix/337-rol-ia-borradores-m365
+evidencia 01 del desarrollador (antes de la 018): ok    con la consulta anterior (solo request_draft) se encolaba el borrador externo desde m365: reproduce el hallazgo
+
+## Lineas que cambia #527 en la prueba (solo arranque y limpieza; ninguna en 100-118)
+@@ -4,3 +4,5 @@
+@@ -12,0 +15 @@ const path = require('path');
+@@ -16,0 +20,4 @@ const NOMBRE = `mailhub-prueba-borrador-${crypto.randomBytes(4).toString('hex')}
+@@ -28 +35 @@ function psql(sql, rol) {
+@@ -70,3 +77,9 @@ const GMAIL = 'fake.gmail@example.test';
+@@ -74 +87 @@ function main() {
+@@ -125,13 +138,20 @@ function main() {
+
+## Bug #575 (otro QA): el mismo FALLO en develop e4f8de0 sin #527 y en develop 541142e + #406
+https://github.com/CPH4-Laps/Integrator/issues/575
