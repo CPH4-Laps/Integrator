@@ -1,0 +1,79 @@
+# QA de #333 (PR #363), revalidación del head 714713c (fusionado en develop como 622420f). 20261013 00:23.
+# Comando: scripts/turno-prueba.ps1 -Agente qa-mailhub-333 -- node qa-m365-compartido.js (fuente en 20261013-0023-53-qa-script-revalidacion-entorno-compartido.js.txt)
+# Resultado: exit 0, 291 s, 56 comprobaciones
+# Entorno de pruebas único (mailhub-pruebas): bases t_* propias en su Postgres y un n8n de prueba con turno; ningún Postgres propio.
+# Código evaluado: árbol de develop 22bcfce con #363 encima. sql/, workflows/, tests/lib, tests/sql, tipo-cuenta.ps1 y migrate.ps1 son idénticos
+# (git diff vacío) al árbol que da git merge-tree develop 714713c (861db90); solo difiere scripts/fake-mail/probar-normalizar.js, que esta prueba no usa
+# y se prueba aparte (evidencia 51). La línea «Repo evaluado» muestra el HEAD de ese worktree (22bcfce) con los cambios de #363 sin confirmar.
+
+
+turno: slot-2.txt tras 0.0 s
+# QA #333 (PR #363): revalidación en el entorno compartido (mailhub-pruebas). Repo evaluado: 22bcfce4a1a21ef79c086bf4bc571b76078a8e42
+
+## Orden: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 018-rol-ia-y-borradores-m365 y después 009-politica-m365
+ok    aplica 009-politica-m365 como superusuario en una transacción
+ok    schema_migrations tiene todas las de la rama: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,008-inline-outlook-sin-obtener,009-politica-m365,010-aviso-reenvios-retenidos,012-lector-batch-runs,018-rol-ia-y-borradores-m365
+ok    claim_actions final es la de la 008 (usa inline_missing)
+ok    upsert_email final es la de la 009
+ok    los 4 triggers de la 009 existen
+ok    el forward m365 encolado antes de la 009 queda cancelado (error, 99, motivo M365) con una alerta de cuenta
+ok    INSERT de un forward m365 con mail_app: rechazado
+ok    claim_actions no entrega el forward m365 colado (error, 99, una alerta) y sí el forward de Gmail personal
+ok    dos reservas más: sigue habiendo una sola alerta para esa acción
+ok    aplica 009-politica-m365 como superusuario en una transacción
+ok    la 009 se puede volver a ejecutar al final: sin alertas nuevas y sin tocar claim_actions
+ok    preparación 010: adjuntos sin veredicto y todos los forward m365 cancelados
+ok    alert_held_forwards (010): avisa de 1 forward personal retenido y de ningún forward m365 bloqueado
+
+## Orden: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 009-politica-m365 y después 007-escanear-inline-filtradas -> 008-inline-outlook-sin-obtener -> 010-aviso-reenvios-retenidos -> 012-lector-batch-runs -> 018-rol-ia-y-borradores-m365
+ok    aplica 007-escanear-inline-filtradas como superusuario en una transacción
+ok    aplica 008-inline-outlook-sin-obtener como superusuario en una transacción
+ok    aplica 010-aviso-reenvios-retenidos como superusuario en una transacción
+ok    aplica 012-lector-batch-runs como superusuario en una transacción
+ok    aplica 018-rol-ia-y-borradores-m365 como superusuario en una transacción
+ok    schema_migrations tiene todas las de la rama: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,008-inline-outlook-sin-obtener,009-politica-m365,010-aviso-reenvios-retenidos,012-lector-batch-runs,018-rol-ia-y-borradores-m365
+ok    claim_actions final es la de la 008 (usa inline_missing)
+ok    upsert_email final es la de la 009
+ok    los 4 triggers de la 009 existen
+ok    INSERT de un forward m365 con mail_app: rechazado
+ok    claim_actions no entrega el forward m365 colado (error, 99, una alerta) y sí el forward de Gmail personal
+ok    dos reservas más: sigue habiendo una sola alerta para esa acción
+ok    aplica 009-politica-m365 como superusuario en una transacción
+ok    la 009 se puede volver a ejecutar al final: sin alertas nuevas y sin tocar claim_actions
+ok    preparación 010: adjuntos sin veredicto y todos los forward m365 cancelados
+ok    alert_held_forwards (010): avisa de 1 forward personal retenido y de ningún forward m365 bloqueado
+
+## Política en SQL con todas las migraciones de la rama
+ok    kind sin valor por defecto y NOT NULL
+ok    mail_app: INSERT en mail.accounts sin kind falla
+ok    superusuario: INSERT sin kind también falla
+ok    una cuenta m365 que vuelve como personal sigue m365 y genera una alerta
+ok    una regla con forward sobre ella no deja ningún forward vivo (ERROR:  Política M365: la cuenta fake.vuelve.qa@example.test es m365 y su correo nunca se reenvía (forward rechazado))
+ok    mail_app no puede rebajar m365 a personal
+ok    sigue m365 tras el intento de mail_app
+ok    el superusuario sí puede (lo que hace tipo-cuenta.ps1 -Confirmar)
+ok    cuenta personal: el forward queda pending
+ok    al pasar a m365 por la ingesta se cancelan sus forward pendientes con una alerta
+ok    una cuenta nueva sin account_kind se guarda como m365 y alerta
+ok    account_kind = 'empresa' se rechaza
+ok    mail_reader lee 3 alertas politica_m365 y ninguna contiene el cuerpo del correo
+ok    mail_reader no puede escribir en mail.accounts
+ok    PUBLIC no ejecuta las funciones nuevas
+
+## n8n de prueba (entorno compartido) con 02, 03, 08, 90 y 92 de la rama
+n8n de prueba mailhub-pruebas-n8n-10854eec listo en 88.0 s (slot-2.txt heredado)
+ok    n8n mailhub-pruebas-n8n-10854eec listo con turno slot-2.txt; 02, 03 y 08 publicados
+ok    02 (fusionado con #310) con sin _account_kind: falla pidiendo _account_kind y no guarda nada
+ok    02 (fusionado con #310) con 'empresa': falla pidiendo _account_kind y no guarda nada
+ok    02 (fusionado con #310) con 'M365' (mayúsculas): falla pidiendo _account_kind y no guarda nada
+ok    02 (fusionado con #310) con '': falla pidiendo _account_kind y no guarda nada
+ok    02 (fusionado con #310) con null: falla pidiendo _account_kind y no guarda nada
+ok    con 'personal' sí guarda (control)
+ok    primera ingesta con m365
+ok    vuelve con personal: sigue m365, ningún forward vivo y una alerta
+ok    90: demo.gmail (personal) reenvía el extracto, demo.m365 no tiene ningún forward y las cuentas demo quedan desactivadas
+ok    90 otra vez: mismos forward y acciones (idempotente)
+ok    92: forward_m365 = 0 (Comprobar: {"correos_fake":"38","acciones_fake":"17","acciones_done":"0","forward_m365":"0","cuentas_fake_activas":"0"}) y ningún forward vivo de cuentas m365
+
+Resultado: ok (56 comprobaciones, 289.9 s)
+turno: slot-2.txt liberado (290.0 s)
