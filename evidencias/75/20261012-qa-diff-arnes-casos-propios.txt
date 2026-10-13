@@ -1,0 +1,93 @@
+diff --git a/tests/tika/probar-10b-ocr.js b/tests/tika/qa-probar-10b.tmp.js
+index d6989c7..f0c53b8 100644
+--- a/tests/tika/probar-10b-ocr.js
++++ b/tests/tika/qa-probar-10b.tmp.js
+@@ -303,6 +303,7 @@ const pasos = {
+   },
+ 
+   async primerLote() {
++    if (process.env.QA_SOLO) return;
+     if (REAL) return;
+     log('\n## Lote 1: Ollama falso con qwen3.5:4b cargado y 400 ms por pagina; 10 escaneos e imagenes en la cola (lote 20, pausa 300 ms)');
+     await falso('/__config', { ...configFalso(), retraso_ms: 400 });
+@@ -373,6 +374,7 @@ const pasos = {
+   },
+ 
+   async reintentos() {
++    if (process.env.QA_SOLO) return;
+     if (REAL) return;
+     log('\n## Reintentos: el adjunto que falla siempre pasa a error al quinto intento y no se vuelve a pedir');
+     await falso('/__config', configFalso());
+@@ -389,6 +391,7 @@ const pasos = {
+   },
+ 
+   async reserva() {
++    if (process.env.QA_SOLO) return;
+     if (REAL) return;
+     log('\n## claim_ocr (016): una ejecucion de OCR a la vez, topes de adjuntos y paginas, atascados y claim_extraction');
+     const ids = [];
+@@ -417,6 +420,7 @@ const pasos = {
+   },
+ 
+   async caidas() {
++    if (process.env.QA_SOLO) return;
+     if (REAL) return;
+     log('\n## Ollama caido, sin el modelo o caido a mitad del lote');
+     await registrar('caido', F.recibo);
+@@ -493,6 +497,7 @@ const pasos = {
+   },
+ 
+   async faseTika() {
++    if (process.env.QA_SOLO) return;
+     if (REAL) return;
+     log('\n## La fase de Tika («Ejecutar ahora», modo tika) no toca la cola de OCR');
+     await registrar('cola', F.recibo);
+@@ -505,6 +510,39 @@ const pasos = {
+     log(`      estado final: ${resumen.map((x) => `${x.status}/${x.motivo || '-'}/${x.metodo || '-'}=${x.n}`).join(', ')}`);
+   },
+ 
++  async qaPropios() {
++    if (REAL) return;
++    log('\n## QA (casos propios): comodin en storage_path, archivo ausente, tamano distinto y ejecutable con nombre .jpg');
++    await valor("UPDATE mail.attachments SET status = 'skipped', status_reason = 'prueba-qa' WHERE status = 'clean' AND status_reason = 'pending_ocr';");
++    await falso('/__config', configFalso());
++    const base = F['logo.png'];
++    const mz = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(1022, 0x41)]);
++    fs.writeFileSync(path.join(TMP, 'qa-recibo.jpg'), mz);
++    await docker(['cp', path.join(TMP, 'qa-recibo.jpg'), `${C.n8n}:${BASE}/prueba-10b/ocr/qa-recibo.jpg`]);
++    await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', `${BASE}/prueba-10b/ocr/qa-recibo.jpg`]);
++    await registrar('qa_comodin', { ...base, storage_path: 'prueba-10b/ocr/*.png' });
++    await registrar('qa_ausente', { ...base, storage_path: 'prueba-10b/ocr/no-existe.png' });
++    await registrar('qa_integridad', { ...base, bytes: base.bytes + 1 });
++    await registrar('qa_mz', { filename: 'recibo.jpg', bytes: mz.length, sha256: crypto.createHash('sha256').update(mz).digest('hex'),
++      storage_path: 'prueba-10b/ocr/qa-recibo.jpg' });
++    const r = await ocr({ lote: 20, pausa_ms: 0 });
++    ok(!r.error, `10 (modo ocr) termina sin error con los 4 adjuntos raros en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
++    const { registro } = await falso('/__registro');
++    const chats = registro.filter((x) => x.ruta === '/api/chat');
++    ok(chats.length === 0, 'ninguno de los 4 llega a glm-ocr', `${chats.length} peticiones`);
++    for (const [k, texto, esperado] of [
++      ['qa_comodin', 'storage_path con comodin (prueba-10b/ocr/*.png, la CHECK de 001 lo admite)', (f) => f.status === 'error'],
++      ['qa_ausente', 'archivo que no existe en disco', (f) => f.status === 'error'],
++      ['qa_integridad', 'tamano en disco distinto del registrado', (f) => f.status === 'error'],
++      ['qa_mz', 'ejecutable (MZ) con nombre recibo.jpg', (f) => f.status !== 'extracted' && f.status !== 'extracting' && f.extraction_method !== 'glm_ocr'],
++    ]) {
++      const f = await adjunto(k);
++      ok(esperado(f), `${texto} -> ${f.status}/${f.status_reason || '-'}`, corto(f));
++    }
++    const enCurso = await valor("SELECT count(*) FROM mail.attachments WHERE status IN ('extracting', 'ocr_en_curso') OR status_reason = 'ocr_en_curso';");
++    ok(enCurso === '0', 'no queda nada en curso tras el lote raro', enCurso);
++  },
++
+   async medicionReal() {
+     if (!REAL) return;
+     log('\n## Medicion con glm-ocr real (modo suave: 3 escaneos fake, una peticion a la vez, pausa 6 s, keep_alive 30 s y 0 al final)');
+@@ -583,7 +621,7 @@ async function tomarCandado() {
+     if (espera >= 60) throw new Error('el candado de Ollama sigue ocupado tras 60 min');
+     await dormir(60000);
+   }
+-  fs.writeFileSync(CANDADO, `agente: desarrollador-ia-4\npid: ${process.pid}\nhora: ${new Date().toISOString()}\nmotivo: medicion OCR #75 (glm-ocr, modo suave)\n`);
++  fs.writeFileSync(CANDADO, `agente: qa-mailhub (PR #502)\npid: ${process.pid}\nhora: ${new Date().toISOString()}\nmotivo: QA #502 medicion OCR #75 (glm-ocr, modo suave)\n`);
+   candadoPropio = true;
+   log(`      candado tomado: ${CANDADO}`);
+ }
