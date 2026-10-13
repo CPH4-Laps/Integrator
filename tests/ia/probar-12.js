@@ -8,10 +8,13 @@
 // (mailhub-ollama-1), con el candado c:\Code\Davi\ollama-en-uso.txt, una petición a la vez y sin cargar otro modelo
 // encima de uno ajeno. Ninguna prueba levanta un Postgres, un n8n de compose ni un Ollama propios. Solo datos fake
 // (example.test). Al terminar borra la base y sus roles, el n8n de prueba (y su turno) y el puente. No toca el stack.
-// Uso (Windows, Docker Desktop): node tests/ia/probar-12.js [--modelo] [--salida <archivo.txt>]
+// Uso (Windows, Docker Desktop): node tests/ia/probar-12.js [--modelo] [--salida <archivo.txt>] [--solo paso,paso]
+//   [--ref <commit>]
+// --solo: solo esos pasos, tras preparar la base y el n8n. --ref: 12 y la 014 de ese commit (por ejemplo, para ver que
+// los pasos de #503 y #504 fallan con la versión anterior); 13 y el resto, de la rama.
 'use strict';
 
-const { execFile } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -34,6 +37,13 @@ const CANDADO = path.resolve(RAIZ, '..', 'ollama-en-uso.txt');
 const CON_MODELO = process.argv.includes('--modelo');
 const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
 const SALIDA = argumento('--salida');
+const REF = argumento('--ref');
+const SOLO = argumento('--solo')?.split(',').filter(Boolean) ?? null;
+const delRepo = (rel) => (REF ? execFileSync('git', ['show', `${REF}:${rel}`], { cwd: RAIZ, maxBuffer: 1 << 26 }).toString('utf8')
+  : fs.readFileSync(path.join(RAIZ, rel), 'utf8')).replace(/^\uFEFF/, '');
+const MIG014 = 'sql/migrations/014-embeddings-pendientes.sql';
+const QUITAR_014 = 'DROP FUNCTION IF EXISTS mail.save_chunks(jsonb); DROP FUNCTION IF EXISTS mail.embedding_pending(text); '
+  + 'DROP FUNCTION IF EXISTS mail.has_visible_text(text); DROP TABLE IF EXISTS mail.embedding_skips;';
 
 let fallos = 0;
 const lineas = [];
@@ -180,11 +190,12 @@ const soltarCandado = () => {
 
 const pasos = {
   async preparar() {
-    log(`# Prueba del workflow 12, la migracion 014 y la fase 12 de 13 (#85), entorno compartido${CON_MODELO ? ' (con --modelo)' : ''}`);
+    log(`# Prueba del workflow 12, la migracion 014 y la fase 12 de 13 (#85), entorno compartido${CON_MODELO ? ' (con --modelo)' : ''}`
+      + `${REF ? `; 12 y la 014 de ${REF}` : ''}${SOLO ? `; solo ${SOLO.join(', ')}` : ''}`);
     const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
     const lista = boot.match(/\$autoPublishIds = ((?:[^\n]*,[ \t]*\r?\n)*[^\n]*)/)?.[1] ?? '';
     ok(lista.includes("'mhEmbeddings0012'"), 'bootstrap.ps1 publica mhEmbeddings0012 (13 lo llama como subworkflow)', lista.replace(/\s+/g, ' '));
-    const wf12 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '12-embeddings.json'), 'utf8'));
+    const wf12 = JSON.parse(delRepo('workflows/12-embeddings.json'));
     const veces = JSON.stringify(wf12).split(URL_OLLAMA).length - 1;
     ok(veces === 1, `12 llama a ${URL_OLLAMA} en un solo sitio (nodo Config); la prueba lo cambia por http://${C.puente}:11434`, `${veces} veces`);
     for (const n of wf12.nodes) if (n.parameters?.jsCode) n.parameters.jsCode = n.parameters.jsCode.split(URL_OLLAMA).join(`http://${C.puente}:11434`);
@@ -197,6 +208,10 @@ const pasos = {
     db = await EC.crearBase('probar-12', { log: (x) => log(`      ${x}`) });
     const pg = (await EC.estadoContenedores([EC.contenedor('postgres')]))[0];
     ok(/pgvector/.test(pg.imagen), `${db.base} en ${EC.contenedor('postgres')} (${pg.imagen}) en ${segundos(t)} s; sin Postgres propio`);
+    if (REF) {
+      const r = await sql(`${QUITAR_014}\n${delRepo(MIG014)}`);
+      ok(r.ok, `la 014 de ${REF} sustituye a la de la rama`, r.err);
+    }
   },
 
   async migrar() {
@@ -212,6 +227,16 @@ const pasos = {
       'mail.embedding_pending: STABLE, sin SECURITY DEFINER, EXECUTE solo para mail_app', JSON.stringify(f));
     const lector = await sql(`SELECT count(*) FROM mail.embedding_pending('${MODELO}');`, 'mail_reader');
     ok(!lector.ok && /permission denied|permiso denegado/i.test(lector.err), 'mail_reader no puede listar lo pendiente', lector.err);
+    const g = (await filas(`SELECT to_regprocedure('mail.save_chunks(jsonb)') IS NOT NULL AS hay,
+        coalesce((SELECT p.provolatile = 'v' AND NOT p.prosecdef AND has_function_privilege('mail_app', p.oid, 'EXECUTE')
+          AND NOT has_function_privilege('mail_reader', p.oid, 'EXECUTE') AND NOT has_function_privilege('public', p.oid, 'EXECUTE')
+          FROM pg_proc p WHERE p.oid = to_regprocedure('mail.save_chunks(jsonb)')), false) AS funcion,
+        to_regclass('mail.embedding_skips') IS NOT NULL
+          AND has_table_privilege('mail_app', 'mail.embedding_skips', 'SELECT, INSERT, UPDATE')
+          AND NOT has_table_privilege('mail_app', 'mail.embedding_skips', 'DELETE')
+          AND NOT has_table_privilege('mail_reader', 'mail.embedding_skips', 'SELECT, INSERT, UPDATE, DELETE') AS tabla`))[0];
+    ok(g.hay && g.funcion && g.tabla, 'mail.save_chunks (VOLATILE, sin SECURITY DEFINER, EXECUTE solo para mail_app) y mail.embedding_skips '
+      + '(mail_app lee, inserta y actualiza; mail_reader nada)', JSON.stringify(g));
     await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal');`);
   },
 
@@ -235,14 +260,13 @@ const pasos = {
 
   async sinMigracion014() {
     log('\n## Sin la 014: la fase 12 para como no_instalado y 09/10 siguen');
-    await valor('DROP FUNCTION mail.embedding_pending(text); DROP FUNCTION mail.has_visible_text(text);');
+    await valor(QUITAR_014);
     await correo('previo', { asunto: 'Correo previo a la 014', cuerpo: 'Texto fake para que haya algo que vectorizar (example.test).' });
     const r = await lote13();
     ok(!r.error && r.f12.motivo === 'no_instalado' && r.f12.rondas === 0 && r.de12.length === 0 && r.f09.motivo === 'sin_trabajo',
       '13 termina sin error; 12 no se llama (no_instalado) y 09 sigue con sin_trabajo', r.error || JSON.stringify(r.stats.fases));
-    const f = fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', '014-embeddings-pendientes.sql'), 'utf8');
-    const re = await sql(f);
-    ok(re.ok, 'la 014 se vuelve a crear con su archivo (la funcion se puede recrear sin tocar datos)', re.err);
+    const re = await sql(delRepo(MIG014));
+    ok(re.ok, 'la 014 se vuelve a crear con su archivo (sin tocar los datos de la 003)', re.err);
     await valor(`DELETE FROM mail.emails WHERE id = ${E.previo};`);
   },
 
@@ -445,16 +469,39 @@ const pasos = {
     const suelto = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
     // Con «a» delante, cada emoji (2 unidades UTF-16) ocupa las posiciones impar y par: los cortes duros en posición par
     // (sin espacios en la ventana, y el asunto a 200) caen entre sus dos mitades.
-    await correo('emoji', { asunto: `a${'\u{1F600}'.repeat(150)} fin`, cuerpo: `a${'\u{1F600}'.repeat(1500)}` });
+    await correo('emoji', { asunto: `a${'\u{1F600}'.repeat(250)} fin`, cuerpo: `a${'\u{1F600}'.repeat(1500)}` });
     let r = await lote13();
     let s = r.de12[0] ?? {};
     const t = await trozosDe(E.emoji);
-    ok(!r.error && !s.error && s.fuentes === 1 && t.length >= 3 && s.guardados === t.length && t.every((x) => !suelto.test(x.content) && !x.content.includes('\uFFFD'))
+    ok(!r.error && !s.error && s.fuentes === 1 && t.length >= 2 && s.guardados === t.length && t.every((x) => !suelto.test(x.content) && !x.content.includes('\uFFFD'))
       && (await pendientes()).length === 0,
-      `cuerpo «a» + 1500 emojis sin espacios y asunto «a» + 150 emojis: ${t.length} trozos guardados, sin mitades sueltas ni U+FFFD, nada pendiente`,
+      `cuerpo «a» + 1500 emojis sin espacios y asunto «a» + 250 emojis: ${t.length} trozos guardados, sin mitades sueltas ni U+FFFD, nada pendiente`,
       JSON.stringify({ error: r.error || s.error, f12: r.f12, trozos: t.length }));
     const cab = t.map((x) => x.content.split('\n')[0]);
-    ok(cab.every((c) => c === `Asunto: a${'\u{1F600}'.repeat(99)}`), 'el asunto se corta en 199 unidades (antes del par que cruzaba la 200)', cab[0]?.length);
+    ok(cab.every((c) => c === `Asunto: a${'\u{1F600}'.repeat(199)}`), 'el asunto se queda en 200 puntos de código: la «a» y 199 emojis enteros',
+      `asunto de ${Array.from((cab[0] ?? '').replace(/^Asunto: /, '')).length} puntos de código`);
+    ok(s.cortes === 'grafemas', 'el n8n de prueba tiene Intl.Segmenter: Trocear corta por grafemas', String(s.cortes));
+
+    // Grafemas de varios puntos de código: cortar por puntos de código no basta.
+    const seg = new Intl.Segmenter('es', { granularity: 'grapheme' });
+    const grafemas = (x) => Array.from(seg.segment(x), (y) => y.segment);
+    const BANDERA = '\u{1F1E8}\u{1F1F4}';
+    const TONO = '\u{1F44D}\u{1F3FD}';
+    const TECLA = '1\uFE0F\u20E3';
+    const asunto = `${'x'.repeat(199)}${BANDERA} resto`;
+    const cuerpo = `a${BANDERA.repeat(700)}${TONO.repeat(500)}${TECLA.repeat(400)}`;
+    await correo('grafemas', { asunto, cuerpo });
+    r = await lote13();
+    s = r.de12[0] ?? {};
+    const tg = await trozosDe(E.grafemas);
+    const validos = new Set(grafemas(`${asunto}\n${cuerpo}`));
+    const rotos = tg.flatMap((x) => grafemas(x.content.replace(/^Asunto: /, '')).filter((y) => y !== '\n' && !validos.has(y)));
+    ok(!r.error && !s.error && tg.length >= 3 && s.guardados === tg.length && !rotos.length && tg.every((x) => !suelto.test(x.content))
+      && tg.every((x) => x.content.startsWith(`Asunto: ${'x'.repeat(199)}\n`)) && (await pendientes()).length === 0,
+    `banderas, tonos de piel y teclas sin espacios: ${tg.length} trozos sin ningún grafema partido; el asunto se queda en las 199 «x» `
+      + '(la bandera no cabe entera en 200 y no se parte)',
+    JSON.stringify({ error: r.error || s.error, rotos: rotos.slice(0, 3),
+      asunto: Array.from((tg[0]?.content.split('\n')[0] ?? '').replace(/^Asunto: /, '')).length }));
 
     await correo('invisible', { asunto: 'Solo invisibles', cuerpo: '\u200B\u200B\u2060\u00AD\uFEFF \u3000\u2028' });
     await correo('invisible_snippet', { asunto: 'Invisibles con snippet', cuerpo: '\u200B\u200D', snippet: 'Resumen visible del correo fake.' });
@@ -471,7 +518,104 @@ const pasos = {
     const hv = await valor(`SELECT string_agg(coalesce(mail.has_visible_text(x)::text, ''), ',' ORDER BY n) FROM (VALUES (1, 'a'), (2, E' \\t\\n'),
       (3, U&'\\200B\\00AD\\FEFF\\3000'), (4, NULL), (5, U&'\\00A0x'), (6, U&'\\2028\\2029\\202F\\205F')) v(n, x)`);
     ok(hv === 'true,false,false,,true,false', 'mail.has_visible_text: texto, espacios, invisibles, NULL, espacio duro + letra, separadores', hv);
-    await valor(`DELETE FROM mail.emails WHERE id IN (${[E.emoji, E.invisible, E.invisible_snippet].join(',')});`);
+
+    // Si la 014 y la limpieza de Trocear dejaran de coincidir, la fuente vacía tras limpiar no se queda pendiente: se marca.
+    const original = delRepo(MIG014).match(/CREATE FUNCTION mail\.has_visible_text[\s\S]*?\$\$;/)?.[0];
+    await valor(`CREATE OR REPLACE FUNCTION mail.has_visible_text(t text) RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE
+      AS $$ SELECT coalesce(t, '') <> '' $$;`);
+    try {
+      await correo('invisible_divergente', { asunto: 'Invisibles que la 014 no reconoce', cuerpo: '\u200B\u2060\u200B' });
+      const antes = await pendientes();
+      r = await lote13();
+      s = r.de12[0] ?? {};
+      const marcas = (await valor("SELECT to_regclass('mail.embedding_skips') IS NOT NULL")) === 't'
+        ? await filas('SELECT s.email_id, s.source, s.reason FROM mail.embedding_skips s ORDER BY s.email_id, s.source') : [];
+      ok(antes.some((x) => x.email_id === E.invisible_divergente) && !r.error && !s.error && s.descartadas === antes.length
+        && s.marcadas === antes.length && s.guardados === 0 && marcas.some((m) => m.email_id === E.invisible_divergente
+        && /sin texto visible/.test(m.reason)) && (await pendientes()).length === 0 && r.f12.motivo === 'sin_trabajo',
+      `con una mail.has_visible_text que no coincide con la limpieza, las ${antes.length} fuentes vacías tras limpiar se marcan `
+        + '(«sin texto visible tras la limpieza»), no quedan pendientes y 13 termina con sin_trabajo',
+      JSON.stringify({ antes: antes.map((x) => `${x.source}:${x.email_id}`), s, f12: r.f12, marcas }));
+    } finally {
+      if (original) await valor(original.replace('CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION'));
+    }
+    await valor(`DELETE FROM mail.emails WHERE id IN (${[E.emoji, E.grafemas, E.invisible, E.invisible_snippet, E.invisible_divergente].join(',')});`);
+    if ((await valor("SELECT to_regclass('mail.embedding_skips') IS NOT NULL")) === 't') await valor('DELETE FROM mail.embedding_skips;');
+  },
+
+  async invalido() {
+    log('\n## Un trozo que Postgres rechaza no bloquea la fase (#503): la fuente se marca y el lote sigue');
+    await modoPuente('falso', true);
+    const hayMarcas = async () => (await valor("SELECT to_regclass('mail.embedding_skips') IS NOT NULL")) === 't';
+    const marcasDe = async (email) => ((await hayMarcas())
+      ? filas(`SELECT source, model, reason FROM mail.embedding_skips WHERE email_id = ${email} ORDER BY source`) : []);
+    // Un trigger de la base de prueba rechaza (22P02, como un texto que no se puede convertir) los trozos con esta marca:
+    // simula cualquier dato de una fuente que Postgres no acepta.
+    await valor(`CREATE FUNCTION public.rechazar_503() RETURNS trigger LANGUAGE plpgsql AS $f$
+      BEGIN
+        IF NEW.content LIKE '%FRAGMENTO-INVALIDO-503%' THEN
+          RAISE EXCEPTION 'trozo no valido (prueba de #503)' USING ERRCODE = 'invalid_text_representation';
+        END IF;
+        RETURN NEW;
+      END $f$;
+      CREATE TRIGGER rechazar_503 BEFORE INSERT ON mail.chunks FOR EACH ROW EXECUTE FUNCTION public.rechazar_503();`);
+    try {
+      await correo('malo', { asunto: 'Correo con un trozo que la base rechaza', cuerpo: 'Texto fake con FRAGMENTO-INVALIDO-503 de example.test.' });
+      await correo('bueno1', { minutos: 1, asunto: 'Pedido 5001 confirmado', cuerpo: 'Confirmamos el pedido 5001 de papelería ficticia.' });
+      await correo('bueno2', { minutos: 2, asunto: 'Pedido 5002 confirmado', cuerpo: 'Confirmamos el pedido 5002 de tóner ficticio.' });
+      let r = await lote13();
+      let s = r.de12[0] ?? {};
+      const buenos = (await trozosDe(E.bueno1)).length + (await trozosDe(E.bueno2)).length;
+      let m = await marcasDe(E.malo);
+      ok(!r.error && !s.error && s.fuentes === 3 && s.guardados === 2 && buenos === 2 && (await trozosDe(E.malo)).length === 0
+        && s.marcadas === 1, 'el lote guarda los dos correos buenos aunque el más reciente (el primero del lote) falle al guardarse',
+      JSON.stringify({ error: r.error, s }));
+      ok(m.length === 1 && m[0].source === 'body' && m[0].model === MODELO && /^22P02: trozo no valido/.test(m[0].reason),
+        'el malo queda marcado en mail.embedding_skips con el modelo y el error de Postgres', JSON.stringify(m));
+      ok(r.f12.motivo === 'sin_trabajo' && r.f12.pendientes === 0 && (await pendientes()).length === 0,
+        'nada queda pendiente y 13 termina la fase con sin_trabajo (antes: sin_avance en cada lote)', JSON.stringify(r.f12));
+      r = await lote13();
+      ok(!r.error && r.de12.length === 0 && r.f12.rondas === 0 && r.f12.motivo === 'sin_trabajo',
+        'el lote siguiente no vuelve a llamar a 12 por el correo marcado', JSON.stringify(r.f12));
+
+      await extraccion(E.malo, 'Resumen fake con FRAGMENTO-INVALIDO-503.');
+      r = await lote13();
+      s = r.de12[0] ?? {};
+      m = await marcasDe(E.malo);
+      ok(!r.error && s.marcadas === 1 && m.some((x) => x.source === 'extraction') && (await pendientes()).length === 0,
+        'una extracción que la base rechaza también se marca', JSON.stringify({ s, m }));
+      await dormir(50);
+      await extraccion(E.malo, 'Resumen fake corregido del pedido.');
+      const p = await pendientes();
+      r = await lote13();
+      s = r.de12[0] ?? {};
+      const ext = await trozosDe(E.malo, 'extraction');
+      ok(p.length === 1 && p[0].source === 'extraction' && !r.error && s.guardados === 1 && ext.length === 1
+        && ext[0].content.includes('corregido') && (await pendientes()).length === 0,
+      'una extracción nueva, posterior a la marca, vuelve a estar pendiente y se guarda', JSON.stringify({ p, s }));
+      const lector = await sql('SELECT count(*) FROM mail.embedding_skips;', 'mail_reader');
+      ok(!lector.ok, 'mail_reader no puede leer mail.embedding_skips', lector.err);
+
+      // Un error que no es de los datos (aquí, sin permiso) no marca nada: la fuente sigue pendiente y se reintenta.
+      await correo('sin_permiso', { minutos: 3, asunto: 'Pedido 5003 confirmado', cuerpo: 'Confirmamos el pedido 5003 de sobres ficticios.' });
+      await valor('REVOKE EXECUTE ON FUNCTION mail.save_chunks(jsonb) FROM mail_app;');
+      try {
+        r = await lote13();
+        s = r.de12[0] ?? {};
+        ok(!r.error && /^guardar: .*permission denied/.test(s.error || '') && s.marcadas === 0 && (await marcasDe(E.sin_permiso)).length === 0
+          && (await pendientes()).length === 1 && r.f12.motivo === 'sin_avance',
+        'sin permiso para guardar: 12 informa el error de Postgres, no marca la fuente y 13 para (sin_avance) con ella pendiente',
+        JSON.stringify({ error: s.error, marcadas: s.marcadas, f12: r.f12 }));
+      } finally {
+        await valor('GRANT EXECUTE ON FUNCTION mail.save_chunks(jsonb) TO mail_app;');
+      }
+      r = await lote13();
+      ok(!r.error && r.de12[0]?.guardados === 1 && (await pendientes()).length === 0, 'con el permiso de vuelta, el siguiente lote la guarda',
+        JSON.stringify(r.de12[0]));
+    } finally {
+      await valor('DROP TRIGGER IF EXISTS rechazar_503 ON mail.chunks; DROP FUNCTION IF EXISTS public.rechazar_503();');
+    }
+    await valor(`DELETE FROM mail.emails WHERE id IN (${[E.malo, E.bueno1, E.bueno2, E.sin_permiso].filter(Boolean).join(',')});`);
   },
 
   async modelo() {
@@ -546,9 +690,11 @@ const pasos = {
     log('\n## Deshacer la 003 tambien quita la 014 (y lo que dependa de mail.chunks); se vuelven a aplicar');
     const r = await sql(fs.readFileSync(path.join(RAIZ, 'sql', 'deshacer', '003-trozos-pgvector.sql'), 'utf8'));
     const queda = await valor("SELECT to_regprocedure('mail.embedding_pending(text)') IS NULL AND to_regclass('mail.chunks') IS NULL "
-      + "AND to_regprocedure('mail.has_visible_text(text)') IS NULL "
+      + "AND to_regprocedure('mail.has_visible_text(text)') IS NULL AND to_regprocedure('mail.save_chunks(jsonb)') IS NULL "
+      + "AND to_regclass('mail.embedding_skips') IS NULL "
       + "AND NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version IN ('003-trozos-pgvector', '014-embeddings-pendientes'));");
-    ok(r.ok && queda === 't', 'sql/deshacer/003 borra mail.chunks, mail.embedding_pending, mail.has_visible_text y las dos filas de schema_migrations', r.err);
+    ok(r.ok && queda === 't', 'sql/deshacer/003 borra mail.chunks, mail.embedding_pending, mail.has_visible_text, mail.save_chunks, '
+      + 'mail.embedding_skips y las dos filas de schema_migrations', r.err);
     const errores = [];
     for (const f of ['003-trozos-pgvector.sql', '014-embeddings-pendientes.sql']) {
       const m = await aplicarMigracion(f);
@@ -577,8 +723,12 @@ async function limpiar() {
 (async () => {
   const t = Date.now();
   try {
-    for (const paso of ['preparar', 'levantar', 'migrar', 'prepararN8n', 'sinMigracion014', 'datos', 'primera', 'repetir', 'extraccionNueva',
-      'fallos', 'volumen', 'recorte', 'raros', 'modelo', 'deshacer']) {
+    const base = ['preparar', 'levantar', 'migrar', 'prepararN8n'];
+    const todos = ['sinMigracion014', 'datos', 'primera', 'repetir', 'extraccionNueva', 'fallos', 'volumen', 'recorte', 'raros',
+      'invalido', 'modelo', 'deshacer'];
+    const desconocidos = (SOLO ?? []).filter((p) => !todos.includes(p));
+    if (desconocidos.length) throw new Error(`pasos desconocidos en --solo: ${desconocidos.join(', ')} (hay ${todos.join(', ')})`);
+    for (const paso of [...base, ...(SOLO ? todos.filter((p) => SOLO.includes(p)) : todos)]) {
       await pasos[paso]();
     }
   } catch (e) {
