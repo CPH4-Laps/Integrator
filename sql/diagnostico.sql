@@ -1,7 +1,8 @@
 -- Diagnostico de solo lectura del estado de mailhub (#626): una fila por comprobacion, separada por |:
 --   seccion | comprobacion | valor | estado (OK, AVISO, FALLO, NO INSTALADO, INFO) | consulta de docs/guia-prueba-real.md
 -- Lo ejecuta scripts/diagnostico.ps1 (psql -v horas=N -f -). Corre en una transaccion READ ONLY con el rol mail_reader:
--- no escribe nada, no crea objetos y no necesita permisos nuevos. Nunca devuelve asuntos, cuerpos, remitentes, nombres
+-- no escribe nada, no crea objetos y no necesita permisos nuevos (solo el ajuste de reenvios se lee antes con el usuario
+-- de psql, tambien en una transaccion READ ONLY). Nunca devuelve asuntos, cuerpos, remitentes, nombres
 -- de archivo, texto de alertas ni la parte local de las direcciones: solo conteos, estados, tiempos, nombres de regla o
 -- etiqueta, identificadores de cuenta (#id, proveedor, tipo y dominio) y motivos fijos del esquema.
 -- Lo que falta en el esquema (una migracion sin aplicar o un permiso que mail_reader no tiene) sale NO INSTALADO.
@@ -17,6 +18,20 @@
 \endif
 -- Edad legible de m (minutos): se expande dentro de cada consulta que define m.
 \set edad '(CASE WHEN m IS NULL THEN ''nunca'' WHEN m < 120 THEN ''hace '' || round(m)::int || '' min'' WHEN m < 2880 THEN ''hace '' || round(m / 60)::int || '' h'' ELSE ''hace '' || round(m / 1440)::int || '' d'' END)'
+
+-- El ajuste forwards_enabled (023) no lo lee mail_reader: se lee antes, en su propia transaccion READ ONLY y con el
+-- usuario con el que corre psql (el del contenedor, desde diagnostico.ps1). Solo esa fila de mail.settings.
+BEGIN TRANSACTION READ ONLY;
+SELECT to_regprocedure('mail.forwards_disabled_reason()') IS NOT NULL AS hay_023,
+       coalesce(has_table_privilege(to_regclass('mail.settings'), 'SELECT'), false) AS lee_ajuste
+\gset
+\if :hay_023
+\if :lee_ajuste
+SELECT coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS reenvios_on
+\gset
+\endif
+\endif
+ROLLBACK;
 
 BEGIN TRANSACTION READ ONLY;
 SET LOCAL ROLE mail_reader;
@@ -126,7 +141,7 @@ SELECT 'Acciones', 'con error (sin reenvios)',
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Reenvios (F-1, F-2, F-3). Los bloqueos se reconocen por los textos fijos de last_error de las migraciones
--- (001/004/007, 005, 007, 021 y 009); last_error nunca se muestra.
+-- (001/004/007, 005, 007, 021, 009 y 023); last_error nunca se muestra.
 -- ---------------------------------------------------------------------------------------------------------------
 \if :hay_adjuntos
 SELECT 'Reenvios', 'pendientes de mas de 60 min (retenidos)',
@@ -151,13 +166,15 @@ SELECT 'Reenvios', 'bloqueados: ' || b.motivo,
                (3, 'imagenes inline sin escanear', 'F-1, A-2'),
                (4, 'imagenes inline sin obtener de Outlook', 'F-1, A-3'),
                (5, 'politica M365 (cancelados)', 'F-2'),
-               (6, 'otro error de 04', 'R-4')) AS b (orden, motivo, ver)
+               (6, 'reenvios desactivados (D35)', 'F-4'),
+               (7, 'otro error de 04', 'R-4')) AS b (orden, motivo, ver)
   LEFT JOIN (
         SELECT CASE WHEN x.last_error = 'bloqueado por antivirus' THEN 'antivirus'
                     WHEN x.last_error LIKE 'bloqueado: adjuntos sin procesar%' THEN 'adjuntos sin procesar (modo estricto)'
                     WHEN x.last_error LIKE 'bloqueado: adjuntos inline sin escanear%' THEN 'imagenes inline sin escanear'
                     WHEN x.last_error LIKE 'bloqueado: im_genes inline sin obtener%' THEN 'imagenes inline sin obtener de Outlook'
                     WHEN x.last_error LIKE 'bloqueado: pol_tica M365%' THEN 'politica M365 (cancelados)'
+                    WHEN x.last_error LIKE 'bloqueado: reenv_os desactivados (D35)' THEN 'reenvios desactivados (D35)'
                     ELSE 'otro error de 04' END AS motivo,
                count(*) AS total,
                count(*) FILTER (WHERE x.updated_at > now() - make_interval(hours => :horas)) AS ventana
@@ -212,6 +229,7 @@ SELECT 'Alertas', translate(a.rule, '|', '/'),
        format('%s en %s h, ultima %s', a.n, :horas, :edad),
        CASE WHEN a.rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar',
                             'inline_sin_obtener', 'inline_bloqueado', 'politica_m365', 'reenvios_retenidos',
+                            'reenvios_desactivados', 'reenvios_cancelados',
                             'tika_no_disponible', 'ocr_no_disponible', 'vision_no_disponible', 'adjunto_formato_bloqueado') THEN 'AVISO' ELSE 'INFO' END,
        'R-2, A-3'
   FROM (SELECT rule, count(*) AS n, extract(epoch FROM now() - max(created_at)) / 60 AS m
@@ -252,6 +270,19 @@ SELECT 'Lotes', 'fase ' || f.key,
 SELECT 'Lotes', 'ultimo lote de 13', '-', 'NO INSTALADO', 'falta la migracion 012 (mail_reader no lee mail.batch_runs)';
 \else
 SELECT 'Lotes', 'ultimo lote de 13', '-', 'NO INSTALADO', 'falta la migracion 001';
+\endif
+
+\if :hay_023
+\if :lee_ajuste
+SELECT 'Ajustes', 'Reenvios automaticos',
+       CASE WHEN :'reenvios_on'::boolean THEN 'activados por el usuario: las reglas con forward_to reenvian'
+            ELSE 'desactivados (D35): ninguna regla reenvia' END,
+       CASE WHEN :'reenvios_on'::boolean THEN 'AVISO' ELSE 'OK' END, '.\scripts\reenvios.ps1';
+\else
+SELECT 'Ajustes', 'Reenvios automaticos', 'el usuario de psql no puede leer mail.settings', 'INFO', '.\scripts\reenvios.ps1';
+\endif
+\else
+SELECT 'Ajustes', 'Reenvios automaticos', 'sin la migracion 023: las reglas con forward_to reenvian', 'AVISO', 'scripts/migrate.ps1';
 \endif
 
 SELECT 'Ajustes', 'modo estricto de reenvio',

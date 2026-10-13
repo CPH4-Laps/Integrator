@@ -1,11 +1,13 @@
 <#
 .SYNOPSIS
   Diagnostico de solo lectura del estado de mailhub en un vistazo (#626): ingesta por cuenta, reglas, acciones,
-  reenvios retenidos y bloqueados, adjuntos por estado, alertas recientes y ultimo lote del orquestador 13.
+  reenvios retenidos y bloqueados, reenvios automaticos (D35), adjuntos por estado, alertas recientes y ultimo lote
+  del orquestador 13.
 
 .DESCRIPTION
   Ejecuta sql/diagnostico.sql dentro del contenedor de Postgres en una transaccion READ ONLY con el rol mail_reader:
-  no escribe nada, no necesita migraciones ni permisos nuevos y se puede usar con el stack en marcha. Saca una fila
+  no escribe nada, no necesita migraciones ni permisos nuevos y se puede usar con el stack en marcha. Antes lee, en
+  otra transaccion READ ONLY, solo el ajuste forwards_enabled (mail_reader no puede leer mail.settings). Saca una fila
   por comprobacion con su estado y la consulta de docs/guia-prueba-real.md (seccion 4) que da el detalle:
     OK            todo bien
     AVISO         mira la consulta indicada (algo espera, falla o no ha corrido)

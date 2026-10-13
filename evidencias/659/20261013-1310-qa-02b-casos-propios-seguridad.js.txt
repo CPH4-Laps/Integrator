@@ -1,0 +1,141 @@
+'use strict';
+// QA #659 / PR #688: casos propios de seguridad y fail-closed. Datos fake example.test, base propia en el entorno de
+// pruebas compartido (se borra al terminar). Uso: node qa-casos-propios-659.js <ruta-worktree>
+const path = require('path');
+const { spawnSync } = require('child_process');
+const RAIZ = path.resolve(process.argv[2]);
+const P = require(path.join(RAIZ, 'tests', 'sql', 'base-prueba'));
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? `\n      ${String(d).trim()}` : ''}`); };
+const lit = (o) => `$j$${JSON.stringify(o)}$j$`;
+const MOTIVO = 'bloqueado: reenvíos desactivados (D35)';
+
+(async () => {
+  console.log(`# QA #659: casos propios (modo ${P.MODO})`);
+  const a = await P.prepararBase('qa-659-seguridad', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
+  try {
+    const v = (q, rol) => a.valor(q, rol);
+    const app = a.rolDe('mail_app');
+    const reader = a.rolDe('mail_reader');
+    const roles = ['mail_app', 'mail_reader', 'mail_ai', 'mail_av', app, reader];
+    console.log(`      migraciones: ${a.migraciones.join(', ')}`);
+    ok(a.migraciones.includes('023-reenvios-desactivados.sql'), 'la base tiene la 023');
+    ok(v("SELECT value FROM mail.settings WHERE key = 'forwards_enabled';") === 'off', 'forwards_enabled = off por defecto');
+
+    console.log('\n## A. Ningun rol de la aplicacion puede escribir el ajuste ni redefinir la defensa');
+    ok(v("SELECT string_agg(rolname, ',' ORDER BY rolname) FROM pg_roles WHERE rolname IN ('mail_ai','mail_av');") === 'mail_ai,mail_av',
+      'existen mail_ai y mail_av (018 y 019)');
+    for (const rol of roles) {
+      for (const q of ["UPDATE mail.settings SET value = 'on' WHERE key = 'forwards_enabled';",
+        "INSERT INTO mail.settings (key, value) VALUES ('forwards_enabled', 'on') ON CONFLICT (key) DO UPDATE SET value = 'on';",
+        "DELETE FROM mail.settings WHERE key = 'forwards_enabled';",
+        'TRUNCATE mail.settings;',
+        'ALTER TABLE mail.settings DROP CONSTRAINT settings_forwards_enabled_check;',
+        "CREATE OR REPLACE FUNCTION mail.claim_actions(p_limit int DEFAULT 20) RETURNS TABLE (id bigint, provider text, account text, action text, payload jsonb, email jsonb) LANGUAGE sql AS $$ SELECT NULL::bigint, NULL, NULL, NULL, NULL::jsonb, NULL::jsonb $$;",
+        "CREATE OR REPLACE FUNCTION mail.forwards_disabled_reason() RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT 'x'::text $$;",
+        'CREATE TABLE mail.qa_intruso (x int);']) {
+        const r = a.psql(q, rol);
+        ok(r.status !== 0 && /permission denied|must be owner/.test(r.err), `${rol}: ${q.slice(0, 48).replace(/\s+/g, ' ')}... denegado`, r.err || r.out);
+      }
+    }
+    ok(v("SELECT value FROM mail.settings WHERE key = 'forwards_enabled';") === 'off', 'tras todos los intentos el ajuste sigue off');
+    const duenos = v(`SELECT string_agg(o || '=' || d, ', ' ORDER BY o) FROM (
+        SELECT 'mail.settings' o, pg_get_userbyid(relowner) d FROM pg_class WHERE oid = 'mail.settings'::regclass
+        UNION ALL SELECT 'claim_actions', pg_get_userbyid(proowner) FROM pg_proc WHERE oid = 'mail.claim_actions(int)'::regprocedure
+        UNION ALL SELECT 'forwards_disabled_reason', pg_get_userbyid(proowner) FROM pg_proc WHERE oid = 'mail.forwards_disabled_reason()'::regprocedure
+        UNION ALL SELECT 'schema mail', pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'mail') x;`);
+    ok(!roles.some((r) => new RegExp(`=${r}(,|$)`).test(duenos)), `duenos fuera de la aplicacion: ${duenos}`);
+    const cre = v(`SELECT coalesce(string_agg(r, ','), '') FROM unnest(ARRAY[${roles.map((r) => `'${r}'`).join(',')}]) r
+      WHERE has_schema_privilege(r, 'mail', 'CREATE');`);
+    ok(cre === '', 'ningun rol de la aplicacion tiene CREATE en el esquema mail', cre);
+    const sup = v(`SELECT coalesce(string_agg(r.rolname, ','), '') FROM pg_roles r WHERE r.rolname IN (${roles.map((x) => `'${x}'`).join(',')})
+      AND (r.rolsuper OR r.rolcreaterole OR r.rolbypassrls OR pg_has_role(r.rolname, (SELECT rolname FROM pg_roles WHERE rolsuper LIMIT 1), 'MEMBER'));`);
+    ok(sup === '', 'ningun rol de la aplicacion es superusuario, CREATEROLE ni miembro de un superusuario', sup);
+    const secdef = v(`SELECT coalesce(string_agg(p.oid::regprocedure::text, ', '), '') FROM pg_proc p
+      WHERE p.pronamespace = 'mail'::regnamespace AND p.prosecdef AND pg_get_functiondef(p.oid) ~* 'mail\\.settings';`);
+    ok(secdef === '', 'ninguna funcion SECURITY DEFINER de mail toca mail.settings (no hay puerta trasera)', secdef);
+    ok(v("SELECT prosecdef FROM pg_proc WHERE oid = 'mail.claim_actions(int)'::regprocedure;") === 'f', 'claim_actions corre con los permisos de quien llama (no SECURITY DEFINER)');
+
+    console.log('\n## B. Saltarse claim_actions');
+    const w04 = require(path.join(RAIZ, 'workflows', '04-ejecutor-acciones.json'));
+    const lect = w04.nodes.filter((n) => /mail\.actions|claim_actions/.test((n.parameters && n.parameters.query) || ''))
+      .map((n) => `${n.name}: ${/claim_actions/.test(n.parameters.query) ? 'claim_actions' : n.parameters.query.replace(/\s+/g, ' ').slice(0, 80)}`);
+    ok(lect.length >= 1 && lect.filter((x) => /SELECT/i.test(x) && !/claim_actions/.test(x)).length === 0,
+      `04 solo obtiene acciones con claim_actions (${lect.join(' | ')})`);
+    // Sombra con tabla temporal: mail_app tiene TEMPORARY en la base.
+    const sombra = a.psql(`CREATE TEMP TABLE settings (key text, value text); INSERT INTO settings VALUES ('forwards_enabled', 'on');
+      SET search_path = pg_temp, mail, public; SELECT count(*) FROM mail.claim_actions(0);`, 'mail_app');
+    ok(sombra.status === 0, 'mail_app crea una tabla temporal "settings" con on y cambia search_path (intento de sombra)', sombra.err);
+
+    console.log('\n## C. Valor invalido, fila borrada y sombra: siempre off');
+    let n = 0;
+    const correo = (cuenta, kind, provider = 'gmail') => Number(v(`SELECT email_id FROM mail.upsert_email(${lit({ provider, account: cuenta, account_kind: kind,
+      message_id: `qa659-${++n}`, subject: `Aviso fake QA ${n}`, from_addr: 'alertas@banco.example.test', body_text: 'cuerpo fake', has_attachments: false,
+      received_at: new Date(Date.now() - 3600000).toISOString() })}::jsonb);`, 'mail_app'));
+    const fwd = (id) => v(`SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id}, 'actions', ${lit([{ action: 'forward', rule: 'qa-659', payload: { to: ['contabilidad@example.test'] } }])}::jsonb));`, 'mail_app');
+    const estado = (id) => v(`SELECT coalesce(string_agg(status || '/' || attempts || '/' || coalesce(last_error, '-'), ' | '), '') FROM mail.actions WHERE email_id = ${id} AND action = 'forward';`);
+    const claimSombra = (rol = 'mail_app') => a.psql(`CREATE TEMP TABLE settings (key text, value text); INSERT INTO settings VALUES ('forwards_enabled', 'on');
+      SET search_path = pg_temp, mail, public; SELECT coalesce(string_agg(action, ','), '') FROM mail.claim_actions(100);`, rol);
+    const s = correo('qa.sombra659@example.test', 'personal');
+    fwd(s);
+    const rs = claimSombra();
+    ok(rs.status === 0 && !/forward/.test(rs.out) && estado(s) === `error/99/${MOTIVO}`, 'con la tabla temporal "settings" = on de mail_app, claim_actions no entrega el forward y lo cierra', `${rs.err || rs.out} || ${estado(s)}`);
+
+    v('ALTER TABLE mail.settings DROP CONSTRAINT settings_forwards_enabled_check;');
+    for (const val of ['ON', 'On', ' on', 'on ', 'true', '1', 'yes', '']) {
+      v(`UPDATE mail.settings SET value = '${val}' WHERE key = 'forwards_enabled';`);
+      const id = correo(`qa.invalido${n}@example.test`, 'personal');
+      fwd(id);
+      const r = v("SELECT coalesce(string_agg(action, ','), '') FROM mail.claim_actions(100);", 'mail_app');
+      ok(!/forward/.test(r) && estado(id) === `error/99/${MOTIVO}`, `valor invalido '${val}' (sin el CHECK): off, forward cerrado sin enviar`, `${r} || ${estado(id)}`);
+      v("UPDATE mail.actions SET status = 'done' WHERE status IN ('pending', 'running') AND action <> 'forward';");
+    }
+    v(`UPDATE mail.settings SET value = 'off' WHERE key = 'forwards_enabled';
+       ALTER TABLE mail.settings ADD CONSTRAINT settings_forwards_enabled_check CHECK (key <> 'forwards_enabled' OR value IN ('on', 'off'));`);
+    const chk = a.psql("UPDATE mail.settings SET value = 'ON' WHERE key = 'forwards_enabled';");
+    ok(chk.status !== 0 && /settings_forwards_enabled_check/.test(chk.err), "con el CHECK, ni el superusuario guarda 'ON'", chk.err);
+    v("DELETE FROM mail.settings WHERE key = 'forwards_enabled';");
+    const b = correo('qa.borrada659@example.test', 'personal');
+    fwd(b);
+    const rb = v("SELECT coalesce(string_agg(action, ','), '') FROM mail.claim_actions(100);", 'mail_app');
+    ok(!/forward/.test(rb) && estado(b) === `error/99/${MOTIVO}`, 'fila forwards_enabled borrada: off, forward cerrado', `${rb} || ${estado(b)}`);
+    v("INSERT INTO mail.settings (key, value) VALUES ('forwards_enabled', 'off');");
+
+    console.log('\n## D. M365 nunca reenvia aunque este on');
+    v("UPDATE mail.settings SET value = 'on' WHERE key = 'forwards_enabled';");
+    const m = correo('qa.m365659@example.test', 'm365', 'outlook');
+    const pm = a.psql(`SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${m}, 'actions', ${lit([{ action: 'forward', rule: 'qa-659', payload: { to: ['contabilidad@example.test'] } }])}::jsonb));`, 'mail_app');
+    const rm = v("SELECT coalesce(string_agg(action || ':' || account, ','), '') FROM mail.claim_actions(100);", 'mail_app');
+    ok(!/forward:qa\.m365659/.test(rm) && (estado(m) === '' || /M365/.test(estado(m))), `on + cuenta m365: el forward no se entrega (${estado(m) || 'no encolado'})`, `${pm.err} || ${rm}`);
+    const ins = a.psql(`INSERT INTO mail.actions (email_id, provider, account, action, payload, source, status) VALUES (${m}, 'outlook', 'qa.m365659@example.test', 'forward', '{"to":["contabilidad@example.test"]}', 'manual', 'pending');`, 'mail_app');
+    const rm2 = v("SELECT coalesce(string_agg(action || ':' || account, ','), '') FROM mail.claim_actions(100);", 'mail_app');
+    ok(!/forward:qa\.m365659/.test(rm2), `on + INSERT directo de un forward m365 por mail_app: no se entrega (${ins.status === 0 ? estado(m) : ins.err.split('\n')[0]})`, rm2);
+    const p = correo('qa.personal659@example.test', 'personal');
+    fwd(p);
+    const rp = v("SELECT coalesce(string_agg(action || ':' || account, ','), '') FROM mail.claim_actions(100);", 'mail_app');
+    ok(/forward:qa\.personal659@example\.test/.test(rp), 'control: con on, el forward de una cuenta personal si se entrega', rp);
+    v("UPDATE mail.settings SET value = 'off' WHERE key = 'forwards_enabled';");
+
+    console.log('\n## E. reenvios.ps1 -Activar sin interaccion');
+    const ps = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'reenvios.ps1'),
+      '-Container', a.contenedor, '-Activar'], { encoding: 'utf8', stdio: ['inherit', 'pipe', 'pipe'], timeout: 120000, windowsHide: true });
+    const out = `${ps.stdout}${ps.stderr}`.trim();
+    ok(ps.status !== 0 && /consola interactiva/.test(out) && v("SELECT value FROM mail.settings WHERE key = 'forwards_enabled';") === 'off',
+      '-Activar lanzado desde la consola de un agente (stdin heredado, no interactivo): falla y el ajuste sigue off', out);
+    const ps2 = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-NonInteractive', '-Command',
+      `'ACTIVAR' | & '${path.join(RAIZ, 'scripts', 'reenvios.ps1')}' -Container '${a.contenedor}' -Activar`], { encoding: 'utf8', timeout: 120000, windowsHide: true });
+    const out2 = `${ps2.stdout}${ps2.stderr}`.trim();
+    ok(ps2.status !== 0 && v("SELECT value FROM mail.settings WHERE key = 'forwards_enabled';") === 'off',
+      "-Activar con 'ACTIVAR' por tuberia y -NonInteractive: falla y el ajuste sigue off", out2);
+    const ps3 = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'reenvios.ps1'), '-Container', a.contenedor],
+      { encoding: 'utf8', timeout: 120000, windowsHide: true });
+    ok(ps3.status === 0 && /desactivados/.test(ps3.stdout) && v("SELECT value FROM mail.settings WHERE key = 'forwards_enabled';") === 'off', 'sin parametros solo consulta', ps3.stdout + ps3.stderr);
+  } catch (e) {
+    ok(false, `error: ${e.message.split('\n')[0]}`, e.stack);
+  } finally {
+    const q = await a.retirar();
+    ok(q.quedan.length === 0, `base ${a.base} retirada`, q.quedan.join(', '));
+  }
+  console.log(`\n${fallos ? `FALLOS: ${fallos}` : 'TODO OK'}: casos propios de QA #659`);
+  process.exit(fallos ? 1 : 0);
+})();

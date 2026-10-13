@@ -17,6 +17,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+// Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -220,6 +222,7 @@ const pasos = {
     const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
       '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
     ok(r.status === 0 && /Aplicada 005-modo-estricto-reenvios/.test(r.out), 'aplica 001, 004 y 005', r.status ? r.out + r.err : '');
+    await valor(REENVIOS.ACTIVAR);
   },
 
   async prepararN8n() {

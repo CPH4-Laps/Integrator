@@ -19,6 +19,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+// Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -183,6 +185,7 @@ const pasos = {
     const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
       '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
     ok(r.status === 0, 'migraciones del repo aplicadas', r.status ? r.out + r.err : r.out.split('\n').filter((l) => l.startsWith('Aplicada')).join(', '));
+    await valor(REENVIOS.ACTIVAR);
   },
 
   async prepararN8n() {
@@ -196,11 +199,17 @@ const pasos = {
     ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
     await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-91.json']);
     const errores = [];
+    // 03 con reenvio-ejemplo reenviando, como antes de #659: el caso EICAR comprueba que su forward se bloquea.
+    const reglas = path.join(TMP, '03-reglas.json');
+    fs.writeFileSync(reglas, JSON.stringify(REENVIOS.reglasConReenvio(JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '03-reglas.json'), 'utf8')))));
+    await docker(['cp', reglas, `${C.n8n}:/tmp/03-reglas-91.json`]);
     for (const archivo of ['02-normalizar-y-guardar.json', '03-reglas.json', '08-guardar-adjuntos.json', '09-antivirus-adjuntos.json',
       '90-prueba-sin-cuentas.json', '91-prueba-adjuntos.json']) {
-      r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${archivo}`]);
+      const origen = archivo === '03-reglas.json' ? '/tmp/03-reglas-91.json' : `/import/workflows/${archivo}`;
+      r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=${origen}`]);
       if (r.status !== 0) errores.push(`${archivo}: ${r.err}`);
     }
+    await docker(['exec', C.n8n, 'rm', '-f', '/tmp/03-reglas-91.json']);
     for (const id of [ID.w02, ID.w03, ID.w08, ID.w09]) {
       r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
       if (r.status !== 0) errores.push(`${id}: ${r.err}`);

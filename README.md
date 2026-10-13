@@ -3,7 +3,7 @@
 Conecta todas tus cuentas **Gmail**, **Outlook/Hotmail** y **Microsoft 365** a un n8n que corre en tu máquina. Con eso tienes:
 
 - **Bandeja unificada** en Postgres local, con búsqueda de texto completo en todas las cuentas.
-- **Reglas automáticas**: etiquetar, avisar, marcar como leído, archivar y reenviar.
+- **Reglas automáticas**: etiquetar, avisar, marcar como leído y archivar. **mailhub nunca reenvía correos por su cuenta** (D35): reenviar es una decisión tuya, así que los reenvíos vienen desactivados y solo tú los puedes activar con `.\scripts\reenvios.ps1 -Activar` (ver «Reenvíos automáticos (D35)»).
 - **Servidor MCP** para que Cursor (o Claude) busque y lea tu correo y prepare **borradores** (nunca envía).
 - **IA 100% local** opcional con Ollama: chat sobre tu correo y resumen diario clasificado.
 
@@ -159,11 +159,25 @@ El Switch `Clasificar` tiene una salida por regla y **gana la primera que coinci
 | `add_labels_gmail` | **IDs** de etiqueta de Gmail: `IMPORTANT`, `STARRED` o `Label_...` para etiquetas propias. |
 | `add_labels_outlook` | Nombres de categoría de Outlook. Si no existen en tu lista de categorías, se asignan igualmente, sin color. |
 | `mark_read` / `archive` | Marcar como leído / archivar en el buzón de origen. |
-| `forward_to` | Reenviar a esas direcciones. Solo en cuentas `personal`: **nunca en cuentas `m365`**, y la base y `04` también lo impiden (migración 009, `docs/setup-oauth.md`, 2.3). |
+| `forward_to` | Reenviar a esas direcciones. **Solo si activaste los reenvíos** (D35, ver abajo); si no, la regla etiqueta y avisa igual, sin encolar nada. Solo en cuentas `personal`: **nunca en cuentas `m365`**, y la base y `04` también lo impiden (migración 009, `docs/setup-oauth.md`, 2.3). |
 
 Para obtener el ID de una etiqueta propia de Gmail, añade temporalmente un nodo *Gmail > Label > Get Many* con la credencial de la cuenta y ejecútalo.
 
-Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (remitentes `@banco.example.test`, reenvío a `contabilidad@example.test`; los dos son dominios reservados que nunca reciben correo: cámbialos o borra la regla).
+Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (remitentes `@banco.example.test`: etiqueta `reenviado` y alerta, **sin reenvío**, con `forward_to` vacío; es un dominio reservado que nunca envía correo: cámbialo o borra la regla).
+
+### Reenvíos automáticos (D35)
+
+mailhub **nunca reenvía correos por su cuenta**: reenviar es una decisión personal tuya. La migración 023 ([#659](https://github.com/CPH4-Laps/Integrator/issues/659)) crea el ajuste `forwards_enabled` de `mail.settings` con el valor `off`:
+
+- `03` no encola ningún `forward` mientras esté en `off`; el resto de acciones (etiquetas, alertas, leído, archivado) no cambian.
+- La defensa que manda está en la base: aunque un `03` antiguo o una regla editada a mano encole un `forward`, `mail.claim_actions` no lo entrega a `04`. Lo deja en `error: bloqueado: reenvíos desactivados (D35)`, sin reintentos, con **una** alerta `reenvios_desactivados` por correo aunque `04` pase muchas veces.
+- Al aplicar la 023, los `forward` que estaban en cola se cierran igual, con una sola alerta `reenvios_cancelados` que dice cuántos eran. Activar los reenvíos después **no** los envía: si quieres alguno, reenvíalo a mano desde tu buzón.
+- Solo tú lo cambias, desde una consola: `.\scripts\reenvios.ps1` muestra el estado; `-Activar` pide que escribas `ACTIVAR` y no acepta la respuesta por una entrada redirigida; `-Desactivar` vuelve a `off`. `mail_app`, `mail_reader`, `mail_ai` y `mail_av` no pueden escribir en `mail.settings`, así que ni n8n, ni el MCP (`05`, `15`), ni los asistentes (`06`, `07`) pueden activarlo.
+- Con los reenvíos activados se aplican todas las retenciones de siempre (antivirus C6, modo estricto, imágenes inline) y las cuentas `m365` siguen sin reenviar nunca (migración 009).
+- `.\scripts\diagnostico.ps1` muestra la fila `Reenvios automaticos`: `OK` si están desactivados, `AVISO` si están activados.
+- Para deshacer la 023 (solo si de verdad quieres volver a los reenvíos automáticos de antes): `sql/deshacer/023-reenvios-desactivados.sql`, a mano y como superusuario.
+
+Probado con `node tests/sql/probar-reenvios-desactivados.js` (entorno compartido, con turno).
 
 Las acciones sobre el buzón no se ejecutan en línea: se encolan en `mail.actions` y `04 Ejecutor de acciones` las procesa cada minuto, con hasta 3 reintentos. Para ver los fallos:
 
@@ -470,7 +484,8 @@ Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba c
 | Postgres con pgvector | `.\scripts\pasar-a-pgvector.ps1` pasa un stack existente a la imagen con pgvector sobre el mismo volumen. Antes para n8n, cuenta las filas y guarda en `backups\` un `pg_dumpall` del cluster y la copia de `backup.ps1`; después comprueba filas y extensión. `-VueltaAtras` vuelve a `postgres:17-alpine` si la base aún no tiene la extensión `vector`. La migración 003 la necesita: crea `mail.chunks` (trozos con embedding `halfvec(1024)` y texto completo sin acentos, para la búsqueda de #86) y `migrate.ps1` se detiene en ella si falta pgvector. Detalles y vuelta atrás tras la 003 en [docs/postgres-pgvector.md](docs/postgres-pgvector.md) |
 | Reimportar workflows | Uno: `.\scripts\importar-workflow.ps1 workflows\<archivo>.json`. Lo importa, lo vuelve a publicar con las reglas del bootstrap (`scripts\publicar-workflows.ps1`: 02, 03, 05, 08, 09 y 14 siempre; 10 si Tika responde; 13 si `clamav-rest` responde; con 01, 02, 08 o 09 revisa el modo estricto sin desactivarlo nunca; el resto avisa de que se publica desde la UI) y reinicia n8n (`-SinReiniciar` lo evita, pero hasta el reinicio los Execute Workflow pueden seguir usando la versión publicada anterior). Todos: `.\scripts\bootstrap.ps1`. **`n8n import:workflow` a secas despublica** el workflow, y n8n 2.x solo deja llamar a sub-workflows publicados: no lo uses para 08, 09, 10 o 13. Los dos scripts sobrescriben los cambios hechos en la UI; exporta antes los que hayas editado |
 | Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08, que también es el de los reenvíos con imágenes inline sin obtener (021) |
-| Diagnóstico en un vistazo | `.\scripts\diagnostico.ps1` (solo lectura, con `mail_reader`; `-Horas <1-720>` cambia la ventana de 24 h, `-Plano` da una línea por comprobación). Una fila por comprobación (ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados, adjuntos, alertas y último lote de `13`) con `OK`, `AVISO`, `FALLO`, `NO INSTALADO` o `INFO` y la consulta de [docs/guia-prueba-real.md](docs/guia-prueba-real.md) que da el detalle. Nunca muestra asuntos, cuerpos, remitentes ni nombres de archivo; las cuentas, como `#id` y dominio. Sale con 1 si hay algún `FALLO` |
+| Reenvíos automáticos (D35) | `.\scripts\reenvios.ps1` muestra el estado (por defecto, desactivados). `-Activar` los activa tras escribir `ACTIVAR` en una consola interactiva; `-Desactivar` los vuelve a desactivar. Ver «Reenvíos automáticos (D35)» |
+| Diagnóstico en un vistazo | `.\scripts\diagnostico.ps1` (solo lectura, con `mail_reader`; `-Horas <1-720>` cambia la ventana de 24 h, `-Plano` da una línea por comprobación). Una fila por comprobación (ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados, adjuntos, alertas, último lote de `13` y si los reenvíos automáticos están activados) con `OK`, `AVISO`, `FALLO`, `NO INSTALADO` o `INFO` y la consulta de [docs/guia-prueba-real.md](docs/guia-prueba-real.md) que da el detalle. Nunca muestra asuntos, cuerpos, remitentes ni nombres de archivo; las cuentas, como `#id` y dominio. Sale con 1 si hay algún `FALLO` |
 | Tipo de cuenta (política M365) | `.\scripts\tipo-cuenta.ps1` lista las cuentas y su tipo. `-Cuenta <dirección> -Tipo m365` la sube a `m365` (cancela sus reenvíos pendientes con una alerta). `-Tipo personal -Confirmar` la rebaja como superusuario: `mail_app` no puede. Ver `docs/setup-oauth.md`, 2.3 |
 | Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md). Y falla si una evidencia `evidencias/**/*.txt` no está en UTF-8 sin BOM o tiene acentos rotos (`├│`, `Ã³`) |
 | Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
@@ -485,7 +500,8 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 
 - Sin importación del histórico: solo entra el correo recibido después de activar la ingesta.
 - Outlook solo vigila la Bandeja de entrada. Lo que tus reglas de Outlook muevan a otras carpetas no entra; ajústalo en `Folders to Include` del trigger.
-- El reenvío desde Gmail se envía como texto plano sin adjuntos. Desde Outlook se usa el reenvío nativo de Graph, que sí incluye adjuntos.
+- mailhub no reenvía correos por su cuenta (D35): con los reenvíos desactivados, que es el valor por defecto, las reglas con `forward_to` no reenvían nada. Los `forward` cerrados mientras estaban desactivados no se envían al activarlos.
+- Si activas los reenvíos, el reenvío desde Gmail se envía como texto plano sin adjuntos. Desde Outlook se usa el reenvío nativo de Graph, que sí incluye adjuntos.
 - Al archivar en Outlook el mensaje cambia de id, así que una acción posterior sobre ese mismo correo fallará. Por eso el archivado siempre se ejecuta el último.
 - Del cuerpo solo se guarda el texto plano (hasta 20.000 caracteres). Los adjuntos se guardan en `mail_files` (08), pero aún no se extrae su texto.
 - El correo de cuentas M365 corporativas queda copiado en tu Postgres local. Revisa que lo permita la política de tu empresa.
@@ -508,9 +524,9 @@ tests/eval-ocr/            Conjunto fake degradado y evaluación del OCR y la vi
 tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 tests/ia/                  Prueba del workflow 11 en un proyecto Docker efímero con Ollama falso o con el modelo (probar-11.js, ollama-falso.js)
 workflows/                 Workflows de n8n (se importan con el bootstrap; workflows/pendientes/ no)
-scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba
+scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, reenvios, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa) y prueba de binarios de ejecuciones
-tests/sql/                 Pruebas de SQL y scripts (migraciones, copia/restauración, aviso de reenvíos retenidos, retención de binarios) en una base propia del Postgres compartido o en un Postgres propio; base-prueba.js (node tests/sql/probar-*.js)
+tests/sql/                 Pruebas de SQL y scripts (migraciones, copia/restauración, aviso de reenvíos retenidos, reenvíos desactivados, retención de binarios) en una base propia del Postgres compartido o en un Postgres propio; base-prueba.js (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 docs/guia-prueba-real.md   Prueba final con cuentas reales: arranque, checklist por funcionalidad, riesgos y rollback
 docs/flujo-de-ramas.md     Ramas, promociones y versionado SemVer (etiquetas vX.Y.Z y releases)

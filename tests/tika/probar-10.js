@@ -18,6 +18,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+// Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -219,6 +221,7 @@ const pasos = {
     const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
       '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
     ok(r.status === 0 && /Aplicada 006-extraccion-tika/.test(r.out), 'aplica 006-extraccion-tika', r.out.trim());
+    await valor(REENVIOS.ACTIVAR);
     const v = await valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;");
     ok(v.split(',').includes('006-extraccion-tika'), `mail.schema_migrations: ${v}`);
     const n = await valor("SELECT count(*) FROM pg_proc WHERE pronamespace = 'mail'::regnamespace AND proname IN ('claim_extraction', 'reuse_extraction', 'finish_extraction', 'extraction_outage_alert');");

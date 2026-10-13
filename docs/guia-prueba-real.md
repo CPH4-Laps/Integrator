@@ -14,11 +14,11 @@ Ruta corta para conectar **una** cuenta real a un stack ya desplegado con `devel
 
 1. **Copia de seguridad:** `.\scripts\backup.ps1` y una copia de `.env` fuera del equipo (sección 1.4).
 2. **Credencial OAuth en n8n:** la app de Google o Microsoft según [docs/setup-oauth.md](setup-oauth.md) (sección 1.2) y la credencial en *Credentials > Add credential* (sección 3.1, paso 2).
-3. **La cuenta en `01` y `04`:** en `01 Ingesta de correo`, la credencial en el trigger y, en el nodo `Cuenta: ...`, la dirección en minúsculas en `_account` y `_account_kind` = `personal` o `m365`. En `04 Ejecutor de acciones`, su salida en el Switch `Por cuenta` con un nodo `HTTP: ...` del mismo proveedor (sección 3.1, pasos 3 y 4). Para empezar sin tocar el buzón, quita de `03` los reenvíos y el `mark_read`/`archive` de `boletines` (secciones 3.3 y 4.2).
+3. **La cuenta en `01` y `04`:** en `01 Ingesta de correo`, la credencial en el trigger y, en el nodo `Cuenta: ...`, la dirección en minúsculas en `_account` y `_account_kind` = `personal` o `m365`. En `04 Ejecutor de acciones`, su salida en el Switch `Por cuenta` con un nodo `HTTP: ...` del mismo proveedor (sección 3.1, pasos 3 y 4). Los reenvíos automáticos están **desactivados por defecto** (D35, migración 023): ninguna regla reenvía, así que no hace falta quitarlos de `03`; compruébalo con `.\scripts\reenvios.ps1` (sin parámetros solo consulta). Para empezar sin tocar el buzón, quita además el `mark_read`/`archive` de `boletines` (secciones 3.3 y 4.2).
 4. **Alta en `mail.accounts`:** no se hace a mano. `mail.upsert_email` crea la fila con el primer correo que entra, con el `kind` de `_account_kind`, y después no lo cambia (sección 3.3).
 5. **Activar la ingesta:** publica `04` y después `01` (sección 3.1, paso 5). Solo entra el correo que llegue a partir de ese momento, no el histórico.
 6. **Comprobar el primer correo:** envíate un correo inocuo y, a los 2–3 minutos, ejecuta como `mail_reader` (sección 2.4) I-1 (la cuenta, con su `provider`, el `kind` correcto y `enabled = true`) e I-3 (el correo). Si el `kind` está mal, corrígelo como explica la sección 3.3 antes de seguir.
-   - **Diagnóstico en un vistazo:** `.\scripts\diagnostico.ps1` hace solo lecturas con `mail_reader` y saca una fila por comprobación: ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados (también las imágenes inline sin obtener), adjuntos por estado, alertas de las últimas 24 h y último lote de `13`. Cada fila lleva `OK`, `AVISO` (mira la consulta indicada entre corchetes, de la sección 4), `FALLO` (se rompió una invariante: duplicados, un reenvío de una cuenta `m365` o con adjuntos no aptos) o `NO INSTALADO` (falta esa migración). No muestra asuntos, cuerpos, remitentes ni nombres de archivo. Úsalo después de cada paso.
+   - **Diagnóstico en un vistazo:** `.\scripts\diagnostico.ps1` hace solo lecturas con `mail_reader` y saca una fila por comprobación: ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados (también las imágenes inline sin obtener), adjuntos por estado, alertas de las últimas 24 h, último lote de `13` y si los reenvíos automáticos están desactivados (`OK`) o activados (`AVISO`). Cada fila lleva `OK`, `AVISO` (mira la consulta indicada entre corchetes, de la sección 4), `FALLO` (se rompió una invariante: duplicados, un reenvío de una cuenta `m365` o con adjuntos no aptos) o `NO INSTALADO` (falta esa migración). No muestra asuntos, cuerpos, remitentes ni nombres de archivo. Úsalo después de cada paso.
 7. **Desactivar:** despublica `01` (no entra más correo) y `04` (no se ejecuta ninguna acción en el buzón). Para que `04` tampoco ejecute las acciones pendientes de esa cuenta si lo vuelves a publicar, desactívala como hace `90` con las cuentas demo: `docker compose exec -T postgres psql -U n8n -d n8n -c "UPDATE mail.accounts SET enabled = false WHERE address = '<dirección>';"`. Para retirar el acceso del todo, borra la credencial y revoca el permiso de la app (sección 5.5).
 
 ## Índice
@@ -185,6 +185,7 @@ En una base con datos, al aplicar la `007` ([#291](https://github.com/CPH4-Laps/
 | `Invoke-WebRequest http://localhost:5678/healthz -UseBasicParsing` | `200` y `{"status":"ok"}` | Consola |
 | `docker compose --profile ai --profile av --profile tika ps` | `postgres` en `healthy`; `n8n` en `Up`; `freshclam`, `clamd`, `clamav-rest` y `tika` en `healthy`; `ollama` en `Up` | Consola. La primera vez, ClamAV tarda unos 40 s en estar sano. |
 | `.\scripts\modo-estricto.ps1` (sin parámetros solo consulta) | `Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)` | Consola. Si dice `off`, `-Activar` explica qué falta. |
+| `.\scripts\reenvios.ps1` (sin parámetros solo consulta) | `Reenvios automaticos: desactivados (por defecto, D35). Ninguna regla reenvia correos.` | Consola. Si falta la migración 023, lo dice: aplícala con `.\scripts\migrate.ps1`. |
 | `docker compose exec -T n8n n8n list:workflow --active=true` | Además de `02`, `03`, `05`, `08`, `09` y `14 Retención de adjuntos`, aparecen `10 Extraer contenido de adjuntos` y `13 Orquestador de lotes` | Consola. Si faltan, sección 2.1. |
 | Opcional, antes de conectar cuentas: `.\scripts\fake-mail\fixtures-91.ps1` y después `docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id=mhPruebaAdjunt91` | `91 Prueba de adjuntos` inyecta 8 casos fake en la cuenta desactivada `fake.adjuntos@example.test` y termina con un resumen Pasa/Falla por caso | Consola. Necesita el perfil `av`. Llama a `09`, que en el stack real también escanea los adjuntos `pending` que haya. Limpieza en [tests/fixtures/README.md](../tests/fixtures/README.md#workflow-91-prueba-de-adjuntos). |
 | Workflow **`90 Prueba sin cuentas`** > *Execute workflow* | Inserta 4 correos de ejemplo en `demo.*@example.test`, aplica las reglas y desactiva esas cuentas | Consulta 2.4 |
@@ -206,7 +207,7 @@ docker compose exec postgres psql -U mail_reader -d n8n
 
 (`n8n` es el valor por defecto de `POSTGRES_DB`; cámbialo si lo modificaste en `.env`.)
 
-`mail_reader` **no** puede leer `mail.settings`, `mail.attachment_parts`, `mail.av_service` ni las columnas `storage_path`, `sha256`, `extracted_text` y `av_scanned_at` de `mail.attachments`. Es intencionado: el modo estricto se consulta con `modo-estricto.ps1` y el texto extraído, como se explica en la sección 4.5. Desde la migración 012 ([#366](https://github.com/CPH4-Laps/Integrator/issues/366)) sí puede leer `mail.batch_runs` (consulta B-1, sección 4.4).
+`mail_reader` **no** puede leer `mail.settings`, `mail.attachment_parts`, `mail.av_service` ni las columnas `storage_path`, `sha256`, `extracted_text` y `av_scanned_at` de `mail.attachments`. Es intencionado: el modo estricto se consulta con `modo-estricto.ps1`, los reenvíos automáticos con `reenvios.ps1` y el texto extraído, como se explica en la sección 4.5. Desde la migración 012 ([#366](https://github.com/CPH4-Laps/Integrator/issues/366)) sí puede leer `mail.batch_runs` (consulta B-1, sección 4.4).
 
 Resultado del workflow 90 (comprobado con el stack local):
 
@@ -223,9 +224,9 @@ SELECT e.account, left(e.subject, 40) AS asunto, e.tags,
 | `demo.gmail@example.test` | Factura #123 de octubre | `{factura}` | `add_labels:pending` |
 | `demo.outlook@example.test` | Novedades de la semana | `{boletin}` | `mark_read:pending, archive:pending` |
 | `demo.m365@example.test` | Extracto disponible | `{reenviado}` | *(ninguna: M365 no reenvía)* |
-| `demo.gmail@example.test` | Extracto disponible | `{reenviado}` | `forward:pending` |
+| `demo.gmail@example.test` | Extracto disponible | `{reenviado}` | *(ninguna: `reenvio-ejemplo` ya no reenvía y los reenvíos están desactivados, D35)* |
 
-Las acciones se quedan en `pending` para siempre porque las cuentas demo están desactivadas: `04` nunca las toma. Ejecutar 90 otra vez no duplica nada. Para borrar estos datos antes de la prueba real, usa el bloque SQL de la sección «Probar sin cuentas reales» del [README](../README.md#probar-sin-cuentas-reales). Ese bloque escribe, así que se ejecuta con `psql -U n8n`.
+`90` no deja ninguna acción `forward`. Las acciones se quedan en `pending` para siempre porque las cuentas demo están desactivadas: `04` nunca las toma. Ejecutar 90 otra vez no duplica nada. Para borrar estos datos antes de la prueba real, usa el bloque SQL de la sección «Probar sin cuentas reales» del [README](../README.md#probar-sin-cuentas-reales). Ese bloque escribe, así que se ejecuta con `psql -U n8n`.
 
 ---
 
@@ -248,8 +249,8 @@ Las acciones se quedan en `pending` para siempre porque las cuentas demo están 
 
 | Tipo | Trigger y filtro | `_account_kind` | Reenvío | Particularidades |
 | --- | --- | --- | --- | --- |
-| Gmail | `Gmail Trigger`, cada 2 min, hasta 25 por consulta, `-in:sent -in:chats` | `personal` | Sí. Sale como **texto plano sin adjuntos**. | Etiquetas propias por **ID** (`Label_...`); `IMPORTANT` y `STARRED` valen tal cual. |
-| Outlook personal | `Microsoft Outlook Trigger`, cada 2 min, solo **Bandeja de entrada** | `personal` | Sí. Reenvío nativo de Graph **con adjuntos**. | Al archivar, el mensaje cambia de id: el archivado siempre va el último. |
+| Gmail | `Gmail Trigger`, cada 2 min, hasta 25 por consulta, `-in:sent -in:chats` | `personal` | Solo si activas los reenvíos (D35). Sale como **texto plano sin adjuntos**. | Etiquetas propias por **ID** (`Label_...`); `IMPORTANT` y `STARRED` valen tal cual. |
+| Outlook personal | `Microsoft Outlook Trigger`, cada 2 min, solo **Bandeja de entrada** | `personal` | Solo si activas los reenvíos (D35). Reenvío nativo de Graph **con adjuntos**. | Al archivar, el mensaje cambia de id: el archivado siempre va el último. |
 | M365 | Igual que Outlook | **`m365`** | **Nunca.** | Requiere que la política de la empresa lo permita. Puede pedir consentimiento del administrador. |
 
 ### 3.3 Qué esperar en la primera ingesta
@@ -257,7 +258,8 @@ Las acciones se quedan en `pending` para siempre porque las cuentas demo están 
 - **No se importa el histórico.** Solo entra el correo que llegue **después** de publicar `01`. Una bandeja con miles de correos no se procesa de golpe.
 - La cuenta aparece en `mail.accounts` con el **primer correo** que entra (no al publicar). Hasta entonces, `listar_cuentas` no la muestra.
 - **Comprueba el `kind` en cuanto entre el primer correo** (consulta I-1). `mail.upsert_email` crea la cuenta solo la primera vez: si `_account_kind` estaba mal, corregirlo después en `01` no cambia la fila. En ese caso, despublica `01`, corrige la fila con `psql -U n8n` (`UPDATE mail.accounts SET kind = 'm365' WHERE address = '<dirección>';`), revisa con la consulta R-3 que no haya reenvíos pendientes de esa cuenta y vuelve a publicar.
-- Los correos tardan hasta 2 minutos en aparecer y las acciones (etiquetas, leído, archivado, reenvío y borradores) hasta 1 minuto más, porque `04` se ejecuta cada minuto.
+- Los correos tardan hasta 2 minutos en aparecer y las acciones (etiquetas, leído, archivado y borradores) hasta 1 minuto más, porque `04` se ejecuta cada minuto.
+- **Ningún correo se reenvía** (D35): con los reenvíos desactivados, que es el valor por defecto, las reglas con `forward_to` etiquetan y avisan, pero no encolan ningún `forward`. Si un `03` antiguo, o una regla editada a mano, encola uno, `04` no lo envía: queda en `error: bloqueado: reenvíos desactivados (D35)` con una alerta `reenvios_desactivados` (sección 4.3).
 - Outlook no ve lo que tus reglas de Outlook muevan fuera de la Bandeja de entrada.
 - Los boletines y remitentes `noreply` reales coinciden con la regla `boletines`, que **marca como leído y archiva en el buzón real**. Si no lo quieres durante la prueba, quita esas acciones en `03` antes de publicar `01` (sección 4.2).
 
@@ -309,7 +311,7 @@ Las reglas de ejemplo de `03 Reglas`, por orden (gana la primera que coincide):
 | --- | --- | --- |
 | `facturas` | Asunto con «factura», «invoice» o «cuenta de cobro» | Etiqueta local `factura`, alerta, `IMPORTANT` en Gmail y categoría `Facturas` en Outlook |
 | `boletines` | Remitente con `newsletter`, `noreply` o `no-reply` | Etiqueta `boletin`, **marcar como leído y archivar** |
-| `reenvio-ejemplo` | Remitente `@banco.example.test` | Etiqueta `reenviado`, alerta y reenvío a `contabilidad@example.test` |
+| `reenvio-ejemplo` | Remitente `@banco.example.test` | Etiqueta `reenviado` y alerta. **No reenvía**: `forward_to` está vacío (D35) |
 
 | Paso | Resultado esperado | Dónde mirarlo |
 | --- | --- | --- |
@@ -335,13 +337,23 @@ SELECT id, account, action, attempts, last_error, updated_at FROM mail.actions W
 
 Para editar una regla, cambia el Switch `Clasificar` y su nodo `Acciones: ...` en `03` y vuelve a publicar. `forward_to`, `add_labels_gmail` y `add_labels_outlook` son listas; `mark_read` y `archive`, booleanos.
 
-### 4.3 Reenvíos (M365 nunca reenvía)
+### 4.3 Reenvíos (desactivados por defecto; M365 nunca reenvía)
 
-La regla `reenvio-ejemplo` usa dominios reservados que nunca envían ni reciben correo, así que con cuentas reales **no se activa nunca**. Para probar un reenvío, cámbiala en `03`: un remitente que controles en la condición y otra cuenta tuya en `forward_to`. Después, publica.
+**mailhub nunca reenvía correos por su cuenta** (D35, migración 023, [#659](https://github.com/CPH4-Laps/Integrator/issues/659)): reenviar es una decisión tuya. Con los reenvíos desactivados, que es el valor por defecto, `03` no encola ningún `forward` y, si alguno llega a la cola (un `03` antiguo, una regla editada a mano), la base no lo entrega: queda en `error: bloqueado: reenvíos desactivados (D35)`, sin reintentos, con **una** alerta `reenvios_desactivados` por correo. Los `forward` que estaban en cola al aplicar la 023 se cerraron igual, con una sola alerta `reenvios_cancelados` que dice cuántos eran; activar los reenvíos después **no** los envía.
+
+Esta sección solo aplica si decides activarlos. Solo tú puedes hacerlo, desde una consola, y te pide escribir `ACTIVAR` (ni n8n, ni el MCP, ni los asistentes pueden cambiar el ajuste):
+
+```powershell
+.\scripts\reenvios.ps1 -Activar      # pide confirmación
+.\scripts\reenvios.ps1 -Desactivar   # vuelve al valor por defecto, sin confirmación
+```
+
+La regla `reenvio-ejemplo` ya no reenvía (`forward_to` vacío) y usa dominios reservados que nunca envían ni reciben correo, así que con cuentas reales **no se activa nunca**. Para probar un reenvío, activa los reenvíos y cambia la regla en `03`: un remitente que controles en la condición y otra cuenta tuya en `forward_to`. Después, publica.
 
 | Paso | Resultado esperado | Dónde mirarlo |
 | --- | --- | --- |
-| Correo **sin adjuntos** que cumple la regla, en una cuenta Gmail u Outlook personal | `forward` → `done` en 1–2 min; llega al destino | R-3, F-1, buzón de destino |
+| Con los reenvíos **desactivados** (por defecto), un correo que cumple una regla con `forward_to` | Etiqueta y alerta de la regla, pero **ninguna** acción `forward`. Con un `03` antiguo, el `forward` queda en `error` con el motivo D35 y una alerta `reenvios_desactivados` | R-3, F-4; `diagnostico.ps1`: `Reenvios automaticos` en `OK` |
+| Correo **sin adjuntos** que cumple la regla, en una cuenta Gmail u Outlook personal, con los reenvíos **activados** | `forward` → `done` en 1–2 min; llega al destino | R-3, F-1, buzón de destino |
 | El mismo caso en una cuenta **M365** | Etiqueta y alerta, pero **ninguna** acción `forward` | F-2 = 0 |
 | Correo **con PDF** que cumple la regla | El `forward` sigue en `pending` hasta que `09` deja el adjunto `clean`; después sale | F-1 (`sin_veredicto_limpio` > 0 mientras espera) |
 | Reenvío desde Gmail | Llega como texto plano, sin adjuntos, con el asunto `Fwd: ...` | Buzón de destino |
@@ -367,9 +379,15 @@ SELECT a.id FROM mail.actions a
  WHERE a.action = 'forward' AND a.status = 'done'
    AND EXISTS (SELECT 1 FROM mail.attachments x WHERE x.email_id = a.email_id
                   AND x.status IN ('pending', 'scanning', 'infected', 'unscannable', 'blocked'));
+
+-- F-4: reenvíos cerrados sin enviar porque los reenvíos automáticos están desactivados (D35)
+SELECT a.id, a.account, a.rule, a.updated_at FROM mail.actions a
+ WHERE a.action = 'forward' AND a.last_error = 'bloqueado: reenvíos desactivados (D35)' ORDER BY a.id DESC LIMIT 20;
 ```
 
 Cómo se retiene un reenvío en `develop`:
+
+- **Reenvíos desactivados** (migración 023, por defecto): ningún `forward` sale. Con los reenvíos activados se aplican todas las retenciones siguientes, igual que antes.
 
 - **Con adjuntos registrados** (migración 004): `04` no toma el `forward` mientras algún adjunto del correo no esté en `clean`, `extracting`, `extracted` o `skipped`. Si alguno queda `infected` o `unscannable`, pasa a `error: bloqueado por antivirus`. Esta espera **no caduca**: el reenvío sale cuando `09` deja los adjuntos en `clean`, en el siguiente lote de `13` o al ejecutarlo a mano (sección 4.4). Desde la migración 007 ([#291](https://github.com/CPH4-Laps/Integrator/issues/291)), un adjunto `skipped` solo cuenta como apto si tiene veredicto del antivirus.
 - **Aviso de reenvíos retenidos** (migración 010, [#335](https://github.com/CPH4-Laps/Integrator/issues/335)): `14 Retención de adjuntos`, que publica el bootstrap, llama cada hora a `mail.alert_held_forwards(60, 24, 20)`. Si hay `forward` en `pending` de hace más de 1 hora, de cuentas activas, cuyo correo no es apto, crea **una sola** alerta `reenvios_retenidos` con cuántos son y como mucho 20 correos (cuenta, id, fecha y asunto, nunca el cuerpo ni los adjuntos). No repite el aviso de un mismo reenvío hasta 24 horas después y no cambia ningún `forward`: solo avisa. Detalle con F-1.
@@ -597,7 +615,7 @@ Todos los puertos publicados escuchan solo en `127.0.0.1` (n8n en 5678 y Postgre
 | Qué | Adónde | Cuándo | Cómo evitarlo |
 | --- | --- | --- | --- |
 | Llamadas OAuth y API de correo (leer, etiquetar, archivar, reenviar, borradores) | Google y Microsoft (tus propios buzones) | Siempre que `01` y `04` estén publicados | Es el funcionamiento base: despublica `01` y `04` |
-| **Reenvíos** | Los destinatarios de `forward_to` | Cuando una regla con `forward_to` coincide (nunca en M365) | No pongas `forward_to` en las reglas |
+| **Reenvíos** | Los destinatarios de `forward_to` | **Nunca por defecto** (D35). Solo si activas los reenvíos con `.\scripts\reenvios.ps1 -Activar` y una regla con `forward_to` coincide (nunca en M365) | Déjalos desactivados (valor por defecto; `.\scripts\reenvios.ps1 -Desactivar` si los activaste) |
 | **Gemini (`07`, opcional)**: en el resumen, remitente, asunto y hasta 200 caracteres de cada correo (máximo 80); en el chat, tus preguntas y lo que devuelvan las herramientas, incluido el **cuerpo completo** de los correos que abra | Google (Gemini API). En el nivel gratuito, Google puede usar el contenido para mejorar sus productos ([docs/gemini.md](gemini.md)). | Solo si ejecutas `add-gemini-credential.ps1` y usas o publicas `07` | Ver abajo |
 | Contenido que consulte un agente en la nube por MCP (Cursor, Claude) | El proveedor del modelo de ese agente | Cada vez que el agente usa una herramienta MCP | Usa el chat del `06` (100 % local) o desactiva el servidor `mailhub` en Cursor |
 | Descarga de firmas de ClamAV | Mirrors de ClamAV (`freshclam`, único servicio del antivirus con salida a Internet); no envía datos tuyos | 4 veces al día con el perfil `av` | `docker compose --profile av stop freshclam` (las firmas se quedan antiguas y `09` avisa a los 3 días) |

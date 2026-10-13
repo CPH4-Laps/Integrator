@@ -17,6 +17,8 @@ const E = require('../lib/entorno-compartido');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const MIGRACION = '021-bloqueo-inline-sin-obtener';
+const D35 = '023-reenvios-desactivados';
+const REENVIOS = require('../lib/reenvios');
 const OUTLOOK = 'fake.outlook@example.test';
 const M365 = 'fake.m365@example.test';
 const CUERPO = 'CUERPO-FAKE-368 que nunca debe aparecer en una alerta';
@@ -203,7 +205,8 @@ async function main(db, antes) {
   const antesDef = await def();
   const totalAlertas = () => n("SELECT count(*) FROM mail.notifications WHERE rule IN ('inline_bloqueado', 'adjuntos_sin_procesar', 'inline_sin_obtener');");
   const antesAlertas = await totalAlertas();
-  const cuerpo = fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', `${MIGRACION}.sql`), 'utf8');
+  // La 023 (#659) redefine claim_actions sobre la de la 021: se vuelve a ejecutar detrás, como en el orden del stack.
+  const cuerpo = [MIGRACION, D35].map((m) => fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', `${m}.sql`), 'utf8')).join('\n');
   const r = await db.sql(`BEGIN;\n${cuerpo}\nCOMMIT;`);
   await u.reclamar();
   await u.reclamar();
@@ -234,7 +237,11 @@ async function main(db, antes) {
   let antes = null;
   try {
     db = await E.crearBase('bloqueo-inline-368', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
-    antes = await E.crearBase('bloqueo-inline-368-antes', { migraciones: db.migraciones.filter((m) => !m.startsWith(MIGRACION)), log: (x) => console.log(`      ${x}`) });
+    // Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+    await db.valor(REENVIOS.ACTIVAR);
+    // Sin la 021 ni la 023, que trae la claim_actions de la 021.
+    antes = await E.crearBase('bloqueo-inline-368-antes', { migraciones: db.migraciones.filter((m) => !m.startsWith(MIGRACION) && !m.startsWith(D35)),
+      log: (x) => console.log(`      ${x}`) });
     await main(db, antes);
   } catch (e) {
     fallos++;

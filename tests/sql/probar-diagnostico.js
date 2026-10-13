@@ -16,6 +16,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const P = require('./base-prueba');
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(RAIZ, 'scripts', 'diagnostico.ps1');
@@ -125,6 +126,7 @@ const SIN_012 = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) 
       espera(d, 'Lotes', /ultimo lote de 13/, 'NO INSTALADO');
       ok(/falta la migracion 001/.test(texto(fila(d, 'Lotes', /ultimo lote/))), 'init: el lote dice que falta la 001', texto(fila(d, 'Lotes', /ultimo lote/)));
       espera(d, 'Reenvios', /bloqueados: imagenes inline sin obtener/, 'OK', /^0, 0 en 24 h$/);
+      espera(d, 'Ajustes', /^Reenvios automaticos$/, 'AVISO', /^sin la migracion 023/);
       ok(huella(pg) === antes, 'init: la huella de las tablas mail.* no cambia');
     });
 
@@ -145,6 +147,7 @@ const SIN_012 = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) 
       espera(d, 'Lotes', /ultimo lote de 13/, 'AVISO', /ninguno/);
       espera(d, 'Alertas', /^en 24 h$/, 'OK', /ninguna/);
       espera(d, 'Ajustes', /modo estricto/, 'INFO');
+      espera(d, 'Ajustes', /^Reenvios automaticos$/, 'OK', /^desactivados \(D35\)/);
       ok(huella(pg) === antes, 'vacia: la huella de las tablas mail.* no cambia');
 
       // Corpus fake de 90 y 92 por la ruta real (02 normaliza y guarda, 03 aplica las reglas, 08 registra adjuntos).
@@ -218,7 +221,8 @@ SELECT 'gmail', 'diag.activa@example.test', e.id, v.action, 'rule', 'regla-diag'
                ('diag-5', 'forward', 'done', 1, NULL, interval '1 hour', interval '1 hour'),
                ('diag-6', 'forward', 'error', 99, 'bloqueado por antivirus', interval '1 hour', interval '1 hour'),
                ('diag-1', 'forward', 'error', 99, 'bloqueado: imágenes inline sin obtener de Outlook', interval '2 hours', interval '1 hour'),
-               ('diag-2', 'forward', 'error', 3, 'Fallo secreto de Graph', interval '2 hours', interval '1 hour')) AS v (msg, action, status, attempts, last_error, edad, edad_upd)
+               ('diag-2', 'forward', 'error', 3, 'Fallo secreto de Graph', interval '2 hours', interval '1 hour'),
+               ('diag-3', 'forward', 'error', 99, 'bloqueado: reenvíos desactivados (D35)', interval '1 hour', interval '1 hour')) AS v (msg, action, status, attempts, last_error, edad, edad_upd)
   JOIN mail.emails e ON e.message_id = v.msg;
 
 -- Un forward hecho cuando la cuenta era personal y otro pendiente: al pasar a m365, 009 cancela el pendiente y el hecho queda.
@@ -260,6 +264,8 @@ ON CONFLICT (name) DO UPDATE SET last_started = EXCLUDED.last_started, last_fini
       espera(d, 'Reenvios', /bloqueados: politica M365/, 'AVISO', /^1, 1 en 24 h$/);
       espera(d, 'Reenvios', /bloqueados: otro error/, 'AVISO', /^1, 1 en 24 h$/);
       espera(d, 'Reenvios', /bloqueados: adjuntos sin procesar/, 'OK', /^0, 0 en 24 h$/);
+      espera(d, 'Reenvios', /bloqueados: reenvios desactivados \(D35\)/, 'AVISO', /^1, 1 en 24 h$/);
+      espera(d, 'Ajustes', /^Reenvios automaticos$/, 'OK', /^desactivados \(D35\)/);
       espera(d, 'Reenvios', /de cuentas m365/, 'FALLO', /^1$/);
       espera(d, 'Reenvios', /hechos con adjuntos sin veredicto/, 'FALLO', /^1$/);
       espera(d, 'Adjuntos', /^estado infected$/, 'AVISO', /^1 \(Eicar-Test-Signature=1\)$/);
@@ -292,6 +298,12 @@ ON CONFLICT (name) DO UPDATE SET last_started = EXCLUDED.last_started, last_fini
       ok(/^\d+\.\d+\.\d+$/.test(version) && tabla.out.trimStart().startsWith(`mailhub ${version}: diagnostico`) && !/^mailhub /m.test(h1.out),
         `sin -Plano: la cabecera muestra la version de VERSION (${version}); -Plano no la muestra`, tabla.out.trimStart().split(/\r?\n/)[0]);
       console.log(tabla.out.trim().split(/\r?\n/).map((l) => `      ${l}`).join('\n'));
+
+      // Reenvios activados por el usuario (scripts/reenvios.ps1 -Activar): AVISO, sin datos personales.
+      pg.valor(REENVIOS.ACTIVAR);
+      const activados = diagnostico(pg);
+      espera(activados, 'Ajustes', /^Reenvios automaticos$/, 'AVISO', /^activados por el usuario/);
+      sinDatosPersonales(activados, sensibles(pg), 'reenvios activados');
     });
   } catch (e) {
     fallos++;

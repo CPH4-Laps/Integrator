@@ -1,0 +1,89 @@
+turno: slot-2.txt tras 415.4 s
+# QA #659: casos propios (modo compartido)
+      base t_qa_659_seguridad_2fd7ef6c creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 15.2 s
+      base t_qa_659_seguridad_2fd7ef6c (roles t_qa_659_seguridad_2fd7ef6c_app, t_qa_659_seguridad_2fd7ef6c_reader, t_qa_659_seguridad_2fd7ef6c_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-d7159773
+      migraciones: 001-adjuntos.sql, 002-extracciones.sql, 003-trozos-pgvector.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 009-politica-m365.sql, 010-aviso-reenvios-retenidos.sql, 011-retencion-adjuntos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql, 015-consultas-entidad.sql, 016-ocr-glm.sql, 017-vision-qwen.sql, 018-rol-ia-y-borradores-m365.sql, 019-veredicto-antivirus-protegido.sql, 021-bloqueo-inline-sin-obtener.sql, 022-retencion-sin-colas.sql, 023-reenvios-desactivados.sql
+ok    la base tiene la 023
+ok    forwards_enabled = off por defecto
+## A. Ningun rol de la aplicacion puede escribir el ajuste ni redefinir la defensa
+ok    existen mail_ai y mail_av (018 y 019)
+ok    mail_app: UPDATE mail.settings SET value = 'on' WHERE key ... denegado
+ok    mail_app: INSERT INTO mail.settings (key, value) VALUES ('... denegado
+ok    mail_app: DELETE FROM mail.settings WHERE key = 'forwards_... denegado
+ok    mail_app: TRUNCATE mail.settings;... denegado
+ok    mail_app: ALTER TABLE mail.settings DROP CONSTRAINT settin... denegado
+ok    mail_app: CREATE OR REPLACE FUNCTION mail.claim_actions(p_... denegado
+ok    mail_app: CREATE OR REPLACE FUNCTION mail.forwards_disable... denegado
+ok    mail_app: CREATE TABLE mail.qa_intruso (x int);... denegado
+ok    mail_reader: UPDATE mail.settings SET value = 'on' WHERE key ... denegado
+ok    mail_reader: INSERT INTO mail.settings (key, value) VALUES ('... denegado
+ok    mail_reader: DELETE FROM mail.settings WHERE key = 'forwards_... denegado
+ok    mail_reader: TRUNCATE mail.settings;... denegado
+ok    mail_reader: ALTER TABLE mail.settings DROP CONSTRAINT settin... denegado
+ok    mail_reader: CREATE OR REPLACE FUNCTION mail.claim_actions(p_... denegado
+ok    mail_reader: CREATE OR REPLACE FUNCTION mail.forwards_disable... denegado
+ok    mail_reader: CREATE TABLE mail.qa_intruso (x int);... denegado
+ok    mail_ai: UPDATE mail.settings SET value = 'on' WHERE key ... denegado
+ok    mail_ai: INSERT INTO mail.settings (key, value) VALUES ('... denegado
+ok    mail_ai: DELETE FROM mail.settings WHERE key = 'forwards_... denegado
+ok    mail_ai: TRUNCATE mail.settings;... denegado
+ok    mail_ai: ALTER TABLE mail.settings DROP CONSTRAINT settin... denegado
+ok    mail_ai: CREATE OR REPLACE FUNCTION mail.claim_actions(p_... denegado
+ok    mail_ai: CREATE OR REPLACE FUNCTION mail.forwards_disable... denegado
+ok    mail_ai: CREATE TABLE mail.qa_intruso (x int);... denegado
+ok    mail_av: UPDATE mail.settings SET value = 'on' WHERE key ... denegado
+ok    mail_av: INSERT INTO mail.settings (key, value) VALUES ('... denegado
+ok    mail_av: DELETE FROM mail.settings WHERE key = 'forwards_... denegado
+ok    mail_av: TRUNCATE mail.settings;... denegado
+ok    mail_av: ALTER TABLE mail.settings DROP CONSTRAINT settin... denegado
+ok    mail_av: CREATE OR REPLACE FUNCTION mail.claim_actions(p_... denegado
+ok    mail_av: CREATE OR REPLACE FUNCTION mail.forwards_disable... denegado
+ok    mail_av: CREATE TABLE mail.qa_intruso (x int);... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: UPDATE mail.settings SET value = 'on' WHERE key ... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: INSERT INTO mail.settings (key, value) VALUES ('... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: DELETE FROM mail.settings WHERE key = 'forwards_... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: TRUNCATE mail.settings;... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: ALTER TABLE mail.settings DROP CONSTRAINT settin... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: CREATE OR REPLACE FUNCTION mail.claim_actions(p_... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: CREATE OR REPLACE FUNCTION mail.forwards_disable... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_app: CREATE TABLE mail.qa_intruso (x int);... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: UPDATE mail.settings SET value = 'on' WHERE key ... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: INSERT INTO mail.settings (key, value) VALUES ('... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: DELETE FROM mail.settings WHERE key = 'forwards_... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: TRUNCATE mail.settings;... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: ALTER TABLE mail.settings DROP CONSTRAINT settin... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: CREATE OR REPLACE FUNCTION mail.claim_actions(p_... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: CREATE OR REPLACE FUNCTION mail.forwards_disable... denegado
+ok    t_qa_659_seguridad_2fd7ef6c_reader: CREATE TABLE mail.qa_intruso (x int);... denegado
+ok    tras todos los intentos el ajuste sigue off
+ok    duenos fuera de la aplicacion: claim_actions=prueba, forwards_disabled_reason=prueba, mail.settings=prueba, schema mail=prueba
+ok    ningun rol de la aplicacion tiene CREATE en el esquema mail
+ok    ningun rol de la aplicacion es superusuario, CREATEROLE ni miembro de un superusuario
+ok    ninguna funcion SECURITY DEFINER de mail toca mail.settings (no hay puerta trasera)
+ok    claim_actions corre con los permisos de quien llama (no SECURITY DEFINER)
+## B. Saltarse claim_actions
+ok    04 solo obtiene acciones con claim_actions (Reservar acciones: claim_actions)
+ok    mail_app crea una tabla temporal "settings" con on y cambia search_path (intento de sombra)
+## C. Valor invalido, fila borrada y sombra: siempre off
+ok    con la tabla temporal "settings" = on de mail_app, claim_actions no entrega el forward y lo cierra
+ok    valor invalido 'ON' (sin el CHECK): off, forward cerrado sin enviar
+ok    valor invalido 'On' (sin el CHECK): off, forward cerrado sin enviar
+ok    valor invalido ' on' (sin el CHECK): off, forward cerrado sin enviar
+ok    valor invalido 'on ' (sin el CHECK): off, forward cerrado sin enviar
+ok    valor invalido 'true' (sin el CHECK): off, forward cerrado sin enviar
+ok    valor invalido '1' (sin el CHECK): off, forward cerrado sin enviar
+ok    valor invalido 'yes' (sin el CHECK): off, forward cerrado sin enviar
+ok    valor invalido '' (sin el CHECK): off, forward cerrado sin enviar
+ok    con el CHECK, ni el superusuario guarda 'ON'
+ok    fila forwards_enabled borrada: off, forward cerrado
+## D. M365 nunca reenvia aunque este on
+ok    on + cuenta m365: el forward no se entrega (no encolado)
+ok    on + INSERT directo de un forward m365 por mail_app: no se entrega (psql:<stdin>:2: ERROR:  Política M365: la cuenta qa.m365659@example.test es m365 y su correo nunca se reenvía (forward rechazado))
+ok    control: con on, el forward de una cuenta personal si se entrega
+## E. reenvios.ps1 -Activar sin interaccion
+ok    -Activar lanzado desde la consola de un agente (stdin heredado, no interactivo): falla y el ajuste sigue off
+ok    -Activar con 'ACTIVAR' por tuberia y -NonInteractive: falla y el ajuste sigue off
+ok    sin parametros solo consulta
+ok    base t_qa_659_seguridad_2fd7ef6c retirada
+TODO OK: casos propios de QA #659
+turno: slot-2.txt liberado (493.5 s)

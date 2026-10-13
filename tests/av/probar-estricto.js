@@ -14,6 +14,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+// Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -176,6 +178,7 @@ const pasos = {
     ok(r.status === 0 && /Aplicada 005-modo-estricto-reenvios/.test(r.out), 'aplica 001, 004 y 005', r.status ? r.out + r.err : '');
     ok(await ajuste('attachments_pipeline') === 'off' && await ajuste('attachments_pipeline_timeout_min') === '60',
       'instalacion nueva: modo estricto apagado y bloqueo a los 60 min');
+    await valor(REENVIOS.ACTIVAR);
     await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal');`);
   },
 
