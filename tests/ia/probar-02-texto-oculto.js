@@ -54,8 +54,9 @@ async function cargar(variante, wf02) {
     const r = await n8n.ejecutarWorkflow('mhCargaFake00092');
     ok(!r.error, `${variante}: 92 carga el corpus fake por 02, 08 y 03 (${(r.ms / 1000).toFixed(1)} s)`, r.error);
     const datos = {};
+    // mail_reader no lee mail.attachments ni mail.attachment_parts: se consulta como superusuario de la base de prueba.
     for (const [k, q] of Object.entries(CONSULTAS)) {
-      datos[k] = (await db.filas(q, 'mail_reader').catch((e) => { ok(false, `${variante}: consulta ${k}`, e.message); return []; }))
+      datos[k] = (await db.filas(q).catch((e) => { ok(false, `${variante}: consulta ${k}`, e.message); return []; }))
         .map((f) => ({ clave: `${f.account}|${f.message_id}`, fila: limpiarFila(f.fila) }));
     }
     return datos;
