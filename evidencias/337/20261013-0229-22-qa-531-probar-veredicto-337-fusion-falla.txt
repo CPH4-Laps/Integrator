@@ -1,0 +1,65 @@
+# Evidencia issue #337 paso 22
+# Comando: QA #531: probar-veredicto-337 del PR sobre la fusion: falla por la 009
+# Fecha: 2026-10-13 02:29:43 -05:00
+# Rama: qa/337-evidencias-531  Commit: d0c21b6
+# Secretos y correos fuera de example.* enmascarados.
+
+# turno-prueba.ps1 -Agente qa-mailhub-531 -- node tests/sql/probar-veredicto-337.js (prueba del PR) sobre la fusión local develop c1a0ac2 + #531 d0c21b6 (merge fe06592), entorno compartido mailhub-pruebas con turno
+
+node.exe : turno: slot-1.txt tras 0.0 s (reclamado a desarrollador-ia-4, pid 8964: mas de 45 min)
+En <repo>\Integrator-qa-531\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-1.t... mas de 45 min):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+      base t_veredicto_337_d83edca9 creada con init.sql y 16 migraciones en 3.6 s
+      base t_veredicto_337_antes_d52c8475 creada con init.sql y 15 migraciones en 4.4 s
+ok    base t_veredicto_337_d83edca9 con init.sql y 16 migraciones (001, 002, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 018, 019), 019 registrada
+
+## Rol mail_av, funciones y trigger
+ok    mail_av sin login ni superusuario; no es miembro de mail_app ni de mail_reader, ni ellos de mail_av (false false false false false false)
+ok    mail.finish_attachment(jsonb): SECURITY DEFINER de mail_av, search_path fijo; la ejecuta mail_app y no mail_reader (true mail_av search_path=mail, pg_temp true false)
+ok    mail.reuse_clean_scan(bigint): SECURITY DEFINER de mail_av, search_path fijo; la ejecuta mail_app y no mail_reader (true mail_av search_path=mail, pg_temp true false)
+ok    tablas de mail con permisos de mail_av: actions:S/U, attachments:S/U, notifications:I
+ok    attachments_guard salta con INSERT y con UPDATE de av_engine,av_scanned_at,av_signature,email_id,part_index,sha256,size_bytes,status,storage_path
+
+## mail_app no puede dejar un adjunto apto para reenviar a mano (hallazgo 3)
+ok    pending -> scanning a mano sigue permitido (no da aptitud; es lo que hace claim_attachments)
+ok    scanning -> clean sin veredicto (el caso de la issue): ERROR:  transición scanning -> clean no permitida sin veredicto del antivirus (adjunto 1): usa mail.finish_scan o mail.reuse_clean_scan
+ok    scanning -> clean anotando a mano motor y fecha: ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 1: usa mail.finish_scan o mail.reuse_clean_scan
+ok    pending -> skipped con av_scanned_at (apto desde la 007): ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 2: usa mail.finish_scan o mail.reuse_clean_scan
+ok    pending -> extracting: ERROR:  transición pending -> extracting no permitida sin veredicto del antivirus (adjunto 2): usa mail.finish_scan o mail.reuse_clean_scan
+ok    pending -> extracted: ERROR:  transición pending -> extracted no permitida sin veredicto del antivirus (adjunto 2): usa mail.finish_scan o mail.reuse_clean_scan
+ok    rellenar av_scanned_at de una inline filtrada sin escanear: ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 3: usa mail.finish_scan o mail.reuse_clean_scan
+ok    inline filtrada pending -> skipped con av_scanned_at: ERROR:  solo el antivirus anota el veredicto (av_scanned_at, av_engine, av_signature) del adjunto 3: usa mail.finish_scan o mail.reuse_clean_scan
+ok    INSERT de un adjunto skipped con av_scanned_at: ERROR:  un adjunto nuevo no puede traer veredicto del antivirus (av_scanned_at, av_engine, av_signature)
+ok    INSERT de un adjunto con av_engine: ERROR:  un adjunto nuevo no puede traer veredicto del antivirus (av_scanned_at, av_engine, av_signature)
+ok    el correo sigue sin poder reenviarse: attachments_safe false y claim_actions no reclama su forward (false 0)
+
+## El flujo real de 08, 09 y 10 sigue funcionando (consultas de los workflows, como mail_app)
+ok    09 "Reservar adjuntos": reserva los 5 adjuntos pending (1, 2, 3, 4, 7)
+ok    09 "Cerrar adjunto" clean: clean con motor y fecha del veredicto ({"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/27800/Fake","av_signature":null,"veredicto":true,"storage_path":"0000000000000000000000000000000000000000000000000000000000000001.bin","sha256":"0000000000000000000000000000000000000000000000000000000000000001","attempts":1,"apto":true})
+FALLO Error: SELECT mail.finish_scan($1::jsonb): ERROR:  permission denied for table emails
+CONTEXT:  SQL expression "NOT EXISTS (
+        SELECT 1 FROM mail.accounts a
+         WHERE a.kind = 'm365'
+           AND ((a.provider = NEW.provider AND a.address = NEW.account)
+                OR EXISTS (SELECT 1 FROM mail.emails e
+                            WHERE e.id = NEW.email_id AND e.provider = a.provider AND e.account = a.address)))"
+PL/pgSQL function actions_m365_guard() line 7 at IF
+SQL statement "UPDATE mail.actions
+           SET status = 'error', attempts = 99, last_error = 'bloqueado por antivirus', updated_at = now()
+         WHERE email_id = v.email_id AND action = 'forward' AND status IN ('pending', 'error')"
+PL/pgSQL function finish_attachment(jsonb) line 45 at SQL statement
+SQL statement "SELECT mail.finish_attachment(p)"
+PL/pgSQL function mail.finish_scan(jsonb) line 4 at PERFORM
+    at ejecutar (<repo>\Integrator-qa-531\tests\sql\probar-veredicto-337.js:67:22)
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async main (<repo>\Integrator-qa-531\tests\sql\probar-veredicto-337.js:137:3)
+    at async <repo>\Integrator-qa-531\tests\sql\probar-veredicto-337.js:235:5
+      base t_veredicto_337_d83edca9 borrada con sus roles
+      base t_veredicto_337_antes_d52c8475 borrada con sus roles
+
+Resultado: 1 fallos (17.1 s)
+turno: slot-1.txt liberado (17.2 s)

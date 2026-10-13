@@ -1,0 +1,60 @@
+# Evidencia issue #337 paso 23
+# Comando: QA #531: reproduccion: 09 no cierra infected/unscannable con forward pendiente
+# Fecha: 2026-10-13 02:29:45 -05:00
+# Rama: qa/337-evidencias-531  Commit: d0c21b6
+# Secretos y correos fuera de example.* enmascarados.
+
+# turno-prueba.ps1 -Agente qa-mailhub-531 -- node %TEMP%\qa531\qa531-repro.js <worktree> (script en el paso 24) sobre la fusión local develop c1a0ac2 + #531 d0c21b6 (merge fe06592), entorno compartido mailhub-pruebas con turno
+
+node.exe : turno: slot-1.txt tras 0.0 s
+En <repo>\Integrator-qa-531\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+base con la 019: 001, 002, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 018, 019
+base sin la 019: 001, 002, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 018
+
+## Con la 019 (fusión de develop con #531): 09 "Cerrar adjunto" como mail_app
+FALLO infected en un correo CON forward pending: ERROR:  permission denied for table emails -> scanning | alertas antivirus: 0 | forward: pending/0/-
+      ERROR:  permission denied for table emails
+      CONTEXT:  SQL expression "NOT EXISTS (
+              SELECT 1 FROM mail.accounts a
+               WHERE a.kind = 'm365'
+                 AND ((a.provider = NEW.provider AND a.address = NEW.account)
+                      OR EXISTS (SELECT 1 FROM mail.emails e
+                                  WHERE e.id = NEW.email_id AND e.provider = a.provider AND e.account = a.address)))"
+      PL/pgSQL function actions_m365_guard() line 7 at IF
+      SQL statement "UPDATE mail.actions
+                 SET status = 'error', attempts = 99, last_error = 'bloqueado por antivirus', updated_at = now()
+               WHERE email_id = v.email_id AND action = 'forward' AND status IN ('pending', 'error')"
+      PL/pgSQL function finish_attachment(jsonb) line 45 at SQL statement
+      SQL statement "SELECT mail.finish_attachment(p)"
+      PL/pgSQL function mail.finish_scan(jsonb) line 4 at PERFORM
+ok    infected en un correo SIN forward: cierra -> infected | alertas antivirus: 1 | forward: sin forward
+FALLO unscannable en un correo CON forward pending: ERROR:  permission denied for table emails -> scanning | alertas antivirus: 0 | forward: pending/0/-
+      ERROR:  permission denied for table emails
+      CONTEXT:  SQL expression "NOT EXISTS (
+              SELECT 1 FROM mail.accounts a
+               WHERE a.kind = 'm365'
+                 AND ((a.provider = NEW.provider AND a.address = NEW.account)
+                      OR EXISTS (SELECT 1 FROM mail.emails e
+                                  WHERE e.id = NEW.email_id AND e.provider = a.provider AND e.account = a.address)))"
+      PL/pgSQL function actions_m365_guard() line 7 at IF
+      SQL statement "UPDATE mail.actions
+                 SET status = 'error', attempts = 99, last_error = 'bloqueado por antivirus', updated_at = now()
+               WHERE email_id = v.email_id AND action = 'forward' AND status IN ('pending', 'error')"
+      PL/pgSQL function finish_attachment(jsonb) line 45 at SQL statement
+      SQL statement "SELECT mail.finish_attachment(p)"
+      PL/pgSQL function mail.finish_scan(jsonb) line 4 at PERFORM
+ok    unscannable en un correo SIN forward: cierra -> unscannable | alertas antivirus: 1 | forward: sin forward
+
+## Sin la 019 (develop actual): mismo caso
+ok    infected en un correo CON forward pending: cierra -> infected | alertas antivirus: 1 | forward: error/99/bloqueado por antivirus
+ok    unscannable en un correo CON forward pending: cierra -> unscannable | alertas antivirus: 1 | forward: error/99/bloqueado por antivirus
+      base t_qa531_repro_60a619d8 borrada
+      base t_qa531_repro_sin019_d1a9da0a borrada
+
+Resultado: 2 fallos (14.9 s)
+turno: slot-1.txt liberado (15.0 s)

@@ -1,0 +1,113 @@
+# Evidencia issue #234 paso 02
+# Comando: CP-222-01 pasos 3-5: medir-resumen-06 B1-B4 (actual) y texto de B4
+# Fecha: 2026-10-12 14:13:02 -05:00
+# Rama: qa/222-evidencias  Commit: 517238f
+# Secretos y correos fuera de example.* enmascarados.
+
+> node scripts/medir-resumen-06.js --variantes actual --repeticiones 1 --mostrar B4   (PR #252 @ 517238f, modo suave)
+Repeticiones reducidas de 3 a 1 por la norma de GPU (#257); la variante anterior se toma de la medición del PR.
+
+GPU (gpu-estado.ps1, umbral 5,5 GiB / 85 C; lock c:\Code\Davi\ollama-en-uso.txt por tanda):
+[antes QA-R1 medir B1-B4 x1] GPU 13:58:28 vram=168 MiB (0.16 GiB) de 6141 MiB temp=62 C potencia=2.34 W uso=5 % limites=0x0000000000000001
+[durante QA-R1 medir B1-B4 x1] MAXIMO vram=4034 MiB (3.94 GiB) temp=69 C (93 lecturas cada 3 s)
+[despues QA-R1 medir B1-B4 x1] GPU 14:03:14 vram=4021 MiB (3.93 GiB) de 6141 MiB temp=67 C potencia=7.39 W uso=0 % limites=0x0000000000000001
+
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"variante":"actual","rep":1,"bandeja":"B1","correos":12,"citados":12,"cobertura_sin_publicidad":"9/9","con_cuenta":12,"cuenta_ok":12,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"83 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":273,"tokens_llamadas":"261 273 180","cortadas":0,"salida_tokens":714,"total_s":29.3,"reloj_s":41.4,"tok_s":31.2,"errores_cuenta":"-","errores_seccion":"F01→urgente P01→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":1,"bandeja":"B2","correos":20,"citados":20,"cobertura_sin_publicidad":"15/15","con_cuenta":20,"cuenta_ok":20,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"95 %","citado_fuera":2,"degradados":0,"llamadas":3,"max_tokens_llamada":394,"tokens_llamadas":"282 394 197","cortadas":0,"salida_tokens":873,"total_s":30.9,"reloj_s":87.9,"tok_s":31.3,"errores_cuenta":"-","errores_seccion":"P04→informativo"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"variante":"actual","rep":1,"bandeja":"B3","correos":30,"citados":29,"cobertura_sin_publicidad":"22/23","con_cuenta":29,"cuenta_ok":29,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"97 %","citado_fuera":1,"degradados":0,"llamadas":3,"max_tokens_llamada":413,"tokens_llamadas":"413 309 303","cortadas":0,"salida_tokens":1025,"total_s":36.3,"reloj_s":93.4,"tok_s":31.1,"errores_cuenta":"-","errores_seccion":"P06→informativo"}
+FILA {"variante":"actual","rep":1,"bandeja":"B4","correos":40,"citados":39,"cobertura_sin_publicidad":"29/30","con_cuenta":39,"cuenta_ok":39,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"92 %","citado_fuera":3,"degradados":0,"llamadas":3,"max_tokens_llamada":420,"tokens_llamadas":"420 387 381","cortadas":0,"salida_tokens":1188,"total_s":42.2,"reloj_s":60.2,"tok_s":31,"errores_cuenta":"-","errores_seccion":"I02→urgente F10→urgente P05→informativo"}
+-- actual rep 1 B4:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Laura Fake:** Solicita confirmación antes de las 17:00 sobre la propuesta Q4 para el comité.
+*   **Inmobiliaria Fake:** Pide una franja horaria hoy para la visita técnica al apartamento mañana.
+*   **Clínica Fake:** Exige respuesta SÍ antes de mañana para mantener la cita del 14/10/2026 a las 09:30.
+
+*fake.m365@example.test*
+*   **Carlos Fake:** Contrato pendiente de firma para iniciar el proyecto el próximo lunes.
+*   **Pedro Fake:** Aprobación necesaria de la cotización COT-55 antes del viernes.
+*   **Equipo Proyecto Fake:** Se comparte el acta de la reunión con los acuerdos y responsables de tareas pendientes.
+
+*fake.outlook@example.test*
+*   **Soporte TI Fake:** Tu contraseña vence mañana (12/10/2026). Es necesario cambiarla inmediatamente para evitar pérdida de acceso corporativo.
+*   **Colegio Fake:** Se solicita confirmar asistencia hoy a la reunión de padres programada para el jueves 15/10/2026 a las 18:00.
+*   **Banco Digital Fake:** Notificación de transferencia recibida de 500.000 COP desde una cuenta sospechosa. Se requiere verificación urgente.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+*   **Acueducto Fake:** La factura de agua por 98.450 COP está disponible (vencimiento 22/10/2026).
+*   **Pagos Fake:** Confirmación de pago recibido de 150.000 COP (REF-0042).
+*   **Alertas Tarjeta Fake:** Consulta sobre una compra no reconocida de 89.900 COP; sugiere bloquear la tarjeta terminada en 0000 si es sospechosa.
+
+*fake.m365@example.test*
+*   **Proveedor Fake SAS:** Factura FAC-001 vence el 15/10/2026 (1.234.567,89 COP).
+*   **Cloud Fake Inc.:** Invoicing INV-2026-0042 vence el 30/10/2026 (USD 1.250,00).
+*   **Seguros Fake:** Renovación de póliza de auto vence el 30/10/2026 (1.180.000 COP).
+*   **Telefonía Fake:** Pago del plan móvil vence el 18/10/2026 (65.000 COP).
+
+*fake.outlook@example.test*
+*   **Energía Fake:** Factura de septiembre por 245.300 COP. Pago oportuno requerido para el 20/10/2026.
+*   **Banco Fake:** Extracto de tarjeta con saldo de 3.210.000 COP y pago mínimo de 320.000 COP (límite 25/10/2026).
+*   **Edificio Fake:** Cuota de administración de octubre por 420.000 COP con descuento si se paga antes del 20/10/2026.
+
+**3. Informativo**
+
+*fake.gmail@example.test*
+*   **Movilidad Fake:** Restricciones de circulación de la semana.
+*   **Biblioteca Fake:** Libro reservado disponible para recoger hasta el 18/10/2026.
+*   **Aerolínea Fake:** Check-in disponible para vuelo FK123 del 20/10/2026.
+*   **Envíos Fake:** Pedido PED-7788 en camino, entrega prevista entre el 13 y 14 de octubre.
+*   **Universidad Fake:** Certificado de notas generado y listo para descargar.
+
+*fake.m365@example.test*
+*   **Comunidad Fake:** Respuesta sobre configuración de contenedores en tu hilo.
+*   **Recursos Humanos Fake:** Desprendible de nómina de septiembre disponible en el portal.
+*   **Red Social Fake:** 3 notificaciones nuevas (reacciones a publicaciones).
+*   **Gimnasio Fake:** Horario especial del festivo (8:00 a 14:00).
+
+*fake.outlook@example.test*
+*   **Nube Fake:** Informe positivo sobre la finalización exitosa de la copia de seguridad semanal sin errores.
+*   **Cine Fake:** Información sobre los estrenos de la semana y promoción de boletas 2x1.
+
+**4. Publicidad y boletines**
+
+*fake.gmail@example.test*
+*   **Remitentes principales:** Tienda Fake, Noticias Fake, Moda Fake, Viajes Fake, Supermercado Fake.
+*   **Número total de correos:** 6
+
+*fake.m365@example.test*
+*   **Tecnología Fake:** Portátiles con 30% de descuento este fin de semana.
+
+*fake.outlook@example.test*
+*   **Remitentes principales:** Librería Fake, Restaurante Fake, Podcast Fake.
+*   **Número de correos:** 3
+--
+== Por bandeja
+┌─────────┬──────────┬─────┬─────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┬──────────┬────────────────────┬─────────────────┬──────────┬───────────────┬─────────┬─────────┬───────┬────────────────┬───────────────────────────────────────────┐
+│ (index) │ variante │ rep │ bandeja │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │ llamadas │ max_tokens_llamada │ tokens_llamadas │ cortadas │ salida_tokens │ total_s │ reloj_s │ tok_s │ errores_cuenta │ errores_seccion                           │
+├─────────┼──────────┼─────┼─────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┼──────────┼────────────────────┼─────────────────┼──────────┼───────────────┼─────────┼─────────┼───────┼────────────────┼───────────────────────────────────────────┤
+│ 0       │ 'actual' │ 1   │ 'B1'    │ 12      │ 12      │ '9/9'                    │ 12         │ 12        │ '100 %'          │ '100 %'          │ '83 %'            │ 2            │ 0          │ 3        │ 273                │ '261 273 180'   │ 0        │ 714           │ 29.3    │ 41.4    │ 31.2  │ '-'            │ 'F01→urgente P01→informativo'             │
+│ 1       │ 'actual' │ 1   │ 'B2'    │ 20      │ 20      │ '15/15'                  │ 20         │ 20        │ '100 %'          │ '100 %'          │ '95 %'            │ 2            │ 0          │ 3        │ 394                │ '282 394 197'   │ 0        │ 873           │ 30.9    │ 87.9    │ 31.3  │ '-'            │ 'P04→informativo'                         │
+│ 2       │ 'actual' │ 1   │ 'B3'    │ 30      │ 29      │ '22/23'                  │ 29         │ 29        │ '100 %'          │ '100 %'          │ '97 %'            │ 1            │ 0          │ 3        │ 413                │ '413 309 303'   │ 0        │ 1025          │ 36.3    │ 93.4    │ 31.1  │ '-'            │ 'P06→informativo'                         │
+│ 3       │ 'actual' │ 1   │ 'B4'    │ 40      │ 39      │ '29/30'                  │ 39         │ 39        │ '100 %'          │ '100 %'          │ '92 %'            │ 3            │ 0          │ 3        │ 420                │ '420 387 381'   │ 0        │ 1188          │ 42.2    │ 60.2    │ 31    │ '-'            │ 'I02→urgente F10→urgente P05→informativo' │
+└─────────┴──────────┴─────┴─────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┴──────────┴────────────────────┴─────────────────┴──────────┴───────────────┴─────────┴─────────┴───────┴────────────────┴───────────────────────────────────────────┘
+== Total por variante
+┌─────────┬──────────┬──────────────┬─────────┬─────────┬──────────────────────────┬────────────┬───────────┬──────────────────┬──────────────────┬───────────────────┬──────────────┬────────────┐
+│ (index) │ variante │ repeticiones │ correos │ citados │ cobertura_sin_publicidad │ con_cuenta │ cuenta_ok │ precision_cuenta │ exactitud_cuenta │ precision_seccion │ citado_fuera │ degradados │
+├─────────┼──────────┼──────────────┼─────────┼─────────┼──────────────────────────┼────────────┼───────────┼──────────────────┼──────────────────┼───────────────────┼──────────────┼────────────┤
+│ 0       │ 'actual' │ 1            │ 102     │ 100     │ '75/77'                  │ 100        │ 100       │ '100 %'          │ '100 %'          │ '93 %'            │ 8            │ 0          │
+└─────────┴──────────┴──────────────┴─────────┴─────────┴──────────────────────────┴────────────┴───────────┴──────────────────┴──────────────────┴───────────────────┴──────────────┴────────────┘
+== Tokens de salida por llamada
+┌─────────┬──────────┬─────────────┬──────────┬─────┬─────┬─────┬─────┬──────────┬─────────┐
+│ (index) │ variante │ num_predict │ llamadas │ p50 │ p95 │ p99 │ max │ cortadas │ errores │
+├─────────┼──────────┼─────────────┼──────────┼─────┼─────┼─────┼─────┼──────────┼─────────┤
+│ 0       │ 'actual' │ 1900        │ 12       │ 303 │ 420 │ 420 │ 420 │ 0        │ 0       │
+└─────────┴──────────┴─────────────┴──────────┴─────┴─────┴─────┴─────┴──────────┴─────────┘
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":12,"p50":303,"p95":420,"p99":420,"max":420,"cortadas":0,"errores":0}]
+RESUMEN [{"variante":"actual","repeticiones":1,"correos":102,"citados":100,"cobertura_sin_publicidad":"75/77","con_cuenta":100,"cuenta_ok":100,"precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"93 %","citado_fuera":8,"degradados":0}]

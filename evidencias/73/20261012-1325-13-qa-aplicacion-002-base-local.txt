@@ -1,0 +1,30 @@
+# Evidencia issue #73 paso 13
+# Comando: scripts/migrate.ps1 sobre la base local: -List, aplicacion con copia previa y segunda ejecucion
+# Fecha: 2026-10-12 13:25:45 -05:00
+# Rama: qa/73-aplicacion-002  Commit: cbb8c9c
+# Secretos y correos fuera de example.* enmascarados.
+
+Recuentos ANTES (mail_reader, 13:20): accounts 6 | actions 16 | attachments 0 | digests 0 | emails 38 | notifications 12; extractions, v_montos y apply_ai_result no existian.
+
+> .\scripts\migrate.ps1 -MigrationsDir <worktree en develop cbb8c9c>\sql\migrations -List   (antes)
+aplicada   001-adjuntos
+pendiente  002-extracciones
+aplicada   004-antivirus-reenvios
+
+> .\scripts\migrate.ps1 -MigrationsDir <worktree en develop cbb8c9c>\sql\migrations   (13:24, salida sin las lineas 'docker cp')
+Migraciones pendientes: 002-extracciones
+Copia de seguridad: backups\mailhub-20261012-132435-antes-de-002-extracciones.sql (1964533 bytes, sha256 ffd6781c93776b48a6a68103f6656a898974231c76e202ebdbdf984fd2c56de2)
+Para volver atras: .\scripts\restore.ps1 -Path backups\mailhub-20261012-132435-antes-de-002-extracciones.sql
+Aplicada 002-extracciones
+rc=0
+
+> .\scripts\migrate.ps1 -MigrationsDir <worktree en develop cbb8c9c>\sql\migrations -List   (despues)
+aplicada   001-adjuntos
+aplicada   002-extracciones
+aplicada   004-antivirus-reenvios
+> .\scripts\migrate.ps1 (segunda ejecucion)
+Migraciones: ninguna pendiente (3 aplicadas).
+
+> Get-FileHash 002-extracciones.sql aplicada = la de develop cbb8c9c = la del PR 87283f8: True
+
+Recuentos DESPUES (mail_reader): ver evidencia 14.

@@ -1,0 +1,42 @@
+# Evidencia issue #73 paso 15
+# Comando: 90 Prueba sin cuentas y SQL de solo lectura tras aplicar 002
+# Fecha: 2026-10-12 13:25:50 -05:00
+# Rama: qa/73-aplicacion-002  Commit: cbb8c9c
+# Secretos y correos fuera de example.* enmascarados.
+
+> docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5690 n8n n8n execute --id mhPruebaSinCta90 (despues de aplicar 002)
+  "status": "success",
+  "finished": true
+}
+
+> psql -U mail_reader (solo lectura)
+SELECT account, count(*) AS correos, array_agg(DISTINCT t ORDER BY t) AS tags FROM mail.emails LEFT JOIN LATERAL unnest(tags) t ON true WHERE account LIKE 'demo%@example.test' GROUP BY 1 ORDER BY 1;
+          account          | correos |        tags         
+---------------------------+---------+---------------------
+ demo.gmail@example.test   |       2 | {factura,reenviado}
+ demo.m365@example.test    |       1 | {reenviado}
+ demo.outlook@example.test |       1 | {boletin}
+(3 rows)
+
+SELECT account, action, status, count(*) FROM mail.actions WHERE account LIKE 'demo%@example.test' GROUP BY 1,2,3 ORDER BY 1,2,3;
+          account          |   action   | status  | count 
+---------------------------+------------+---------+-------
+ demo.gmail@example.test   | add_labels | pending |     1
+ demo.gmail@example.test   | forward    | pending |     1
+ demo.outlook@example.test | archive    | pending |     1
+ demo.outlook@example.test | mark_read  | pending |     1
+(4 rows)
+
+SELECT address, provider, kind, enabled FROM mail.accounts WHERE address LIKE 'demo%@example.test' ORDER BY 1;
+          address          | provider |   kind   | enabled 
+---------------------------+----------+----------+---------
+ demo.gmail@example.test   | gmail    | personal | f
+ demo.m365@example.test    | outlook  | m365     | f
+ demo.outlook@example.test | outlook  | personal | f
+(3 rows)
+
+SELECT (SELECT count(*) FROM mail.emails) AS emails, (SELECT count(*) FROM mail.actions) AS actions, (SELECT count(*) FROM mail.notifications) AS notifications;
+ emails | actions | notifications 
+--------+---------+---------------
+     38 |      16 |            12
+(1 row)

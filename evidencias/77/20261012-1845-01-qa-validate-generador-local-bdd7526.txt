@@ -1,0 +1,57 @@
+# Evidencia issue #77 paso 01
+# Comando: validate-workflows, generar-workflow-11 --comprobar y probar-11 --solo local (PR #393 bdd7526)
+# Fecha: 2026-10-12 18:45:27 -05:00
+# Rama: qa/77-evidencias  Commit: 6b3d429
+# Secretos y correos fuera de example.* enmascarados.
+
+PR #393 en bdd75260e623b3ad0dbefc5bea452842ca6d325f (worktree de QA, solo lectura)
+
+$ node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 10 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 19 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    pendientes/11-extraccion-llm.json (mhExtraccLlm0011, 17 nodos)
+ok    sin la firma EICAR en 750 archivos del repo
+
+$ node scripts/generar-workflow-11.js --comprobar
+ok: workflows/pendientes/11-extraccion-llm.json coincide con prompts/ext-v2 y el validador de scripts/probar-extraccion.js
+
+$ node tests/ia/probar-11.js --solo local
+## Sin Docker: workflow 11 frente a prompts/ext-v2 y nodos Code con respuestas simuladas
+ok    workflows/pendientes/11-extraccion-llm.json es exactamente lo que genera scripts/generar-workflow-11.js (entrada.js, sistema.txt, esquema.json y validar() sin desviaciones)
+ok    sin nodos LangChain, agentes ni herramientas
+ok    no escribe en mail.actions ni llama a apply_rule_result
+ok    HTTP Request a /api/chat (no LangChain)
+ok    un correo por vuelta: toda rama (guardada, ya guardada o sin respuesta) vuelve a «Uno a uno»
+ok    no llama a 13 ni 13 lo llama desde aquí
+ok    Config: lote 40, 30 días, qwen3.5:4b, ext-v2: {"lote":40,"dias":30,"modelo":"qwen3.5:4b","prompt_version":"ext-v2","ollama":"http://ollama:11434"}
+ok    Config: lote del orquestador acotado a 1..200
+ok    Construir entrada: el mismo texto que prompts/ext-v2/entrada.js
+ok    delimitadores, sin ancho cero ni bidi, y el delimitador falso del cuerpo neutralizado
+ok    petición: think false, stream false, format = esquema ext-v2, 0.1/8192/1024, sin tools, sistema.txt tal cual
+ok    reintento: temperatura 0 con la misma entrada
+ok    sistema.txt declara el contenido como dato no confiable
+ok    válido -> partial, confianza 0.88, 2500 ms, ia:factura e ia:requiere-accion
+ok    partial: validacion_determinista_pendiente y adjuntos_sin_texto con el adjunto pending_ocr: [{"regla":"validacion_determinista_pendiente"},{"regla":"adjuntos_sin_texto","adjuntos":[4]}]
+ok    sin JSON, categoría fuera del enum y salida truncada -> reintentar
+ok    Ollama caído -> no se guarda
+ok    reintento válido -> partial y suma los dos tiempos
+ok    reintento sin respuesta -> sin_respuesta (vuelve al bucle sin guardar)
+ok    reintento inválido -> rejected: otro, baja, sin acción, resumen vacío, data {}, confianza 0, sin etiquetas
+ok    rejected: raw_output solo con intentos, longitudes y json_valido: {"intentos":2,"longitudes":[293,293],"json_valido":[true,true]}
+ok    rejected: validation_errors con intento, ruta y regla, sin copiar la salida: [{"intento":1,"ruta":"$.categoria","regla":"enum"},{"intento":2,"ruta":"$.categoria","regla":"enum"}]
+ok    rejected: como mucho 20 errores: 20
+ok    quita los \u0000 que jsonb no admite
+
+Resultado: ok (0.0 s)

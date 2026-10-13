@@ -128,8 +128,10 @@ function limpiarClientesHuerfanos() {
  * con migrate.ps1, o 'todas', o una lista). Devuelve { modo, base, db (el de crearBase; null en efimero), contenedor,
  * descripcion, red, psql(), valor(), filas(), permisos(), instalarCreatedb(), retirar() }; psql y valor son sincronos;
  * retirar() devuelve { quedan } (vacio si no queda nada: ni contenedor, ni bases, ni roles de la base).
+ * plantillaN8n: false crea la base compartida sin la plantilla de n8n (#465), sin sus tablas ni su extension uuid-ossp,
+ * para las pruebas que comparan el esquema o las extensiones de la base; en efimero no hay plantilla.
  */
-async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
+async function prepararBase(nombre, { migraciones = [], plantillaN8n = true, log = () => {} } = {}) {
   const lista = resolverMigraciones(migraciones);
   const hex = crypto.randomBytes(4).toString('hex');
   let base;
@@ -140,7 +142,7 @@ async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
   if (MODO === 'compartido') {
     const E = entorno();
     limpiarClientesHuerfanos();
-    db = await E.crearBase(nombre, { migraciones: lista, log });
+    db = await E.crearBase(nombre, { migraciones: lista, plantillaN8n, log });
     base = db.base;
     red = E.RED;
     const imagen = (docker(['inspect', '-f', '{{.Config.Image}}', E.contenedor('postgres')]).stdout || '').trim();

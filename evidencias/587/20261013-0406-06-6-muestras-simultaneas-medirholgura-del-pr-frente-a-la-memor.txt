@@ -1,0 +1,15 @@
+# Evidencia issue #587 paso 06
+# Comando: QA #597: memoria de la VM frente al host Windows
+# Fecha: 2026-10-13 04:06:39 -05:00
+# Rama: qa/587-evidencias-597  Commit: 359bade
+# Secretos y correos fuera de example.* enmascarados.
+
+# muestra | VM: MemAvailable (lo que usa turnos.js) / swap usado | host Windows: disponible / libre+cero / commit / paginas por s | vmmemWSL: working set / privada
+1 | VM: 10.0 GiB / swap 1,6 GiB | host: 1,6 GiB / 0,0 GiB / 43,7 de 51,8 GiB / 230 | vmmemWSL: 7,4 / 13,6 GiB
+2 | VM: 9.9 GiB / swap 1,6 GiB | host: 3,1 GiB / 1,7 GiB / 42,1 de 51,8 GiB / 4307 | vmmemWSL: 7,4 / 13,6 GiB
+3 | VM: 10.0 GiB / swap 1,6 GiB | host: 2,9 GiB / 1,2 GiB / 42,5 de 51,8 GiB / 3027 | vmmemWSL: 7,4 / 12,9 GiB
+4 | VM: 9.5 GiB / swap 1,6 GiB | host: 3,1 GiB / 1,1 GiB / 44,6 de 51,8 GiB / 28579 | vmmemWSL: 7,7 / 15,5 GiB
+5 | VM: 9.5 GiB / swap 1,6 GiB | host: 2,7 GiB / 0,0 GiB / 44,7 de 51,8 GiB / 31472 | vmmemWSL: 8,2 / 15,7 GiB
+6 | VM: 9.7 GiB / swap 1,6 GiB | host: 2,5 GiB / 0,8 GiB / 44,8 de 51,8 GiB / 38249 | vmmemWSL: 8,2 / 15,8 GiB
+memoria del host: 31,7 GiB; VM de Docker: MemTotal 15,5 GiB (Docker Desktop, kernel 5.15.167.4-microsoft-standard-WSL2)
+os.freemem() de Node en Windows (memoria disponible del host): 2.7 GiB
