@@ -288,6 +288,9 @@ ON CONFLICT (name) DO UPDATE SET last_started = EXCLUDED.last_started, last_fini
       const tabla = diagnostico(pg, []);
       ok(tabla.status === 1 && /Resumen: .*FALLO/.test(tabla.out) && /\n\s+FALLO\s+de cuentas m365/.test(tabla.out) && /\[F-2\]/.test(tabla.out),
         'sin -Plano: tabla con estado, comprobacion, valor y [consulta], resumen y codigo 1', tabla.out.slice(-1200));
+      const version = fs.readFileSync(path.join(RAIZ, 'VERSION'), 'utf8').trim();
+      ok(/^\d+\.\d+\.\d+$/.test(version) && tabla.out.trimStart().startsWith(`mailhub ${version}: diagnostico`) && !/^mailhub /m.test(h1.out),
+        `sin -Plano: la cabecera muestra la version de VERSION (${version}); -Plano no la muestra`, tabla.out.trimStart().split(/\r?\n/)[0]);
       console.log(tabla.out.trim().split(/\r?\n/).map((l) => `      ${l}`).join('\n'));
     });
   } catch (e) {

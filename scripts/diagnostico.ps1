@@ -15,6 +15,7 @@
   Nunca muestra asuntos, cuerpos, remitentes, nombres de archivo ni texto de alertas: solo conteos, estados, tiempos,
   nombres de regla o etiqueta y las cuentas como #id, proveedor, tipo y dominio.
   Codigo de salida: 0 sin FALLO, 1 con algun FALLO, 2 si no se pudo ejecutar.
+  La cabecera de la tabla muestra la version de mailhub del archivo VERSION (#665).
 
 .PARAMETER Horas
   Ventana de "reciente" para correos ingeridos, acciones hechas, bloqueos y alertas (1 a 720; por defecto 24).
@@ -68,7 +69,9 @@ if ($Plano) {
 } else {
     $colors = @{ 'OK' = 'Green'; 'AVISO' = 'Yellow'; 'FALLO' = 'Red'; 'NO INSTALADO' = 'DarkGray'; 'INFO' = 'Gray' }
     $width = [Math]::Min(62, ($rows | ForEach-Object { $_.Comprobacion.Length } | Measure-Object -Maximum).Maximum)
-    Write-Host ("mailhub: diagnostico de solo lectura (mail_reader), ventana de {0} h, {1}" -f $Horas, (Get-Date -Format 'yyyy-MM-dd HH:mm'))
+    $versionPath = Join-Path $root 'VERSION'
+    $version = if (Test-Path $versionPath) { [IO.File]::ReadAllText($versionPath).Trim() } else { 'sin VERSION' }
+    Write-Host ("mailhub {0}: diagnostico de solo lectura (mail_reader), ventana de {1} h, {2}" -f $version, $Horas, (Get-Date -Format 'yyyy-MM-dd HH:mm'))
     $section = ''
     foreach ($r in $rows) {
         if ($r.Seccion -ne $section) { Write-Host ''; Write-Host $r.Seccion; $section = $r.Seccion }
