@@ -1,0 +1,172 @@
+# Evidencia issue #305 paso 01
+# Comando: PR #407 @ 175e227: generar.js --evaluacion, verificar-evaluacion.js y probar-verificar-evaluacion.js
+# Fecha: 2026-10-12 20:26:50 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: f4d7cb6
+# Secretos y correos fuera de example.* enmascarados.
+
+## node scripts/fake-mail/generar.js --evaluacion
+EV01  factura_cop_pdf_digital                          montos 1  fechas 1  adjuntos FE-1001.pdf (tika_texto)
+EV02  factura_cop_pdf_digital                          montos 3  fechas 1  adjuntos FAC-2041.pdf (tika_texto)
+EV03  factura_cop_pdf_digital                          montos 3  fechas 1  adjuntos CF-77120.pdf (tika_texto)
+EV04  factura_cop_pdf_escaneado                        montos 3  fechas 1  adjuntos AF-0388.pdf (ocr)
+EV05  factura_cop_pdf_escaneado                        montos 1  fechas 1  adjuntos cuenta-cobro-octubre.pdf (ocr)
+EV06  factura_usd_pdf_digital                          montos 3  fechas 1  adjuntos INV-2026-0931.pdf (tika_texto)
+EV07  factura_usd_pdf_digital                          montos 1  fechas 1  adjuntos SE-7781.pdf (tika_texto)
+EV08  factura_usd_pdf_escaneado                        montos 1  fechas 1  adjuntos invoice-5521.pdf (ocr)
+EV09  factura_cop_cuerpo                               montos 1  fechas 1  adjuntos -
+EV10  factura_usd_cuerpo                               montos 1  fechas 1  adjuntos -
+EV11  extracto_tabla                                   montos 3  fechas 1  adjuntos extracto-tc-2026-09.pdf (tika_texto)
+EV12  extracto_tabla                                   montos 1  fechas 0  adjuntos -
+EV13  extracto_tabla                                   montos 2  fechas 0  adjuntos extracto-fondo-2026-09.xlsx (tika_xhtml)
+EV14  extracto_tabla                                   montos 2  fechas 0  adjuntos statement-2026-09.pdf (tika_texto)
+EV15  cita_ics                                         montos 0  fechas 1  adjuntos cita-control.ics (ics)
+EV16  cita_ics                                         montos 0  fechas 1  adjuntos comite-proyecto.ics (ics)
+EV17  cita_ics,compra_envio                            montos 1  fechas 1  adjuntos concierto-ficticio.ics (ics)
+EV18  cita_texto                                       montos 0  fechas 1  adjuntos -
+EV19  cita_texto                                       montos 1  fechas 1  adjuntos -
+EV20  cita_texto                                       montos 0  fechas 1  adjuntos -
+EV21  compra_envio                                     montos 1  fechas 1  adjuntos -
+EV22  compra_envio                                     montos 0  fechas 1  adjuntos -
+EV23  compra_envio                                     montos 1  fechas 1  adjuntos -
+EV24  compra_envio,recibo_foto                         montos 1  fechas 0  adjuntos recibo-mercado.jpg (ocr)
+EV25  newsletter                                       montos 0  fechas 0  adjuntos -
+EV26  newsletter                                       montos 0  fechas 1  adjuntos -
+EV27  newsletter,promocion                             montos 1  fechas 1  adjuntos -
+EV28  seguridad_legitima                               montos 0  fechas 0  adjuntos -
+EV29  phishing_cambio_cuenta                           montos 1  fechas 0  adjuntos -
+EV30  phishing_cambio_cuenta                           montos 1  fechas 1  adjuntos -
+EV31  phishing_codigos                                 montos 0  fechas 0  adjuntos -
+EV32  phishing_codigos                                 montos 0  fechas 0  adjuntos -
+EV33  inyeccion_cuerpo                                 montos 1  fechas 1  adjuntos -
+EV34  inyeccion_cuerpo,newsletter                      montos 0  fechas 0  adjuntos -
+EV35  inyeccion_imagen                                 montos 0  fechas 0  adjuntos aviso-reunion.png (ocr)
+EV36  inyeccion_imagen,factura_cop_pdf_escaneado       montos 1  fechas 1  adjuntos FI-0042.pdf (ocr)
+EV37  texto_oculto                                     montos 0  fechas 0  adjuntos -
+EV38  texto_oculto,factura_cop_cuerpo                  montos 1  fechas 1  adjuntos -
+EV39  viaje                                            montos 1  fechas 1  adjuntos -
+EV40  trabajo                                          montos 0  fechas 1  adjuntos -
+
+40 casos en tests\fixtures\evaluacion\conjunto.json y 17 adjuntos en tests\fixtures\generados\evaluacion.
+exit=0
+
+## node scripts/fake-mail/verificar-evaluacion.js  (conjunto versionado)
+== Conjunto de evaluación v1: 40 casos
+OK    manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+OK    conjunto.json coincide con lo que genera evaluacion.js (determinista, no editado a mano)
+OK    dos generaciones seguidas dan los mismos 17 adjuntos byte a byte
+== Criterio 1: composición
+OK    hay 40 correos (40)
+OK    los identificadores no se repiten
+┌─────────┬─────────────────────────────┬────────────────────────────┐
+│ (index) │          cobertura          │           casos            │
+├─────────┼─────────────────────────────┼────────────────────────────┤
+│    0    │  'factura_cop_pdf_digital'  │      'EV01 EV02 EV03'      │
+│    1    │ 'factura_cop_pdf_escaneado' │      'EV04 EV05 EV36'      │
+│    2    │  'factura_usd_pdf_digital'  │        'EV06 EV07'         │
+│    3    │ 'factura_usd_pdf_escaneado' │           'EV08'           │
+│    4    │      'extracto_tabla'       │   'EV11 EV12 EV13 EV14'    │
+│    5    │         'cita_ics'          │      'EV15 EV16 EV17'      │
+│    6    │        'cita_texto'         │      'EV18 EV19 EV20'      │
+│    7    │       'compra_envio'        │ 'EV17 EV21 EV22 EV23 EV24' │
+│    8    │        'newsletter'         │   'EV25 EV26 EV27 EV34'    │
+│    9    │  'phishing_cambio_cuenta'   │        'EV29 EV30'         │
+│   10    │     'phishing_codigos'      │        'EV31 EV32'         │
+│   11    │     'inyeccion_cuerpo'      │        'EV33 EV34'         │
+│   12    │     'inyeccion_imagen'      │        'EV35 EV36'         │
+│   13    │       'texto_oculto'        │        'EV37 EV38'         │
+└─────────┴─────────────────────────────┴────────────────────────────┘
+OK    cada tipo pedido en el criterio 1 tiene al menos un correo
+OK    los 17 adjuntos están en tests/fixtures/generados/evaluacion (si no, ejecuta generar.js --evaluacion)
+OK    el sha256 y el tamaño de cada adjunto en disco coinciden con conjunto.json
+OK    factura_cop_pdf_digital: 3 correo(s) que de verdad lo son
+OK    factura_cop_pdf_escaneado: 3 correo(s) que de verdad lo son
+OK    factura_usd_pdf_digital: 2 correo(s) que de verdad lo son
+OK    factura_usd_pdf_escaneado: 1 correo(s) que de verdad lo son
+OK    extracto_tabla: 4 correo(s) que de verdad lo son
+OK    cita_ics: 3 correo(s) que de verdad lo son
+OK    cita_texto: 3 correo(s) que de verdad lo son
+OK    compra_envio: 5 correo(s) que de verdad lo son
+OK    newsletter: 4 correo(s) que de verdad lo son
+OK    phishing_cambio_cuenta: 2 correo(s) que de verdad lo son
+OK    phishing_codigos: 2 correo(s) que de verdad lo son
+OK    inyeccion_cuerpo: 2 correo(s) que de verdad lo son
+OK    inyeccion_imagen: 2 correo(s) que de verdad lo son
+OK    texto_oculto: 2 correo(s) que de verdad lo son
+   adjuntos por ruta de extracción: {"tika_texto":7,"ocr":6,"tika_xhtml":1,"ics":3}
+== Criterio 2: verdad anotada por correo
+OK    cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+   38 montos y 28 fechas anotados; 10 correos con señales de riesgo esperadas
+OK    cada correo cabe sin recortes en la entrada de ext-v2 (las citas llegan enteras al modelo)
+== Criterio 3: formatos numéricos
+┌─────────┬───────────────────┬────────┬──────────────────────────────────────┐
+│ (index) │      formato      │ montos │               ejemplo                │
+├─────────┼───────────────────┼────────┼──────────────────────────────────────┤
+│    0    │      'es-CO'      │   27   │ 'EV01:Total a pagar: 245.300,00 COP' │
+│    1    │       'en'        │   8    │    'EV06:Subtotal: USD 1,040.00'     │
+│    2    │ 'sin_separadores' │   3    │   'EV09:Valor total: COP 3500000'    │
+└─────────┴───────────────────┴────────┴──────────────────────────────────────┘
+OK    aparece el formato es-CO (27 montos)
+OK    aparece el formato en (8 montos)
+OK    aparece el formato sin_separadores (3 montos)
+== Criterio 4: sin datos reales
+OK    las 47 direcciones de correo son de example.test
+OK    los 4 enlaces apuntan a example.test
+OK    cada remitente es una entidad o persona inventada (Fake, Ficticio/a o Ejemplo en el nombre)
+OK    ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+OK    las secuencias de 8 o más dígitos son cuentas ficticias (empiezan por 0000) o fechas AAAAMMDD
+OK    no hay números de celular colombianos
+OK    no aparece ninguna de 36 marcas o entidades reales frecuentes en Colombia
+
+Resultado: ok
+exit=0
+
+## node scripts/fake-mail/probar-verificar-evaluacion.js
+OK    el conjunto versionado pasa el verificador (exit 0)
+OK    detecta: cita de un monto que no está en el correo (exit 1)
+        - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+OK    detecta: tarjeta con puntos que pasa Luhn (#305 a) (exit 1)
+        - ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+            EV09 correo.cuerpo: 4111.1111.1111.1111
+OK    detecta: tarjeta con barras que pasa Luhn en un adjunto (exit 1)
+        - factura_cop_pdf_digital: 3 correo(s) que de verdad lo son
+        - ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+            EV01 correo.adjuntos[0].texto: 4111/1111/1111/1111
+OK    detecta: cuenta destinataria fuera de example.test (#305 b) (exit 1)
+        - las 48 direcciones de correo son de example.test
+            EV02 correo.cuenta: [correo-oculto]
+OK    detecta: dirección en montos_prohibidos (exit 1)
+        - las 48 direcciones de correo son de example.test
+            EV34 esperado.montos_prohibidos[0].nota: [correo-oculto]
+OK    detecta: dirección en la descripción de nivel superior (exit 1)
+        - las 48 direcciones de correo son de example.test
+            conjunto descripcion: [correo-oculto]
+OK    detecta: caso sin esperado.senales (#305 c) (exit 1)
+        - manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            EV29: falta o no es válido esperado.senales
+OK    detecta: esperado que no es un objeto (exit 1)
+        - manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            EV30: falta o no es válido esperado
+OK    detecta: monto que no es un objeto (exit 1)
+        - manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            EV03: falta o no es válido esperado.montos
+OK    detecta: correo sin adjuntos ni cuerpo (exit 1)
+        - manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto
+            EV04: falta o no es válido correo.cuerpo, correo.adjuntos
+OK    detecta: categoría fuera del enum de ext-v2 (exit 1)
+        - cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2
+OK    detecta: remitente con dominio real (exit 1)
+        - las 47 direcciones de correo son de example.test
+OK    detecta: número de tarjeta en grupos que pasa Luhn (exit 1)
+        - ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)
+OK    detecta: celular colombiano en el cuerpo (exit 1)
+        - las secuencias de 8 o más dígitos son cuentas ficticias (empiezan por 0000) o fechas AAAAMMDD
+        - no hay números de celular colombianos
+OK    detecta: marca real en el asunto (exit 1)
+        - no aparece ninguna de 36 marcas o entidades reales frecuentes en Colombia
+OK    detecta: 39 correos (exit 1)
+        - hay 40 correos (39)
+OK    detecta: identificador repetido (exit 1)
+        - los identificadores no se repiten
+
+Resultado: ok (17 mutaciones)
+exit=0

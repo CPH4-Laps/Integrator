@@ -1,0 +1,74 @@
+# Evidencia issue #288 paso 03
+# Comando: 15 casos propios de QA (evidencias/288/...-05-qa-casos-script.ps1): PR frente a develop
+# Fecha: 2026-10-12 20:35:09 -05:00
+# Rama: qa/evidencias-lote-qax  Commit: c71167b
+# Secretos y correos fuera de example.* enmascarados.
+
+### Con el enmascarar.ps1 del PR #402 @ c1cbd4f
+OK    fila 1 JSON escapado una vez
+      entrada: {"a":"{\"password\":\"Fake24\"}"}
+      salida:  {"a":"{\"password\":\"[SECRETO-OCULTO]\"}"}
+OK    fila 2 client_secret con otro campo
+      entrada: "{\"client_secret\":\"Fake25\",\"user\":\"u\"}"
+      salida:  "{\"client_secret\":\"[SECRETO-OCULTO]\",\"user\":\"u\"}"
+OK    fila 3 authorization Basic
+      entrada: {"h":"{\"authorization\":\"Basic RmFrZTI2\"}"}
+      salida:  {"h":"{\"authorization\":\"Basic [SECRETO-OCULTO]\"}"}
+OK    fila 4 x-n8n-api-key
+      entrada: {"h":"{\"x-n8n-api-key\":\"Fake27abc\"}"}
+      salida:  {"h":"{\"x-n8n-api-key\":\"[SECRETO-OCULTO]\"}"}
+OK    fila 6 comilla junto a letra no ASCII
+      entrada: PGPASSWORD=[SECRETO-OCULTO]'Fake psql
+      salida:  PGPASSWORD=[SECRETO-OCULTO] psql
+OK    doble escape password
+      entrada: {"a":"{\\\"password\\\":\\\"FakeD1\\\"}"}
+      salida:  {"a":"{\\\"password\\\":\\\"[SECRETO-OCULTO]\\\"}"}
+OK    doble escape client_secret
+      entrada: \"{\\\"client_secret\\\":\\\"FakeD2\\\"}\"
+      salida:  \"{\\\"client_secret\\\":\\\"[SECRETO-OCULTO]\\\"}\"
+OK    espacio tras los dos puntos escapado
+      entrada: {\"password\": \"FakeEsp3\"}
+      salida:  {\"password\": \"[SECRETO-OCULTO]\"}
+OK    MAIL_APP_PASSWORD en jsonBody
+      entrada: "jsonBody":"{\"MAIL_APP_PASSWORD\":\"Fake con espacios 4\"}"
+      salida:  "jsonBody":"{\"MAIL_APP_PASSWORD\":\"[SECRETO-OCULTO]\"}"
+OK    X-N8N-API-KEY en mayusculas
+      entrada: {\"X-N8N-API-KEY\":\"FakeMay5\"}
+      salida:  {\"X-N8N-API-KEY\":\"[SECRETO-OCULTO]\"}
+OK    Authorization Bearer escapado
+      entrada: {\"Authorization\":\"Bearer [SECRETO-OCULTO]\"}
+      salida:  {\"Authorization\":\"Bearer [SECRETO-OCULTO]\"}
+OK    refresh_token en ejecucion n8n
+      entrada: {"data":"{\"refresh_token\":\"1FakeRt7\",\"expires_in\":3599}"}
+      salida:  {"data":"{\"refresh_token\":\"[SECRETO-OCULTO]\",\"expires_in\":3599}"}
+OK    NEG JSON escapado sin secretos
+      entrada: {"a":"{\"subject\":\"Factura 17\",\"from\":\"ana@example.test\"}"}
+      salida:  {"a":"{\"subject\":\"Factura 17\",\"from\":\"ana@example.test\"}"}
+OK    NEG texto con la palabra password sin valor
+      entrada: La password se cambia en el portal (sin valor).
+      salida:  La password se cambia en el portal (sin valor).
+OK    NEG ruta Windows con barras
+      entrada: C:\Code\Davi\Integrator\scripts\qa\enmascarar.ps1
+      salida:  C:\Code\Davi\Integrator\scripts\qa\enmascarar.ps1
+INFO  fila 5 (limite [L], clave de URI con U+00A0): salida igual a la entrada = True
+
+Resultado: 15 casos de QA, 0 fallos.
+
+### Con el enmascarar.ps1 de develop (sin la correccion)
+FALLO fila 1 JSON escapado una vez
+FALLO fila 2 client_secret con otro campo
+FALLO fila 3 authorization Basic
+FALLO fila 4 x-n8n-api-key
+FALLO fila 6 comilla junto a letra no ASCII
+FALLO doble escape password
+FALLO doble escape client_secret
+FALLO espacio tras los dos puntos escapado
+FALLO MAIL_APP_PASSWORD en jsonBody
+FALLO X-N8N-API-KEY en mayusculas
+OK    Authorization Bearer escapado
+FALLO refresh_token en ejecucion n8n
+OK    NEG JSON escapado sin secretos
+OK    NEG texto con la palabra password sin valor
+OK    NEG ruta Windows con barras
+INFO  fila 5 (limite [L], clave de URI con U+00A0): salida igual a la entrada = True
+Resultado: 15 casos de QA, 11 fallos.
