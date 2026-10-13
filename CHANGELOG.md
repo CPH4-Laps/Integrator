@@ -8,7 +8,13 @@ Cada versión indica la ventana de despliegue, lo aplicado en el stack (migracio
 
 ## [Sin publicar]
 
-Lo fusionado en `develop` después de `v0.14.1` y aún no desplegado en el stack real. Nada todavía.
+Lo fusionado en `develop` después de `v0.14.1` y aún no desplegado en el stack real.
+
+### Issues resueltos
+
+- [#677](https://github.com/CPH4-Laps/Integrator/issues/677) reglas de correo fase A: solo etiquetar (destacados intocables, bancos protegidos, promociones, redes y apps) (PR [#683](https://github.com/CPH4-Laps/Integrator/pull/683))
+
+PR de evidencias de QA: [#723](https://github.com/CPH4-Laps/Integrator/pull/723), [#725](https://github.com/CPH4-Laps/Integrator/pull/725).
 
 ## [0.14.1] - 2026-10-13
 
@@ -19,7 +25,7 @@ La herramienta `buscar_correos` del 06 devuelve como mucho 25 correos y recorta 
 - Sin migraciones.
 - Workflow 06 reimportado con `importar-workflow.ps1 -SinReiniciar` (#282, PR #292). Quedó sin publicar por diseño (#721); se publicó con `n8n publish:workflow --id=mhResumenOllama6` y `docker compose restart n8n` (`healthz` 200 a las 15:00:22).
 - Comprobaciones: `diagnostico.ps1` sin fallos (un aviso: sin cuentas); en n8n solo cambia `updatedAt` del 06, publicado con la versión al día; credenciales iguales y logs sin errores.
-- Copia previa: `backups\mailhub-20261013-1459-antes-ventana5.sql` (3 353 466 bytes, sha256 `bbaa7dc8c3655ed1656f1ee13fe9f7035ebe95035b49c89799887d09438e5e66`); copia final `backups\mailhub-20261013-1500-despues-ventana5.sql` (3 421 541 bytes, sha256 `656d8a7878410740418631194544b3a3ba834ad12b9ee66152f31abd36453cae`). Primera ventana con copias cifradas con age (llave pública del usuario, D34/#253) como `.sql.age` junto al `.sql` en claro; desde las 14:56 también están cifradas las 6 copias de las ventanas 2 a 4. Los `.sql` en claro se borrarán cuando el usuario confirme que descifra.
+- Copia previa: `backups\mailhub-20261013-1459-antes-ventana5.sql` (3 353 466 bytes, sha256 `bbaa7dc8c3655ed1656f1ee13fe9f7035ebe95035b49c89799887d09438e5e66`); copia final `backups\mailhub-20261013-1500-despues-ventana5.sql` (3 421 541 bytes, sha256 `656d8a7878410740418631194544b3a3ba834ad12b9ee66152f31abd36453cae`). Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).
 
 ### Issues resueltos
 
@@ -37,7 +43,7 @@ Resumen diario del 06 con un resumen por cuenta (historia #222), texto oculto de
 - Workflow 10 reimportado y publicado a las 14:52 (reinició n8n): BigTIFF hasta `formato_bloqueado` (#687, PR #702). n8n sin servicio unos 25 s y 20 s en los dos reinicios.
 - No se reimportaron 01, 03 y 04 (del usuario) ni el 11 (`workflows/pendientes/`). #292 (tope de 25 en `buscar_correos`) no entra: sigue abierto.
 - Comprobaciones: `diagnostico.ps1` sin fallos (un aviso: sin cuentas); en n8n solo cambia `updatedAt` de 02, 06 y 10, los tres publicados con la versión al día; credenciales iguales y logs sin errores.
-- Copia previa: `backups\mailhub-20261013-1451-antes-ventana4.sql` (3 142 093 bytes, sha256 `d5b6c748a65a9c5b8b42372e466ac3c096c4213575bb1c495d90d5740eea8244`); copia final `backups\mailhub-20261013-1454-despues-ventana4.sql` (3 353 466 bytes, sha256 `cb787adee13d5c9c21af214458c8ace7aa1c8deda9c668221e9eb59b3530a8c5`). Cifradas después con age (13-oct, 14:56; llave pública del usuario, D34/#253) como `.sql.age` junto al `.sql` en claro, que se borrará cuando el usuario confirme que descifra.
+- Copia previa: `backups\mailhub-20261013-1451-antes-ventana4.sql` (3 142 093 bytes, sha256 `d5b6c748a65a9c5b8b42372e466ac3c096c4213575bb1c495d90d5740eea8244`); copia final `backups\mailhub-20261013-1454-despues-ventana4.sql` (3 353 466 bytes, sha256 `cb787adee13d5c9c21af214458c8ace7aa1c8deda9c668221e9eb59b3530a8c5`). Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).
 
 ### Issues resueltos
 
@@ -60,7 +66,7 @@ Reenvíos automáticos desactivados por defecto en la base (D35, historia #659, 
 - Workflow 10 reimportado y publicado hacia las 14:00 con `importar-workflow.ps1`: los TIFF ya no pasan por GraphicsMagick de la imagen de n8n (#661, PR #678). n8n reiniciado (25 s).
 - Publicados al terminar: 02, 03, 05, 06, 08, 09, 10, 13 y 14 (sin cambios salvo el 10).
 - No se reimportaron el 02 (texto oculto de #156, PR #521) ni el 03 (la defensa de #659 ya está en la base; el cambio del 03 lo aplica el usuario a mano cuando quiera): están en el código sin aplicar. El workflow 11 sigue en `workflows/pendientes/` (#77, #78 y #682, PR #693), sin desplegar.
-- Copia previa: `backups\mailhub-20261013-1359-antes-ventana3.sql` (3 031 521 bytes, sha256 `8988282787614b4aa087eabcf13330c48cc2f1fa7630faa04e268361108cda54`); copia final `backups\mailhub-20261013-1401-despues-ventana3.sql` (3 160 872 bytes, sha256 `3e57f9fc5aed07f3aee68541da177da622718179e3d5447b8213bccbe1fd1216`). Cifradas después con age (13-oct, 14:56; llave pública del usuario, D34/#253) como `.sql.age` junto al `.sql` en claro, que se borrará cuando el usuario confirme que descifra.
+- Copia previa: `backups\mailhub-20261013-1359-antes-ventana3.sql` (3 031 521 bytes, sha256 `8988282787614b4aa087eabcf13330c48cc2f1fa7630faa04e268361108cda54`); copia final `backups\mailhub-20261013-1401-despues-ventana3.sql` (3 160 872 bytes, sha256 `3e57f9fc5aed07f3aee68541da177da622718179e3d5447b8213bccbe1fd1216`). Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).
 
 ### Issues resueltos
 
@@ -92,7 +98,7 @@ Corrección del OCR en bucle de glm-ocr (#602), diagnóstico de solo lectura (#6
 - Migración `019-veredicto-antivirus-protegido` aplicada a las 11:03:29.
 - Workflow 06 reimportado y publicado (resumen diario a las 07:00 con `qwen3.5:4b`) y workflow 10 reimportado y publicado con la corrección del OCR, a las 11:04, con `importar-workflow.ps1`.
 - Publicados al terminar: 02, 03, 05, 06, 08, 09, 10, 13 y 14.
-- Copia previa: `backups\mailhub-20261013-1102-antes-ventana2.sql` (documentada con 2 932 284 bytes y sha256 `849d689f…`); copia final `mailhub-20261013-1106-despues-ventana2.sql` (3 211 728 bytes, sha256 `7562439b…`). Cifradas después con age (13-oct, 14:56; llave pública del usuario, D34/#253) como `.sql.age` junto al `.sql` en claro, que se borrará cuando el usuario confirme que descifra.
+- Copia previa: `backups\mailhub-20261013-1102-antes-ventana2.sql` (documentada con 2 932 284 bytes y sha256 `849d689f…`); copia final `mailhub-20261013-1106-despues-ventana2.sql` (3 211 728 bytes, sha256 `7562439b…`). Copias en claro en `backups\` (ignorado por git); el usuario decidió no cifrarlas (#253, cerrada 13-oct).
 
 ### Issues resueltos
 
