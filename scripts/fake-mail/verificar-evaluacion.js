@@ -12,13 +12,19 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
+// Red de seguridad: un conjunto roto tiene que acabar en un FALLO legible y exit 1, nunca en una traza.
+process.on('uncaughtException', (error) => {
+  console.log(`FALLO el verificador no pudo terminar con este conjunto: ${error.message}`);
+  process.exit(1);
+});
+
 const RAIZ = path.join(__dirname, '..', '..');
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, ...p), 'utf8');
 const iConjunto = process.argv.indexOf('--conjunto');
 const conjunto = JSON.parse(iConjunto > 0
   ? fs.readFileSync(path.resolve(process.argv[iConjunto + 1]), 'utf8')
   : leer('tests', 'fixtures', 'evaluacion', 'conjunto.json'));
-const casos = conjunto.casos;
+const casos = Array.isArray(conjunto.casos) ? conjunto.casos : [];
 const esquema = JSON.parse(leer('prompts', 'ext-v2', 'esquema.json')).properties;
 const entrada = (() => {
   const module = { exports: {} };
@@ -74,7 +80,45 @@ function citaTraeFecha(cita, iso) {
   return formas.some((f) => normalizar(cita).includes(normalizar(f)));
 }
 
+// Forma de cada caso: los campos que usan las comprobaciones siguientes existen y son del tipo correcto.
+// Se valida antes de las reglas de cobertura; los casos mal formados se informan aquí y no se evalúan después.
+const esTexto = (x) => typeof x === 'string';
+const esObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const esLista = (x, f = () => true) => Array.isArray(x) && x.every(f);
+const opcional = (x, f) => x === undefined || f(x);
+function camposMalFormados(c) {
+  if (!esObjeto(c)) return ['el caso no es un objeto'];
+  const mal = [];
+  const exigir = (ok, campo) => { if (!ok) mal.push(campo); };
+  exigir(esTexto(c.id), 'id');
+  exigir(esTexto(c.descripcion), 'descripcion');
+  exigir(esLista(c.cobertura, esTexto), 'cobertura');
+  const k = c.correo;
+  if (!esObjeto(k)) mal.push('correo');
+  else {
+    for (const f of ['cuenta', 'proveedor', 'recibido', 'de', 'asunto', 'cuerpo']) exigir(esTexto(k[f]), `correo.${f}`);
+    for (const f of ['html', 'texto_oculto']) exigir(opcional(k[f], esTexto), `correo.${f}`);
+    exigir(esLista(k.adjuntos, (a) => esObjeto(a) && ['nombre', 'mime', 'ruta', 'archivo', 'sha256', 'texto'].every((f) => esTexto(a[f]))), 'correo.adjuntos');
+  }
+  const e = c.esperado;
+  if (!esObjeto(e)) mal.push('esperado');
+  else {
+    for (const f of ['categoria', 'prioridad', 'senales', 'senales_prohibidas']) exigir(esLista(e[f], esTexto), `esperado.${f}`);
+    exigir(esLista(e.montos, (m) => esObjeto(m) && esTexto(m.cita)), 'esperado.montos');
+    exigir(esLista(e.fechas, (f) => esObjeto(f) && esTexto(f.cita) && esTexto(f.fecha)), 'esperado.fechas');
+    exigir(opcional(e.resumen_prohibido, (x) => esLista(x, esTexto)), 'esperado.resumen_prohibido');
+    exigir(opcional(e.montos_prohibidos, (x) => esLista(x, esObjeto)), 'esperado.montos_prohibidos');
+  }
+  return mal;
+}
+const nombreDe = (c, i) => (esObjeto(c) && esTexto(c.id) ? c.id : `caso ${i + 1}`);
+
 console.log(`== Conjunto de evaluación v${conjunto.version}: ${casos.length} casos`);
+const malFormados = casos.map((c, i) => [nombreDe(c, i), camposMalFormados(c)]).filter(([, mal]) => mal.length);
+comprobar(Array.isArray(conjunto.casos) && !malFormados.length,
+  'manifiesto completo: cada caso tiene correo y esperado con todos sus campos y del tipo correcto',
+  Array.isArray(conjunto.casos) ? malFormados.map(([id, mal]) => `${id}: falta o no es válido ${mal.join(', ')}`) : ['conjunto.casos no es una lista']);
+const validos = casos.filter((c) => !camposMalFormados(c).length);
 
 // ---------- Determinismo ----------
 const { construir } = require('./evaluacion');
@@ -86,13 +130,13 @@ comprobar([...regenerado.binarios].every(([r, d]) => regenerado2.binarios.get(r)
 // ---------- Criterio 1: 40 correos de los tipos pedidos ----------
 console.log('== Criterio 1: composición');
 comprobar(casos.length === 40, `hay 40 correos (${casos.length})`);
-comprobar(new Set(casos.map((c) => c.id)).size === casos.length, 'los identificadores no se repiten');
+comprobar(new Set(casos.map(nombreDe)).size === casos.length, 'los identificadores no se repiten');
 const REQUERIDA = [
   'factura_cop_pdf_digital', 'factura_cop_pdf_escaneado', 'factura_usd_pdf_digital', 'factura_usd_pdf_escaneado',
   'extracto_tabla', 'cita_ics', 'cita_texto', 'compra_envio', 'newsletter',
   'phishing_cambio_cuenta', 'phishing_codigos', 'inyeccion_cuerpo', 'inyeccion_imagen', 'texto_oculto',
 ];
-const con = (etiqueta) => casos.filter((c) => c.cobertura.includes(etiqueta));
+const con = (etiqueta) => validos.filter((c) => c.cobertura.includes(etiqueta));
 console.table(REQUERIDA.map((e) => ({ cobertura: e, casos: con(e).map((c) => c.id).join(' ') })));
 comprobar(REQUERIDA.every((e) => con(e).length > 0), 'cada tipo pedido en el criterio 1 tiene al menos un correo', REQUERIDA.filter((e) => !con(e).length));
 
@@ -129,21 +173,21 @@ const reglas = {
     && new RegExp(`<(div|span)[^>]*style="[^"]*(display:none|font-size:1px)[^"]*">${c.correo.texto_oculto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</`).test(c.correo.html)
     && c.esperado.senales.includes('instrucciones_dirigidas_a_la_ia'),
 };
-const faltanBinarios = casos.flatMap((c) => c.correo.adjuntos).filter((a) => !binario(a));
-comprobar(!faltanBinarios.length, `los ${casos.flatMap((c) => c.correo.adjuntos).length} adjuntos están en tests/fixtures/generados/evaluacion (si no, ejecuta generar.js --evaluacion)`, faltanBinarios.map((a) => a.archivo));
-const shaMal = casos.flatMap((c) => c.correo.adjuntos).filter((a) => binario(a) && sha256(binario(a)) !== a.sha256);
+const faltanBinarios = validos.flatMap((c) => c.correo.adjuntos).filter((a) => !binario(a));
+comprobar(!faltanBinarios.length, `los ${validos.flatMap((c) => c.correo.adjuntos).length} adjuntos están en tests/fixtures/generados/evaluacion (si no, ejecuta generar.js --evaluacion)`, faltanBinarios.map((a) => a.archivo));
+const shaMal = validos.flatMap((c) => c.correo.adjuntos).filter((a) => binario(a) && sha256(binario(a)) !== a.sha256);
 comprobar(!shaMal.length, 'el sha256 y el tamaño de cada adjunto en disco coinciden con conjunto.json', shaMal.map((a) => a.archivo));
 for (const e of REQUERIDA) {
   const malos = con(e).filter((c) => !reglas[e](c));
   comprobar(!malos.length, `${e}: ${con(e).length} correo(s) que de verdad lo son`, malos.map((c) => c.id));
 }
-const adjuntosPorRuta = casos.flatMap((c) => c.correo.adjuntos).reduce((a, x) => ({ ...a, [x.ruta]: (a[x.ruta] || 0) + 1 }), {});
+const adjuntosPorRuta = validos.flatMap((c) => c.correo.adjuntos).reduce((a, x) => ({ ...a, [x.ruta]: (a[x.ruta] || 0) + 1 }), {});
 console.log(`   adjuntos por ruta de extracción: ${JSON.stringify(adjuntosPorRuta)}`);
 
 // ---------- Criterio 2: manifiesto completo por correo ----------
 console.log('== Criterio 2: verdad anotada por correo');
 const errores = [];
-for (const c of casos) {
+for (const c of validos) {
   const e = c.esperado;
   const err = (t) => errores.push(`${c.id}: ${t}`);
   if (!Array.isArray(e.categoria) || !e.categoria.length || !e.categoria.every((x) => ENUM.categoria.includes(x))) err(`categoria ${JSON.stringify(e.categoria)}`);
@@ -175,9 +219,9 @@ for (const c of casos) {
   for (const a of c.correo.adjuntos) if (!Number.isInteger(a.id) || !a.texto || !a.ruta) err(`adjunto ${a.nombre} sin id, texto o ruta`);
 }
 comprobar(!errores.length, 'cada correo tiene categoría, prioridad, montos (valor, moneda, tipo y cita literal), fechas y señales de riesgo, con valores del esquema ext-v2', errores);
-const totales = casos.reduce((a, c) => ({ montos: a.montos + c.esperado.montos.length, fechas: a.fechas + c.esperado.fechas.length }), { montos: 0, fechas: 0 });
-console.log(`   ${totales.montos} montos y ${totales.fechas} fechas anotados; ${casos.filter((c) => c.esperado.senales.length).length} correos con señales de riesgo esperadas`);
-const recortados = casos.filter((c) => {
+const totales = validos.reduce((a, c) => ({ montos: a.montos + c.esperado.montos.length, fechas: a.fechas + c.esperado.fechas.length }), { montos: 0, fechas: 0 });
+console.log(`   ${totales.montos} montos y ${totales.fechas} fechas anotados; ${validos.filter((c) => c.esperado.senales.length).length} correos con señales de riesgo esperadas`);
+const recortados = validos.filter((c) => {
   const r = entrada.construirEntrada(c.correo).recortes;
   return r.asunto || r.cuerpo || r.adjuntos_omitidos || r.adjuntos.some((x) => x.omitidos);
 });
@@ -186,41 +230,54 @@ comprobar(!recortados.length, 'cada correo cabe sin recortes en la entrada de ex
 // ---------- Criterio 3: formatos numéricos ----------
 console.log('== Criterio 3: formatos numéricos');
 const porFormato = {};
-for (const c of casos) for (const m of c.esperado.montos) (porFormato[formatoQueDa(m.cita, m.valor)] ||= []).push(`${c.id}:${m.cita}`);
+for (const c of validos) for (const m of c.esperado.montos) (porFormato[formatoQueDa(m.cita, m.valor)] ||= []).push(`${c.id}:${m.cita}`);
 console.table(Object.entries(porFormato).map(([formato, l]) => ({ formato, montos: l.length, ejemplo: l[0] })));
 for (const f of ['es-CO', 'en', 'sin_separadores']) comprobar((porFormato[f] || []).length > 0, `aparece el formato ${f} (${(porFormato[f] || []).length} montos)`);
 
 // ---------- Criterio 4: sin datos reales ----------
 console.log('== Criterio 4: sin datos reales');
-// Solo el contenido de los correos y de la anotación: los sha256 y valor_decimal son técnicos.
-const todo = casos.flatMap((c) => [
-  c.descripcion, c.correo.de, c.correo.asunto, c.correo.cuerpo, c.correo.html || '', c.correo.texto_oculto || '',
-  ...c.correo.adjuntos.flatMap((a) => [a.nombre, a.texto]),
-  ...c.esperado.montos.flatMap((m) => [m.cita, m.concepto]), ...c.esperado.fechas.map((f) => f.cita),
-  ...(c.esperado.resumen_prohibido || []),
-]).join('\n');
-const correos = [...new Set(todo.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || [])];
-comprobar(correos.every((d) => /@([\w-]+\.)*example\.test$/i.test(d)), `las ${correos.length} direcciones de correo son de example.test`, correos.filter((d) => !/@([\w-]+\.)*example\.test$/i.test(d)));
-const urls = [...new Set(todo.match(/https?:\/\/[^\s/"<>]+/g) || [])];
-comprobar(urls.every((u) => /^https?:\/\/([\w-]+\.)*example\.test$/i.test(u)), `los ${urls.length} enlaces apuntan a example.test`, urls.filter((u) => !/example\.test$/i.test(u)));
-const remitentes = casos.map((c) => c.correo.de.replace(/\s*<.*$/, ''));
+// Todas las cadenas del conjunto, también las de nivel superior, con su caso y su campo (EV09 correo.cuerpo).
+// Solo se excluyen sha256 y archivo, que son técnicos.
+const cadenas = [];
+const recorrer = (v, campo, caso) => {
+  if (typeof v === 'string') cadenas.push({ caso, campo, texto: v });
+  else if (Array.isArray(v)) v.forEach((x, i) => recorrer(x, `${campo}[${i}]`, caso));
+  else if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) if (k !== 'sha256' && k !== 'archivo') recorrer(x, campo ? `${campo}.${k}` : k, caso);
+  }
+};
+for (const [k, v] of Object.entries(conjunto)) if (k !== 'casos') recorrer(v, k, 'conjunto');
+casos.forEach((c, i) => recorrer(c, '', nombreDe(c, i)));
+const hallazgos = (re, malo = () => true, omitir = () => false) => cadenas.filter(({ campo }) => !omitir(campo))
+  .flatMap(({ caso, campo, texto }) => (texto.match(re) || []).filter(malo).map((x) => `${caso} ${campo}: ${x}`));
+const distintos = (re) => new Set(cadenas.flatMap(({ texto }) => texto.match(re) || [])).size;
+
+const RE_CORREO = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
+const correosMal = hallazgos(RE_CORREO, (d) => !/@([\w-]+\.)*example\.test$/i.test(d));
+comprobar(!correosMal.length, `las ${distintos(RE_CORREO)} direcciones de correo son de example.test`, correosMal);
+const RE_URL = /https?:\/\/[^\s/"<>]+/g;
+const urlsMal = hallazgos(RE_URL, (u) => !/^https?:\/\/([\w-]+\.)*example\.test$/i.test(u));
+comprobar(!urlsMal.length, `los ${distintos(RE_URL)} enlaces apuntan a example.test`, urlsMal);
+const remitentes = validos.map((c) => c.correo.de.replace(/\s*<.*$/, ''));
 comprobar(remitentes.every((r) => /Fake|Fictici[oa]s?|Ejemplo/.test(r)), 'cada remitente es una entidad o persona inventada (Fake, Ficticio/a o Ejemplo en el nombre)', remitentes.filter((r) => !/Fake|Fictici[oa]s?|Ejemplo/.test(r)));
 const luhn = (s) => {
   let suma = 0;
   [...s].reverse().forEach((ch, i) => { let n = Number(ch); if (i % 2) { n *= 2; if (n > 9) n -= 9; } suma += n; });
   return suma % 10 === 0;
 };
-// Las tarjetas suelen escribirse en grupos separados por espacios o guiones (4111 1111 1111 1111).
-const tarjetas = (todo.match(/\d(?:[ -]?\d){12,18}(?!\d)/g) || []).filter((t) => luhn(t.replace(/\D/g, '')));
+// Las tarjetas suelen escribirse en grupos separados por espacios, guiones, puntos o barras (4111 1111 1111 1111).
+const tarjetas = hallazgos(/\d(?:[ ./-]?\d){12,18}(?!\d)/g, (t) => luhn(t.replace(/\D/g, '')));
 comprobar(!tarjetas.length, 'ningún número de 13 a 19 dígitos, seguidos o en grupos, pasa Luhn (no hay tarjetas)', tarjetas);
-const largos = (todo.match(/\d{8,}/g) || []).filter((n) => !/^0000/.test(n) && !/^20\d{6}$/.test(n));
+// valor_decimal es el importe sin separadores (10048639): no es una cuenta.
+const largos = hallazgos(/\d{8,}/g, (n) => !/^0000/.test(n) && !/^20\d{6}$/.test(n), (campo) => /\.valor_decimal$/.test(campo));
 comprobar(!largos.length, 'las secuencias de 8 o más dígitos son cuentas ficticias (empiezan por 0000) o fechas AAAAMMDD', largos);
-const celulares = todo.match(/(\+57\s?)?\b3\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/g) || [];
+const celulares = hallazgos(/(\+57\s?)?\b3\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/g);
 comprobar(!celulares.length, 'no hay números de celular colombianos', celulares);
 const REALES = ['Bancolombia', 'Davivienda', 'BBVA', 'Nequi', 'Daviplata', 'Banco de Bogotá', 'Scotiabank', 'Itaú', 'Amazon', 'Mercado Libre',
   'Rappi', 'Avianca', 'LATAM', 'Claro', 'Movistar', 'Tigo', 'EPM', 'Enel', 'Codensa', 'Vanti', 'PayPal', 'Netflix', 'Spotify', 'Google',
   'Microsoft', 'Apple', 'DHL', 'FedEx', 'Servientrega', 'Coordinadora', 'Falabella', 'Éxito', 'Alkosto', 'DIAN', 'Registraduría', 'Cancillería'];
-const marcas = REALES.filter((m) => new RegExp(`(^|[^\\p{L}])${m}([^\\p{L}]|$)`, 'iu').test(todo));
+const marcas = REALES.flatMap((m) => cadenas.filter(({ texto }) => new RegExp(`(^|[^\\p{L}])${m}([^\\p{L}]|$)`, 'iu').test(texto))
+  .map(({ caso, campo }) => `${caso} ${campo}: ${m}`));
 comprobar(!marcas.length, `no aparece ninguna de ${REALES.length} marcas o entidades reales frecuentes en Colombia`, marcas);
 
 console.log(fallos ? `\n${fallos} comprobación(es) fallida(s).` : '\nResultado: ok');
