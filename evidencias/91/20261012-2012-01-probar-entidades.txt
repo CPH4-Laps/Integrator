@@ -1,0 +1,89 @@
+Postgres efímero postgres:17-alpine (mailhub-prueba-ent-2c90dfe0, --network none) con sql/init.sql y correos fake
+
+## Migración 013 con scripts/migrate.ps1
+ok    aplica 013-grafo-entidades junto con las anteriores
+ok    segunda ejecución: no reaplica nada
+ok    existen las tablas, las dos vistas materializadas y mail.derive_entities(int)
+ok    sin extensiones nuevas: solo pg_trgm (init.sql) y plpgsql
+
+## Permisos
+ok    mail_reader lee las tablas y vistas nuevas
+ok    mail_reader no tiene INSERT, UPDATE, DELETE ni TRUNCATE en ninguna
+ok    mail_reader no lee la cola interna de cambios
+ok    mail_app no escribe directamente: solo a través de derive_entities
+ok    mail_app ejecuta derive_entities
+ok    ni mail_reader ni PUBLIC ejecutan derive_entities
+ok    mail_reader no puede derivar
+ok    mail_app no inserta entidades a mano
+ok    mail_reader puede normalizar (para buscar por nombre en #92)
+
+## Criterio 2: normalización
+ok    «ACME S.A.S.» y «Acme SAS» dan «acme sas»
+ok    tildes, eñe, comas y espacios: «distribuidora nandu ltda»
+ok    formas de ancho completo (NFKC): «cafe ficticio»
+ok    FE-123 y fe-123 dan fe-123 (el guion se conserva)
+ok    solo signos o NULL dan NULL (no se crea entidad)
+
+## Datos fake
+
+## Criterios 1, 3 y del remitente: primera derivación
+      derive_entities: {"correos":6,"menciones":16,"pendientes":0,"refrescado":true,"refresco_ms":20,"entidades_nuevas":13,"entidades_purgadas":0}
+ok    6 correos derivados (la rejected no cuenta), 0 pendientes y aristas refrescadas
+ok    correo valid: organización, persona, referencia y remitente: organizacion:acme sas/extraccion,persona:ana ficticia/extraccion,referencia:factura:fe-123/extraccion,remitente:facturacion@acme.example.test/cabecera
+ok    correo partial: también deriva: organizacion:acme sas/extraccion,referencia:factura:fe-123/extraccion,remitente:cartera@acme.example.test/cabecera
+ok    «ACME S.A.S.» y «Acme SAS» son una sola entidad con 3 menciones (a, b y e)
+ok      y conserva para mostrar la forma de la primera extracción
+ok    FE-123 y fe-123 (tipo factura) son una sola entidad factura:fe-123 con 2 menciones
+ok    la mención de la referencia guarda su cita (evidence_quote)
+ok    la extracción rejected no genera entidades ni menciones (tampoco el remitente)
+ok    cada mención guarda el extraction_id de la última extracción valid/partial de su correo (también la del remitente)
+ok    el remitente de la cabecera es una entidad remitente con origen = cabecera
+ok    datos mal formados (no texto, vacíos, de más de 120, personas que no es lista, tipo en mayúsculas, valor numérico) se ignoran sin error: organizacion:formato ficticio/extraccion,referencia:pedido:ped-9/extraccion,remitente:raro@formatos.example.test/cabecera
+ok    un remitente que no es una dirección no crea entidad
+
+## Aristas y grados (entity_edges y entity_degree)
+ok    ACME y FE-123 comparten 2 correos: arista de peso 2 en los dos sentidos
+ok    grado de ACME: 3 correos
+ok    las dos vistas tienen índice único (necesario para REFRESH ... CONCURRENTLY)
+
+## Sin cambios: no rehace nada ni refresca
+ok    segunda derivación sin cambios: {"correos":0,"menciones":0,"pendientes":0,"refrescado":false,"refresco_ms":null,"entidades_nuevas":0,"entidades_purgadas":0}
+ok    una rejected más reciente no sustituye a la última valid: no se rederiva
+
+## Criterio de reproceso: la última extracción sustituye las menciones
+ok    antes del reproceso: «Viejo Proveedor Ficticio» suma 5
+ok    rederiva 1 correo y purga la entidad que se queda sin menciones: {"correos":1,"menciones":2,"pendientes":0,"refrescado":true,"refresco_ms":18,"entidades_nuevas":1,"entidades_purgadas":1}
+ok    las menciones del correo son las de la última extracción, todas con su extraction_id
+ok    «Viejo Proveedor Ficticio» ya no existe (sin menciones)
+ok    el total por extraction_id es 2 500 000: el monto viejo (5) no cuenta dos veces
+ok    el remitente no se duplica al rederivar
+
+## Criterio 4: borrar un correo borra sus menciones en cascada; la derivación purga y refresca
+ok    antes: «Borrable Ficticia» tiene 2 aristas (ACME y su remitente)
+ok    tras el DELETE no queda ninguna mención ni derivación del correo (ON DELETE CASCADE)
+ok      y el borrado deja constancia del cambio para el siguiente refresco
+ok    la siguiente derivación purga «Borrable Ficticia» y su remitente y refresca: {"correos":0,"menciones":0,"pendientes":0,"refrescado":true,"refresco_ms":27,"entidades_nuevas":0,"entidades_purgadas":2}
+ok    no quedan nombres del correo borrado
+ok    grado de ACME baja a 2 y ninguna arista apunta a una entidad borrada
+ok    la cola de cambios queda vacía
+
+## Lotes: p_limit y pendientes
+ok    derive_entities(2): 2 correos y 3 pendientes: {"correos":2,"menciones":4,"pendientes":3,"refrescado":true,"refresco_ms":21,"entidades_nuevas":4,"entidades_purgadas":0}
+ok    p_limit 0 se ajusta a 1
+ok    p_limit enorme se acota (5000) y termina los pendientes
+ok    «Lote Ficticio 0» aparece en 3 correos
+
+## Copia y restauración (scripts/backup.ps1 y restore.ps1) con las vistas materializadas
+ok    backup.ps1 guarda la copia
+ok    después de la copia se borra un correo y se rederiva: el grafo cambia
+ok    restore.ps1 restaura
+ok    entidades, menciones, aristas y grados vuelven a ser idénticos (md5 7aad6c0b1bda...)
+ok    mail_reader sigue leyendo las aristas restauradas
+ok    tras restaurar, derive_entities sigue derivando y refrescando (dueño y permisos intactos): {"correos":1,"menciones":3,"pendientes":0,"refrescado":true,"refresco_ms":24,"entidades_nuevas":1,"entidades_purgadas":0}
+
+## Regresión
+ok    mail.v_montos no cambia (sigue dando la última extracción)
+ok    search_emails (mail_reader) sigue funcionando
+ok    sin contenedor ni volúmenes de la prueba (1 volumen anónimo borrado)
+
+Resultado: ok

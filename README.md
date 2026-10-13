@@ -407,6 +407,20 @@ Solo hay un Ollama: el del stack real `mailhub`, con la única GPU de la máquin
 
 Las pruebas que no evalúan el modelo usarán un doble de Ollama, que llega con las pruebas de `tests/ia` (#405).
 
+## Grafo de entidades (Fase 5, opcional)
+
+Va en el mismo Postgres, sin extensiones ni servicios nuevos ([ADR 001](docs/adr/001-grafo-entidades-en-postgres.md)). La migración 013 (#91) añade:
+
+- **`mail.entities`.** Organizaciones, personas, referencias y remitentes. Cada una tiene un `tipo` y una `clave` normalizada con `mail.normalizar_entidad()`: «ACME S.A.S.» y «Acme SAS» dan `acme sas`, y en las referencias la clave es `tipo:valor` (`factura:fe-123`).
+- **`mail.entity_mentions`.** Una mención por entidad y correo, con el `extraction_id` de la extracción de la que sale, el origen (`extraccion` o `cabecera`, para el remitente) y la cita de las referencias.
+- **`mail.entity_edges` y `mail.entity_degree`.** Vistas materializadas con las aristas por co-mención en un mismo correo y el número de correos de cada entidad.
+
+`SELECT mail.derive_entities(200);` (rol `mail_app`) deriva un lote. Toma hasta 200 correos cuya última extracción `valid` o `partial` aún no se ha derivado y sustituye sus menciones. Después borra las entidades que se quedan sin menciones y, si las menciones cambiaron, refresca las dos vistas con `REFRESH ... CONCURRENTLY`. Las menciones también cambian al borrar un correo, porque se van en cascada.
+
+Las extracciones `rejected` no generan entidades. Devuelve los contadores del lote y los `pendientes`. `mail_reader` solo tiene `SELECT` sobre las tablas y vistas nuevas.
+
+La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entidades distintas. Prueba: `node tests/sql/probar-entidades.js`, en un Postgres efímero.
+
 ## Operación
 
 | Tarea | Cómo |

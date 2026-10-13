@@ -930,7 +930,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 
 ### Fase 5 (opcional) — Grafo de entidades
 
-- [ ] En Postgres: tablas `entities` y `entity_mentions` derivadas de `mail.extractions`, aristas por co-mención y CTE recursivas de hasta 3 saltos. Sin Apache AGE ni Neo4j ([ADR 001](adr/001-grafo-entidades-en-postgres.md), spike #90).
+- [ ] En Postgres: tablas `entities` y `entity_mentions` derivadas de `mail.extractions`, aristas por co-mención y CTE recursivas de hasta 3 saltos. Sin Apache AGE ni Neo4j ([ADR 001](adr/001-grafo-entidades-en-postgres.md), spike #90). Modelo y derivación en `sql/migrations/013-grafo-entidades.sql` (#91): `mail.derive_entities(p_limit)` deriva por lotes y refresca `entity_edges` y `entity_degree` al final de cada lote que cambie menciones.
 - [ ] Consultas tipo «todas las facturas de la empresa X y sus montos por mes» respondidas desde el grafo o la vista.
 
 ---

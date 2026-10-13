@@ -117,8 +117,11 @@ function main() {
   console.log('\n## Criterio 1: la migración se aplica con scripts/migrate.ps1');
   const sin002 = path.join(TMP, 'sin-002');
   fs.mkdirSync(sin002);
-  for (const f of fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((x) => x.endsWith('.sql') && !x.startsWith('002-'))) {
-    fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', f), path.join(sin002, f));
+  // Las migraciones que usan mail.extractions (013 en adelante) no pueden existir sin la 002: quedan pendientes con ella.
+  const dependientes = [];
+  for (const f of fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((x) => x.endsWith('.sql') && !x.startsWith('002-')).sort()) {
+    if (/mail\.extractions\b/.test(fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', f), 'utf8'))) dependientes.push(f.slice(0, -4));
+    else fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', f), path.join(sin002, f));
   }
   let r = migrate('-MigrationsDir', sin002);
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && /Aplicada 004-antivirus-reenvios/.test(r.out),
@@ -127,8 +130,9 @@ function main() {
   ok(r.status === 0 && /pendiente\s+002-extracciones/.test(r.out) && /aplicada\s+004-antivirus-reenvios/.test(r.out),
     '-List muestra 002-extracciones pendiente aunque 004 ya esté aplicada', r.out);
   r = migrate();
-  ok(r.status === 0 && /Migraciones pendientes: 002-extracciones\r?\n/.test(r.out) && /Aplicada 002-extracciones/.test(r.out),
-    'aplica solo 002-extracciones', r.out);
+  const pendientes = ['002-extracciones', ...dependientes].join(', ');
+  ok(r.status === 0 && new RegExp(`Migraciones pendientes: ${pendientes}\\r?\\n`).test(r.out) && /Aplicada 002-extracciones/.test(r.out),
+    `aplica 002-extracciones y las que dependen de ella (${pendientes})`, r.out);
   r = migrate();
   ok(r.status === 0 && r.out.includes(`ninguna pendiente (${MIGRACIONES.length} aplicadas)`), 'segunda ejecución: no reaplica nada', r.out);
   ok(valor(`SELECT concat_ws(', ', to_regclass('mail.extractions'), to_regclass('mail.v_montos'), to_regprocedure('mail.apply_ai_result(jsonb)'));`)
