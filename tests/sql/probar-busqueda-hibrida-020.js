@@ -199,8 +199,8 @@ const pasos = {
   async datos() {
     log('\n## Datos fake: 1500 correos de relleno x 4 trozos, cuenta secundaria de 3000 trozos, referencia FAC-2026-0042 y otro modelo');
     const t = Date.now();
-    await valor(`INSERT INTO mail.accounts (provider, address) VALUES ('gmail', 'principal@example.test'),
-  ('outlook', 'secundaria@example.test'), ('gmail', 'evaluacion@example.test');
+    await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'principal@example.test', 'personal'),
+  ('outlook', 'secundaria@example.test', 'personal'), ('gmail', 'evaluacion@example.test', 'personal');
 CREATE SCHEMA prueba; GRANT USAGE ON SCHEMA prueba TO PUBLIC;
 -- Vector del tema t (0..9) con ruido determinista s: el tema pesa lo mismo que el ruido, así que dentro de un tema hay
 -- vecinos más y menos parecidos, y entre temas la similitud es casi 0. Con ruido 0, la consulta «pura» del tema.
