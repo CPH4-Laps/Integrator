@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// QA del PR #693 (#682): casos límite de la lectura de montos de prompts/ext-v2/validacion.js, ahora frente a antes
+// (origin/develop). Solo datos fake, sin Docker ni modelo.
+//   node qa-casos-limite-682.js <raiz-del-worktree> [referencia]
+'use strict';
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const RAIZ = path.resolve(process.argv[2] || '.');
+const REF = process.argv[3] || 'origin/develop';
+const cargar = (src) => { const module = { exports: {} }; new Function('module', src)(module); return module.exports; };
+const ahora = require(path.join(RAIZ, 'prompts', 'ext-v2', 'validacion.js'));
+const antes = cargar(execFileSync('git', ['show', `${REF}:prompts/ext-v2/validacion.js`], { cwd: RAIZ, encoding: 'utf8' }));
+
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos += 1; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${d !== undefined ? `: ${d}` : ''}`); };
+const lee = (v, cita) => v.cifras(v.normalizar(cita)).sort((a, b) => a - b);
+const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+console.log(`# QA #682 / PR #693: lectura de montos. Referencia «antes»: ${REF}`);
+console.log('\n## 1. cifras(): lectura de cada formato (antes -> ahora)');
+const formatos = [
+  ['$ 98.450', [98450], 'es-CO, un separador seguido de 3 cifras = miles'],
+  ['$98.450', [98450], 'es-CO sin espacio tras $'],
+  ['COP 98.450,00', [98450], 'es-CO con decimales'],
+  ['$ 1.234.567,89', [1234567.89], 'es-CO completo'],
+  ['1.000.000', [1000000], 'es-CO millones sin decimales'],
+  ['98,450.00', [98450], 'en con decimales'],
+  ['USD 1,234,567.89', [1234567.89], 'en completo'],
+  ['1,500 USD', [1500], 'en, un separador seguido de 3 cifras = miles'],
+  ['98,45', [98.45], 'decimal con coma'],
+  ['98.45', [98.45], 'decimal con punto'],
+  ['0,50', [0.5], 'menor que 1'],
+  ['1234,56', [1234.56], 'decimal sin separador de miles (es-CO)'],
+  ['1234.56', [1234.56], 'decimal sin separador de miles (en)'],
+  ['98450', [98450], 'sin separador'],
+  ['1.234', [1234], 'ambiguo sin moneda: miles (regla del issue)'],
+  ['1,234', [1234], 'ambiguo sin moneda (en): miles'],
+  ['98\u00A0450', [98, 450, 98450], 'NBSP como separador de miles; trozos sueltos ya existían antes'],
+  ['$\u00A098.450', [98450], 'NBSP entre $ y cifra'],
+  ['1\u202F234\u202F567,89', [1, 234, 567.89, 1234567.89], 'NNBSP (U+202F); trozos sueltos ya existían antes'],
+  ['1 234 567,89', [1, 234, 567.89, 1234567.89], 'espacio de miles; trozos sueltos ya existían antes'],
+  ['1\'234.567', [1234567], 'apóstrofo de millones'],
+  ['\uFF19\uFF18.\uFF14\uFF15\uFF10', [98450], 'dígitos de ancho completo (NFKC)'],
+  ['-98.450', [98450], 'negativo con guion (el signo se compara en valor absoluto)'],
+  ['\u221298.450', [98450], 'negativo con signo menos U+2212'],
+  ['(98.450)', [98450], 'negativo contable entre paréntesis'],
+  ['10.000.00', [], 'mal formado: sin lectura'],
+  ['1.2345', [], 'mal formado: sin lectura'],
+  ['USD 0.125', [], '3 decimales: sin lectura (riesgo documentado en el PR)'],
+  ['0.450', [], 'primer grupo 0 con 3 cifras: sin lectura'],
+  ['1.234,567.89', [], 'separadores mezclados: sin lectura'],
+];
+for (const [cita, esperado, nota] of formatos) {
+  const a = lee(antes, cita); const h = lee(ahora, cita);
+  ok(igual(h, [...esperado].sort((x, y) => x - y)), `${JSON.stringify(cita)} (${nota})`, `antes ${JSON.stringify(a)} -> ahora ${JSON.stringify(h)}`);
+}
+
+console.log('\n## 2. validarExtraccion(): el monto se acepta o se descarta según su cita');
+const base = { categoria: 'factura', prioridad: 'media', requiere_accion: false, senales_riesgo: [], resumen: 'x', montos: [], fechas: [],
+  compromisos: [], entidades: { organizaciones: [], personas: [], referencias: [] }, confianza: 0.9 };
+const cuerpo = 'Factura FE-9001 de Servicios Ficticios SAS (cliente@example.test)\nValor a pagar: $ 98.450\nSaldo: $ 1.234.567,89\n'
+  + 'Total due: 98,450.00 USD\nCargo: 98,45 EUR\nNeto: 98450 COP\nNota credito: -98.450 COP\nRef 10.000.00';
+const ctx = { recibido: '2026-10-13T10:00:00Z', asunto: 'Factura FE-9001', cuerpo, adjuntos: [] };
+const correr = (v, valor, moneda, cita) => v.validarExtraccion({ ...base, montos: [{ evidence_quote: cita, origen_tipo: 'cuerpo',
+  origen_adjunto_id: null, valor, moneda, tipo: 'total', concepto: 'x' }] }, ctx);
+const reglas = (r) => r.errores.map((e) => e.regla);
+const casos = [
+  [98450, 'COP', 'Valor a pagar: $ 98.450', true],
+  [98.45, 'COP', 'Valor a pagar: $ 98.450', false, 'monto_sin_cifra'],
+  [1234567.89, 'COP', 'Saldo: $ 1.234.567,89', true],
+  [1234.56789, 'COP', 'Saldo: $ 1.234.567,89', false, 'monto_sin_cifra'],
+  [98450, 'USD', 'Total due: 98,450.00 USD', true],
+  [98.45, 'USD', 'Total due: 98,450.00 USD', false, 'monto_sin_cifra'],
+  [98.45, 'EUR', 'Cargo: 98,45 EUR', true],
+  [9845, 'EUR', 'Cargo: 98,45 EUR', false, 'monto_sin_cifra'],
+  [98450, 'COP', 'Neto: 98450 COP', true],
+  [-98450, 'COP', 'Nota credito: -98.450 COP', true],
+  [-98.45, 'COP', 'Nota credito: -98.450 COP', false, 'monto_sin_cifra'],
+  [10000, 'COP', 'Ref 10.000.00', false, 'monto_sin_cifra'],
+  [98450, 'COP', 'Valor a pagar: $ 99.450', false, 'cita_no_literal'],
+  [98450, 'COP', 'Total a pagar: $ 98.450', false, 'cita_no_literal'],
+  ['98450', 'COP', 'Valor a pagar: $ 98.450', false, 'monto_sin_cifra'],
+];
+for (const [valor, moneda, cita, pasa, regla] of casos) {
+  const ra = correr(antes, valor, moneda, cita); const rh = correr(ahora, valor, moneda, cita);
+  const aceptado = rh.data.montos.length === 1;
+  ok(aceptado === pasa && (pasa || reglas(rh)[0] === regla), `valor ${JSON.stringify(valor)} con «${cita}» -> ${pasa ? 'aceptado' : regla}`,
+    `antes ${ra.estado} ${JSON.stringify(reglas(ra))}; ahora ${rh.estado} ${JSON.stringify(reglas(rh))}`);
+}
+
+console.log('\n## 3. Regresión: cifras bien escritas que antes daban su valor correcto lo siguen dando');
+const gen = [];
+for (const n of [0.5, 7, 45, 450, 1500, 98450, 245300, 1234567, 1234567.89, 98.45, 12.5, 1000000, 999999.99]) {
+  const [e, d] = n.toFixed(2).split('.');
+  const miles = (s) => e.replace(/\B(?=(\d{3})+(?!\d))/g, s);
+  const dec = d === '00' ? null : d.replace(/0$/, '') === d ? d : d;
+  for (const [m, sep] of [['.', ','], [',', '.'], [' ', ','], [' ', '.'], ['', ','], ['', '.']]) {
+    gen.push([`${miles(m)}${dec ? `${sep}${dec}` : ''}`, n]);
+    gen.push([`${miles(m)}${sep}${d}`, n]);
+  }
+}
+let perdidos = 0; let comprobados = 0;
+for (const [cita, n] of gen) {
+  const a = lee(antes, cita); const h = lee(ahora, cita);
+  if (!a.some((x) => Math.abs(x - n) < 0.005)) continue;
+  comprobados += 1;
+  if (!h.some((x) => Math.abs(x - n) < 0.005)) { perdidos += 1; console.log(`  perdido: ${JSON.stringify(cita)} -> ${n}`); }
+}
+ok(perdidos === 0, `${comprobados} cifras bien escritas (es-CO, en, espacio y sin miles; con y sin decimales) que antes daban su valor`, `${perdidos} perdidas`);
+
+console.log('\n## 4. Límite: cita de 20.000 caracteres');
+const larga = `${'Detalle fake del servicio 12,50 USD. '.repeat(600)}Total: $ 98.450`.slice(-20000);
+const t0 = process.hrtime.bigint();
+const lc = ahora.cifras(ahora.normalizar(larga));
+const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+ok(larga.length === 20000 && lc.includes(98450) && !lc.includes(98.45) && ms < 500, `20.000 caracteres: 98450 sí, 98.45 no, ${ms.toFixed(1)} ms`);
+
+console.log(`\nResultado: ${fallos ? `${fallos} FALLO(S)` : 'ok'}`);
+process.exitCode = fallos ? 1 : 0;
