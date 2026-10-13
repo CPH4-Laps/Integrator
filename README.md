@@ -379,8 +379,6 @@ try {
 | **Parar sin borrar nada** | `node tests/lib/entorno-compartido.js parar` (equivale a `docker compose -p mailhub-pruebas stop`; avisa si hay n8n de prueba en marcha). Solo toca el proyecto `mailhub-pruebas`: el stack real (`mailhub`) sigue igual. Las bases y las firmas se conservan para la próxima vez |
 | Borrar restos de pruebas muertas | `node tests/lib/entorno-compartido.js limpiar` |
 | Probar la infraestructura | `.\scripts\turno-prueba.ps1 -- node tests/lib/probar-entorno-compartido.js` (turnos, huérfanos, arranque concurrente, bases aisladas, recuperación y n8n por prueba; las partes que paran servicios solo se ejecutan si nadie más usa el entorno) |
-| Probar los turnos extra | `node tests/lib/probar-turnos-extra.js` (carpetas de turnos temporales y memoria simulada; no ocupa turno) |
-| Medir si cabe un cuarto turno | `node tests/lib/medir-capacidad-turnos.js [--minutos 20] [--intervalo 15] [--margen-gib 1]` (solo lectura) |
 | Medir con `probar-10` | `.\scripts\turno-prueba.ps1 -- node tests/lib/medir-entorno-compartido.js [--modo efimero\|compartido\|ambos]` |
 
 No uses `docker compose down -v`, `docker volume rm` ni `docker system prune` para «limpiar»: no hace falta, y con el nombre equivocado borrarías los volúmenes del stack real (`mailhub_*`).
