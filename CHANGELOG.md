@@ -8,30 +8,34 @@ Cada versión indica la ventana de despliegue, lo aplicado en el stack (migracio
 
 ## [Sin publicar]
 
-Lo fusionado en `develop` después de `v0.12.0` y aún no desplegado en el stack real.
+Lo fusionado en `develop` después de `v0.13.0` y aún no desplegado en el stack real. Nada todavía.
 
-### Añadido
+## [0.13.0] - 2026-10-13
 
-- Workflow 11 de extracción estructurada con JSON Schema e IA local, en `workflows/pendientes/` (sin importar). [#77](https://github.com/CPH4-Laps/Integrator/issues/77), PR [#393](https://github.com/CPH4-Laps/Integrator/pull/393).
-- Validación determinista de la extracción: evidencia, montos y fechas. [#78](https://github.com/CPH4-Laps/Integrator/issues/78), PR [#434](https://github.com/CPH4-Laps/Integrator/pull/434).
-- Evaluación del OCR y la visión con escaneos y fotos fake degradados (10b y 10c). [#555](https://github.com/CPH4-Laps/Integrator/issues/555), PR [#607](https://github.com/CPH4-Laps/Integrator/pull/607).
-- Versionado: `CHANGELOG.md`, `VERSION` y la versión en la cabecera de `scripts/diagnostico.ps1` ([#665](https://github.com/CPH4-Laps/Integrator/issues/665), PR [#667](https://github.com/CPH4-Laps/Integrator/pull/667)), y criterio de una versión por despliegue con las etiquetas v0.1.0 a v0.12.0 reconstruidas ([#694](https://github.com/CPH4-Laps/Integrator/issues/694)).
+Reenvíos automáticos desactivados por defecto en la base (D35, historia #659, migración 023) y workflow 10 sin GraphicsMagick para los TIFF (#661). MENOR porque entra una historia. Despliegue en el stack real: 13-oct-2026, 13:59–14:01 (ventana 3), MENOR; commit `9ac7d08`.
 
-### Cambiado
+### Desplegado
 
-- Fase B del entorno de pruebas compartido: suites de `sql`, `n8n` y fixtures (#396). PR [#495](https://github.com/CPH4-Laps/Integrator/pull/495).
-- Cuarto turno de pruebas solo con memoria libre y medición de capacidad. [#587](https://github.com/CPH4-Laps/Integrator/issues/587), PR [#597](https://github.com/CPH4-Laps/Integrator/pull/597).
-- `probar-10c-vision` en el entorno de pruebas compartido. [#610](https://github.com/CPH4-Laps/Integrator/issues/610), PR [#618](https://github.com/CPH4-Laps/Integrator/pull/618).
-- Evidencias de QA: PR [#671](https://github.com/CPH4-Laps/Integrator/pull/671), [#681](https://github.com/CPH4-Laps/Integrator/pull/681), [#689](https://github.com/CPH4-Laps/Integrator/pull/689), [#690](https://github.com/CPH4-Laps/Integrator/pull/690) y [#692](https://github.com/CPH4-Laps/Integrator/pull/692).
+- Migración `023-reenvios-desactivados` aplicada hacia las 14:00 (#659, PR #688, merge `3c41802`); `scripts\reenvios.ps1` informa reenvíos desactivados (D35).
+- Workflow 10 reimportado y publicado hacia las 14:00 con `importar-workflow.ps1`: los TIFF ya no pasan por GraphicsMagick de la imagen de n8n (#661, PR #678). n8n reiniciado (25 s).
+- Publicados al terminar: 02, 03, 05, 06, 08, 09, 10, 13 y 14 (sin cambios salvo el 10).
+- No se reimportaron el 02 (texto oculto de #156, PR #521) ni el 03 (la defensa de #659 ya está en la base; el cambio del 03 lo aplica el usuario a mano cuando quiera): están en el código sin aplicar. El workflow 11 sigue en `workflows/pendientes/` (#77, #78 y #682, PR #693), sin desplegar.
+- Copia previa: `backups\mailhub-20261013-1359-antes-ventana3.sql` (3 031 521 bytes, sha256 `8988282787614b4aa087eabcf13330c48cc2f1fa7630faa04e268361108cda54`); copia final `backups\mailhub-20261013-1401-despues-ventana3.sql` (3 160 872 bytes, sha256 `3e57f9fc5aed07f3aee68541da177da622718179e3d5447b8213bccbe1fd1216`). Copias en claro: el cifrado con age está pendiente (#253).
 
-### Corregido
+### Issues resueltos
 
-- `turnos.js` ya no reclama a los 45 min el turno de una prueba larga cuyo proceso sigue vivo. [#588](https://github.com/CPH4-Laps/Integrator/issues/588), PR [#640](https://github.com/CPH4-Laps/Integrator/pull/640).
-
-### Seguridad
-
-- Workflow 10: los TIFF ya no pasan por GraphicsMagick de la imagen de n8n, cuya libtiff es vulnerable y alcanzable con un adjunto. [#661](https://github.com/CPH4-Laps/Integrator/issues/661), PR [#678](https://github.com/CPH4-Laps/Integrator/pull/678).
-- Texto oculto (`display:none`) del cuerpo tratado como no confiable en la extracción; cambia el workflow 02. [#156](https://github.com/CPH4-Laps/Integrator/issues/156), PR [#521](https://github.com/CPH4-Laps/Integrator/pull/521).
+- [#77](https://github.com/CPH4-Laps/Integrator/issues/77) Workflow 11 de extracción estructurada con JSON Schema (IA local) (PR [#393](https://github.com/CPH4-Laps/Integrator/pull/393))
+- [#78](https://github.com/CPH4-Laps/Integrator/issues/78) Validación determinista de la extracción (evidencia, montos, fechas) (PR [#434](https://github.com/CPH4-Laps/Integrator/pull/434))
+- [#659](https://github.com/CPH4-Laps/Integrator/issues/659) mailhub nunca reenvía por sí solo: reenvíos desactivados por defecto y solo el usuario los activa (PR [#688](https://github.com/CPH4-Laps/Integrator/pull/688))
+- [#588](https://github.com/CPH4-Laps/Integrator/issues/588) turnos.js reclama a los 45 min el turno de una prueba larga cuyo proceso sigue vivo (mas n8n que turnos) (PR [#640](https://github.com/CPH4-Laps/Integrator/pull/640))
+- [#661](https://github.com/CPH4-Laps/Integrator/issues/661) imagen de n8n 2.42.6 con libtiff vulnerable alcanzable por adjuntos (workflow 10, GraphicsMagick) (PR [#678](https://github.com/CPH4-Laps/Integrator/pull/678))
+- [#682](https://github.com/CPH4-Laps/Integrator/issues/682) La validacion de ext-v2 acepta 98.45 para la cita $ 98.450 (monto 1000 veces menor) (PR [#693](https://github.com/CPH4-Laps/Integrator/pull/693))
+- [#156](https://github.com/CPH4-Laps/Integrator/issues/156) texto oculto (display:none) llega a body_text: tratarlo como no confiable en la extracción (PR [#521](https://github.com/CPH4-Laps/Integrator/pull/521))
+- [#555](https://github.com/CPH4-Laps/Integrator/issues/555) evaluación del OCR y la visión con escaneos y fotos fake degradados (10b/10c) (PR [#607](https://github.com/CPH4-Laps/Integrator/pull/607))
+- [#587](https://github.com/CPH4-Laps/Integrator/issues/587) chore(pruebas): cuarto turno de pruebas solo con memoria libre, y medicion de capacidad (PR [#597](https://github.com/CPH4-Laps/Integrator/pull/597))
+- [#610](https://github.com/CPH4-Laps/Integrator/issues/610) probar-10c-vision en el entorno de pruebas compartido (PR [#618](https://github.com/CPH4-Laps/Integrator/pull/618))
+- [#665](https://github.com/CPH4-Laps/Integrator/issues/665) versionado SemVer con etiquetas, releases, CHANGELOG y VERSION (PR [#667](https://github.com/CPH4-Laps/Integrator/pull/667))
+- [#694](https://github.com/CPH4-Laps/Integrator/issues/694) Versionado por despliegue en el stack real: CHANGELOG, VERSION y flujo de ramas (PR [#695](https://github.com/CPH4-Laps/Integrator/pull/695))
 
 ## [0.12.0] - 2026-10-13
 
@@ -302,7 +306,8 @@ Instalación inicial de mailhub en el stack real: docker-compose con Postgres 17
 - En la misma instalación entraron, desde sus ramas de trabajo y antes de fusionarse en develop, el volumen `mail_files` (#31) y el workflow 92 Cargar correos fake (#8).
 - Copia previa: No aplica: instalación nueva sobre volúmenes vacíos.
 
-[Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...HEAD
+[Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.9.1...v0.10.0
