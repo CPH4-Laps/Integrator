@@ -1,0 +1,51 @@
+# Prueba del workflow 12, la migracion 014 y la fase 12 de 13 (#85), entorno compartido; 12 y la 014 de respaldo/85-dc9afe4; solo raros, invalido
+ok    bootstrap.ps1 publica mhEmbeddings0012 (13 lo llama como subworkflow): 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14', 'mhEmbeddings0012'
+ok    12 llama a http://ollama:11434 en un solo sitio (nodo Config); la prueba lo cambia por http://mailhub-pruebas-puente12-46b4a108:11434: 1 veces
+
+## Base de prueba en el Postgres compartido (pgvector) con init.sql y todas las migraciones
+      base t_probar_12_b0a03e1f creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 19 migraciones en 4.8 s
+ok    t_probar_12_b0a03e1f en mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7) en 4.9 s; sin Postgres propio
+ok    la 014 de respaldo/85-dc9afe4 sustituye a la de la rama
+
+## Migraciones de la rama en orden
+ok    aplica 003 y despues 014: 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 014-embeddings-pendientes, 015-consultas-entidad, 016-ocr-glm, 017-vision-qwen, 018-rol-ia-y-borradores-m365, 021-bloqueo-inline-sin-obtener
+ok    mail.embedding_pending: STABLE, sin SECURITY DEFINER, EXECUTE solo para mail_app: {"volatil":"s","definer":false,"app":true,"lector":false,"publico":false}
+ok    mail_reader no puede listar lo pendiente: ERROR:  permission denied for function embedding_pending
+FALLO mail.save_chunks (VOLATILE, sin SECURITY DEFINER, EXECUTE solo para mail_app) y mail.embedding_skips (mail_app lee, inserta y actualiza; mail_reader nada): {"hay":false,"funcion":false,"tabla":false}
+
+## n8n de prueba (con turno): credenciales de la base, 12 y 13 del repo, 09 y 10 de relleno, puente /api/embed
+ok    puente /api/embed mailhub-pruebas-puente12-46b4a108 en mailhub-pruebas-net (modo falso, sin modelo ni GPU)
+      n8n de prueba mailhub-pruebas-n8n-5603ae90 listo en 55.2 s, respondio en 13.8 s (slot-3.txt)
+ok    n8n mailhub-pruebas-n8n-5603ae90 (slot-3.txt) en 55.8 s: 12 (con la URL del puente) y 13 del repo; 12 publicado como en bootstrap.ps1; 09 y 10 de relleno publicados
+
+## Emojis en los cortes (#503) y textos solo con invisibles (#504)
+FALLO cuerpo «a» + 1500 emojis sin espacios y asunto «a» + 250 emojis: 0 trozos guardados, sin mitades sueltas ni U+FFFD, nada pendiente: {"f12":{"error":"Workflow is not active and cannot be executed.","motivo":"sin_avance","rondas":1,"pedidos":500,"pendientes":1,"pendientes_al_empezar":1},"trozos":0}
+ok    el asunto se queda en 200 puntos de código: la «a» y 199 emojis enteros: asunto de 0 puntos de código
+FALLO el n8n de prueba tiene Intl.Segmenter: Trocear corta por grafemas: undefined
+FALLO banderas, tonos de piel y teclas sin espacios: 6 trozos sin ningún grafema partido; el asunto se queda en las 199 «x» (la bandera no cabe entera en 200 y no se parte): {"rotos":["🇨","🇴🇨","🇴🇨"],"asunto":199}
+ok    mail.embedding_pending: ni el cuerpo ni el adjunto solo con invisibles quedan pendientes; con snippet visible, cuenta el snippet: [{"source":"body","email_id":4,"attachment_id":null}]
+ok    el lote guarda el snippet y no queda nada pendiente (13 termina con sin_trabajo): {"s":{"modelo":"qwen3-embedding:0.6b","fuentes_leidas":1,"fuentes":1,"incompletas":0,"fuera_del_lote":0,"recortadas":0,"trozos":1,"reutilizados":0,"calculados":1,"llamadas":1,"errores":[],"guardados":1,"borrados":0},"f12":{"motivo":"sin_trabajo","rondas":1,"pedidos":500,"pendientes":0,"pendientes_al_empezar":1}}
+ok    mail.has_visible_text: texto, espacios, invisibles, NULL, espacio duro + letra, separadores: true,false,false,,true,false
+FALLO con una mail.has_visible_text que no coincide con la limpieza, las 3 fuentes vacías tras limpiar se marcan («sin texto visible tras la limpieza»), no quedan pendientes y 13 termina con sin_trabajo: {"antes":["attachment:3","body:3","body:5"],"s":{"modelo":"qwen3-embedding:0.6b","fuentes_leidas":3,"fuentes":0,"incompletas":0,"fuera_del_lote":0,"recortadas":0,"trozos":0,"reutilizados":0,"calculados":0,"llamadas":0,"errores":[],"guardados":0,"borrados":0},"f12":{"motivo":"sin_avance","rondas":1,"pedidos":500,"pendientes":3,"pendientes_al_empezar":3},"marcas":[]}
+
+## Un trozo que Postgres rechaza no bloquea la fase (#503): la fuente se marca y el lote sigue
+FALLO el lote guarda los dos correos buenos aunque el más reciente (el primero del lote) falle al guardarse: {"error":null,"s":{"modelo":"qwen3-embedding:0.6b","fuentes_leidas":3,"fuentes":3,"incompletas":0,"fuera_del_lote":0,"recortadas":0,"trozos":3,"reutilizados":0,"calculados":3,"llamadas":1,"errores":["guardar: [object Object]"],"guardados":0,"borrados":0,"error":"guardar: [object Object]"}}
+FALLO el malo queda marcado en mail.embedding_skips con el modelo y el error de Postgres: []
+FALLO nada queda pendiente y 13 termina la fase con sin_trabajo (antes: sin_avance en cada lote): {"error":"guardar: [object Object]","motivo":"sin_avance","rondas":1,"pedidos":500,"pendientes":3,"pendientes_al_empezar":3}
+FALLO el lote siguiente no vuelve a llamar a 12 por el correo marcado: {"error":"guardar: [object Object]","motivo":"sin_avance","rondas":1,"pedidos":500,"pendientes":3,"pendientes_al_empezar":3}
+FALLO una extracción que la base rechaza también se marca: {"s":{"modelo":"qwen3-embedding:0.6b","fuentes_leidas":4,"fuentes":4,"incompletas":0,"fuera_del_lote":0,"recortadas":0,"trozos":4,"reutilizados":0,"calculados":4,"llamadas":1,"errores":["guardar: [object Object]"],"guardados":0,"borrados":0,"error":"guardar: [object Object]"},"m":[]}
+FALLO una extracción nueva, posterior a la marca, vuelve a estar pendiente y se guarda: {"p":[{"source":"body","email_id":6,"attachment_id":null},{"source":"extraction","email_id":6,"attachment_id":null},{"source":"body","email_id":7,"attachment_id":null},{"source":"body","email_id":8,"attachment_id":null}],"s":{"modelo":"qwen3-embedding:0.6b","fuentes_leidas":4,"fuentes":4,"incompletas":0,"fuera_del_lote":0,"recortadas":0,"trozos":4,"reutilizados":0,"calculados":4,"llamadas":1,"errores":["guardar: [object Object]"],"guardados":0,"borrados":0,"error":"guardar: [object Object]"}}
+ok    mail_reader no puede leer mail.embedding_skips: ERROR:  relation "mail.embedding_skips" does not exist
+      LINE 1: SELECT count(*) FROM mail.embedding_skips;
+                                   ^
+FALLO la prueba se interrumpio: Error: SQL (superusuario): ERROR:  function mail.save_chunks(jsonb) does not exist
+      REVOKE EXECUTE ON FUNCTION mail.save_chunks(jsonb) FROM mail_app;
+          at valor (<repo>\tests\ia\probar-12.js:76:20)
+          at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+          at async Object.invalido (<repo>\tests\ia\probar-12.js:601:7)
+          at async <repo>\tests\ia\probar-12.js:732:7
+
+## Limpieza
+ok    base t_probar_12_b0a03e1f, sus roles, el n8n de prueba (y su turno) y el puente eliminados
+
+FALLOS: 12 (134.4 s)
