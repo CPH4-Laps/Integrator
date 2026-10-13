@@ -285,7 +285,7 @@ function probarLocal() {
     'la señal texto_oculto llega a data.senales_riesgo de la extracción', JSON.stringify(d.fila.data.senales_riesgo));
 
   // Otros trucos de ocultación (Gmail, mailparser) y lo que NO es texto oculto.
-  const gmail = (id, html, text) => ({ _provider: 'gmail', _account: 'fake.gmail@example.test', id, threadId: id, labelIds: ['INBOX'],
+  const gmail = (id, html, text) => ({ _provider: 'gmail', _account: 'fake.gmail@example.test', _account_kind: 'personal', id, threadId: id, labelIds: ['INBOX'],
     from: 'Remitente Fake <remitente@empresa.example.test>', to: 'fake.gmail@example.test', subject: `Caso ${id}`, html, ...(text ? { text } : {}),
     date: '2026-10-12T10:00:00.000Z' });
   const trucos = pasar02([gmail('oc-1', '<html><head><title>Titulo fake</title><style>.ocx{display:none} @media (max-width:600px){.movil{display:block!important}} .movil{display:none}</style></head><body>'
