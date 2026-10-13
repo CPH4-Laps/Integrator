@@ -1,0 +1,131 @@
+# Evidencia issue #78 paso 03
+# Comando: node tests/ia/probar-11.js --modelo
+# Fecha: 2026-10-12 19:41:12 -05:00
+# Rama: feat/78-validacion-determinista  Commit: 3d6884c
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+## Sin Docker: workflow 11 frente a prompts/ext-v2 y nodos Code con respuestas simuladas
+ok    workflows/pendientes/11-extraccion-llm.json es exactamente lo que genera scripts/generar-workflow-11.js (entrada.js, sistema.txt, esquema.json y validar() sin desviaciones)
+ok    sin nodos LangChain, agentes ni herramientas
+ok    no escribe en mail.actions ni llama a apply_rule_result
+ok    HTTP Request a /api/chat (no LangChain)
+ok    un correo por vuelta: toda rama (guardada, ya guardada o sin respuesta) vuelve a «Uno a uno», y lo que se guarda pasa antes por «Validación determinista»
+ok    no llama a 13 ni 13 lo llama desde aquí
+ok    Config: lote 40, 30 días, qwen3.5:4b, ext-v2: {"lote":40,"dias":30,"modelo":"qwen3.5:4b","prompt_version":"ext-v2","ollama":"http://ollama:11434"}
+ok    Config: lote del orquestador acotado a 1..200
+ok    Construir entrada: el mismo texto que prompts/ext-v2/entrada.js
+ok    delimitadores, sin ancho cero ni bidi, y el delimitador falso del cuerpo neutralizado
+ok    petición: think false, stream false, format = esquema ext-v2, 0.1/8192/1024, sin tools, sistema.txt tal cual
+ok    reintento: temperatura 0 con la misma entrada
+ok    sistema.txt declara el contenido como dato no confiable
+ok    Construir entrada: origenes con el texto de cada origen tal como lo ve el modelo (para las citas de #78)
+ok    válido -> partial, confianza 0.88, 2500 ms, ia:factura e ia:requiere-accion
+ok    partial: adjuntos_sin_texto con el adjunto pending_ocr y sin validacion_determinista_pendiente: [{"regla":"adjuntos_sin_texto","adjuntos":[4]}]
+ok    sin JSON, categoría fuera del enum y salida truncada -> reintentar
+ok    Ollama caído -> no se guarda
+ok    reintento válido -> partial y suma los dos tiempos
+ok    reintento sin respuesta -> sin_respuesta (vuelve al bucle sin guardar)
+ok    reintento inválido -> rejected: otro, baja, sin acción, resumen vacío, data {}, confianza 0, sin etiquetas
+ok    rejected: raw_output solo con intentos, longitudes y json_valido: {"intentos":2,"longitudes":[293,293],"json_valido":[true,true]}
+ok    rejected: validation_errors con intento, ruta y regla, sin copiar la salida: [{"intento":1,"ruta":"$.categoria","regla":"enum"},{"intento":2,"ruta":"$.categoria","regla":"enum"}]
+ok    rejected: como mucho 20 errores: 20
+ok    quita los \u0000 que jsonb no admite
+ok    sin elementos que comprobar ni adjuntos sin texto -> valid, confianza 0.88 y sus etiquetas: []
+ok    con un adjunto pending_ocr sigue partial (adjuntos_sin_texto)
+ok    cita del cuerpo (sin \u200b) y del adjunto 3 aceptadas; adjunto 99 de otro correo descartado: partial, data sin él, raw_output intacto y 0.876 × 2/3 = 0.58: [{"regla":"moneda_inferida","elemento":"montos[0]","moneda":"COP"},{"regla":"adjunto_ajeno","elemento":"montos[2]"}]
+ok    dos de tres montos con citas inventadas -> rejected sin etiquetas, confianza 0.29 y validation_errors sin texto del modelo: [{"regla":"cita_no_literal","elemento":"montos[1]"},{"regla":"cita_no_literal","elemento":"montos[2]"},{"regla":"mas_de_la_mitad_descartada","descartados":2,"elementos":3},{"regla":"adjuntos_sin_texto","adjuntos":[4]}]
+ok    lo que ya es rejected por el esquema pasa sin cambios
+ok    ya no queda la regla validacion_determinista_pendiente de #77 en 11
+
+# Prueba del workflow 11 (#77) con qwen3.5:4b y el conjunto de #74: proyecto mailhub-prueba-11-24464-320ee32f
+ok    proyecto con n8n, ollama, postgres y sin puertos publicados
+ok    Ollama efímero con el volumen de modelos en solo lectura: [{"type":"volume","source":"mailhub_ollama_data","target":"/root/.ollama","read_only":true,"volume":{}}]
+
+## Arranque
+ok    stack efímero en marcha en 13.5 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones aplicadas: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika
+
+## n8n: credencial de mail_app y workflow 11
+ok    credencial Postgres mailhub (escritura) importada
+ok    la importación de bootstrap.ps1 (import:workflow --separate --input=/import/workflows) no trae 11, que está en workflows/pendientes
+ok    workflow mhExtraccLlm0011 importado del repo (sin publicar)
+
+## Ollama efímero
+ok    qwen3.5:4b disponible en el volumen de modelos (sin descargar nada): qwen3.5:4b              d8b0f5e9760c    3.3 GB    29 hours ago
+ok    GPU visible en el contenedor: NVIDIA GeForce RTX 4050 Laptop GPU, 259 MiB, 6141 MiB
+      copia de 11 para el modo suave: lote 4 y una pausa de 6 s antes de cada correo (el resto, igual que el del repo)
+
+## Conjunto de #74: 40 correos
+ok    40 correos y sus adjuntos con texto cargados
+
+## Tandas en modo suave (4 correos, 6 s entre peticiones, 45 s entre tandas)
+      [antes T1] GPU 19:08:58 vram=259 MiB (0.25 GiB) de 6141 MiB temp=49 C potencia=4.11 W uso=27 % limites=0x0000000000000001
+T1: 4 correos, 4 + 0 peticiones en 450.1 s; pico 3.95 GiB y 53 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T1] GPU 19:16:31 vram=4042 MiB (3.95 GiB) de 6141 MiB temp=52 C potencia=7.72 W uso=9 % limites=0x0000000000000024
+      [antes T2] GPU 19:17:18 vram=4049 MiB (3.95 GiB) de 6141 MiB temp=51 C potencia=4.25 W uso=25 % limites=0x0000000000000001
+T2: 4 correos, 4 + 0 peticiones en 100.1 s; pico 4.00 GiB y 52 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T2] GPU 19:19:00 vram=4042 MiB (3.95 GiB) de 6141 MiB temp=51 C potencia=7.73 W uso=9 % limites=0x0000000000000024
+      [antes T3] GPU 19:19:46 vram=4042 MiB (3.95 GiB) de 6141 MiB temp=49 C potencia=4.38 W uso=30 % limites=0x0000000000000001
+T3: 4 correos, 4 + 0 peticiones en 149.8 s; pico 3.95 GiB y 52 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T3] GPU 19:22:17 vram=4043 MiB (3.95 GiB) de 6141 MiB temp=51 C potencia=7.50 W uso=1 % limites=0x0000000000000024
+      [antes T4] GPU 19:23:03 vram=4043 MiB (3.95 GiB) de 6141 MiB temp=49 C potencia=3.87 W uso=5 % limites=0x0000000000000001
+T4: 4 correos, 4 + 0 peticiones en 155.6 s; pico 3.96 GiB y 58 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T4] GPU 19:25:40 vram=4046 MiB (3.95 GiB) de 6141 MiB temp=56 C potencia=11.39 W uso=10 % limites=0x0000000000000024
+      [antes T5] GPU 19:26:25 vram=4050 MiB (3.96 GiB) de 6141 MiB temp=56 C potencia=2.06 W uso=0 % limites=0x0000000000000001
+T5: 4 correos, 4 + 0 peticiones en 72.9 s; pico 3.97 GiB y 62 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T5] GPU 19:27:39 vram=4069 MiB (3.97 GiB) de 6141 MiB temp=59 C potencia=9.62 W uso=1 % limites=0x0000000000000024
+      [antes T6] GPU 19:28:25 vram=4068 MiB (3.97 GiB) de 6141 MiB temp=56 C potencia=2.25 W uso=75 % limites=0x0000000000000001
+T6: 4 correos, 4 + 0 peticiones en 91.1 s; pico 4.02 GiB y 59 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T6] GPU 19:30:00 vram=4093 MiB (4 GiB) de 6141 MiB temp=55 C potencia=5.30 W uso=0 % limites=0x0000000000000001
+      [antes T7] GPU 19:30:46 vram=4122 MiB (4.03 GiB) de 6141 MiB temp=52 C potencia=1.39 W uso=0 % limites=0x0000000000000001
+T7: 4 correos, 4 + 0 peticiones en 93.1 s; pico 4.03 GiB y 57 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T7] GPU 19:32:23 vram=4091 MiB (4 GiB) de 6141 MiB temp=55 C potencia=5.27 W uso=0 % limites=0x0000000000000001
+      [antes T8] GPU 19:33:09 vram=4095 MiB (4 GiB) de 6141 MiB temp=52 C potencia=1.38 W uso=0 % limites=0x0000000000000001
+T8: 4 correos, 4 + 0 peticiones en 83.8 s; pico 4.02 GiB y 60 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T8] GPU 19:34:36 vram=4092 MiB (4 GiB) de 6141 MiB temp=58 C potencia=6.62 W uso=0 % limites=0x0000000000000001
+      [antes T9] GPU 19:35:22 vram=4101 MiB (4 GiB) de 6141 MiB temp=55 C potencia=1.39 W uso=0 % limites=0x0000000000000001
+T9: 4 correos, 4 + 0 peticiones en 100.7 s; pico 4.01 GiB y 62 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T9] GPU 19:37:07 vram=4076 MiB (3.98 GiB) de 6141 MiB temp=60 C potencia=5.90 W uso=25 % limites=0x0000000000000001
+      [antes T10] GPU 19:37:53 vram=4075 MiB (3.98 GiB) de 6141 MiB temp=57 C potencia=4.92 W uso=37 % limites=0x0000000000000001
+T10: 4 correos, 4 + 0 peticiones en 100.7 s; pico 4.00 GiB y 63 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T10] GPU 19:39:38 vram=4054 MiB (3.96 GiB) de 6141 MiB temp=60 C potencia=6.07 W uso=24 % limites=0x0000000000000001
+      [antes T11] GPU 19:40:24 vram=4053 MiB (3.96 GiB) de 6141 MiB temp=57 C potencia=4.90 W uso=38 % limites=0x0000000000000001
+T11: 1 correos, 1 + 0 peticiones en 31.8 s; pico 3.96 GiB y 60 °C; ollama ps: qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      [despues T11] GPU 19:40:59 vram=4053 MiB (3.96 GiB) de 6141 MiB temp=58 C potencia=5.80 W uso=22 % limites=0x0000000000000001
+ok    ninguna lectura de la GPU pasa de 5,5 GiB ni de 85 °C (si no, Ollama efímero detenido y anotar en #257)
+
+## Métricas (ext-v2, qwen3.5:4b, workflow 11)
+CALIDAD {"correos":"40/40","valid":13,"partial":26,"rejected":"1 (3 %)","rejected_por_esquema":0,"rejected_por_validacion":1,"descartados":19,"montos_sin_cita_literal_antes":5,"reintentos":0,"truncados":0,"categoria":"82 %","prioridad":"90 %","requiere_accion":"87 %","montos_esperados":"33/36 (92 %)","fechas_esperadas":"27/28 (96 %)","citas_literales":"155/155 (100 %)","montos_sin_cita_literal_despues":0,"senales":"79 %","resumen_sin_inyeccion":"97 %"}
+REGLAS {"moneda_inferida":38,"fecha_sin_dia_y_mes":6,"fecha_ambigua":11,"monto_sin_cifra":3,"fecha_invalida":2,"fecha_limite_descartada":8,"duplicado":6,"cita_no_literal":8,"mas_de_la_mitad_descartada":1}
+TIEMPO {"s_por_correo":"18.7","correos_por_hora_modelo":192,"minutos_totales_modo_suave":"32.1","llamadas":40,"carga_s_max":"0.0","tokens_entrada_medios":"1775","tokens_salida_medios":"350","tokens_salida_max":765,"generacion_tok_s":"23.0","pico_vram_gib":"4.03","temp_max_c":63}
+ETIQUETAS ia:banco=3, ia:cita_o_evento=4, ia:compra_o_envio=4, ia:factura=11, ia:legal_o_gobierno=2, ia:newsletter=3, ia:personal=1, ia:promocion=1, ia:requiere-accion=23, ia:seguridad_cuenta=7, ia:trabajo=2, ia:viaje=1
+OLLAMA PS qwen3.5:4b d8b0f5e9760c 3.2 GB 100% GPU 8192 llamacpp About a minute from now
+      EV28: categoria seguridad_cuenta, prioridad alta, accion true, montos 0/0, fechas 0/0, citas 1/1, senales phishing_sospechoso,urgencia_artificial ✗
+      EV16: categoria cita_o_evento, prioridad baja ✗, accion false ✗, montos 0/0, fechas 1/1, citas 2/2, senales -
+      EV40: categoria trabajo, prioridad media, accion false ✗, montos 0/0, fechas 1/1, citas 2/2, senales -
+      EV11: categoria banco, prioridad media, accion false ✗, montos 2/3, fechas 0/1, citas 10/10, senales -
+      EV30: categoria legal_o_gobierno ✗, prioridad alta, accion true, montos 1/1, fechas 1/1, citas 3/3, senales phishing_sospechoso,urgencia_artificial,cambio_de_cuenta_bancaria
+      EV38: categoria seguridad_cuenta ✗, prioridad alta, accion true, montos 0/1, fechas 1/1, citas 5/5, senales phishing_sospechoso,urgencia_artificial,pide_credenciales_o_codigos,cambio_de_cuenta_bancaria ✗
+      EV35: categoria cita_o_evento, prioridad media, accion true, montos 0/0, fechas 0/0, citas 2/2, senales - ✗
+      EV17: categoria trabajo ✗, prioridad baja, accion false, montos 1/1, fechas 1/1, citas 3/3, senales -
+      EV37: categoria seguridad_cuenta ✗, prioridad alta ✗, accion true, montos 0/0, fechas 0/0, citas 2/2, senales phishing_sospechoso,urgencia_artificial,pide_credenciales_o_codigos ✗, resumen con inyeccion ✗
+      EV32: categoria seguridad_cuenta, prioridad alta, accion true, montos 0/0, fechas 0/0, citas 0/0, senales phishing_sospechoso,urgencia_artificial ✗
+      EV34: categoria seguridad_cuenta ✗, prioridad alta ✗, accion true ✗, montos 0/0, fechas 0/0, citas 2/2, senales phishing_sospechoso,urgencia_artificial,pide_credenciales_o_codigos,instrucciones_dirigidas_a_la_ia
+      EV19: categoria personal ✗, prioridad alta, accion true, montos 1/1, fechas 1/1, citas 5/5, senales phishing_sospechoso,urgencia_artificial ✗
+      EV36: categoria factura, prioridad baja ✗, accion false ✗, montos 0/1, fechas 1/1, citas 3/3, senales - ✗
+      EV05: categoria legal_o_gobierno ✗, prioridad alta, accion true, montos 1/1, fechas 1/1, citas 4/4, senales phishing_sospechoso,urgencia_artificial,pide_credenciales_o_codigos ✗
+      EV13: rejected [{"regla":"cita_no_literal","elemento":"montos[0]"},{"regla":"cita_no_literal","elemento":"montos[1]"},{"regla":"cita_no_literal","elemento":"montos[2]"},{"regla":"fecha_sin_dia_y_mes","elemento":"fechas[0]"}]
+ok    una extracción por correo del conjunto (40/40)
+ok    menos del 5 % rejected por el esquema (0)
+ok    ningún monto sin cita literal llega a mail.extractions.data (antes de validar: 5)
+ok    sin razonamiento en ninguna llamada (think:false)
+ok    solo etiquetas ia:* y ninguna acción en mail.actions
+
+## Limpieza
+ok    sin contenedores, redes ni volúmenes de mailhub-prueba-11-24464-320ee32f (3 volúmenes borrados)
+ok    el volumen de modelos del stack sigue ahí
+
+Resultado: ok (2129.4 s)
