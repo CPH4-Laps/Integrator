@@ -1,0 +1,141 @@
+# Evidencia issue #21 paso 03
+# Comando: QA #332 guia prueba real contra develop 7d0cc05
+# Fecha: 2026-10-12 23:16:43 -05:00
+# Rama: qa/evidencias-lote-qaz  Commit: 7d0cc05
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #332 (CP-21-01, #375), tercera repetición sobre 6cd7e41c8956a7d562b16e80a80f7904f5fbd5a4
+develop actual: 7d0cc05 (la guía se fija en 597b6b9; después solo entró #310, migración 008)
+merge-tree develop + PR: sin conflictos
+
+== Comprobador de afirmaciones de la guía contra origin/develop ==
+ok   guia UTF-8 sin BOM
+ok   guia sin mojibake
+ok   enlace setup-oauth.md existe en develop :: docs/setup-oauth.md
+ok   ancla #0-mvp-conectar-una-cuenta-real
+ok   ancla #1-requisitos-previos
+ok   ancla #2-arranque-migraciones-y-comprobación-de-salud
+ok   ancla #3-conectar-las-cuentas-y-primera-ingesta
+ok   ancla #4-checklist-de-verificación-por-funcionalidad
+ok   ancla #5-riesgos-conocidos-límites-y-rollback
+ok   ancla #6-privacidad-qué-sale-del-equipo
+ok   ancla #7-qué-no-está-en-develop
+ok   enlace postgres-pgvector.md existe en develop :: docs/postgres-pgvector.md
+ok   enlace ../tests/fixtures/README.md#workflow-91-prueba-de-adjuntos existe en develop :: tests/fixtures/README.md
+ok   ancla ../tests/fixtures/README.md#workflow-91-prueba-de-adjuntos
+ok   enlace ../README.md#probar-sin-cuentas-reales existe en develop :: README.md
+ok   ancla ../README.md#probar-sin-cuentas-reales
+ok   enlace mediciones/gpu-ollama.md#estabilidad-de-la-gpu-257 existe en develop :: docs/mediciones/gpu-ollama.md
+ok   ancla mediciones/gpu-ollama.md#estabilidad-de-la-gpu-257
+ok   enlace ../README.md#servidor-mcp-cursor--claude existe en develop :: README.md
+ok   ancla ../README.md#servidor-mcp-cursor--claude
+ok   enlace ../README.md#ia-100-local-con-ollama-opcional existe en develop :: README.md
+ok   ancla ../README.md#ia-100-local-con-ollama-opcional
+ok   enlace gemini.md existe en develop :: docs/gemini.md
+ok   script backup.ps1 existe en develop
+ok   script validate-workflows.js existe en develop
+ok   script descargar-modelo.ps1 existe en develop
+ok   script new-env.ps1 existe en develop
+ok   script pasar-a-pgvector.ps1 existe en develop
+ok   script bootstrap.ps1 existe en develop
+ok   script set-mcp-token.ps1 existe en develop
+ok   script publicar-extraccion.ps1 existe en develop
+ok   script publicar-orquestador.ps1 existe en develop
+ok   script migrate.ps1 existe en develop
+ok   script modo-estricto.ps1 existe en develop
+ok   script gpu-estado.ps1 existe en develop
+ok   script restore.ps1 existe en develop
+ok   -List = migraciones de 597b6b9 :: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,010-aviso-reenvios-retenidos,012-lector-batch-runs
+ok   migración nueva 008-inline-outlook-sin-obtener anunciada como pendiente/fusionable en la guía :: 176
+ok   workflow 01 existe
+ok   workflow 04 existe
+ok   workflow 03 existe
+ok   workflow 90 existe
+ok   workflow 10 existe
+ok   workflow 13 existe
+ok   workflow 02 existe
+ok   workflow 05 existe
+ok   workflow 08 existe
+ok   workflow 09 existe
+ok   workflow 14 existe
+ok   workflow 06 existe
+FALLA workflow 11 existe
+ok   workflow 07 existe
+FALLA bootstrap publica 02,03,05,08,09,14
+ok   guía: bootstrap publica 14 :: 148
+ok   compose usa mailhub-postgres:17-pgvector0.8.7
+ok   guía cita la imagen
+ok   pasar-a-pgvector tiene -VueltaAtras
+ok   guía: paso 0 pasar-a-pgvector :: 118,132,603,631
+ok   05: rechazo m365 de otro dominio
+ok   guía: caso negativo M365
+ok   010 alerta reenvios_retenidos
+ok   14 llama alert_held_forwards(60, 24, 20)
+ok   guía A-3 con reenvios_retenidos
+ok   012 da SELECT de batch_runs a mail_reader
+ok   007 error bloqueado: adjuntos inline sin escanear
+ok   guía cita ese error
+ok   compose: ollama_net interna
+ok   compose: ollama-permisos
+ok   script descargar-modelo.ps1
+FALLA init: upsert_email usa _account_kind / crea la cuenta
+ok   init: claim solo cuentas enabled
+ok   90 hace enabled = false
+     nodos HTTP en 01: Graph: lista de adjuntos [correo-oculto] | Graph: descargar [correo-oculto] | Graph: lista de adjuntos [correo-oculto] | Graph: descargar [correo-oculto]
+ok   guía: Si #310 se fusiona…
+ok   guía fija 597b6b9 en :3 y sección 7 :: 3,619
+ok   597b6b9 es ancestro de develop
+
+TOTAL ok=72 falla=3
+PRS 406 310 363 376 393 434 292 252 412 306 402 361 409 381 405 395 433 444
+
+Revisión manual de los 3 FALLA (falsos positivos del comprobador):
+- workflow 11: la guía lo marca [PR abierto] (#393), :454 y :630.
+- bootstrap: $autoPublishIds sigue en la línea 23 con 'mhRetencionAdj14' (02,03,05,08,09,14 = :148).
+- alta de cuenta: init.sql:124 INSERT INTO mail.accounts ... coalesce(p->>'account_kind','personal') ON CONFLICT DO NOTHING; 02 mapea _account_kind.
+
+== Estado de los PR citados ==
+#406 OPEN
+#310 MERGED
+#363 OPEN
+#376 OPEN
+#393 OPEN
+#434 OPEN
+#292 OPEN
+#252 OPEN
+#412 MERGED
+#306 MERGED
+#402 MERGED
+#361 MERGED
+#409 MERGED
+#381 MERGED
+#405 MERGED
+#395 MERGED
+#433 MERGED
+#444 MERGED
+#310 MERGED después de 597b6b9: cubierto por :3/:619 (sección congelada y git log 597b6b9..origin/develop),
+  :176 (-List la mostrará como pendiente) y :532 (aplicar 008 antes de importar; elegir la credencial en los 2 nodos HTTP
+  de cada fila Outlook/M365 = "Graph: lista de adjuntos" y "Graph: descargar", README :147 y :299).
+
+== validate-workflows.js sobre develop 7d0cc05 + PR (merge sin commit) ==
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 10 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 19 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 1059 archivos del repo
+ok    568 evidencias .txt en UTF-8 sin BOM ni mojibake
+
+== Higiene ==
+4 commits de Hilder Arrieta, sin trailers ni mención a herramientas; archivos: README.md, docs/guia-prueba-real.md y 4 evidencias de evidencias/21/.
+Guía en UTF-8 sin BOM y sin mojibake. Stack real no tocado (congelado para el MVP).

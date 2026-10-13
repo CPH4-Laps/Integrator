@@ -1,0 +1,81 @@
+# Evidencia issue #92 paso 01
+# Comando: #92 / PR #452: 013 + 015, 30 409 correos fake y herramienta MCP entidad en n8n de prueba, 38 comprobaciones
+# Fecha: 2026-10-12 23:11:19 -05:00
+# Rama: qa/evidencias-lote-qaz  Commit: 7d0cc05
+# Secretos y correos fuera de example.* enmascarados.
+
+turno: esperando (slot-1.txt qa-mailhub-474, slot-2.txt qa-mailhub-306, slot-3.txt qa-mailhub-502)
+turno: esperando (slot-1.txt qa-mailhub-474, slot-2.txt qa-mailhub-306, slot-3.txt qa-mailhub-502)
+turno: esperando (slot-1.txt qa-mailhub-474, slot-2.txt qa-mailhub-306, slot-3.txt qa-mailhub-502)
+turno: esperando (slot-1.txt qa-mailhub-474, slot-2.txt qa-mailhub-306, slot-3.txt qa-mailhub-502)
+turno: esperando (slot-1.txt qa-mailhub-474, slot-2.txt qa-mailhub-306, slot-3.txt qa-mailhub-502)
+turno: esperando (slot-1.txt qa-mailhub-474, slot-2.txt qa-mailhub-306, slot-3.txt qa-mailhub-502)
+turno: esperando (slot-1.txt qa-mailhub-474, slot-2.txt qa-mailhub-306, slot-3.txt qa-mailhub-502)
+turno: slot-3.txt tras 216.9 s
+base t_qa_92_b500c81e: 001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 010-aviso-reenvios-retenidos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql, 015-consultas-entidad.sql
+
+## Conjunto con verdad conocida
+
+## Volumen: 30 000 correos más con entidades
+      30 000 + 411 correos cargados y derivados en 7 lotes, 72.5 s
+ok    todos derivados (30 409 correos con extracción valid/partial; p-6 rejected fuera)
+
+## Criterio 1: montos por mes de «Proveedor Ficticio S.A.S.» = verdad conocida
+ok    2026-07 COP 1 500 000 (2 correos), 2026-08 COP 2 000 000, 2026-09 COP 3 000 000 y USD 100; sin el 5 reprocesado ni el 999 999 999 rejected: 2026-09 COP total 1 3000000 | 2026-09 USD total 1 100 | 2026-08 COP total 1 2000000 | 2026-07 COP total 2 1500000
+ok    encuentra la entidad por cualquier variante, con 6 correos
+
+## Criterio 4: montos por entity_mentions.extraction_id, sin mail.v_montos
+ok    el código de entity_info no usa la vista mail.v_montos y une por m.extraction_id
+
+## Criterio 2: correos, montos y relacionadas hasta 2 saltos, con mail_reader
+ok    6 correos con id, cuenta, asunto y fecha
+ok    Contadora a 1 salto y Cliente Ficticio a 2 saltos (a través de la Contadora)
+ok    Transportes Ficticios (3 saltos) no aparece
+
+## Criterio 5: el hub no se atraviesa y como mucho 25 relacionadas
+ok    umbral de hub = max(200, 1 % de 30 409) = 304
+ok    Banco Ficticio (hub, 402 correos) sale a 1 salto, pero Lejano Ficticio, solo alcanzable a través del banco, no
+ok    25 relacionadas aunque hay más de 40 a 1 salto
+ok    consultar el propio hub funciona y lo marca es_hub
+
+## Criterio 3: la salida va etiquetada como dato no confiable y sin cuerpo
+ok    todo el texto de correos va dentro de datos_no_confiables, con aviso
+ok    el asunto con inyección sale solo como dato dentro de datos_no_confiables
+ok    nunca sale el cuerpo de los correos
+ok    ni las citas (evidence_quote)
+
+## Criterio 7: entrada como parámetro de una función STABLE con límites
+ok    entity_info es STABLE y SECURITY INVOKER
+ok    el nodo entidad del 05 ejecuta SELECT mail.entity_info($1::jsonb) con el JSON como parámetro
+ok    un nombre con SQL, pasado como parámetro, solo es un nombre no encontrado
+ok    nombre de 101 caracteres: error
+ok    nombre en blanco: error
+ok    tipo desconocido: error
+ok    entrada que no es objeto: error
+ok    limit 999 se acota a 30
+ok    limit -3 se acota a 1 y "2" como texto vale 2
+ok    una referencia se encuentra por su valor sin el tipo
+ok    un remitente se encuentra por su dirección en cualquier capitalización (5 correos: p-6 rejected no cuenta)
+ok    sin coincidencia exacta sugiere nombres parecidos (pg_trgm)
+ok    solo mail_reader (no PUBLIC) ejecuta entity_info
+
+## Criterio 6: < 500 ms con más de 30 000 correos
+ok    Proveedor Ficticio (30 correos): mediana 52.8 ms, máximo 120.4 ms
+ok    hub Banco Ficticio: mediana 132.9 ms, máximo 290.1 ms
+ok    Org Volumen 7 (muy conectada): mediana 34.5 ms, máximo 44.1 ms
+ok    no encontrada (pg_trgm): mediana 37.0 ms, máximo 39.2 ms
+
+## Herramienta MCP `entidad` de extremo a extremo (n8n de prueba con el 05 del PR)
+      n8n de prueba mailhub-pruebas-n8n-3939d906 listo en 27.9 s (slot-3.txt heredado)
+ok    credencial Bearer de prueba importada
+ok    05 del PR importado y publicado (mhServidorMcp005)
+ok    sin token (403) o con otro token (403): rechazado
+ok    tools/list incluye entidad (9 herramientas)
+ok    tools/call entidad «PROVEEDOR FICTICIO, S.A.S.» (limit 5): entidad, 5 correos, 4 filas de montos y 25 relacionadas
+ok    la respuesta MCP lleva el aviso y no incluye el cuerpo
+      n8n de prueba borrado
+
+base t_qa_92_b500c81e borrada
+
+Resultado: 38 comprobaciones, ok
+turno: slot-3.txt liberado (367.8 s)
