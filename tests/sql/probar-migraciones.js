@@ -18,6 +18,14 @@ let fallos = 0;
 
 const sha = (c) => c.repeat(64);
 const MIGRACIONES = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) => f.endsWith('.sql')).map((f) => f.slice(0, -4)).sort();
+// La 023 (D35, #659) cierra los forward en cola si los reenvíos están desactivados. Esta prueba siembra forward antes de
+// migrar: aplica primero las demás, activa los reenvíos (como scripts/reenvios.ps1 -Activar) y después la 023.
+const REENVIOS = require('../lib/reenvios');
+const SIN_023 = path.join(TMP, 'sin-023');
+fs.mkdirSync(SIN_023);
+for (const m of MIGRACIONES.filter((x) => !x.startsWith('023-'))) {
+  fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', `${m}.sql`), path.join(SIN_023, `${m}.sql`));
+}
 
 function ok(condicion, texto, detalle) {
   if (!condicion) fallos++;
@@ -128,9 +136,12 @@ async function main() {
   ok(r.status !== 0 && /no valido: 000-Mal\.sql/.test(r.out), 'rechaza nombres que no siguen NNN-slug.sql', r.out);
 
   const copias = path.join(TMP, 'backups');
-  r = migrate('-BackupDir', copias);
+  r = migrate('-MigrationsDir', SIN_023, '-BackupDir', copias);
   console.log(r.out.split(/\r?\n/).map((l) => `      > ${l}`).join('\n'));
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out), 'aplica 001-adjuntos sobre una base con datos fake', r.out);
+  valor(REENVIOS.ACTIVAR);
+  r = migrate('-NoBackup');
+  ok(r.status === 0 && /Aplicada 023-reenvios-desactivados/.test(r.out), 'y la 023 con los reenvíos ya activados (no cierra los forward fake)', r.out);
   const dumps = fs.existsSync(copias) ? fs.readdirSync(copias) : [];
   const dump = dumps.length === 1 ? fs.readFileSync(path.join(copias, dumps[0])) : Buffer.alloc(0);
   ok(dumps.length === 1 && /^mailhub-\d{8}-\d{6}-antes-de-001-adjuntos\.sql$/.test(dumps[0]) && dump.subarray(0, 2).toString() === '--',
@@ -446,6 +457,7 @@ async function main() {
   const estado007 = () => valor(`SELECT string_agg(e.message_id || ':' || x.action || '=' || x.status || '/' || x.attempts || '/' || coalesce(x.last_error, ''), ' ; '
       ORDER BY e.message_id, x.action) FROM mail.actions x JOIN mail.emails e ON e.id = x.email_id WHERE e.message_id LIKE 'mig-2%';`);
   const alertas007 = () => valor("SELECT count(*) || ' ' || coalesce(string_agg(DISTINCT e.message_id, ',' ORDER BY e.message_id), '') FROM mail.notifications n JOIN mail.emails e ON e.id = n.email_id WHERE n.message LIKE '%se descartaron sin pasar por el antivirus%';");
+  valor(REENVIOS.ACTIVAR);
   r = migrate('-NoBackup');
   ok(r.status === 0 && /Aplicada 007-/.test(r.out), 'aplica la 007 sobre una base con inline skipped sin veredicto', r.out);
   const BLOQUEO_007 = 'bloqueado: adjuntos inline sin escanear';

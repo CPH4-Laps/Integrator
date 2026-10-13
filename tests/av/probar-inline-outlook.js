@@ -20,6 +20,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+// Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -266,6 +268,7 @@ const pasos = {
     const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
       '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
     ok(r.status === 0 && /Aplicada 008-inline-outlook-sin-obtener/.test(r.out), 'aplica las migraciones hasta la 008', r.status ? r.out + r.err : '');
+    await valor(REENVIOS.ACTIVAR);
   },
 
   async prepararN8n() {

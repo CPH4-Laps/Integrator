@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPARTIDO = !efimero();
@@ -282,18 +283,25 @@ const pasos = {
 
   migrar() {
     log('\n## Migraciones con scripts/migrate.ps1');
-    let dir;
-    if (EXTRA && EXTRA_ANTES) {
-      dir = path.join(TMP, 'migraciones');
+    // La 023 (D35) cierra los forward en cola si los reenvíos están desactivados. Esta prueba es de la 009: los activa
+    // antes de aplicar la 023, para que los forward de la semilla lleguen vivos a las comprobaciones de la política.
+    const copiar = (dir, filtro) => {
       fs.mkdirSync(dir);
-      for (const d of [path.join(RAIZ, 'sql', 'migrations'), EXTRA]) {
-        for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.sql'))) fs.copyFileSync(path.join(d, f), path.join(dir, f));
+      for (const d of [path.join(RAIZ, 'sql', 'migrations'), ...(EXTRA && EXTRA_ANTES ? [EXTRA] : [])]) {
+        for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.sql') && filtro(x))) fs.copyFileSync(path.join(d, f), path.join(dir, f));
       }
-      log(`Con las migraciones extra antes de la 009: ${fs.readdirSync(dir).join(', ')}`);
-    }
-    const r = migrate(...(dir ? ['-MigrationsDir', dir] : []));
+      return dir;
+    };
+    const sin023 = copiar(path.join(TMP, 'migraciones-sin-023'), (f) => !f.startsWith('023-'));
+    const todas = copiar(path.join(TMP, 'migraciones-todas'), () => true);
+    if (EXTRA && EXTRA_ANTES) log(`Con las migraciones extra antes de la 009: ${fs.readdirSync(todas).join(', ')}`);
+    let r = migrate('-MigrationsDir', sin023);
     ok(r.status === 0 && /Aplicada 009-politica-m365/.test(r.out), 'aplica las pendientes, la 009 incluida', r.out);
     log(r.out.split(/\r?\n/).filter((l) => /^Aplicada|^Migraciones/.test(l)).map((l) => `      > ${l}`).join('\n'));
+    valor(REENVIOS.ACTIVAR);
+    r = migrate('-MigrationsDir', todas);
+    ok(r.status === 0 && /Aplicada 023-reenvios-desactivados/.test(r.out) && forwards('fake.gmail@example.test')[0]?.status === 'pending',
+      'con los reenvíos activados (D35), la 023 no cierra los forward de la semilla', r.out);
   },
 
   existentes() {
@@ -481,14 +489,15 @@ const pasos = {
     docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-333.json']);
     if (r.status !== 0) throw new Error(`import:credentials: ${r.err}`);
     for (const archivo of ['02-normalizar-y-guardar.json', '03-reglas.json', '08-guardar-adjuntos.json', '90-prueba-sin-cuentas.json', '92-cargar-correos-fake.json']) {
-      importar(archivo, repo(archivo));
+      importar(archivo, archivo === '03-reglas.json' ? REENVIOS.reglasConReenvio(repo(archivo)) : repo(archivo));
     }
     const errores = [];
     for (const id of [ID.w02, ID.w03, ID.w08]) {
       r = n8n(['publish:workflow', `--id=${id}`]);
       if (r.status !== 0) errores.push(`${id}: ${r.err}`);
     }
-    ok(errores.length === 0, '02, 03, 08, 90 y 92 importados del repo; 02, 03 y 08 publicados', errores.join('\n'));
+    ok(errores.length === 0, '02, 08, 90 y 92 importados del repo y 03 con reenvio-ejemplo reenviando (D35, reenvíos activados); 02, 03 y 08 publicados',
+      errores.join('\n'));
   },
 
   n8nIngesta() {

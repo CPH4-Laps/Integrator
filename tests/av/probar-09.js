@@ -18,6 +18,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+// Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -196,6 +198,7 @@ const pasos = {
       '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
     ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && /Aplicada 004-antivirus-reenvios/.test(r.out),
       'aplica 001-adjuntos y 004-antivirus-reenvios', r.out.trim());
+    await valor(REENVIOS.ACTIVAR);
     const versiones = (await valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;")).split(',');
     ok(versiones.includes('001-adjuntos') && versiones.includes('004-antivirus-reenvios'),
       `mail.schema_migrations incluye 001-adjuntos y 004-antivirus-reenvios: ${versiones.join(',')}`);

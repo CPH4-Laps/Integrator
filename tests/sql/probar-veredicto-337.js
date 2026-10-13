@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const E = require('../lib/entorno-compartido');
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const MIGRACION = '019-veredicto-antivirus-protegido';
@@ -276,6 +277,8 @@ UPDATE mail.attachments SET status = 'clean', av_scanned_at = NULL WHERE id = ${
   try {
     db = await E.crearBase('veredicto-337', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
     antes = await E.crearBase('veredicto-337-antes', { migraciones: db.migraciones.filter((m) => !m.startsWith(MIGRACION)), log: (x) => console.log(`      ${x}`) });
+    // Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+    for (const b of [db, antes]) await b.valor(REENVIOS.ACTIVAR);
     await main(db, antes);
   } catch (e) {
     fallos++;
