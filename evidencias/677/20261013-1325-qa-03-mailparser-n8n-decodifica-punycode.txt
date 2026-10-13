@@ -1,0 +1,7 @@
+# QA #683: como entrega n8n 2.42.6 (nodo Gmail simple:false -> mailparser) un remitente con dominio punycode
+# docker run --rm --entrypoint node -v mp.js:/tmp/mp.js:ro n8nio/n8n:2.42.6 /tmp/mp.js   (contenedor efimero, sin stack)
+# Entrada: From: "Banco Ficticio" <avisos@xn--bancofictcio-0fb.example.test>   (= bancofictício.example.test, NO es bancoficticio.example.test)
+# Salida: 02 guarda from_addr tal cual (en minusculas) y 03 la compara tras quitar tildes
+
+mailparser /usr/local/lib/node_modules/n8n/node_modules/.pnpm/mailparser@3.9.3/node_modules/mailparser 3.9.3
+[{"address":"avisos@bancofictício.example.test","name":"Banco Ficticio"}]
