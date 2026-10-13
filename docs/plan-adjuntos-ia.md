@@ -841,33 +841,53 @@ Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo 
 **Implementación (`13-orquestador-lotes.json`, #65) [V].** El orquestador no necesita migración nueva: usa `mail.try_lease` y `mail.batch_runs` de la 001, con `mail_app`. Funciona así:
 
 - **Lease.** Toma el lease `orquestador_lotes` durante 20 min. Si no lo consigue, termina sin hacer nada.
-- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, modo, desde, hacia, excluir_motivo, solo_motivo, requiere, gpu, correo_listo, sin_servicio, lote, max}`). Tiene:
+- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, modo, desde, hacia, excluir_motivo, solo_motivo, requiere, gpu, correo_listo, sin_servicio, contar, modelo, lote, max}`). Tiene:
   - `09`, con rondas de 50 y un máximo de 200 por lote;
   - `10` (10a Tika), con 50 documentos por lote;
-  - las fases de GPU de 10, en serie y nunca a la vez (#554): `10b` (OCR, `modo: 'ocr'`) y `10c` (visión, `modo: 'vision'`), cada una con rondas de 5 y un máximo de 15 por lote. Una imagen que el OCR deja en `pending_vision` se describe en el mismo lote.
+  - las fases de GPU de 10, en serie y nunca a la vez (#554): `10b` (OCR, `modo: 'ocr'`) y `10c` (visión, `modo: 'vision'`), cada una con rondas de 5 y un máximo de 15 por lote. Una imagen que el OCR deja en `pending_vision` se describe en el mismo lote;
+  - `12` (#85), con `contar: 'embeddings'` y una ronda de 500 trozos por lote, también en serie con las de GPU (`gpu`).
 
-  `11` y `12` se añaden ahí. En cada ronda:
+  `11` se añade antes de `12`. En cada ronda:
   1. cuenta lo que reservaría el claim de la fase, incluido lo atascado más de 30 min:
      - en 09, `claim_attachments(desde, hacia)`;
      - en 10, `claim_extraction`, que no toma `pending_ocr`, `pending_vision`, `ocr_en_curso` ni `vision_en_curso` (`excluir_motivo`, que se aplica también a los atascados);
      - en `10b`, `claim_ocr` (`solo_motivo`: `pending_ocr` y `ocr_en_curso`);
      - en `10c`, `claim_vision` (`pending_vision` y `vision_en_curso`), solo de correos sin adjuntos por delante (`correo_listo`, el criterio de `mail.vision_espera_correo`);
+     - en `12`, las fuentes de `mail.embedding_pending(modelo)` (014); ahí `lote` son trozos, no fuentes;
   2. llama al workflow con `{lote}` (y `{modo}` en `10b` y `10c`) y espera a que termine;
   3. vuelve a contar.
 - **Paradas de cada fase.**
-  - `sin_trabajo`: no queda nada pendiente.
-  - `limite_fase`: ya pidió `max`.
+  - `sin_trabajo`: no queda nada pendiente. Se comprueba antes que `limite_fase`.
+  - `limite_fase`: ya pidió `max` y queda trabajo.
   - `sin_avance`: la ronda no redujo lo pendiente; por ejemplo, todos los archivos fallaron y volvieron a `pending`.
   - `antivirus_en_espera`: lo mismo, pero con `mail.av_service` en espera.
   - `tika_no_disponible`: lo mismo en 10, cuando Tika no responde. 10 termina en «Avisar sin Tika» sin reservar nada (alerta `tika_no_disponible` como mucho una cada 24 h) y 13 lo reconoce por su salida (`{alertado}`). Tika caído no para el lote: 13 cierra como siempre, y si Tika cae a mitad de una ronda, 10 cierra el adjunto como `deferred` (vuelve a `clean` sin gastar el intento).
   - `ocr_no_disponible` / `vision_no_disponible`: lo mismo en `10b` y `10c`, cuando Ollama no responde o no tiene el modelo (10 termina en «Avisar sin OCR» o «Avisar sin visión» y devuelve `{alertado}`). El motivo sale del `sin_servicio` de la fase.
-  - `gpu_ocupada`: en `10b` y `10c`, otra ejecución tiene adjuntos en OCR o visión desde hace menos de 30 min. `claim_ocr` y `claim_vision` no reservarían nada, así que no se llama a 10.
-  - `no_instalado`: falta la función del claim de la fase (`requiere`: `claim_ocr` de la 016 o `claim_vision` de la 017). 09 y 10 siguen como siempre.
+  - `gpu_ocupada`: en `10b`, `10c` y `12`, otra ejecución tiene adjuntos en OCR o visión desde hace menos de 30 min. `claim_ocr` y `claim_vision` no reservarían nada, así que no se llama a 10; 12 no carga el modelo de embeddings mientras otra ejecución usa la GPU.
+  - `no_instalado`: falta la función de la que depende la fase (`requiere`: `claim_ocr` de la 016, `claim_vision` de la 017 o, en 12, `embedding_pending` de la 014). El recuento da `-1` en vez de romper el lote (en 12, por SQL dinámico), y 09 y 10 siguen como siempre.
   - `presupuesto`: pasados los 12 min no empieza ninguna ronda más, tampoco de las fases siguientes. La ronda en curso termina, y el lease de 20 min la cubre.
 - **El antivirus caído es cosa de 09.** 13 no lo comprueba antes de llamarlo, así que 09 sigue gestionando la espera creciente y la alerta horaria.
 - **Cierre.** Escribe `last_finished` y `last_stats` y suelta el lease, pero solo si `last_started` sigue siendo el de esta ejecución: si el lease caducó y lo tomó otra, no la pisa. `last_stats` contiene `inicio`, `duracion_s` y, por fase, `rondas`, `pedidos`, `pendientes_al_empezar`, `motivo`, `pendientes` y, en 09, los `veredictos` de este lote.
 - **Publicación.** `bootstrap.ps1` llama a `scripts/publicar-orquestador.ps1`, que publica 13 solo si `clamav-rest` responde a `GET /api/v1/version` desde el contenedor de n8n, con reintentos durante 60 s si está arrancando. Si no responde, lo deja sin publicar y avisa. Con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora. Antes llama a `scripts/publicar-extraccion.ps1`, que publica 10 solo si Tika responde a `GET /version` (mismos reintentos y avisos). Si 10 no está publicado, la llamada de 13 falla, se anota en `last_stats` y el lote sigue.
 - **Prueba.** `tests/av/probar-13.js`, con ClamAV y Tika en el stack efímero. Las fases `10b` y `10c`, con `tests/tika/probar-13-ocr-vision.js` en el entorno compartido y con un Ollama falso (incluido `glm-ocr` en bucle hasta `num_predict`, #602).
+
+**Implementación de 12 (`12-embeddings.json`, #85, migración 014) [V].** 12 vectoriza con `qwen3-embedding:0.6b` (`POST /api/embed` del Ollama del stack) lo que devuelve `mail.embedding_pending(modelo)`. Esa función de la 014 es SQL `STABLE`, sin `SECURITY DEFINER`, y solo `mail_app` puede ejecutarla. Devuelve tres tipos de fuente:
+
+- `body`: el cuerpo del correo, o el `snippet` si no hay cuerpo.
+- `attachment`: el `extracted_text` de los adjuntos en estado `extracted`. Nunca toma `pending`, `infected`, `blocked`, `clean`/`pending_ocr` ni `error`.
+- `extraction`: la categoría y el resumen de la última extracción `valid` o `partial`.
+
+Una fuente está pendiente si no tiene ningún trozo con ese modelo. En `extraction`, también lo está si su extracción es posterior a sus trozos.
+
+- **Troceo.** 12 limpia el texto (NFKC, sin caracteres de control ni invisibles) y lo corta en trozos de 1200 caracteres con 150 de solape, en un salto de párrafo, de línea, un fin de frase o un espacio. Cada trozo lleva una cabecera: `Asunto: …`, `Adjunto: <nombre>` o `Extracción de IA del correo: …`. Una fuente se queda como mucho en sus 200 primeros trozos.
+- **Lote.** 13 pasa `{lote: 500}`. Las fuentes entran enteras o no entran, y la primera siempre entra. Lo que no cabe espera al siguiente lote, porque sigue sin trozos.
+- **Sin recalcular.** Antes de llamar al modelo, cada trozo busca un vector ya guardado con el mismo `content_sha256` y modelo (índice `chunks_sha_model_idx` de la 003). Un texto repetido dentro del mismo lote se calcula una vez.
+- **Llamadas.** 12 manda 16 textos por llamada, con `truncate: true`, `keep_alive: 1m` y `num_ctx: 2048`. Las llamadas van una a una: «Una a una» (`splitInBatches`) espera a cada respuesta y «Pausa» (Wait) añade 1 s antes de la siguiente. No se usa el *batching* del nodo HTTP, porque solo espera `batchInterval` entre los envíos, no a la respuesta. Con el modelo cargándose (8,5 s la primera llamada), ese *batching* lanzó 4 llamadas a la vez en la prueba.
+- **Validación y guardado.** Cada vector tiene que tener 1024 dimensiones y valores finitos. Una fuente se guarda solo si todos sus trozos tienen vector, y todo se guarda en una sola sentencia. Una extracción nueva borra los trozos de la anterior en esa misma sentencia; el INSERT espera al DELETE para no chocar con la clave única. `account`, `received_at` y `content_sha256` los pone el trigger de la 003.
+- **Errores.** Si Ollama no responde o devuelve vectores de otra dimensión, 12 no guarda nada de esa fuente y devuelve `error`. 13 lo anota en `last_stats` y para la fase por `sin_avance`.
+- **Publicación.** `bootstrap.ps1` publica `mhEmbeddings0012`, porque 13 lo llama como subworkflow.
+- **Deshacer.** `sql/deshacer/003-trozos-pgvector.sql` también borra la función y la fila de la 014.
+- **Prueba.** `tests/ia/probar-12.js` monta un proyecto efímero sin puertos, solo con Postgres y n8n. Su servicio `ollama` es `tests/ia/puente-embed.js`, que devuelve vectores deterministas, simula caídas y dimensiones erróneas o, con `--modelo`, reenvía al Ollama único del stack con el candado. Nunca levanta un Ollama propio.
 
 Qué correos pasan por el LLM (decisión D9, implementada en `11` con #77): los de los últimos 30 días que no llevan la etiqueta local `boletin` (en `tags`, puesta por la regla de `03`) ni la etiqueta de Gmail `CATEGORY_PROMOTIONS` (en `labels`), más todos los que traen adjuntos, los más recientes primero. No hay etiquetas `newsletter` ni `promo`: esos nombres son categorías de la salida del modelo (`ia:newsletter`, `ia:promocion`).
 
@@ -877,7 +897,7 @@ Qué correos pasan por el LLM (decisión D9, implementada en `11` con #77): los 
 |---|---|---|---|
 | `qwen3.5:4b-q4_K_M` (texto + visión, `num_ctx 8192`, KV q8_0) | 4–5 GB | 3,0 GB, 100 % GPU, ~31 tokens/s | Cabe con 8192; `num_ctx 4096` (2,86 GB) no hace falta **[A]** |
 | `glm-ocr:q8_0` | 1,5–2,5 GB | 1,73 GB | — |
-| `qwen3-embedding:0.6b` | 0,7–1,2 GB | 2,0 GB con el contexto por defecto | Fijar `num_ctx` en 12 para reducirlo |
+| `qwen3-embedding:0.6b` | 0,7–1,2 GB | 2,0 GB con el contexto por defecto y con `num_ctx 2048` (#85), 100 % GPU; pico de la GPU entera 2,2 GB | 12 fija `num_ctx 2048`, pero no reduce la VRAM. Latencia (#85): 7,7 s la primera llamada (carga), 2,3–3,0 s por 16 trozos (unos 6 800 tokens) en caliente |
 | Dos modelos a la vez | > 6 GB | No se cargan nunca dos (`OLLAMA_MAX_LOADED_MODELS=1`) | **No caben** → un modelo cada vez **[A]** |
 
 Detalle de las mediciones: [docs/mediciones/gpu-ollama.md](mediciones/gpu-ollama.md).
