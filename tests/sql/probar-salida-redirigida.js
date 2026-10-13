@@ -100,7 +100,9 @@ async function arrancar() {
   if (ids.length !== 2 || !nombres.split(/\s+/).filter(Boolean).every((n) => n.startsWith(`/${PROYECTO}-`))) {
     throw new Error(`docker compose no apunta al proyecto efimero: ${nombres}`);
   }
-  r = sql(`SET ROLE mail_app; SELECT mail.upsert_email('{"provider":"gmail","account":"fake.gmail@example.test","message_id":"r229-1","received_at":"2026-10-01T10:00:00Z","subject":"Prueba de redirección (#229)","from_addr":"remitente@example.test"}'::jsonb);`);
+  // restore.ps1 ejecuta createdb en este servicio: la base recreada nace con los permisos de crearBase.
+  pg.instalarCreatedb(compose('ps', '-q', 'postgres').stdout.trim());
+  r = sql(`SET ROLE ${pg.rolDe('mail_app')}; SELECT mail.upsert_email('{"provider":"gmail","account":"fake.gmail@example.test","message_id":"r229-1","received_at":"2026-10-01T10:00:00Z","subject":"Prueba de redirección (#229)","from_addr":"remitente@example.test"}'::jsonb);`);
   if (r.status !== 0) throw new Error(`no se pudo cargar el correo fake: ${salida(r)}`);
 }
 
@@ -146,13 +148,15 @@ async function main() {
   r = ps('archivo', 'restore.ps1', '-Path', base, '-Force');
   mostrar(r);
   ok(r.status === 0 && /Restaurada/.test(r.log), 'archivo: restaura', r.log);
-  if (r.status === 0) pg.restablecerBase();
+  let p = pg.permisos();
+  ok(p.ok, 'la base restaurada conserva los permisos de crearBase y sus metadatos', p.detalle);
   ok(/Stopping|Stopped/.test(r.log) && /Starting|Started/.test(r.log) && !/EXCEPCION|NativeCommandError/.test(r.log), 'archivo: el progreso de "compose stop/start n8n" va al log');
   ok(sql("SELECT count(*) FROM mail.emails WHERE message_id = 'r229-1';").stdout.trim() === '1', 'el correo fake borrado despues de la copia vuelve a estar');
   ok(n8nEnMarcha(), 'n8n vuelve a estar en marcha');
   r = ps('tee', 'restore.ps1', '-Path', base, '-Force');
   ok(r.status === 0 && /Restaurada/.test(r.log) && n8nEnMarcha(), 'tee: restaura y n8n vuelve a estar en marcha', r.log);
-  if (r.status === 0) pg.restablecerBase();
+  p = pg.permisos();
+  ok(p.ok, 'tee: la base restaurada conserva los permisos de crearBase y sus metadatos', p.detalle);
   const rota = path.join(TMP, 'rota.sql');
   fs.writeFileSync(rota, Buffer.concat([fs.readFileSync(base).subarray(0, 400), Buffer.from('\nESTO NO ES SQL;\n')]));
   r = ps('archivo', 'restore.ps1', '-Path', rota, '-Force');

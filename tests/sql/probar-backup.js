@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Prueba de ida y vuelta de scripts/backup.ps1 y scripts/restore.ps1 (#165) sobre una base con sql/init.sql y datos
 // fake example.test con acentos, ñ, emojis y comillas. Reproduce también el fallo anterior ("pg_dump ... >" en Windows
-// PowerShell 5.1). Por defecto, base propia en el Postgres compartido de mailhub-pruebas (#396): los scripts reciben el
-// contenedor cliente y restore.ps1 recrea solo esa base; con --efimero, un Postgres propio en tmpfs. No toca el stack.
+// PowerShell 5.1). Por defecto, base propia de crearBase en el Postgres compartido de mailhub-pruebas (#396, con los roles
+// por base de #433): los scripts reciben el contenedor cliente y restore.ps1 recrea solo esa base, que conserva sus
+// permisos y metadatos; con --efimero, un Postgres propio en tmpfs. No toca el stack.
 // Uso (Windows, Docker Desktop): node tests/sql/probar-backup.js [--efimero]
 'use strict';
 
@@ -86,6 +87,18 @@ async function main() {
   ok(hexAsunto() === hexEsperado, `datos fake cargados; el asunto de bk-1 en la base es exactamente el texto de prueba (${Buffer.byteLength(TEXTO)} bytes UTF-8)`);
   console.log(`      instantánea: ${original.length} bytes, sha256 ${sha256(original)}`);
 
+  if (pg.modo === 'compartido') {
+    console.log('\n## Base propia de crearBase (#433) y createdb del cliente');
+    let p = pg.permisos();
+    ok(p.ok, 'la base es de crearBase: dueño <base>_n8n, CONNECT solo para <base>_app y <base>_reader (ni PUBLIC ni mail_app ni mail_reader) y metadatos', p.detalle);
+    const tmp = `${pg.base}_restaurando`;
+    const c = docker(['exec', pg.contenedor, 'createdb', '-U', P.SUPERUSUARIO, tmp]);
+    p = pg.permisos(tmp);
+    ok(c.status === 0 && p.ok, `createdb en el cliente (el que usa restore.ps1) crea ${tmp} ya cerrada, con los permisos y metadatos de la base`, `${c.stderr}${p.detalle}`);
+    docker(['exec', pg.contenedor, 'dropdb', '-U', P.SUPERUSUARIO, '--if-exists', tmp]);
+    ok(sinTemporal(), `y dropdb la borra (${tmp})`);
+  }
+
   console.log('\n## Antes (#165): "pg_dump ... > archivo" en Windows PowerShell 5.1');
   const viejo = path.join(TMP, 'viejo.sql');
   const pv = spawnSync('powershell.exe', ['-NoProfile', '-Command', `docker exec ${pg.contenedor} pg_dump > '${viejo}'`], { encoding: 'utf8' });
@@ -128,10 +141,13 @@ async function main() {
     ok(Buffer.compare(instantanea(), original) !== 0, 'cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9');
     r = ps('restore.ps1', '-Path', copia, '-Force');
     ok(r.status === 0 && /Restaurada/.test(r.out), 'restore.ps1 restaura', r.out);
-    if (r.status === 0 && pg.modo === 'compartido') {
-      pg.restablecerBase();
-      ok(valor(`SELECT has_database_privilege('public', '${pg.base}', 'CONNECT')::text || ' ' || (shobj_description(oid, 'pg_database') LIKE '{"pid":%')::text
-        FROM pg_database WHERE datname = '${pg.base}';`) === 'false true', '  la base restaurada recupera sus metadatos de prueba y sigue cerrada a PUBLIC');
+    if (pg.modo === 'compartido') {
+      const p = pg.permisos();
+      ok(p.ok, '  la base restaurada conserva los permisos de crearBase (dueño <base>_n8n, CONNECT solo para <base>_app y <base>_reader) y sus metadatos', p.detalle);
+      const lector = pg.db.roles.mail_reader;
+      const l = docker(['exec', '-e', `PGUSER=${lector.usuario}`, '-e', `PGPASSWORD=${lector.clave}`, pg.contenedor,
+        'psql', '-X', '-At', '-c', 'SELECT current_user || chr(32) || count(*) FROM mail.emails;']);
+      ok(l.status === 0 && (l.stdout || '').trim() === `${lector.usuario} 3`, `  ${lector.usuario} inicia sesión en la base restaurada y lee sus 3 correos`, `${l.stdout}${l.stderr}`);
     }
     const despues = instantanea();
     ok(Buffer.compare(despues, original) === 0, `comparación byte a byte de todas las tablas de mail: idénticas (${despues.length} bytes, sha256 ${sha256(despues).slice(0, 16)}...)`);

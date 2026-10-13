@@ -1,8 +1,10 @@
 // Postgres (y n8n) para las pruebas de tests/sql y tests/n8n, en los dos modos de #396:
-//   compartido (por defecto): una base t_<id> en el Postgres de mailhub-pruebas (tests/lib/entorno-compartido.js) y un
-//     contenedor cliente ligero (sleep, sin servidor) unido a mailhub-pruebas-net con PGHOST=postgres, POSTGRES_USER y
-//     POSTGRES_DB de esa base. Se pasa como -Container a migrate.ps1, backup.ps1 y restore.ps1, que ejecutan psql,
-//     pg_dump y dropdb dentro del contenedor con esas variables: trabajan sobre la base de la prueba, nunca sobre otra.
+//   compartido (por defecto): una base t_<id> de crearBase en el Postgres de mailhub-pruebas (tests/lib/entorno-compartido.js),
+//     con sus roles <base>_app, <base>_reader y <base>_n8n y cerrada a PUBLIC, y un contenedor cliente ligero (sleep, sin
+//     servidor) unido a mailhub-pruebas-net con PGHOST=postgres, POSTGRES_USER y POSTGRES_DB de esa base. Se pasa como
+//     -Container a migrate.ps1, backup.ps1 y restore.ps1, que ejecutan psql, pg_dump y dropdb dentro del contenedor con
+//     esas variables: trabajan sobre la base de la prueba, nunca sobre otra. 'mail_app' y 'mail_reader' en psql/valor
+//     son <base>_app y <base>_reader.
 //   efimero (--efimero o MAILHUB_PRUEBAS_MODO=efimero): un Postgres propio en tmpfs, en una red interna propia, como
 //     antes de #396; para ramas sin el entorno compartido.
 // En los dos modos el contenedor tiene PGUSER y PGDATABASE: "docker exec -i <contenedor> psql" entra en la base.
@@ -25,6 +27,28 @@ const SUPERUSUARIO = 'prueba';
 const CLAVE = { prueba: 'prueba-no-secreta', mail_app: 'prueba-no-secreta-app', mail_reader: 'prueba-no-secreta-reader' };
 const IMAGEN_N8N = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
 const ETIQUETA = 'mailhub.pruebas=cliente-sql';
+
+// createdb para el cliente de una base del Postgres compartido. restore.ps1 recrea la base con createdb (primero
+// <base>_restaurando, que luego renombra), y una base nueva nace con dueño prueba, CONNECT para PUBLIC y sin metadatos.
+// Este createdb le pone en la misma transacción los permisos de crearBase y los metadatos de $POSTGRES_DB
+// (limpiarHuerfanas la recoge si la prueba muere); si no puede, la borra y falla.
+const CREATEDB = `#!/bin/sh
+set -eu
+for nueva; do :; done
+/usr/local/bin/createdb "$@"
+if ! psql -X -q -v ON_ERROR_STOP=1 -1 -d postgres -v nueva="$nueva" -v base="$POSTGRES_DB" <<'SQL'
+SELECT coalesce(shobj_description(oid, 'pg_database'), '') AS meta FROM pg_database WHERE datname = :'base' \\gset
+SELECT :'base' || '_n8n' AS n8n, :'base' || '_app' AS app, :'base' || '_reader' AS lector \\gset
+ALTER DATABASE :"nueva" OWNER TO :"n8n";
+REVOKE ALL ON DATABASE :"nueva" FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE :"nueva" TO :"app", :"lector";
+COMMENT ON DATABASE :"nueva" IS :'meta';
+SQL
+then
+  /usr/local/bin/dropdb --if-exists "$nueva"
+  exit 1
+fi
+`;
 
 const docker = (args, opciones = {}) => spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, ...opciones });
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -68,6 +92,16 @@ function retirarContenedor(nombre) {
     ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0)];
 }
 
+// Pone CREATEDB delante del createdb de la imagen en un cliente de una base compartida (el de prepararBase u otro que
+// apunte a ella con POSTGRES_DB, como el servicio postgres de probar-salida-redirigida).
+function instalarCreatedb(contenedor) {
+  let r = docker(['exec', '-i', '-u', 'root', contenedor, 'sh', '-c',
+    'mkdir -p /usr/local/sbin && cat > /usr/local/sbin/createdb && chmod 755 /usr/local/sbin/createdb'], { input: CREATEDB });
+  if (r.status !== 0) throw new Error(`no se pudo instalar createdb en ${contenedor}: ${r.stderr}`);
+  r = docker(['exec', contenedor, 'sh', '-c', 'command -v createdb']);
+  if ((r.stdout || '').trim() !== '/usr/local/sbin/createdb') throw new Error(`createdb de ${contenedor} no es el de la prueba: ${r.stdout}${r.stderr}`);
+}
+
 // Clientes de pruebas que murieron sin limpiar (PID muerto y mas de 10 min), como limpiarHuerfanas de tests/lib.
 function limpiarClientesHuerfanos() {
   const { pidVivo } = require('../lib/turnos');
@@ -82,8 +116,9 @@ function limpiarClientesHuerfanos() {
 
 /**
  * Prepara la base de una prueba con sql/init.sql y las migraciones indicadas ([] por defecto: las aplica la prueba
- * con migrate.ps1, o 'todas', o una lista). Devuelve { modo, base, contenedor, descripcion, red, psql(), valor(),
- * restablecerBase(), retirar() }; psql y valor son sincronos; retirar() devuelve { quedan } (vacio si no queda nada).
+ * con migrate.ps1, o 'todas', o una lista). Devuelve { modo, base, db (el de crearBase; null en efimero), contenedor,
+ * descripcion, red, psql(), valor(), filas(), permisos(), instalarCreatedb(), retirar() }; psql y valor son sincronos;
+ * retirar() devuelve { quedan } (vacio si no queda nada: ni contenedor, ni bases, ni roles de la base).
  */
 async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
   const lista = resolverMigraciones(migraciones);
@@ -107,14 +142,19 @@ async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
       '-e', 'PGHOST=postgres', '-e', `PGUSER=${SUPERUSUARIO}`, '-e', `PGPASSWORD=${CLAVE.prueba}`, '-e', `PGDATABASE=${base}`,
       '-e', `POSTGRES_USER=${SUPERUSUARIO}`, '-e', `POSTGRES_DB=${base}`,
       '--entrypoint', 'sleep', imagen, 'infinity']);
-    if (r.status !== 0) {
+    try {
+      if (r.status !== 0) throw new Error(`docker run del cliente de Postgres: ${r.stderr}`);
+      instalarCreatedb(contenedor);
+    } catch (e) {
+      retirarContenedor(contenedor);
       await E.borrarBase(base).catch(() => {});
-      throw new Error(`docker run del cliente de Postgres: ${r.stderr}`);
+      throw e;
     }
-    descripcion = `base ${base} en el Postgres compartido ${E.contenedor('postgres')} (${imagen}); cliente ${contenedor}`;
+    descripcion = `base ${base} (roles ${Object.values(db.roles).map((x) => x.usuario).join(', ')}) en el Postgres compartido `
+      + `${E.contenedor('postgres')} (${imagen}); cliente ${contenedor}`;
   } else {
-    // La imagen del servicio postgres de docker-compose.yml; con #381, imagen-postgres.js la construye si falta.
-    const imagen = fs.existsSync(path.join(__dirname, 'imagen-postgres.js')) ? require('./imagen-postgres')() : entorno().imagenPostgres();
+    // La imagen del servicio postgres de docker-compose.yml (con pgvector); imagen-postgres.js la construye si falta.
+    const imagen = require('./imagen-postgres')();
     base = `t_${String(nombre).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40)}_${hex}`;
     red = `mailhub-prueba-sql-${hex}`;
     contenedor = `mailhub-prueba-sql-${hex}`;
@@ -135,38 +175,46 @@ async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
     }
     descripcion = `Postgres efimero ${imagen} (${contenedor}, datos en tmpfs, red interna ${red}), base ${base}`;
   }
-  const psql = (texto, rol, opciones) => psqlEn(contenedor, texto, rol, opciones);
+  // En compartido, 'mail_app' y 'mail_reader' son los roles de la base (como en crearBase); sin rol, superusuario.
+  const rolDe = (rol) => (db && (rol === 'mail_app' || rol === 'mail_reader') ? db.roles[rol].usuario : rol);
+  const psql = (texto, rol, opciones) => psqlEn(contenedor, texto, rolDe(rol), opciones);
   const valor = (texto, rol) => {
     const r = psql(texto, rol);
-    if (r.status !== 0) throw new Error(`SQL fallo (${rol || SUPERUSUARIO}): ${texto.slice(0, 300)}\n${r.err}`);
+    if (r.status !== 0) throw new Error(`SQL fallo (${rolDe(rol) || SUPERUSUARIO}): ${texto.slice(0, 300)}\n${r.err}`);
     return r.out;
   };
   if (MODO === 'efimero') aplicarMigraciones(valor, lista);
-  const metadatos = MODO === 'compartido'
-    ? valor("SELECT coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = current_database();") : '';
   log(descripcion);
   return {
-    modo: MODO, base, contenedor, red, descripcion, migraciones: lista, psql, valor,
+    modo: MODO, base, db, contenedor, red, descripcion, migraciones: lista, psql, valor, rolDe,
     filas: (texto, rol) => JSON.parse(valor(`SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, rol)),
-    // Base con la que se conecta n8n (host postgres de la red de la prueba).
-    conexion: { host: 'postgres', base, usuario: SUPERUSUARIO, clave: CLAVE.prueba },
-    // restore.ps1 recrea la base con createdb: pierde el COMMENT con los metadatos (limpiarHuerfanas) y los permisos
-    // de conexión de crearBase. Se vuelven a poner tras cada restauración; en efimero no hace falta.
-    restablecerBase() {
-      if (MODO !== 'compartido') return;
-      valor(`COMMENT ON DATABASE ${base} IS '${metadatos.replace(/'/g, "''")}';
-REVOKE ALL ON DATABASE ${base} FROM PUBLIC;
-GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO mail_app, mail_reader;`);
+    instalarCreatedb: (otro) => (MODO === 'compartido' ? instalarCreatedb(otro) : undefined),
+    // Permisos de una base de la prueba (la suya por defecto, o <base>_restaurando) frente a los de crearBase: dueño
+    // <base>_n8n, CONNECT solo para <base>_app y <base>_reader (ni PUBLIC ni mail_app ni mail_reader) y metadatos.
+    // Devuelve { ok, detalle }; en efimero no aplica (Postgres propio).
+    permisos(nombre = base) {
+      if (MODO !== 'compartido') return { ok: true, detalle: 'efimero: Postgres propio' };
+      const r = db.roles;
+      const fila = JSON.parse(valor(`SELECT coalesce((SELECT json_build_object('dueno', pg_get_userbyid(datdba),
+  'public', has_database_privilege('public', oid, 'CONNECT'), 'mail_app', has_database_privilege('mail_app', oid, 'CONNECT'),
+  'mail_reader', has_database_privilege('mail_reader', oid, 'CONNECT'),
+  'app', has_database_privilege('${r.mail_app.usuario}', oid, 'CONNECT'), 'reader', has_database_privilege('${r.mail_reader.usuario}', oid, 'CONNECT'),
+  'meta', coalesce(shobj_description(oid, 'pg_database'), '') LIKE '{"pid":${process.pid},%', 'acl', datacl::text)
+  FROM pg_database WHERE datname = '${nombre}'), 'null');`));
+      const ok = !!fila && fila.dueno === r.n8n.usuario && !fila.public && !fila.mail_app && !fila.mail_reader && fila.app && fila.reader && fila.meta;
+      return { ok, detalle: fila ? `${nombre}: dueño ${fila.dueno}, ${fila.acl}, metadatos ${fila.meta ? 'sí' : 'no'}` : `${nombre}: no existe` };
     },
     async retirar() {
       const quedan = retirarContenedor(contenedor);
       if (MODO === 'compartido') {
         const E = entorno();
-        // restore.ps1 deja <base>_restaurando si se corta a mitad: tambien es de la prueba.
-        for (const b of [base, `${base}_restaurando`]) await E.borrarBase(b).catch((e) => quedan.push(`${b}: ${e.message}`));
+        // restore.ps1 deja <base>_restaurando si se corta a mitad: tambien es de la prueba. borrarBase quita sus roles.
+        for (const b of [`${base}_restaurando`, base]) await E.borrarBase(b).catch((e) => quedan.push(`${b}: ${e.message}`));
         const viva = spawnSync('docker', ['exec', E.contenedor('postgres'), 'psql', '-U', SUPERUSUARIO, '-d', 'postgres', '-At', '-c',
-          `SELECT string_agg(datname, ',') FROM pg_database WHERE datname IN ('${base}', '${base}_restaurando');`], { encoding: 'utf8' });
-        if ((viva.stdout || '').trim()) quedan.push(`bases ${viva.stdout.trim()}`);
+          `SELECT concat_ws(' ', (SELECT 'bases ' || string_agg(datname, ',') FROM pg_database WHERE datname IN ('${base}', '${base}_restaurando')),
+            (SELECT 'roles ' || string_agg(rolname, ',') FROM pg_roles WHERE rolname LIKE '${base.replace(/_/g, '\\_')}\\_%'));`], { encoding: 'utf8' });
+        if (viva.status !== 0) quedan.push(`no se pudo comprobar: ${viva.stderr}`);
+        else if ((viva.stdout || '').trim()) quedan.push(viva.stdout.trim());
       } else {
         docker(['network', 'rm', red]);
         if (docker(['network', 'inspect', red]).status === 0) quedan.push(`red ${red}`);
@@ -177,13 +225,14 @@ GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO mail_app, mail_reader;`);
 }
 
 /**
- * n8n para la base de la prueba. Compartido: E.arrancarN8n (turno, red mailhub-pruebas-net, credenciales fijas).
+ * n8n para la base de la prueba. Compartido: E.arrancarN8n con el db de crearBase (turno, red mailhub-pruebas-net,
+ * n8n con <base>_n8n y credenciales fijas con <base>_app y <base>_reader).
  * Efimero: un n8n en la red interna de la prueba con las mismas variables y credenciales. Misma interfaz:
  * { contenedor, exec(), copiar(), importarWorkflow(), ejecutarWorkflow(), reiniciar(), parar() }.
  */
 async function arrancarN8n(pg, opciones = {}) {
   if (MODO === 'compartido') {
-    const n = await entorno().arrancarN8n({ ...opciones, base: pg.base });
+    const n = await entorno().arrancarN8n({ ...opciones, base: pg.db });
     return { ...n, reiniciar: () => reiniciarN8n(n.contenedor, n.exec) };
   }
   const nombre = `${pg.contenedor}-n8n`;

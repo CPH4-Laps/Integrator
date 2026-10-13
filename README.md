@@ -493,8 +493,8 @@ tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker
 tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 workflows/                 Workflows de n8n (se importan con el bootstrap)
 scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba
-tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa)
-tests/sql/                 Pruebas en un Postgres efímero: migraciones, copia/restauración, aviso de reenvíos retenidos y retención de binarios (node tests/sql/probar-*.js)
+tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa) y prueba de binarios de ejecuciones
+tests/sql/                 Pruebas de SQL y scripts (migraciones, copia/restauración, aviso de reenvíos retenidos, retención de binarios) en una base propia del Postgres compartido (--efimero: Postgres propio); base-prueba.js (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 docs/guia-prueba-real.md   Prueba final con cuentas reales: arranque, checklist por funcionalidad, riesgos y rollback
 .cursor/mcp.json           Conexión MCP de Cursor
