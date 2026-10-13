@@ -1,0 +1,88 @@
+# Evidencia issue #464 paso 34
+# Comando: PR #495 4a971e0: modo de base-prueba.js en 10 combinaciones y diff de la correccion
+# Fecha: 2026-10-13 02:04:53 -05:00
+# Rama: qa/evidencias-495-revalidacion  Commit: 7bae24b
+# Secretos y correos fuera de example.* enmascarados.
+
+# Modo de tests/sql/base-prueba.js en el PR #495 4a971e0 (arbol dc9cb41 = 4a971e0 + develop b88cebd): 10 combinaciones
+# node modo495b.js (carga el modulo y lee MODO; no arranca contenedores)
+
+## resultado
+ok    sin opciones (existe ENTORNO-UNICO-ACTIVO.txt): compartido (esperado compartido)
+ok    --efimero: efimero (esperado efimero)
+ok    MAILHUB_PRUEBAS_EFIMERAS=1: efimero (esperado efimero)
+ok    MAILHUB_PRUEBAS_EFIMERAS=0: compartido (esperado compartido)
+ok    MAILHUB_PRUEBAS_MODO=efimero: efimero (esperado efimero)
+ok    MAILHUB_PRUEBAS_MODO=compartido: compartido (esperado compartido)
+ok    MAILHUB_PRUEBAS_MODO=otro (se ignora): compartido (esperado compartido)
+ok    carpeta de turnos sin ENTORNO-UNICO-ACTIVO.txt: efimero (esperado efimero)
+ok    carpeta sin el archivo + MAILHUB_PRUEBAS_MODO=compartido: compartido (esperado compartido)
+ok    --efimero gana a MAILHUB_PRUEBAS_MODO=compartido: efimero (esperado efimero)
+
+Resultado: ok
+
+## git diff 1dda0bc 4a971e0 -- tests/sql/base-prueba.js tests/sql/probar-aviso-retenidos.js (correccion de la devolucion de QA)
+diff --git a/tests/sql/base-prueba.js b/tests/sql/base-prueba.js
+index 00afbd4..7c93514 100644
+--- a/tests/sql/base-prueba.js
++++ b/tests/sql/base-prueba.js
+@@ -1,12 +1,13 @@
+ // Postgres (y n8n) para las pruebas de tests/sql y tests/n8n, en los dos modos de #396:
+-//   compartido (por defecto): una base t_<id> de crearBase en el Postgres de mailhub-pruebas (tests/lib/entorno-compartido.js),
++//   compartido: una base t_<id> de crearBase en el Postgres de mailhub-pruebas (tests/lib/entorno-compartido.js),
+ //     con sus roles <base>_app, <base>_reader y <base>_n8n y cerrada a PUBLIC, y un contenedor cliente ligero (sleep, sin
+ //     servidor) unido a mailhub-pruebas-net con PGHOST=postgres, POSTGRES_USER y POSTGRES_DB de esa base. Se pasa como
+ //     -Container a migrate.ps1, backup.ps1 y restore.ps1, que ejecutan psql, pg_dump y dropdb dentro del contenedor con
+ //     esas variables: trabajan sobre la base de la prueba, nunca sobre otra. 'mail_app' y 'mail_reader' en psql/valor
+ //     son <base>_app y <base>_reader.
+-//   efimero (--efimero o MAILHUB_PRUEBAS_MODO=efimero): un Postgres propio en tmpfs, en una red interna propia, como
+-//     antes de #396; para ramas sin el entorno compartido.
++//   efimero: un Postgres propio en tmpfs, en una red interna propia, como antes de #396.
++// Modo: --efimero o MAILHUB_PRUEBAS_EFIMERAS=1 (como tests/lib/stack-prueba.js), o MAILHUB_PRUEBAS_MODO=efimero|compartido;
++// sin ninguno, compartido si existe ENTORNO-UNICO-ACTIVO.txt en la carpeta de turnos (tests/lib/turnos.js) y efimero si no.
+ // En los dos modos el contenedor tiene PGUSER y PGDATABASE: "docker exec -i <contenedor> psql" entra en la base.
+ //
+ //   const P = require('../sql/base-prueba');
+@@ -22,7 +23,13 @@ const fs = require('fs');
+ const path = require('path');
+ 
+ const RAIZ = path.resolve(__dirname, '..', '..');
+-const MODO = process.argv.includes('--efimero') || process.env.MAILHUB_PRUEBAS_MODO === 'efimero' ? 'efimero' : 'compartido';
++function modo() {
++  if (process.argv.includes('--efimero') || process.env.MAILHUB_PRUEBAS_EFIMERAS === '1') return 'efimero';
++  if (['efimero', 'compartido'].includes(process.env.MAILHUB_PRUEBAS_MODO)) return process.env.MAILHUB_PRUEBAS_MODO;
++  const dir = process.env.MAILHUB_TURNOS_DIR || require('../lib/turnos').DIR_POR_DEFECTO;
++  return fs.existsSync(path.join(dir, 'ENTORNO-UNICO-ACTIVO.txt')) ? 'compartido' : 'efimero';
++}
++const MODO = modo();
+ const SUPERUSUARIO = 'prueba';
+ const CLAVE = { prueba: 'prueba-no-secreta', mail_app: 'prueba-no-secreta-app', mail_reader: 'prueba-no-secreta-reader' };
+ const IMAGEN_N8N = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
+@@ -30,8 +37,9 @@ const ETIQUETA = 'mailhub.pruebas=cliente-sql';
+ 
+ // createdb para el cliente de una base del Postgres compartido. restore.ps1 recrea la base con createdb (primero
+ // <base>_restaurando, que luego renombra), y una base nueva nace con dueño prueba, CONNECT para PUBLIC y sin metadatos.
+-// Este createdb le pone en la misma transacción los permisos de crearBase y los metadatos de $POSTGRES_DB
+-// (limpiarHuerfanas la recoge si la prueba muere); si no puede, la borra y falla.
++// Este createdb, justo después de crearla, le pone en una transacción los permisos de crearBase y los metadatos de
++// $POSTGRES_DB (limpiarHuerfanas la recoge si la prueba muere); si no puede, la borra y falla. Son dos pasos (CREATE
++// DATABASE no admite transacción): entre ambos la base vacía queda un instante abierta a PUBLIC y sin metadatos.
+ const CREATEDB = `#!/bin/sh
+ set -eu
+ for nueva; do :; done
+diff --git a/tests/sql/probar-aviso-retenidos.js b/tests/sql/probar-aviso-retenidos.js
+index 37652a7..9b4055d 100644
+--- a/tests/sql/probar-aviso-retenidos.js
++++ b/tests/sql/probar-aviso-retenidos.js
+@@ -296,8 +296,10 @@ const pasos = {
+     const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${ID14}`], { tiempo: 120000 });
+     const lista = await n8n.exec(['n8n', 'list:workflow', '--active=true'], { tiempo: 120000 });
+     ok(r.status === 0 && lista.out.includes(ID14), '14 se publica con la CLI y queda activo', r.status ? r.err : lista.out.trim());
+-    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
+-    ok(/\$autoPublishIds = [^\n]*\n?[^\n]*'mhRetencionAdj14'/.test(boot), 'bootstrap.ps1 lo incluye en $autoPublishIds');
++    // La lista esta en publicar-workflows.ps1 desde #367; antes, en bootstrap.ps1.
++    const reglas = ['publicar-workflows.ps1', 'bootstrap.ps1'].find((s) => fs.existsSync(path.join(RAIZ, 'scripts', s)));
++    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', reglas), 'utf8');
++    ok(/\$autoPublishIds = [^\n]*\n?[^\n]*'mhRetencionAdj14'/.test(boot), `${reglas} lo incluye en $autoPublishIds`);
+   },
+ };

@@ -1,0 +1,62 @@
+# Evidencia issue #556 paso 12
+# Comando: QA #578: diff de todas las tablas de n8n, CLI frente a SQL (updatedAt), reinicio, atomicidad y uno-a-uno
+# Fecha: 2026-10-13 02:46:19 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== Nota de QA =====
+NOTA DE QA: cómo leer los dos FALLO de esta salida
+- «la CLI y el SQL cambian las mismas tablas, filas y columnas»: es el HALLAZGO. publish:workflow (WorkflowRepository.publishVersion, update de TypeORM) también actualiza workflow_entity.updatedAt (@UpdateDateColumn); PUBLICAR_JS no. Ninguna otra tabla cambia en ninguno de los dos casos. Con "updatedAt" = CURRENT_TIMESTAMP, el SQL cambia exactamente lo mismo (check «propuesta de QA», ok).
+- «el arranque no registra errores de activación»: es un fallo del diseño del check, no del PR. Los workflows con manualTrigger no se pueden activar («has no node to start the workflow») y n8n lo registra igual para los de CLI, SQL y SQL con updatedAt. Los tres cron se activan («Activated workflow») en los tres casos (ver las líneas del log).
+Este n8n arranca con N8N_USE_WORKFLOW_PUBLICATION_SERVICE=false para que el reconciliador (cada 10 s) no se mezcle en el diff. Su efecto, igual para CLI y SQL, está en el paso 13.
+
+===== node qa-578.js (develop 591417f + PR #578 ead298c) =====
+turno: esperando (slot-1.txt qa-mailhub-4, slot-2.txt hilde-25672, slot-3.txt desarrollador-6)
+turno: slot-3.txt tras 2.0 s
+# QA de #578: publicación por SQL frente a n8n publish:workflow (docker.n8n.io/n8nio/n8n:2.42.6)
+   base t_qa578_publicar_02a16f83 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 1.8 s
+   n8n de prueba mailhub-pruebas-n8n-f972ab01 listo en 21.6 s, respondio en 12.0 s e importo en 9.4 s (bloque, 2 arranques de la CLI) (slot-3.txt heredado)
+ok    tras importar en bloque sin "publicar", ninguno de los 7 está publicado: []
+
+## 1. Diff completo de todas las tablas de n8n: publish:workflow (CLI) frente a PUBLICAR_JS (SQL)
+ok    PUBLICAR_JS publica los dos del lado SQL: Publicados 2 workflows: qaPubSqlManual01, qaPubSqlCron0001
+   CLI (qaPubCliManual01, qaPubCliCron0001): {"workflow_entity":{"qaPubCliManual01":["active","activeVersionId","updatedAt"],"qaPubCliCron0001":["active","activeVersionId","updatedAt"]}}
+   SQL (qaPubSqlManual01, qaPubSqlCron0001): {"workflow_entity":{"qaPubSqlManual01":["active","activeVersionId"],"qaPubSqlCron0001":["active","activeVersionId"]}}
+FALLO la CLI y el SQL cambian las mismas tablas, filas y columnas: CLI {"workflow_entity":{"manual":["active","activeVersionId","updatedAt"],"cron":["active","activeVersionId","updatedAt"]}}
+       SQL {"workflow_entity":{"manual":["active","activeVersionId"],"cron":["active","activeVersionId"]}}
+   columnas de workflow_entity que cambian además de active y activeVersionId: CLI [updatedAt] | SQL []
+ok    qaPubCliManual01 (CLI) y qaPubSqlManual01 (SQL): active = true y activeVersionId = versionId
+ok    qaPubCliManual01 y qaPubSqlManual01: mismo versionCounter (1/1) y triggerCount (0/0)
+   updatedAt qaPubCliManual01: 2026-10-13T07:44:15.44+00:00 -> 2026-10-13T07:44:20.339+00:00 | qaPubSqlManual01: 2026-10-13T07:44:15.44+00:00 -> 2026-10-13T07:44:15.44+00:00
+ok    qaPubCliCron0001 (CLI) y qaPubSqlCron0001 (SQL): active = true y activeVersionId = versionId
+ok    qaPubCliCron0001 y qaPubSqlCron0001: mismo versionCounter (1/1) y triggerCount (0/0)
+   updatedAt qaPubCliCron0001: 2026-10-13T07:44:15.44+00:00 -> 2026-10-13T07:44:24.548+00:00 | qaPubSqlCron0001: 2026-10-13T07:44:15.44+00:00 -> 2026-10-13T07:44:15.44+00:00
+   SQL + "updatedAt" = CURRENT_TIMESTAMP (qaPubFixManual01, qaPubFixCron0001): {"workflow_entity":{"qaPubFixManual01":["active","activeVersionId","updatedAt"],"qaPubFixCron0001":["active","activeVersionId","updatedAt"]}}
+ok    propuesta de QA: con "updatedAt" = CURRENT_TIMESTAMP el SQL cambia exactamente lo mismo que la CLI: CLI {"workflow_entity":{"manual":["active","activeVersionId","updatedAt"],"cron":["active","activeVersionId","updatedAt"]}}
+       SQL+fix {"workflow_entity":{"manual":["active","activeVersionId","updatedAt"],"cron":["active","activeVersionId","updatedAt"]}}
+
+## 2. Tras reiniciar n8n (sin el servicio de publicación), CLI y SQL quedan igual
+   lineas del log de n8n que mencionan los workflows de QA al arrancar: Workflow "QA 578 cli manual" (ID: qaPubCliManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Issue on initial workflow activation try of "QA 578 cli manual" (ID: qaPubCliManual01) (startup) | Activated workflow "QA 578 cli cron" (ID: qaPubCliCron0001) | Workflow "QA 578 sql manual" (ID: qaPubSqlManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Issue on initial workflow activation try of "QA 578 sql manual" (ID: qaPubSqlManual01) (startup) | Activated workflow "QA 578 sql cron" (ID: qaPubSqlCron0001) | Workflow "QA 578 fix manual" (ID: qaPubFixManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Issue on initial workflow activation try of "QA 578 fix manual" (ID: qaPubFixManual01) (startup) | Activated workflow "QA 578 fix cron" (ID: qaPubFixCron0001) | Try to activate workflow "QA 578 cli manual" (qaPubCliManual01) | Workflow "QA 578 cli manual" (ID: qaPubCliManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Activation of workflow "QA 578 cli manual" (qaPubCliManual01) did fail with error: "Workflow "QA 578 cli manual" (ID: qaPubCliManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required" | retry in 2 seconds | Try to activate workflow "QA 578 sql manual" (qaPubSqlManual01) | Workflow "QA 578 sql manual" (ID: qaPubSqlManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Activation of workflow "QA 578 sql manual" (qaPubSqlManual01) did fail with error: "Workflow "QA 578 sql manual" (ID: qaPubSqlManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required" | retry in 2 seconds | Try to activate workflow "QA 578 fix manual" (qaPubFixManual01) | Workflow "QA 578 fix manual" (ID: qaPubFixManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Activation of workflow "QA 578 fix manual" (qaPubFixManual01) did fail with error: "Workflow "QA 578 fix manual" (ID: qaPubFixManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required" | retry in 2 seconds | Try to activate workflow "QA 578 cli manual" (qaPubCliManual01) | Workflow "QA 578 cli manual" (ID: qaPubCliManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Activation of workflow "QA 578 cli manual" (qaPubCliManual01) did fail with error: "Workflow "QA 578 cli manual" (ID: qaPubCliManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required" | retry in 4 seconds | Try to activate workflow "QA 578 sql manual" (qaPubSqlManual01) | Workflow "QA 578 sql manual" (ID: qaPubSqlManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Activation of workflow "QA 578 sql manual" (qaPubSqlManual01) did fail with error: "Workflow "QA 578 sql manual" (ID: qaPubSqlManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required" | retry in 4 seconds | Try to activate workflow "QA 578 fix manual" (qaPubFixManual01) | Workflow "QA 578 fix manual" (ID: qaPubFixManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required | Activation of workflow "QA 578 fix manual" (qaPubFixManual01) did fail with error: "Workflow "QA 578 fix manual" (ID: qaPubFixManual01) has no node to start the workflow - at least one active trigger, poll trigger, webhook trigger, or schedule trigger node is required" | retry in 4 seconds
+FALLO el arranque no registra errores de activación de los workflows de QA
+   tras arrancar: qaPubCliManual01 {"pv":false,"tc":0,"a":true} | qaPubSqlManual01 {"pv":false,"tc":0,"a":true} | qaPubCliCron0001 {"pv":false,"tc":1,"a":true} | qaPubSqlCron0001 {"pv":false,"tc":1,"a":true}
+ok    tras arrancar n8n, CLI y SQL quedan igual (workflow_published_version, triggerCount y active)
+ok    n8n list:workflow --active=true da los 6 publicados (CLI, SQL y SQL con updatedAt): qaPubCliCron0001, qaPubCliManual01, qaPubFixCron0001, qaPubFixManual01, qaPubSqlCron0001, qaPubSqlManual01
+
+## 3. Atomicidad de PUBLICAR_JS: si uno no se puede publicar, no publica ninguno
+ok    uno archivado: falla y qaPubOtroValido1 sigue sin publicar: publicar: no se pueden publicar (no existen, archivados o sin su version en workflow_history): qaPubArchivado01 | qaPubOtroValido1: false false
+ok    uno sin su versión en workflow_history: falla y qaPubOtroValido1 sigue sin publicar: publicar: no se pueden publicar (no existen, archivados o sin su version en workflow_history): qaPubSinVersion1 | qaPubOtroValido1: false false
+ok    uno que no existe: falla y qaPubOtroValido1 sigue sin publicar: publicar: no se pueden publicar (no existen, archivados o sin su version en workflow_history): qaPubNoExiste001 | qaPubOtroValido1: false false
+ok    referencia: publish:workflow tampoco publica el archivado: Cannot publish archived Workflow | active=f
+ok    un id con comillas va como parámetro: no publica nada: publicar: no se pueden publicar (no existen, archivados o sin su version en workflow_history): x' OR '1'='1
+ok    la conexión de n8n (y la de PUBLICAR_JS, con sus mismas variables) usa <base>_n8n, no el superusuario: t_qa578_publicar_02a16f83_n8n
+
+## 4. Fallback uno-a-uno por variable de entorno (PRUEBAS_N8N_IMPORTAR_UNO_A_UNO=1)
+   base t_qa578_uno_a_uno_b8d5b70b creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 1.4 s
+   n8n de prueba mailhub-pruebas-n8n-e4a6008a listo en 51.9 s, respondio en 12.7 s e importo en 39.1 s (uno-a-uno, 8 arranques de la CLI) (slot-3.txt heredado)
+ok    modo uno-a-uno, 8 arranques de la CLI (1 + 5 + 2) en 39.1 s
+ok    importa los 5 y publica justo los 2 pedidos: qaPubCliManual01, qaPubSqlCron0001
+ok    credenciales fijas importadas: mailhubPgApp0001,mailhubPgRead001
+ok    un workflow importado se ejecuta: sin error
+
+Resultado: 2 fallos
+turno: slot-3.txt liberado (126.3 s)

@@ -1,0 +1,82 @@
+{
+  "descripcion": "Falsos positivos revisados a mano. Equivalen a un nosemgrep sin tocar el jsCode de un workflow (evita conflictos con otros PR) ni un archivo que se copia tal cual dentro de un workflow. Cada entrada: regla, workflow y nodo (o archivo y linea), motivo y revision (fecha e issue). En los demas archivos se usa // nosemgrep: <regla> -- <motivo> en la linea.",
+  "excepciones": [
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "workflow": "workflows/04-ejecutor-acciones.json",
+      "nodo": "Construir petición",
+      "motivo": "new RegExp(`^${prefix}:`) solo recibe las constantes 'Re' y 'Fwd' de withPrefix(); el asunto del correo es el texto que se prueba, no el patrón.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/09-antivirus-adjuntos.json",
+      "nodo": "Preparar lectura",
+      "motivo": "RUTA = ^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$: cada repetición empieza por una / obligatoria que no está en la clase anterior, así que no hay ambigüedad ni retroceso exponencial; además storage_path lo genera 08, no el correo.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/09-antivirus-adjuntos.json",
+      "nodo": "Preparar vaciado",
+      "motivo": "Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/10-extraer-contenido.json",
+      "nodo": "Preparar lectura",
+      "motivo": "Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/10-extraer-contenido.json",
+      "nodo": "Preparar lectura OCR",
+      "motivo": "Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/10-extraer-contenido.json",
+      "nodo": "Preparar lectura visión",
+      "motivo": "Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/14-retencion-adjuntos.json",
+      "nodo": "Preparar vaciado",
+      "motivo": "Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.insecure-object-assign.insecure-object-assign",
+      "workflow": "workflows/13-orquestador-lotes.json",
+      "nodo": "Decidir",
+      "motivo": "Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "workflow": "workflows/02-normalizar-y-guardar.json",
+      "nodo": "Detectar texto oculto",
+      "motivo": "atributo(attrs, nombre) solo se llama con las constantes 'class', 'hidden' y 'style'; el HTML del correo es el texto que se prueba, no el patrón.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "archivo": "prompts/ext-v2/entrada.js",
+      "linea": 54,
+      "motivo": "quitarOcultos() escapa cada palabra del texto oculto con escapar() y las une con \\s+: la expresión es un literal sin cuantificadores anidados, así que no hay retroceso exponencial (#156). Se copia tal cual al nodo «Construir entrada» de 11 (scripts/generar-workflow-11.js): por eso no lleva nosemgrep.",
+      "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "workflow": "workflows/pendientes/11-extraccion-llm.json",
+      "nodo": "Construir entrada",
+      "motivo": "Copia de prompts/ext-v2/entrada.js. quitarOcultos() escapa cada palabra del texto oculto con escapar() y las une con \\s+: la expresión es un literal sin cuantificadores anidados, así que no hay retroceso exponencial (#156).",
+      "revision": "2026-10-13 #668"
+    }
+  ]
+}

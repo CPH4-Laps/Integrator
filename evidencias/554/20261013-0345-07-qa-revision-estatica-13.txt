@@ -1,0 +1,165 @@
+# #554 (PR #566): revisión estática del orquestador 13 frente a las migraciones 016 y 017 de develop
+# PR #566 @ dd45ff98356ab5330f0b27db3290e9a3397d3846; develop 81c349d. Revisión con git (sin bases ni n8n).
+
+## Commits del PR (sin trailers de herramientas)
+dd45ff9 test(evidencias): probar-13-ocr-vision y validate-workflows tras rebasar sobre develop con #511 (#554) | trailers=[]
+98e3e58 test(evidencias): probar-13-ocr-vision tras el rebase, regresion de probar-13 y validate-workflows (#554) | trailers=[]
+62c0e23 docs: 13 llama a las fases 10b (OCR) y 10c (vision) en el README y el plan de adjuntos (#554) | trailers=[]
+43d5302 test(13): probar-13 comprueba la Config y el Contar trabajo con las fases 10b y 10c (#554) | trailers=[]
+65fb156 test(evidencias): fases 10b y 10c de 13 en el entorno compartido (#554) | trailers=[]
+3d93fcf test(13): fases de OCR y vision del orquestador en el entorno compartido con Ollama falso (#554) | trailers=[]
+accabab feat(13): fases 10b (OCR) y 10c (vision) en serie y sin contar sus colas como trabajo de Tika (#554) | trailers=[]
+
+## Archivos del PR (no toca 10 ni migraciones)
+README.md                                          |  14 +-
+ docs/plan-adjuntos-ia.md                           |  24 +-
+ .../554/20261013-0042-01-probar-13-ocr-vision.txt  |  93 +++++
+ ...13-0109-02-probar-13-ocr-vision-tras-rebase.txt |  93 +++++
+ ...0261013-0109-03-probar-13-regresion-con-527.txt |  98 ++++++
+ .../554/20261013-0109-04-validate-workflows.txt    |  19 ++
+ ...-0236-05-probar-13-ocr-vision-sobre-develop.txt |  95 ++++++
+ ...13-0236-06-validate-workflows-sobre-develop.txt |  19 ++
+ tests/av/probar-13.js                              |  18 +-
+ tests/tika/probar-13-ocr-vision.js                 | 377 +++++++++++++++++++++
+ workflows/13-orquestador-lotes.json                |  14 +-
+ 11 files changed, 839 insertions(+), 25 deletions(-)
+
+## Mezcla con develop 81c349d
+git merge-tree --write-tree: 92f5bfd5a8e597c086c919d6e089d6a5474569fb (sin conflictos)
+
+## Claims de develop que cuenta 13
+origin/develop:sql/migrations/006-extraccion-tika.sql:11:CREATE FUNCTION mail.claim_extraction(p_limit int DEFAULT 50)
+origin/develop:sql/migrations/016-ocr-glm.sql:13:CREATE FUNCTION mail.claim_ocr(p_limit int DEFAULT 5, p_paginas int DEFAULT 40, p_max_paginas_doc int DEFAULT 20,
+origin/develop:sql/migrations/016-ocr-glm.sql:107:CREATE OR REPLACE FUNCTION mail.claim_extraction(p_limit int DEFAULT 50)
+origin/develop:sql/migrations/017-vision-qwen.sql:41:CREATE OR REPLACE FUNCTION mail.claim_ocr(p_limit int DEFAULT 5, p_paginas int DEFAULT 40, p_max_paginas_doc int DEFAULT 20,
+origin/develop:sql/migrations/017-vision-qwen.sql:89:CREATE FUNCTION mail.vision_espera_correo(p_email_id bigint)
+origin/develop:sql/migrations/017-vision-qwen.sql:103:CREATE FUNCTION mail.claim_vision(p_limit int DEFAULT 5, p_por_correo int DEFAULT 5, p_max_intentos int DEFAULT 5)
+origin/develop:sql/migrations/017-vision-qwen.sql:216:CREATE OR REPLACE FUNCTION mail.claim_extraction(p_limit int DEFAULT 50)
+
+## Config.fases del PR
+[
+ {
+  "fase": "09",
+  "workflow": "mhAntivirusAdj09",
+  "desde": "pending",
+  "hacia": "scanning",
+  "lote": 50,
+  "max": 200
+ },
+ {
+  "fase": "10",
+  "workflow": "mhExtraerConte10",
+  "desde": "clean",
+  "hacia": "extracting",
+  "excluir_motivo": [
+   "pending_ocr",
+   "pending_vision",
+   "ocr_en_curso",
+   "vision_en_curso"
+  ],
+  "sin_servicio": "tika_no_disponible",
+  "lote": 50,
+  "max": 50
+ },
+ {
+  "fase": "10b",
+  "workflow": "mhExtraerConte10",
+  "modo": "ocr",
+  "requiere": "mail.claim_ocr(integer,integer,integer,integer)",
+  "desde": "clean",
+  "hacia": "extracting",
+  "solo_motivo": [
+   "pending_ocr",
+   "ocr_en_curso"
+  ],
+  "gpu": true,
+  "sin_servicio": "ocr_no_disponible",
+  "lote": 5,
+  "max": 15
+ },
+ {
+  "fase": "10c",
+  "workflow": "mhExtraerConte10",
+  "modo": "vision",
+  "requiere": "mail.claim_vision(integer,integer,integer)",
+  "desde": "clean",
+  "hacia": "extracting",
+  "solo_motivo": [
+   "pending_vision",
+   "vision_en_curso"
+  ],
+  "gpu": true,
+  "correo_listo": true,
+  "sin_servicio": "vision_no_disponible",
+  "lote": 5,
+  "max": 15
+ }
+]
+
+## Contar trabajo del PR (correo_listo, excluir_motivo, gpu_ocupada y -1 sin la función de requiere)
+-- Lo que reservaría el claim de la fase actual (también lo atascado en "hacia" más de 30 min), si 09 está esperando a
+-- un antivirus caído (mail.av_service, 004) y si otra ejecución tiene la GPU (OCR o visión en curso desde hace menos de
+-- 30 min: claim_ocr y claim_vision no reservarían nada). Una fase cuyo claim ("requiere") no existe da -1. Con
+-- correo_listo, el criterio de mail.vision_espera_correo (017): nada del correo en antivirus, Tika ni OCR.
+-- Devuelve lote13 para no perder el estado del bucle.
+WITH e AS (SELECT $1::jsonb AS lote13),
+     f AS (SELECT lote13->'fases'->((lote13->>'fase')::int) AS fase FROM e),
+     m AS (SELECT ARRAY(SELECT jsonb_array_elements_text(coalesce(f.fase->'excluir_motivo', '[]'))) AS excluir,
+                  ARRAY(SELECT jsonb_array_elements_text(coalesce(f.fase->'solo_motivo', '[]'))) AS solo
+             FROM f)
+SELECT e.lote13,
+       CASE WHEN f.fase->>'requiere' IS NOT NULL AND to_regprocedure(f.fase->>'requiere') IS NULL THEN -1
+            ELSE (SELECT count(*) FROM mail.attachments a
+                   WHERE (a.status = f.fase->>'desde'
+                          OR (a.status = f.fase->>'hacia' AND a.updated_at < now() - interval '30 minutes'))
+                     AND NOT (coalesce(a.status_reason, '') = ANY (m.excluir))
+                     AND (f.fase->'solo_motivo' IS NULL OR coalesce(a.status_reason, '') = ANY (m.solo))
+                     AND (f.fase->'correo_listo' IS NULL OR NOT EXISTS (
+                           SELECT 1 FROM mail.attachments o
+                            WHERE o.email_id = a.email_id
+                              AND (o.status IN ('pending', 'scanning')
+                                   OR (o.status IN ('clean', 'extracting')
+                                       AND coalesce(o.status_reason, '') NOT IN ('pending_vision', 'vision_en_curso'))))))::int
+       END AS disponibles,
+       coalesce((SELECT s.down_since IS NOT NULL AND s.retry_after > now() FROM mail.av_service s), false) AS antivirus_en_espera,
+       EXISTS (SELECT 1 FROM mail.attachments a
+                WHERE a.status = 'extracting' AND a.status_reason IN ('ocr_en_curso', 'vision_en_curso')
+                  AND a.updated_at >= now() - interval '30 minutes') AS gpu_ocupada
+  FROM e, f, m;
+
+## mail.vision_espera_correo de la 017 (el criterio que replica correo_listo)
+CREATE FUNCTION mail.vision_espera_correo(p_email_id bigint)
+RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (SELECT 1 FROM mail.attachments o
+                    WHERE o.email_id = p_email_id
+                      AND (o.status IN ('pending', 'scanning')
+                           OR (o.status IN ('clean', 'extracting')
+                               AND coalesce(o.status_reason, '') NOT IN ('pending_vision', 'vision_en_curso'))));
+$$;
+
+## Cambio en tests/av/probar-13.js (solo las comprobaciones estáticas de Config y Contar trabajo)
+diff --git a/tests/av/probar-13.js b/tests/av/probar-13.js
+index f8c7fb6..1e9a6e5 100644
+--- a/tests/av/probar-13.js
++++ b/tests/av/probar-13.js
+@@ -153,4 +153,9 @@ const pasos = {
+-    const cfg = nodo('Config').parameters.jsCode;
+-    ok(/lease: 'orquestador_lotes'/.test(cfg) && /lease_min: 20,/.test(cfg) && /presupuesto_min: 12,/.test(cfg)
+-      && /\{ fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 \},\s*\{ fase: '10', workflow: 'mhExtraerConte10', desde: 'clean', hacia: 'extracting', excluir_motivo: 'pending_ocr', lote: 50, max: 50 \},\s*\]/.test(cfg),
+-    'Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200 y despues fase 10 con 50 documentos (plan, seccion 8.1)');
++    const cfg = new Function(nodo('Config').parameters.jsCode)()[0].json;
++    const fc = (f) => cfg.fases.find((x) => x.fase === f) ?? {};
++    const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
++    ok(cfg.lease === 'orquestador_lotes' && cfg.lease_min === 20 && cfg.presupuesto_min === 12
++      && igual(cfg.fases.map((x) => x.fase), ['09', '10', '10b', '10c'])
++      && igual(fc('09'), { fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 })
++      && fc('10').lote === 50 && fc('10').max === 50 && !fc('10').modo
++      && igual([fc('10b').modo, fc('10b').lote, fc('10b').max, fc('10c').modo, fc('10c').lote, fc('10c').max], ['ocr', 5, 15, 'vision', 5, 15]),
++    'Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200, fase 10 con 50 documentos y despues 10b (OCR) y 10c (vision) con rondas de 5 hasta 15 (plan, seccion 8.1; #554)');
+@@ -158,2 +163,3 @@ const pasos = {
+-    ok(/a\.status_reason IS DISTINCT FROM f\.fase->>'excluir_motivo'/.test(contar) && /f\.fase->>'excluir_motivo' IS NULL/.test(contar),
+-      'Contar trabajo cuenta como claim_extraction (006): clean sin pending_ocr, y como antes en 09');
++    ok(/= ANY \(m\.excluir\)/.test(contar) && /f\.fase->'solo_motivo' IS NULL/.test(contar) && /to_regprocedure/.test(contar) && /AS gpu_ocupada/.test(contar)
++      && igual(fc('10').excluir_motivo, ['pending_ocr', 'pending_vision', 'ocr_en_curso', 'vision_en_curso']),
++    'Contar trabajo cuenta como cada claim: 10 sin las colas de OCR y vision (claim_extraction, 017), 10b y 10c con su motivo, gpu_ocupada y no_instalado; 09 como antes (#554)');

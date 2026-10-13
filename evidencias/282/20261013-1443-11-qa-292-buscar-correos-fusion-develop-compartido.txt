@@ -1,0 +1,82 @@
+# Evidencia issue #282 paso 11
+# Comando: QA #292: probar-buscar-correos-06.js de la fusion local con develop, en el entorno compartido; rebase --onto simulado
+# Fecha: 2026-10-13 14:43:08 -05:00
+# Rama: qa/evidencias-292-fusion  Commit: 68d7bd9
+# Secretos y correos fuera de example.* enmascarados.
+
+== Fusion local de prueba: origin/develop 4aa902a + ed74297 (arbol 303efc7, sin conflictos en ese momento), en un worktree propio
+== node tests/sql/probar-buscar-correos-06.js (por defecto, base propia en el Postgres compartido de mailhub-pruebas; sin --efimero)
+## Los filtros de total_coincidencias son los de mail.search_emails
+ok    el WHERE del recuento coincide con el de sql/init.sql (si cambia la función, esta prueba avisa)
+
+base t_buscar_06_e4026f83 (roles t_buscar_06_e4026f83_app, t_buscar_06_e4026f83_reader, t_buscar_06_e4026f83_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-181e4177, con sql/init.sql
+Datos fake: 60 correos en 3 cuentas
+
+## Consulta del nodo como mail_reader
+ok    22 no leídos en fake.gmail, limit 15 (el caso de #224): total_coincidencias 22, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok      devuelve los 15 más recientes (Aviso fake 22 … 8)
+ok      cada correo tiene los campos de mail.search_emails, en el mismo orden y con los mismos valores salvo snippet
+ok      snippet recortado a 120 caracteres (#282): 300 -> 120, con acentos intactos
+ok    cuenta en mayúsculas: total_coincidencias 22, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    todas las cuentas, limit 15: total_coincidencias 60, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 50 se recorta a 25 (#282); el total no: total_coincidencias 60, devueltos 25
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 100 también se queda en 25: total_coincidencias 60, devueltos 25
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 25 devuelve 25: total_coincidencias 60, devueltos 25
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 0 se sube a 1: total_coincidencias 60, devueltos 1
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    sin limit (null): 20 como mail.search_emails: total_coincidencias 60, devueltos 20
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    texto libre "factura": total_coincidencias 8, devueltos 8
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    remitente "proveedor", no leídos: total_coincidencias 2, devueltos 2
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    desde una fecha: total_coincidencias 6, devueltos 6
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    cuenta inexistente: total_coincidencias 0, devueltos 0
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    texto con comillas y punto y coma (parámetro, no SQL): total_coincidencias 0, devueltos 0
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok      mail.emails sigue con 60 correos
+ok    sin restos de la prueba
+
+Resultado: ok
+
+== node scripts/validate-workflows.js en la misma fusion
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 11 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 16 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 72 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 10 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    pendientes/11-extraccion-llm.json (mhExtraccLlm0011, 18 nodos)
+ok    sin la firma EICAR en 1911 archivos del repo
+ok    1115 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok    solo dominios .test en las direcciones de 39 workflows y fixtures
+
+== Rebase simulado en local, sin subir: git rebase --onto origin/develop 0263244 (desde ed74297) sobre develop 68d7bd9
+sin conflictos; commits 8d55d41, 279ce12, 5b90972; git diff aa0138a HEAD -- workflows scripts tests sql: vacio (mismo codigo que el validado)
+
+== Nota de proceso
+Antes de esta ejecucion, un intento fallido de preparar la fusion dejo el worktree en ed74297 y se ejecuto una vez la version del PR del mismo archivo, que arranca un Postgres efimero propio (postgres:17-alpine, --network none, unos 20 s, borrado al terminar: docker ps -a sin restos). Su resultado no se usa como evidencia.

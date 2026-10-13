@@ -1,0 +1,86 @@
+# Prueba de antivirus (#39): entorno compartido mailhub-pruebas
+Imagenes: clamav/clamav:1.5.4_base, benzino77/clamav-rest-api:1.6.16; cliente docker.n8n.io/n8nio/n8n:2.42.6
+ok    el perfil av define freshclam, clamd y clamav-rest
+ok    sin --profile av no se define ningun servicio de antivirus: postgres, n8n
+ok    docker-compose.pruebas.yml usa las mismas imagenes de ClamAV que el perfil av: clamav/clamav:1.5.4_base, clamav/clamav:1.5.4_base, benzino77/clamav-rest-api:1.6.16
+
+## Entorno compartido: ClamAV de mailhub-pruebas y clamav-rest propio con clamd parable
+   base t_probar_antivirus_8db3c5aa creada con init.sql en 1.2 s
+   stack compartido de la prueba listo en 9.5 s: base t_probar_antivirus_8db3c5aa, red mailhub-pruebas-t-1384ee7b, servicios postgres, clamav-rest, clamd (parables: clamd)
+ok    stack de la prueba listo en 9.6 s (firmas en mailhub-pruebas-firmas-clamav)
+ok    freshclam, clamd y clamav-rest sanos: freshclam-1 healthy, clamd-1 healthy, t-1384ee7b-clamav-rest healthy
+ok    freshclam compartido deja main, daily y bytecode en las firmas (log): daily.cvd database is up-to-date (version: 28151, sigs: 355760, f-level: 90, builder: svc.clamav-publisher)
+      main.cvd database is up-to-date (version: 63, sigs: 3287027, f-level: 90, builder: tomjudge)
+      bytecode.cvd database is up-to-date (version: 339, sigs: 80, f-level: 90, builder: nrandolp)
+
+## Tamano de imagenes y firmas
+      clamav/clamav:1.5.4_base: 43.2 MB (clamav/clamav@sha256:7769870154c74ce31b0047dd8771e81f7c4269278bc005782e9e419e4922c73d)
+      benzino77/clamav-rest-api:1.6.16: 97.3 MB (benzino77/clamav-rest-api@sha256:b79d95898fec820e7b5b8439d2bd2a25385a46314294bd6a0cb537137410068a)
+      bytecode.cvd: 0.3 MB
+      daily.cvd: 23.4 MB
+      main.cvd: 89.1 MB
+ok    firmas en mailhub-pruebas-firmas-clamav: 112.8 MB
+
+## Salida a Internet
+ok    mailhub-pruebas-clamd-1: sin conexion a 1.1.1.1:443
+ok    mailhub-pruebas-clamd-1: sin conexion a database.clamav.net:443: nc: bad address 'database.clamav.net'
+ok    clamav-rest: sin conexion a 1.1.1.1:443 ni DNS externo: {"ip":"ENETUNREACH","dns":"EAI_AGAIN"}
+ok    freshclam: conecta con database.clamav.net:443
+
+## Separacion de redes (n8n no llega a clamd)
+ok    desde mailhub-pruebas-net (la red de n8n) se llega a clamav-rest:8080: {"clamd":"timeout","clamdIp":"ENETUNREACH","rest":"conecta"}
+ok    desde mailhub-pruebas-net no se llega a clamd:3310 ni por nombre ni por IP (172.27.0.2): {"clamd":"timeout","clamdIp":"ENETUNREACH","rest":"conecta"}
+ok    freshclam no llega a clamd:3310 (clamd recarga las firmas del volumen)
+
+## Puertos publicados y endurecimiento
+ok    docker port mailhub-pruebas-freshclam-1: vacio
+ok    mailhub-pruebas-freshclam-1: uid 100 (clamav), read_only, cap_drop ALL, no-new-privileges, 1536 MiB, 1 CPU, pids 50, redes mailhub-pruebas-salida-firmas
+ok    docker port mailhub-pruebas-clamd-1: vacio
+ok    mailhub-pruebas-clamd-1: uid 100 (clamav), read_only, cap_drop ALL, no-new-privileges, 2560 MiB, 2 CPU, pids 100, redes mailhub-pruebas-clamd
+ok    docker port mailhub-pruebas-clamav-rest-1: vacio
+ok    mailhub-pruebas-clamav-rest-1: uid 1000 (node:node), read_only, cap_drop ALL, no-new-privileges, 256 MiB, 1 CPU, pids 100, redes mailhub-pruebas-clamd mailhub-pruebas-net
+ok    docker port mailhub-pruebas-t-1384ee7b-clamav-rest: vacio
+ok    mailhub-pruebas-t-1384ee7b-clamav-rest: uid 1000 (node:node), read_only, cap_drop ALL, no-new-privileges, 256 MiB, 1 CPU, pids 100, redes mailhub-pruebas-t-1384ee7b
+
+## Version y deteccion por REST (cliente en la red privada de la prueba, imagen de n8n)
+ok    GET /api/v1/version: motor, base y fecha: ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026
+ok    limpio-texto               200  apto  (340 ms)
+ok    limpio-pdf                 200  apto  (15 ms)
+ok    limpio-docx                200  apto  (18 ms)
+ok    limpio-zip                 200  apto  (88 ms)
+ok    limpio-24mib               200  apto  (456 ms)
+ok    vacio                      200  apto  (6 ms)
+ok    eicar-com                  200  no apto Eicar-Test-Signature (95 ms)
+ok    eicar-zip                  200  no apto Eicar-Test-Signature (24 ms)
+ok    eicar-zip-deflate          200  no apto Eicar-Test-Signature (18 ms)
+ok    eicar-tras-30mib-anidado   200  no apto Eicar-Test-Signature (278 ms)
+ok    zip-cifrado                200  no apto Heuristics.Encrypted.Zip (485 ms)
+ok    grande-30mb                413  no apto  (186 ms)
+ok    zip-30mib-dentro           200  apto  (120 ms)
+ok    zip-120mib-dentro          200  no apto Heuristics.Limits.Exceeded.MaxScanSize (797 ms)
+ok    zip-5x24mib                200  no apto Heuristics.Limits.Exceeded.MaxScanSize (453 ms)
+ok    zip-anidado-12             200  no apto Heuristics.Limits.Exceeded.MaxRecursion (220 ms)
+ok    zip-1200-archivos          200  no apto Heuristics.Limits.Exceeded.MaxFiles (3178 ms)
+ok    17 casos ejecutados
+
+## Memoria durante un lote
+ok    lote de 100 escaneos (concurrencia 4): 555 ms, mediana 16 ms, p95 38 ms
+ok    clamd pico 347 MiB (< 3 GB); clamav-rest pico 82 MiB
+ok    8 ZIP distintos con 90 MiB dentro a la vez: todos aptos en 14051 ms: []
+ok    clamd pico 572 MiB (< 3 GB), /tmp de clamd pico 182 MiB
+      en reposo: mailhub-pruebas-freshclam-1 2.672MiB / 1.5GiB; mailhub-pruebas-clamd-1 346.8MiB / 2.5GiB; mailhub-pruebas-t-1384ee7b-clamav-rest 88.27MiB / 256MiB
+
+## Fail-closed (se para el proxy de clamd de la prueba; el clamd compartido sigue en marcha)
+      clamd parado (1.1 s)
+ok    con clamd parado ningun archivo es apto (tampoco el limpio): version 500 ; limpio-pdf 500 ; eicar-com 500
+ok    clamav-rest pasa a unhealthy a los 71.6 s (su healthcheck consulta a clamd)
+ok    clamd vuelve (proxy arrancado): sano a los 1.2 s
+ok    clamav-rest vuelve a healthy sin reiniciarlo (30.3 s desde el arranque de clamd)
+ok    recuperado: limpio-pdf apto y eicar.com detectado: [{"caso":"version","http":200,"apto":false},{"caso":"limpio-pdf","http":200,"ms":22,"bytes":996,"apto":true},{"caso":"eicar-com","http":200,"ms":17,"bytes":68,"apto":false,"virus":"Eicar-Test-Signature"}]
+ok    con clamav-rest parado: error de conexion y ningun archivo apto: version EAI_AGAIN; limpio-pdf EAI_AGAIN; eicar-com EAI_AGAIN
+ok    clamav-rest vuelve a healthy a los 5.5 s
+
+## Limpieza
+ok    sin contenedores ni red de la prueba en el entorno compartido (ClamAV compartido y sus firmas siguen en marcha)
+
+Resultado: ok (221.7 s)

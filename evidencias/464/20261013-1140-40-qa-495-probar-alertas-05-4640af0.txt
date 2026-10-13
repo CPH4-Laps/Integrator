@@ -1,0 +1,32 @@
+PS> .\scripts\turno-prueba.ps1 -Agente qa-mailhub-495 -- node tests/sql/probar-alertas-05.js   (head 4640af0)
+turno: slot-1.txt tras 0.0 s
+base t_alertas_05_f0d5bccc (roles t_alertas_05_f0d5bccc_app, t_alertas_05_f0d5bccc_reader, t_alertas_05_f0d5bccc_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-de17fa13, con sql/init.sql
+ok    migraciones aplicadas con migrate.ps1: 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 017-vision-qwen, 018-rol-ia-y-borradores-m365, 019-veredicto-antivirus-protegido, 021-bloqueo-inline-sin-obtener, 022-retencion-sin-colas
+
+Consulta de alertas_recientes en el workflow 05:
+      SELECT n.id, n.rule, n.message, n.created_at, n.email_id, e.account
+        FROM mail.notifications n
+        LEFT JOIN mail.emails e ON e.id = n.email_id
+       ORDER BY n.created_at DESC
+       LIMIT 50
+ok    mail.check_av_signatures (la funcion que llama 09) crea la alerta antivirus_firmas_desactualizadas
+ok    la alerta tiene email_id NULL
+
+Resultado de alertas_recientes como mail_reader:
+      {"rule":"antivirus_firmas_desactualizadas","email_id":null,"account":null,"message":"Firmas del antivirus con más de 3 días (ClamAV fake 1.0): revisa freshclam"}
+      {"rule":"facturas","email_id":2,"account":"fake.outlook@example.test","message":"Factura de proveedor.example.test (Outlook)"}
+      {"rule":"facturas","email_id":1,"account":"fake.gmail@example.test","message":"Factura de proveedor.example.test"}
+
+## Criterio 1: alerta sin correo
+ok    antivirus_firmas_desactualizadas aparece en alertas_recientes
+ok    con email_id y account vacios (null)
+ok    con la consulta anterior (JOIN) no aparecia: reproduce el bug
+
+## Criterio 2: las alertas con correo salen igual que antes
+ok    las 2 alertas de reglas son identicas (mismas columnas, valores y orden) a las de la consulta anterior
+ok    y conservan su cuenta
+ok    mismas columnas que antes; total 3 alertas
+ok    sin restos de la prueba (base y cliente borrados)
+
+Resultado: ok
+turno: slot-1.txt liberado (22.5 s)

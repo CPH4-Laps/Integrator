@@ -1,0 +1,211 @@
+# Evidencia issue #86 paso 02
+# Comando: node tests/sql/probar-busqueda-hibrida-020.js --modelo (2/4: EXPLAIN con auto_explain de las sentencias de la funcion)
+# Fecha: 2026-10-13 01:06:52 -05:00
+# Rama: feat/86-busqueda-hibrida-rrf  Commit: abcc74f
+# Secretos y correos fuera de example.* enmascarados.
+
+## Criterio 4: EXPLAIN de la consulta de la funcion (auto_explain de las sentencias anidadas)
+ok    la lista semantica usa el indice HNSW (chunks_embedding_hnsw) y las de texto y referencias el GIN (chunks_tsv_idx): CTE sem
+                ->  Index Scan using chunks_embedding_hnsw on chunks c  (cost=1447.67..19418.61 rows=9004 width=16) (actual rows=50 loops=1)
+        CTE txt
+                      ->  Bitmap Heap Scan on chunks c_1  (cost=39.09..201.58 rows=45 width=28) (actual rows=2 loops=1)
+                            ->  Bitmap Index Scan on chunks_tsv_idx  (cost=0.00..39.08 rows=45 width=0) (actual rows=3 loops=1)
+                                    ->  Function Scan on unnest g  (cost=0.00..0.02 rows=1 width=0) (actual rows=1 loops=2)
+                                    ->  Function Scan on unnest g_1  (cost=0.00..0.03 rows=1 width=0) (actual rows=2 loops=2)
+        CTE ref
+                      ->  Bitmap Heap Scan on chunks c_2  (cost=30.17..34.22 rows=1 width=20) (actual rows=2 loops=1)
+                            ->  Bitmap Index Scan on chunks_tsv_idx  (cost=0.00..30.17 rows=1 width=0) (actual rows=3 loops=1)
+                                    ->  Function Scan on unnest g_2  (cost=0.00..0.02 rows=1 width=0) (actual rows=1 loops=2)
+                                  ->  Subquery Scan on "*SELECT* 1"  (cost=0.11..4.62 rows=50 width=48) (actual rows=50 loops=1)
+                                                    ->  CTE Scan on sem s  (cost=0.00..1.00 rows=50 width=16) (actual rows=50 loops=1)
+                                  ->  Subquery Scan on "*SELECT* 2"  (cost=0.04..2.36 rows=45 width=48) (actual rows=2 loops=1)
+                                              ->  CTE Scan on txt t  (cost=0.00..0.90 rows=45 width=28) (actual rows=2 loops=1)
+                                  ->  Subquery Scan on "*SELECT* 3"  (cost=0.00..0.05 rows=1 width=48) (actual rows=2 loops=1)
+                                              ->  CTE Scan on ref f  (cost=0.00..0.02 rows=1 width=20) (actual rows=2 loops=1)
+                            ->  Index Scan using chunks_pkey on chunks c_3  (cost=0.29..5.34 rows=1 width=929) (actual rows=1 loops=54)
+                          ->  Subquery Scan on r  (cost=17.42..23.88 rows=96 width=64) (actual rows=52 loops=1)
+                                                                    ->  Subquery Scan on d  (cost=3.12..4.08 rows=96 width=43) (actual rows=52 loops=1)
+                                                                                ->  CTE Scan on trozos d_1  (cost=0.00..1.92 rows=96 width=40) (actual rows=52 loops=1)
+              ->  Index Scan using emails_pkey on emails e  (cost=0.28..7.10 rows=1 width=85) (actual rows=1 loops=10)
+                    ->  CTE Scan on trozos z  (cost=0.00..2.40 rows=1 width=90) (actual rows=1 loops=10)
+      plan completo (auto_explain, ANALYZE sin tiempos):
+      : 8.867 ms  plan:
+      Query Text: WITH sem AS MATERIALIZED (
+              SELECT c.id, c.embedding OPERATOR(public.<=>) v_vec AS dist
+                FROM mail.chunks c
+               WHERE v_vec IS NOT NULL
+                 AND c.model = v_model
+                 AND (v_acc IS NULL OR c.account = v_acc)
+                 AND (v_since IS NULL OR c.received_at >= v_since)
+                 AND (v_until IS NULL OR c.received_at < v_until)
+               ORDER BY c.embedding OPERATOR(public.<=>) v_vec
+               LIMIT v_pool
+          ), txt AS MATERIALIZED (
+              SELECT c.id, (SELECT count(*) FROM unnest(v_refs) g WHERE c.tsv @@ g) AS nr,
+                     (SELECT count(*) FROM unnest(v_grupos) g WHERE c.tsv @@ g) AS n, ts_rank_cd(c.tsv, v_tsq) AS rk
+                FROM mail.chunks c
+               WHERE v_tsq IS NOT NULL
+                 AND c.tsv @@ v_tsq
+                 AND c.model = v_model
+                 AND (v_acc IS NULL OR c.account = v_acc)
+                 AND (v_since IS NULL OR c.received_at >= v_since)
+                 AND (v_until IS NULL OR c.received_at < v_until)
+               ORDER BY 2 DESC, 3 DESC, 4 DESC, 1
+               LIMIT v_pool
+          ), ref AS MATERIALIZED (
+              SELECT c.id, (SELECT count(*) FROM unnest(v_refs) g WHERE c.tsv @@ g) AS n, ts_rank_cd(c.tsv, v_refq) AS rk
+                FROM mail.chunks c
+               WHERE v_refq IS NOT NULL
+                 AND c.tsv @@ v_refq
+                 AND c.model = v_model
+                 AND (v_acc IS NULL OR c.account = v_acc)
+                 AND (v_since IS NULL OR c.received_at >= v_since)
+                 AND (v_until IS NULL OR c.received_at < v_until)
+               ORDER BY 2 DESC, 3 DESC, 1
+               LIMIT v_pool
+          ), listas AS (
+              SELECT s.id, 's' AS l, row_number() OVER (ORDER BY s.dist, s.id) AS r FROM sem s
+              UNION ALL
+              SELECT t.id, 't', row_number() OVER (ORDER BY t.nr DESC, t.n DESC, t.rk DESC, t.id) FROM txt t
+              UNION ALL
+              SELECT f.id, 'r', row_number() OVER (ORDER BY f.n DESC, f.rk DESC, f.id) FROM ref f
+          ), trozos AS (
+              SELECT c.id, c.email_id, c.attachment_id, c.source, c.content,
+                     min(x.r) FILTER (WHERE x.l = 's') AS r_sem,
+                     min(x.r) FILTER (WHERE x.l = 't') AS r_txt,
+                     min(x.r) FILTER (WHERE x.l = 'r') AS r_ref
+                FROM listas x
+                JOIN mail.chunks c ON c.id = x.id
+               GROUP BY c.id
+          ), docs AS (
+              SELECT d.email_id, d.attachment_id, min(d.r_sem) AS bs, min(d.r_txt) AS bt, min(d.r_ref) AS br
+                FROM trozos d
+               GROUP BY d.email_id, d.attachment_id
+          ), rangos AS (
+              SELECT d.email_id, d.attachment_id,
+                     CASE WHEN d.bs IS NOT NULL THEN row_number() OVER (PARTITION BY d.bs IS NULL ORDER BY d.bs) END::int AS rs,
+                     CASE WHEN d.bt IS NOT NULL THEN row_number() OVER (PARTITION BY d.bt IS NULL ORDER BY d.bt) END::int AS rt,
+                     CASE WHEN d.br IS NOT NULL THEN row_number() OVER (PARTITION BY d.br IS NULL ORDER BY d.br) END::int AS rr
+                FROM docs d
+          ), top AS (
+              SELECT r.email_id, r.attachment_id, r.rs, r.rt, r.rr,
+                     coalesce(1.0 / (k + r.rs), 0) + coalesce(1.0 / (k + r.rt), 0) + coalesce(1.0 / (k + r.rr), 0) AS rrf,
+                     least(coalesce(r.rr, 2147483647), coalesce(r.rt, 2147483647), coalesce(r.rs, 2147483647)) AS mejor
+                FROM rangos r
+               ORDER BY rrf DESC, mejor, r.email_id, r.attachment_id NULLS FIRST
+               LIMIT v_limit
+          )
+          SELECT tp.email_id, tp.attachment_id, e.account, e.from_addr, e.subject, e.received_at, b.source,
+                 -- ts_headline marca cada token: [SECRETO-OCULTO] saldría «FAC»«-2026»«-0042»; se unen las marcas contiguas.
+                 left(CASE WHEN b.r_txt IS NOT NULL OR b.r_ref IS NOT NULL
+                           THEN replace(ts_headline('mail.es_unaccent'::regconfig, b.content, v_tsq,
+                                            'StartSel=«, StopSel=», MaxWords=45, MinWords=15, MaxFragments=2, FragmentDelimiter=" … "'), '»«', '')
+                           ELSE b.content END, 400),
+                 tp.rrf::double precision, tp.rs, tp.rt, tp.rr
+            FROM top tp
+            JOIN mail.emails e ON e.id = tp.email_id
+            CROSS JOIN LATERAL (
+                SELECT z.source, z.content, z.r_txt, z.r_ref
+                  FROM trozos z
+                 WHERE z.email_id = tp.email_id AND z.attachment_id IS NOT DISTINCT FROM tp.attachment_id
+                 ORDER BY z.r_ref IS NULL, z.r_ref, z.r_txt IS NULL, z.r_txt, z.r_sem
+                 LIMIT 1) b
+           ORDER BY tp.rrf DESC, tp.mejor, tp.email_id, tp.attachment_id NULLS FIRST
+      Nested Loop  (cost=2339.87..2435.21 rows=10 width=213) (actual rows=10 loops=1)
+        CTE sem
+          ->  Limit  (cost=1447.67..1547.46 rows=50 width=16) (actual rows=50 loops=1)
+                ->  Index Scan using chunks_embedding_hnsw on chunks c  (cost=1447.67..19418.61 rows=9004 width=16) (actual rows=50 loops=1)
+                      Order By: (embedding OPERATOR(public.<=>) '[...1024 valores...]'::public.halfvec(1024))
+                      Filter: (model = 'falso-1024'::text)
+        CTE txt
+          ->  Limit  (cost=202.81..202.93 rows=45 width=28) (actual rows=2 loops=1)
+                ->  Sort  (cost=202.81..202.93 rows=45 width=28) (actual rows=2 loops=1)
+                      Sort Key: ((SubPlan 2)) DESC, ((SubPlan 3)) DESC, (ts_rank_cd(c_1.tsv, '''fac'' <-> ''-2026'' <-> ''-0042'' | ''cartagen'''::tsquery)) DESC, c_1.id
+                      Sort Method: quicksort  Memory: 25kB
+                      ->  Bitmap Heap Scan on chunks c_1  (cost=39.09..201.58 rows=45 width=28) (actual rows=2 loops=1)
+                            Recheck Cond: (tsv @@ '''fac'' <-> ''-2026'' <-> ''-0042'' | ''cartagen'''::tsquery)
+                            Filter: (model = 'falso-1024'::text)
+                            Rows Removed by Filter: 1
+                            Heap Blocks: exact=2
+                            ->  Bitmap Index Scan on chunks_tsv_idx  (cost=0.00..39.08 rows=45 width=0) (actual rows=3 loops=1)
+                                  Index Cond: (tsv @@ '''fac'' <-> ''-2026'' <-> ''-0042'' | ''cartagen'''::tsquery)
+                            SubPlan 2
+                              ->  Aggregate  (cost=0.02..0.03 rows=1 width=8) (actual rows=1 loops=2)
+                                    ->  Function Scan on unnest g  (cost=0.00..0.02 rows=1 width=0) (actual rows=1 loops=2)
+                                          Filter: (c_1.tsv @@ g)
+                            SubPlan 3
+                              ->  Aggregate  (cost=0.03..0.04 rows=1 width=8) (actual rows=1 loops=2)
+                                    ->  Function Scan on unnest g_1  (cost=0.00..0.03 rows=1 width=0) (actual rows=2 loops=2)
+                                          Filter: (c_1.tsv @@ g)
+                                          Rows Removed by Filter: 0
+        CTE ref
+          ->  Limit  (cost=34.23..34.23 rows=1 width=20) (actual rows=2 loops=1)
+                ->  Sort  (cost=34.23..34.23 rows=1 width=20) (actual rows=2 loops=1)
+                      Sort Key: ((SubPlan 5)) DESC, (ts_rank_cd(c_2.tsv, '''fac'' <-> ''-2026'' <-> ''-0042'''::tsquery)) DESC, c_2.id
+                      Sort Method: quicksort  Memory: 25kB
+                      ->  Bitmap Heap Scan on chunks c_2  (cost=30.17..34.22 rows=1 width=20) (actual rows=2 loops=1)
+                            Recheck Cond: (tsv @@ '''fac'' <-> ''-2026'' <-> ''-0042'''::tsquery)
+                            Filter: (model = 'falso-1024'::text)
+                            Rows Removed by Filter: 1
+                            Heap Blocks: exact=2
+                            ->  Bitmap Index Scan on chunks_tsv_idx  (cost=0.00..30.17 rows=1 width=0) (actual rows=3 loops=1)
+                                  Index Cond: (tsv @@ '''fac'' <-> ''-2026'' <-> ''-0042'''::tsquery)
+                            SubPlan 5
+                              ->  Aggregate  (cost=0.02..0.03 rows=1 width=8) (actual rows=1 loops=2)
+                                    ->  Function Scan on unnest g_2  (cost=0.00..0.02 rows=1 width=0) (actual rows=1 loops=2)
+                                          Filter: (c_2.tsv @@ g)
+        CTE trozos
+          ->  GroupAggregate  (cost=523.72..526.60 rows=96 width=953) (actual rows=52 loops=1)
+                Group Key: c_3.id
+                ->  Sort  (cost=523.72..523.96 rows=96 width=969) (actual rows=54 loops=1)
+                      Sort Key: c_3.id
+                      Sort Method: quicksort  Memory: 72kB
+                      ->  Nested Loop  (cost=0.40..520.56 rows=96 width=969) (actual rows=54 loops=1)
+                            ->  Append  (cost=0.11..7.52 rows=96 width=48) (actual rows=54 loops=1)
+                                  ->  Subquery Scan on "*SELECT* 1"  (cost=0.11..4.62 rows=50 width=48) (actual rows=50 loops=1)
+                                        ->  WindowAgg  (cost=0.11..4.12 rows=50 width=56) (actual rows=50 loops=1)
+                                              ->  Incremental Sort  (cost=0.03..3.25 rows=50 width=16) (actual rows=50 loops=1)
+                                                    Sort Key: s.dist, s.id
+                                                    Presorted Key: s.dist
+                                                    Full-sort Groups: 2  Sort Method: quicksort  Average Memory: 26kB  Peak Memory: 26kB
+                                                    ->  CTE Scan on sem s  (cost=0.00..1.00 rows=50 width=16) (actual rows=50 loops=1)
+                                  ->  Subquery Scan on "*SELECT* 2"  (cost=0.04..2.36 rows=45 width=48) (actual rows=2 loops=1)
+                                        ->  WindowAgg  (cost=0.04..1.91 rows=45 width=68) (actual rows=2 loops=1)
+                                              ->  CTE Scan on txt t  (cost=0.00..0.90 rows=45 width=28) (actual rows=2 loops=1)
+                                  ->  Subquery Scan on "*SELECT* 3"  (cost=0.00..0.05 rows=1 width=48) (actual rows=2 loops=1)
+                                        ->  WindowAgg  (cost=0.00..0.04 rows=1 width=60) (actual rows=2 loops=1)
+                                              ->  CTE Scan on ref f  (cost=0.00..0.02 rows=1 width=20) (actual rows=2 loops=1)
+                            ->  Index Scan using chunks_pkey on chunks c_3  (cost=0.29..5.34 rows=1 width=929) (actual rows=1 loops=54)
+                                  Index Cond: (id = "*SELECT* 1".id)
+        ->  Nested Loop  (cost=26.24..97.06 rows=10 width=141) (actual rows=10 loops=1)
+              ->  Limit  (cost=25.96..25.98 rows=10 width=64) (actual rows=10 loops=1)
+                    ->  Sort  (cost=25.96..26.20 rows=96 width=64) (actual rows=10 loops=1)
+                          Sort Key: (((COALESCE((1.0 / ((60 + r.rs))::numeric), '0'::numeric) + COALESCE((1.0 / ((60 + r.rt))::numeric), '0'::numeric)) + COALESCE((1.0 / ((60 + r.rr))::numeric), '0'::numeric))) DESC, (LEAST(COALESCE(r.rr, 2147483647), COALESCE(r.rt, 2147483647), COALESCE(r.rs, 2147483647))), r.email_id, r.attachment_id NULLS FIRST
+                          Sort Method: top-N heapsort  Memory: 25kB
+                          ->  Subquery Scan on r  (cost=17.42..23.88 rows=96 width=64) (actual rows=52 loops=1)
+                                ->  WindowAgg  (cost=17.42..20.04 rows=96 width=55) (actual rows=52 loops=1)
+                                      ->  Sort  (cost=17.40..17.64 rows=96 width=59) (actual rows=52 loops=1)
+                                            Sort Key: ((d.bs IS NULL)), d.bs
+                                            Sort Method: quicksort  Memory: 28kB
+                                            ->  WindowAgg  (cost=12.34..14.24 rows=96 width=59) (actual rows=52 loops=1)
+                                                  ->  Sort  (cost=12.32..12.56 rows=96 width=51) (actual rows=52 loops=1)
+                                                        Sort Key: ((d.bt IS NULL)), d.bt
+                                                        Sort Method: quicksort  Memory: 27kB
+                                                        ->  WindowAgg  (cost=7.26..9.16 rows=96 width=51) (actual rows=52 loops=1)
+                                                              ->  Sort  (cost=7.24..7.48 rows=96 width=43) (actual rows=52 loops=1)
+                                                                    Sort Key: ((d.br IS NULL)), d.br
+                                                                    Sort Method: quicksort  Memory: 27kB
+                                                                    ->  Subquery Scan on d  (cost=3.12..4.08 rows=96 width=43) (actual rows=52 loops=1)
+                                                                          ->  HashAggregate  (cost=3.12..4.08 rows=96 width=40) (actual rows=52 loops=1)
+                                                                                Group Key: d_1.email_id, d_1.attachment_id
+                                                                                Batches: 1  Memory Usage: 24kB
+                                                                                ->  CTE Scan on trozos d_1  (cost=0.00..1.92 rows=96 width=40) (actual rows=52 loops=1)
+              ->  Index Scan using emails_pkey on emails e  (cost=0.28..7.10 rows=1 width=85) (actual rows=1 loops=10)
+                    Index Cond: (id = r.email_id)
+        ->  Limit  (cost=2.41..2.42 rows=1 width=90) (actual rows=1 loops=10)
+              ->  Sort  (cost=2.41..2.42 rows=1 width=90) (actual rows=1 loops=10)
+                    Sort Key: ((z.r_ref IS NULL)), z.r_ref, ((z.r_txt IS NULL)), z.r_txt, z.r_sem
+                    Sort Method: quicksort  Memory: 26kB
+                    ->  CTE Scan on trozos z  (cost=0.00..2.40 rows=1 width=90) (actual rows=1 loops=10)
+                          Filter: ((NOT (attachment_id IS DISTINCT FROM r.attachment_id)) AND (email_id = r.email_id))
+                          Rows Removed by Filter: 51

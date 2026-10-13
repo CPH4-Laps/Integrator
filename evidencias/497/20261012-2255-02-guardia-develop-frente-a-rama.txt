@@ -1,0 +1,17 @@
+Guardia de origin/develop frente a la de la rama con las entradas del bug (el mojibake de develop se cita con escapes)
+
+## docs/spikes/90-grafo-entidades-poc.sql
+   develop: lo señala: línea 60: "\u00F5\u00FA\u00F9" es "\u48D7" en UTF-8 leído como cp850 (mojibake); repara el archivo o vuelve a generarlo leyendo la salida como UTF-8
+   rama:    no lo señala
+## evidencia con translate(x, 'áàâäãéèêëíìîïóòôöõúùûüñç', ...)
+   develop: lo señala: línea 1: "\u00F5\u00FA\u00F9" es "\u48D7" en UTF-8 leído como cp850 (mojibake); repara el archivo o vuelve a generarlo leyendo la salida como UTF-8
+   rama:    no lo señala
+## mayúsculas ÚÜÑ
+   develop: lo señala: línea 1: "\u00DA\u00DC\u00D1" es "\u96A5" en UTF-8 leído como cp850 (mojibake); repara el archivo o vuelve a generarlo leyendo la salida como UTF-8
+   rama:    no lo señala
+## mojibake real: acción leído como cp850
+   develop: lo señala: línea 1: "\u251C\u2502" es "\u00F3" en UTF-8 leído como cp850 (mojibake); repara el archivo o vuelve a generarlo leyendo la salida como UTF-8
+   rama:    lo señala: línea 1: "\u251C\u2502" es "ó" en UTF-8 leído como cp850 (mojibake); repara el archivo o vuelve a generarlo leyendo la salida como UTF-8
+## mojibake real: guion largo leído como cp850
+   develop: lo señala: línea 1: "\u00D4\u00C7\u00F6" es "\u2014" en UTF-8 leído como cp850 (mojibake); repara el archivo o vuelve a generarlo leyendo la salida como UTF-8
+   rama:    lo señala: línea 1: "\u00D4\u00C7\u00F6" es "—" en UTF-8 leído como cp850 (mojibake); repara el archivo o vuelve a generarlo leyendo la salida como UTF-8

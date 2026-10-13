@@ -1,0 +1,54 @@
+# Evidencia issue #282 paso 02
+# Comando: medir-chat-06.js C2 con solo el recorte a 120 caracteres (50 filas)
+# Fecha: 2026-10-12 13:27:03 -05:00
+# Rama: fix/282-chat-50-correos-sin-corte  Commit: c0b26ae (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+[antes-C2] GPU 12:58:23 vram=159 MiB (0.16 GiB) de 6141 MiB temp=56 C potencia=4.58 W uso=34 % limites=0x0000000000000001
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"5m"}; num_predict usado: 2900 (tope del nodo)
+Correos fake: 102 en 3 cuentas, 68 sin leer.
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+FILA {"rep":1,"conv":"C2","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":898,"salida_tokens":17,"fin":"stop","s":6.9,"tok_s":30.4,"herramientas":"listar_cuentas({})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":2,"tipo":"herramienta","prompt_tokens":1095,"salida_tokens":30,"fin":"stop","s":1.5,"tok_s":30,"herramientas":"buscar_correos({\"limit\":50})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":3,"tipo":"respuesta","prompt_tokens":7028,"salida_tokens":1164,"fin":"contexto","s":46.8,"tok_s":27.7,"herramientas":"","asuntos_citados":"28/50"}
+-- rep 1 C2 turno 1 (listar_cuentas, buscar_correos): Lista todos mis correos de todas las cuentas con cuenta, remitente, asunto y fecha.
+Hay 102 correos en total. Aquí tienes los 50 más recientes de todas las cuentas (Gmail, Outlook y Microsoft 365):
+
+**Outlook (fake.outlook@example.test)**
+*   **Energía Fake ESP** - *Tu factura de energía de septiembre* (2026-10-12T17:48:23.833Z)
+*   **Banco Fake** - *Extracto de tu tarjeta de crédito* (2026-10-12T16:40:23.833Z)
+*   **Soporte TI Fake** - *Tu contraseña vence mañana* (2026-10-12T16:06:23.833Z)
+*   **Librería Fake** - *Libros recomendados para ti* (2026-10-12T14:58:23.833Z)
+*   **Colegio Fake** - *Reunión de padres: confirma asistencia* (2026-10-12T10:26:23.833Z)
+*   **Nube Fake** - *Tu copia de seguridad terminó* (2026-10-12T05:54:23.833Z)
+*   **Restaurante Fake** - *Menú del día con descuento* (2026-10-12T03:04:23.833Z)
+*   **Edificio Fake** - *Cuota de administración de octubre* (2026-10-12T01:56:23.833Z)
+*   **Podcast Fake** - *Nuevos episodios del mes* (2026-10-12T00:48:23.833Z)
+
+**Microsoft 365 (fake.m365@example.test)**
+*   **Comunidad Fake** - *Nueva respuesta en tu hilo* (2026-10-12T17:14:23.833Z)
+*   **Carlos Fake** - *Contrato pendiente de firma* (2026-10-12T13:50:23.833Z)
+*   **Pedro Fake** - *Cotización COT-55: necesito tu aprobación* (2026-10-12T12:08:23.833Z)
+*   **Seguros Fake** - *Renovación de tu póliza de auto* (2026-10-12T11:34:23.833Z)
+*   **Recursos Humanos Fake** - *Desprendible de nómina de septiembre* (2026-10-12T09:52:23.833Z)
+*   **Tecnología Fake** - *Portátiles con 30 % de descuento* (2026-10-12T08:10:23.833Z)
+*   **Proveedor Fake SAS** - *Factura FAC-001 vence el 15/10/2026* (2026-10-12T06:28:23.833Z)
+*   **Cloud Fake Inc.** - *Your invoice INV-2026-0042 is available* (2026-10-12T04:46:23.833Z)
+*   **Equipo Proyecto Fake** - *Acta de la reunión del lunes* (2026-10-12T01:22:23.833Z)
+
+**Gmail (fake.gmail@example.test)**
+*   **Calendario Fake** - *Invitación aceptada: comité* (2026-10-12T15:32:23.833Z)
+*   **Tienda Fake** - *40 % de descuento solo hoy* (2026-10-12T14:24:23.833Z)
+*   **Movilidad Fake** - *Restricciones de circulación de la semana* (2026-10-12T13:16:23.833Z)
+*   **Laura Fake** - *Necesito tu respuesta hoy: propuesta Q4* (2026-10-12T12:42:23.833Z)
+*   **Biblioteca Fake** - *Libro disponible para recoger* (2026-10-12T11:00:23.833Z)
+*   **Noticias Fake** - *Boletín semanal de tecnología* (2026-10-12T09:18:23.833Z)
+*   **Pagos Fake**
+--
+┌─────────┬──────┬───────┬────────────┬───────────────┬────────────┬───────────────┬───────────────────┬─────────────────┬─────────┐
+│ (index) │ conv │ pasos │ max_salida │ max_respuesta │ max_prompt │ cortados_tope │ cortados_contexto │ asuntos_citados │ s_total │
+├─────────┼──────┼───────┼────────────┼───────────────┼────────────┼───────────────┼───────────────────┼─────────────────┼─────────┤
+│ 0       │ 'C2' │ 3     │ 1164       │ 1164          │ 7028       │ 0             │ 1                 │ '28/50'         │ 55.2    │
+└─────────┴──────┴───────┴────────────┴───────────────┴────────────┴───────────────┴───────────────────┴─────────────────┴─────────┘
+TOKENS {"pasos":3,"p50":30,"p95":1164,"p99":1164,"max":1164,"cortados_tope":0,"cortados_contexto":1,"num_ctx":8192,"max_prompt":7028,"tope_propuesto":1800}
+[despues-C2] GPU 12:59:31 vram=3993 MiB (3.9 GiB) de 6141 MiB temp=61 C potencia=14.28 W uso=0 % limites=0x0000000000000024

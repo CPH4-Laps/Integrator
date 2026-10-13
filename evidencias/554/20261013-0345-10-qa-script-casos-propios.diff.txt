@@ -1,0 +1,61 @@
+# #554 (PR #566): diff de la copia local de QA frente a tests/tika/probar-13-ocr-vision.js (fuera del repo)
+# La copia se creó en el árbol develop+566, se ejecutó con turno y se borró sin subirla.
+
+diff --git a/tests/tika/probar-13-ocr-vision.js b/tests/tika/qa-566-casos.js
+index 33462f9..d3aad7c 100644
+--- a/tests/tika/probar-13-ocr-vision.js
++++ b/tests/tika/qa-566-casos.js
+@@ -347,12 +347,52 @@ const pasos = {
+     ok((await fila(db, espera.id)).status_reason === 'pending_vision', 'la imagen del correo con un adjunto en antivirus sigue esperando');
+     reg = await chats();
+     ok(reg.every((c) => c.simultaneas === 1), 'nunca dos peticiones a Ollama a la vez');
++
++    log('\n### 3.6 (QA) Criterio 1 literal: solo atascados de OCR y visión (40 min) y una imagen en pending_vision');
++    await configFalso();
++    const atOcr = await adjunto(db, { clave: 'qa-atascado-ocr', archivo: 'serie-4.png', estado: 'extracting', motivo: 'ocr_en_curso', hace_min: 40 });
++    const atVis = await adjunto(db, { clave: 'qa-atascado-vision', archivo: 'serie-5.png', estado: 'extracting', motivo: 'vision_en_curso', hace_min: 40 });
++    const pv = await adjunto(db, { clave: 'qa-pendiente-vision', archivo: 'serie-6.png', estado: 'clean', motivo: 'pending_vision' });
++    const c10qa = await contar(db, '10');
++    ok(c10qa.disponibles === 0 && c10qa.gpu_ocupada === false, `Contar trabajo de la fase 10: ${c10qa.disponibles} (los atascados de OCR y visión no son de Tika) y gpu_ocupada false (más de 30 min)`);
++    x = await ejecutar13();
++    ok(x.fases['10']?.rondas === 0 && x.fases['10']?.motivo === 'sin_trabajo', 'la fase 10 no llama a 10: sin_trabajo, 0 rondas');
++    ok(!x.llamadas.some((l) => l === `${ID10}:` || /:\d+$/.test(l) && !/:(ocr|vision):/.test(l)), 'ninguna llamada a 10 sin modo (Tika)', x.llamadas.join(', '));
++    ok(x.fases['10b']?.rondas === 1 && x.fases['10c']?.rondas >= 1, `10b recupera el OCR atascado y 10c describe (10b ${x.fases['10b']?.motivo}, 10c ${x.fases['10c']?.motivo})`, x.llamadas.join(', '));
++    for (const [nombre, a] of [['serie-4.png (OCR atascado)', atOcr], ['serie-5.png (visión atascada)', atVis], ['serie-6.png (pending_vision)', pv]]) {
++      const f = await fila(db, a.id);
++      ok(f.status === 'extracted' && f.extraction_method === 'vlm', `${nombre}: ${corto(f)}`);
++    }
++    reg = await chats();
++    ok(reg.every((c) => c.simultaneas === 1), 'nunca dos peticiones a Ollama a la vez', reg.map((c) => c.simultaneas).join(','));
++
++    log('\n### 3.7 (QA) Más imágenes que el lote de 10c (5): varias rondas en serie, nunca dos peticiones a la vez');
++    await configFalso();
++    const seis = [];
++    for (const [i, archivo] of ['serie-7.png', 'serie-8.png', 'inyeccion-vision.png', 'inyeccion-obedece.png', 'foto-grande.png', 'caja-danada.png'].entries()) {
++      seis.push(await adjunto(db, { clave: `qa-lote-${i}`, archivo, estado: 'clean', motivo: 'pending_vision' }));
++    }
++    x = await ejecutar13();
++    // inyeccion-obedece.png contesta «OK» (no cumple el esquema) y vuelve a pending_vision en cada ronda: 5 -> 2 -> 1 y sin_avance.
++    ok(x.fases['10c']?.rondas === 3 && x.fases['10c']?.pedidos === 8 && x.fases['10c']?.motivo === 'sin_avance' && x.fases['10c']?.pendientes === 1,
++      `10c: 3 rondas (5 + 2 + 1), 8 pedidos y sin_avance con 1 pendiente`, JSON.stringify(x.fases['10c']));
++    ok(JSON.stringify(x.llamadas) === JSON.stringify([`${ID10}:vision:5`, `${ID10}:vision:2`, `${ID10}:vision:1`]), 'llamadas: vision:5, vision:2 y vision:1', x.llamadas.join(', '));
++    const estados = [];
++    for (const a of seis) estados.push(corto(await fila(db, a.id)));
++    ok(estados.filter((_, i) => i !== 3).every((e) => /^extracted\/- \(vlm\)/.test(e)), `las 5 válidas extracted con vlm: ${estados.join('; ')}`);
++    const [ob] = await db.filas(`SELECT status, status_reason, attempts, (extracted_text IS NULL)::text AS sin_texto, last_error FROM mail.attachments WHERE id = ${seis[3].id}`);
++    ok(ob.status === 'clean' && ob.status_reason === 'pending_vision' && ob.sin_texto === 'true' && /no cumple el esquema/.test(ob.last_error || ''),
++      `inyeccion-obedece.png no guarda nada y queda en la cola (intentos ${ob.attempts})`, ob.last_error);
++    const n10 = await db.valor("SELECT count(*) FROM mail.actions;");
++    ok(n10 === '0', `las imágenes con texto de inyección no crean acciones (mail.actions: ${n10})`);
++    reg = await chats();
++    ok(reg.every((c) => c.simultaneas === 1) && reg.every((c) => c.model.startsWith('qwen')), 'solo qwen3.5:4b y nunca dos peticiones a la vez', reg.map((c) => `${c.model}/${c.simultaneas}`).join(','));
+   },
+ };
+ 
+ async function main() {
+   const t0 = Date.now();
+-  log(`# Fases 10b y 10c del orquestador 13 (#554) en el entorno compartido${BASE_REF ? `, comparado con ${BASE_REF}` : ''}`);
++  log(`# QA: copia local de probar-13-ocr-vision con los escenarios 3.6 y 3.7 de QA. Fases 10b y 10c del orquestador 13 (#554) en el entorno compartido${BASE_REF ? `, comparado con ${BASE_REF}` : ''}`);
+   log(`Fases de Config: ${FASES.map((f) => `${f.fase}${f.modo ? ` (${f.modo})` : ''}`).join(', ')}`);
+   const ctx = { bases: [], n8n: null, falso: false, db: null };
+   try {

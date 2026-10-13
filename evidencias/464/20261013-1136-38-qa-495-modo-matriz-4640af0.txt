@@ -1,0 +1,13 @@
+PS> node evidencias\464\20261013-1135-37-qa-495-modo-matriz.js.txt   (worktree en el head 4640af0 de #495)
+ok    sin opciones (existe ENTORNO-UNICO-ACTIVO.txt): compartido (esperado compartido)
+ok    --efimero: efimero (esperado efimero)
+ok    MAILHUB_PRUEBAS_EFIMERAS=1: efimero (esperado efimero)
+ok    MAILHUB_PRUEBAS_EFIMERAS=0: compartido (esperado compartido)
+ok    MAILHUB_PRUEBAS_MODO=efimero: efimero (esperado efimero)
+ok    MAILHUB_PRUEBAS_MODO=compartido: compartido (esperado compartido)
+ok    MAILHUB_PRUEBAS_MODO=otro (se ignora): compartido (esperado compartido)
+ok    carpeta de turnos sin ENTORNO-UNICO-ACTIVO.txt: efimero (esperado efimero)
+ok    carpeta sin el archivo + MAILHUB_PRUEBAS_MODO=compartido: compartido (esperado compartido)
+ok    --efimero gana a MAILHUB_PRUEBAS_MODO=compartido: efimero (esperado efimero)
+
+Resultado: ok

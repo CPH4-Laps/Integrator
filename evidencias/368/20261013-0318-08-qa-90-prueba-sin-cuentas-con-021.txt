@@ -1,0 +1,17 @@
+# #368 (PR #586): regresión del workflow 90 Prueba sin cuentas con la 021 (n8n 2.42.6 de prueba)
+# Árbol: develop 10a0e46 + PR #586 @ fd1acc0 mezclados en local (merge sin subir).
+# Entorno compartido mailhub-pruebas (Postgres mailhub-postgres:17-pgvector0.8.7, bases t_* propias borradas al terminar), turno con tests/lib/turnos.js, datos fake example.test y fechas simuladas. Sin tocar el stack real.
+# Comando: node tests/lib/turnos.js ejecutar --agente qa-mailhub-586 -- node <tmp>/qa586/qa586-90.js (script en la evidencia 09)
+
+turno: slot-1.txt tras 0.0 s
+      base t_qa586_90_8a663b7e creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 18 migraciones en 3.7 s
+ok    base t_qa586_90_8a663b7e con 18 migraciones (021 incluida)
+      n8n de prueba mailhub-pruebas-n8n-07421d35 listo en 43.6 s, respondio en 10.6 s (slot-1.txt heredado)
+ok    90 Prueba sin cuentas termina sin error (6.3 s, nodos: Ejecutar prueba, Correos de ejemplo, Normalizar y guardar, Desactivar cuentas demo); correos fake guardados: 0 -> 4
+ok    solo cuentas fake example.test, desactivadas al terminar: gmail/demo.gmail@example.test/personal, outlook/demo.m365@example.test/m365, outlook/demo.outlook@example.test/personal
+ok    claim_actions con las acciones de 90 envejecidas 2 h: 0 reclamadas (cuentas desactivadas), 0 inline_bloqueado (no hay inline sin obtener) y ningún forward m365
+      n8n de prueba parado: true
+      base t_qa586_90_8a663b7e borrada con sus roles
+
+Resultado: ok (55.6 s)
+turno: slot-1.txt liberado (55.7 s)

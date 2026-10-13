@@ -145,7 +145,7 @@ function main() {
   }
   for (const [id, esperado] of Object.entries(manifiestoSpike.outlook)) {
     const item = outlookSpike.items[id];
-    const [{ json: salida }] = normalizar([{ ...item, json: { ...item.json, _provider: 'outlook', _account: 'fake.outlook@example.test' } }]);
+    const [{ json: salida }] = normalizar([{ ...item, json: { ...item.json, _provider: 'outlook', _account: 'fake.outlook@example.test', _account_kind: 'personal' } }]);
     const inline = (salida.attachments_meta || []).filter((a) => a.inline).map((a) => a.nombre);
     revisados++;
     if (salida.has_attachments !== esperado.esperado) errores.push(`spike ${id}: ${salida.has_attachments}, esperado ${esperado.esperado}`);

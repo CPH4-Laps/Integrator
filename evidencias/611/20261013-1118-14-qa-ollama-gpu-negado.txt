@@ -1,0 +1,4 @@
+PS> .\tests\ia\probar-servicio-ollama.ps1 -Gpu   (exit 1, con ENTORNO-UNICO-ACTIVO.txt)
+FALLO    -Levantar (o -Gpu) no se permite con el entorno de pruebas unico activo (C:\Code\Davi\turnos-prueba\ENTORNO-UNICO-ACTIVO.txt): solo puede haber un Ollama. Ejecuta la prueba sin -Levantar.
+
+Resultado: 1 fallos

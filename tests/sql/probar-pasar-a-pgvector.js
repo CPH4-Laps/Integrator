@@ -28,6 +28,16 @@ const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, dumpall: `${
 const VIEJA = 'postgres:17-alpine';
 const ID = { w02: 'mhNormalizarGua2', w03: 'mhReglasCorreo03', w08: 'mhAdjGuardar0008', w90: 'mhPruebaSinCta90', w92: 'mhCargaFake00092' };
 const CLAVES = { app: 'prueba-no-secreta-app', reader: 'prueba-no-secreta-reader' };
+// Las líneas `docker ...` del bloque «Deshacer la 003» de docs/postgres-pgvector.md, tal cual.
+const DESHACER_003 = fs.readFileSync(path.join(RAIZ, 'docs', 'postgres-pgvector.md'), 'utf8').replace(/\r/g, '')
+  .split('**Deshacer la 003.**')[1].match(/```powershell\n([\s\S]*?)```/)[1]
+  .split('\n').map((l) => l.trim()).filter((l) => l.startsWith('docker '));
+// El stack actual no tiene la 003 (necesita pgvector): la imagen vieja se puebla con las demás.
+const SIN_003 = path.join(TMP, 'migraciones-sin-003');
+fs.mkdirSync(SIN_003);
+for (const f of fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((x) => x.endsWith('.sql') && !x.startsWith('003-'))) {
+  fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', f), path.join(SIN_003, f));
+}
 
 const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
 const SALIDA = argumento('--salida');
@@ -46,9 +56,9 @@ function ok(condicion, texto, detalle) {
 const segundos = (t) => ((Date.now() - t) / 1000).toFixed(1);
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function ejecutar(cmd, args, { entrada, tiempo = 0, env } = {}) {
+function ejecutar(cmd, args, { entrada, tiempo = 0, env, cwd } = {}) {
   return new Promise((resolver) => {
-    const hijo = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: tiempo, windowsHide: true, env },
+    const hijo = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: tiempo, windowsHide: true, env, cwd },
       (error, stdout, stderr) => resolver({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: stderr || '' }));
     if (entrada !== undefined) hijo.stdin.end(entrada);
   });
@@ -204,8 +214,9 @@ const pasos = {
 
   async poblar() {
     log('\n## Datos fake: migraciones, credenciales de n8n, 92 y 90');
-    let r = await ps('migrate.ps1', ['-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
-    ok(r.status === 0 && /Aplicada /.test(r.texto), 'migrate.ps1 aplica las migraciones del repo', r.status ? r.texto : resumen(r.texto));
+    let r = await ps('migrate.ps1', ['-Container', C.pg, '-NoBackup', '-MigrationsDir', SIN_003], { tiempo: 180000 });
+    ok(r.status === 0 && /Aplicada /.test(r.texto) && !/003-/.test(r.texto), 'migrate.ps1 aplica las migraciones del repo salvo la 003',
+      r.status ? r.texto : resumen(r.texto));
     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
     const creds = path.join(TMP, 'creds.json');
     const pg = (id, name, user, password) => ({ id, name, type: 'postgres', data: { host: 'postgres', port: 5432, database: 'prueba', user, password, ssl: 'disable' } });
@@ -306,41 +317,53 @@ ROLLBACK;`);
     r = await pasar([], 'ida otra vez');
     ok(r.status === 0 && (await contenedorPg()).imagen === IMAGEN_NUEVA, 'y se puede volver a pasar a pgvector', r.status ? r.texto : '');
 
-    log('\n## Criterio 4: con la extensión instalada (simula la migración 003) la vuelta atrás se niega');
-    r = await ps('backup.ps1', ['-Container', C.pg, '-Path', path.join(TMP, 'antes-de-003.sql')]);
-    ok(r.status === 0, 'copia previa a la 003 (la que hace migrate.ps1)', resumen(r.texto));
+    log('\n## Criterio 4: con la migración 003 aplicada la vuelta atrás se niega');
     const estado003 = await estado();
     await esperarN8n();
-    await valor(`CREATE EXTENSION vector; CREATE TABLE mail.chunks_prueba (id int PRIMARY KEY, e halfvec(3));
-INSERT INTO mail.chunks_prueba VALUES (1, '[1,2,3]');`);
-    r = await pasar(['-VueltaAtras'], 'vuelta atrás con vector');
+    r = await ps('migrate.ps1', ['-BackupDir', COPIAS]);
+    const copia003 = archivos('-antes-de-003-trozos-pgvector.sql')[0];
+    ok(r.status === 0 && /Aplicada 003-trozos-pgvector/.test(r.texto) && Boolean(copia003),
+      'migrate.ps1 (docker compose) guarda la copia previa y aplica la 003', resumen(r.texto));
+    await valor(`INSERT INTO mail.chunks (email_id, source, chunk_index, content, embedding, model)
+SELECT id, 'body', 0, 'Trozo fake', array_fill(0.5::real, ARRAY[1024])::halfvec, 'modelo-fake' FROM mail.emails ORDER BY id LIMIT 1;`);
+    r = await pasar(['-VueltaAtras'], 'vuelta atrás con la 003');
     c = await contenedorPg();
     const n8nVivo = (await docker(['inspect', '--format', '{{.State.Running}}', C.n8n])).out.trim() === 'true';
     ok(r.status !== 0 && /Bases con la extension vector: prueba/.test(r.texto) && c.imagen === IMAGEN_NUEVA && n8nVivo
-      && await valor('SELECT count(*) FROM mail.chunks_prueba;') === '1',
-    'se niega antes de tocar nada: misma imagen, n8n en marcha y la tabla con halfvec intacta', resumen(r.texto).slice(0, 400));
+      && await valor('SELECT count(*) FROM mail.chunks;') === '1',
+    'se niega antes de tocar nada: misma imagen, n8n en marcha y mail.chunks intacta', resumen(r.texto).slice(0, 400));
 
     log('\n## Procedimiento documentado: restaurar la copia previa a la 003 y volver atrás');
-    r = await ps('restore.ps1', ['-Force', '-Path', path.join(TMP, 'antes-de-003.sql')]);
-    ok(r.status === 0 && await extensionVector() === 0, 'restore.ps1 deja la base sin la extensión', resumen(r.texto));
+    r = await ps('restore.ps1', ['-Force', '-Path', copia003 || 'falta']);
+    ok(r.status === 0 && await extensionVector() === 0, 'restore.ps1 con la copia de migrate.ps1 deja la base sin la extensión', resumen(r.texto));
     r = await pasar(['-VueltaAtras'], 'vuelta atrás tras restaurar');
     c = await contenedorPg();
     ok(r.status === 0 && c.imagen === VIEJA, `vuelve a ${c.imagen}`, r.status ? r.texto : '');
     ok(diferencias(estado003, await estado()).length === 0, 'sin pérdida: filas y huella iguales a las de antes de la 003');
     ok(await esperarN8n() && !(await nExecute(ID.w90)).error, 'n8n arranca y 90 pasa');
 
-    log('\n## Procedimiento documentado (alternativa): DROP EXTENSION vector CASCADE y volver atrás');
+    log('\n## Procedimiento documentado (alternativa): deshacer la 003 con SQL y volver atrás');
     const estadoAlt = await estado();
     r = await pasar([], 'ida');
     await esperarN8n();
-    await valor(`CREATE EXTENSION vector; CREATE TABLE mail.chunks_prueba (id int PRIMARY KEY, e halfvec(3));`);
-    await valor('DROP EXTENSION vector CASCADE;');
-    const quedaColumna = await valor(`SELECT count(*) FROM information_schema.columns WHERE table_name = 'chunks_prueba' AND column_name = 'e';`);
-    r = await pasar(['-VueltaAtras'], 'vuelta atrás tras DROP EXTENSION');
-    ok(r.status === 0 && quedaColumna === '0' && (await contenedorPg()).imagen === VIEJA,
-      'DROP EXTENSION vector CASCADE quita las columnas halfvec y la vuelta atrás sigue', r.status ? r.texto : '');
-    await valor('DROP TABLE mail.chunks_prueba;');
+    r = await ps('migrate.ps1', ['-BackupDir', COPIAS]);
+    ok(r.status === 0 && /Aplicada 003-trozos-pgvector/.test(r.texto), 'la 003 se aplica otra vez', resumen(r.texto));
+    ok(DESHACER_003.length === 2, `el bloque documentado tiene ${DESHACER_003.length} comandos docker`, DESHACER_003.join('\n'));
+    for (const linea of DESHACER_003) {
+      const d = await ejecutar('powershell', ['-NoProfile', '-Command', linea], { env: entorno(), cwd: RAIZ, tiempo: 120000 });
+      ok(d.status === 0, `PowerShell: ${linea.split(' ').slice(0, 3).join(' ')} ...`, `${d.out}${d.err}`.trim());
+    }
+    ok(await valor(`SELECT to_regclass('mail.chunks') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')
+      AND NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version = '003-trozos-pgvector');`) === 't',
+    'sin mail.chunks, sin la extensión vector y sin la fila de la 003');
+    r = await pasar(['-VueltaAtras'], 'vuelta atrás tras deshacer la 003');
+    ok(r.status === 0 && (await contenedorPg()).imagen === VIEJA, 'el bloque SQL de docs/postgres-pgvector.md deshace la 003 y la vuelta atrás sigue',
+      r.status ? r.texto : '');
     ok(diferencias(estadoAlt, await estado()).length === 0, 'resto de tablas sin cambios', diferencias(estadoAlt, await estado()).join('\n'));
+    r = await pasar([], 'ida');
+    await esperarN8n();
+    r = await ps('migrate.ps1', ['-BackupDir', COPIAS]);
+    ok(r.status === 0 && /Aplicada 003-trozos-pgvector/.test(r.texto), 'de vuelta en pgvector, la 003 se puede aplicar de nuevo', resumen(r.texto));
   },
 
   async copiaDelCluster() {
@@ -371,7 +394,8 @@ INSERT INTO mail.chunks_prueba VALUES (1, '[1,2,3]');`);
 };
 
 // Criterio 5: lo que hace bootstrap.ps1 con la base (compose up con un volumen pg_data nuevo, init.sql y migrate.ps1)
-// con cada imagen, en proyectos aparte; el esquema resultante tiene que ser idéntico.
+// con cada imagen, en proyectos aparte; con las migraciones que admiten las dos (todas salvo la 003) el esquema tiene que
+// ser idéntico, y la imagen nueva aplica además la 003.
 async function volumenVacio() {
   log('\n## Criterio 5: volumen pg_data vacío con cada imagen (pasos de base de datos de bootstrap.ps1)');
   const esquemas = {};
@@ -381,7 +405,7 @@ async function volumenVacio() {
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '180', 'postgres'], { vuelta, proyecto, tiempo: 300000 });
     const contenedor = `${proyecto}-postgres-1`;
     const imagen = (await docker(['inspect', '--format', '{{.Config.Image}}', contenedor])).out.trim();
-    const m = await ps('migrate.ps1', ['-NoBackup'], { vuelta, proyecto, tiempo: 180000 });
+    const m = await ps('migrate.ps1', ['-NoBackup', '-MigrationsDir', SIN_003], { vuelta, proyecto, tiempo: 180000 });
     const aplicadas = (m.texto.match(/Aplicada \S+/g) || []).map((x) => x.slice(9));
     ok(up.status === 0 && m.status === 0 && aplicadas.length > 0, `${imagen}: init.sql y migrate.ps1 (${aplicadas.join(', ')}) en ${segundos(t)} s`,
       up.status ? up.err.slice(-800) : (m.status ? m.texto : ''));
@@ -392,6 +416,11 @@ async function volumenVacio() {
       'SELECT string_agg(version, \',\' ORDER BY version) FROM mail.schema_migrations']);
     esquemas[nombre] = { imagen, aplicadas: aplicadas.join(','), roles: roles.out.trim(), migraciones: migraciones.out.trim(),
       esquema: d.out.split('\n').filter((l) => !/^\\(un)?restrict /.test(l)).join('\n') };
+    if (!vuelta) {
+      const m003 = await ps('migrate.ps1', ['-NoBackup'], { proyecto, tiempo: 180000 });
+      ok(m003.status === 0 && /Migraciones pendientes: 003-trozos-pgvector\n/.test(m003.texto) && /Aplicada 003-trozos-pgvector/.test(m003.texto),
+        `${imagen}: migrate.ps1 con todas las migraciones aplica también la 003`, m003.texto);
+    }
     await limpiarProyecto(proyecto);
   }
   const { vieja, nueva } = esquemas;

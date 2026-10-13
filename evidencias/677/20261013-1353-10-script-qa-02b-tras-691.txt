@@ -1,0 +1,91 @@
+PS> node casos-qa.js .   [script de QA evidencias/677/20261013-1325-qa-02b-casos-limite-script.js.txt, sin su encabezado] 
+## Antisuplantación: dominio exacto o subdominio, nunca por subcadena
+ok    subdominio legítimo (lista de pruebas): banco
+ok      subdominio legítimo (lista de pruebas): solo etiqueta banco
+ok    subdominio profundo legítimo: banco
+ok      subdominio profundo legítimo: solo etiqueta banco
+ok    dominio exacto en MAYÚSCULAS: banco
+ok      dominio exacto en MAYÚSCULAS: solo etiqueta banco
+ok    marca como subdominio de otro: bancoficticio.atacante.example.test: banco-sospechoso
+ok      marca como subdominio de otro: bancoficticio.atacante.example.test: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    dominio legítimo como prefijo: bancoficticio.example.test.atacante.example.test: banco-sospechoso
+ok      dominio legítimo como prefijo: bancoficticio.example.test.atacante.example.test: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    marca con prefijo pegado: xbancoficticio.example.test: banco-sospechoso
+ok      marca con prefijo pegado: xbancoficticio.example.test: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    marca con sufijo pegado: bancoficticiox.example.test: banco-sospechoso
+ok      marca con sufijo pegado: bancoficticiox.example.test: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    termina en el dominio sin punto: fakebancoficticio.example.test: banco-sospechoso
+ok      termina en el dominio sin punto: fakebancoficticio.example.test: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    dominio parecido en MAYÚSCULAS: banco-sospechoso
+ok      dominio parecido en MAYÚSCULAS: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    1 letra cambiada: bancofictlcio.example.test: banco-sospechoso
+ok      1 letra cambiada: bancofictlcio.example.test: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    homoglifo cirílico (о U+043E): bancoficticiо.example.test: banco-sospechoso
+ok      homoglifo cirílico (о U+043E): bancoficticiо.example.test: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    punycode con la marca en el asunto: banco-sospechoso
+ok      punycode con la marca en el asunto: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    nombre visible del banco con otro dominio: banco-sospechoso
+ok      nombre visible del banco con otro dominio: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    nombre visible en MAYÚSCULAS y con espacios: banco-sospechoso
+ok      nombre visible en MAYÚSCULAS y con espacios: sospechoso-banco + 1 alerta, sin banco ni acciones
+ok    dominio con punto final: bancoficticio.example.test.: banco
+ok      dominio con punto final: bancoficticio.example.test.: solo etiqueta banco
+ok    dominio parecido con punto final: banco-sospechoso
+ok      dominio parecido con punto final: sospechoso-banco + 1 alerta, sin banco ni acciones
+
+## Remitente vacío o mal formado: nunca banco
+ok    remitente vacío: null (banco_estado="")
+ok    remitente null: null (banco_estado="")
+ok    solo arroba: null (banco_estado="")
+ok    sin dominio: null (banco_estado="")
+ok    dirección entre <> sin limpiar: banco-sospechoso (banco_estado=sospechoso)
+FALLA parte local entrecomillada con @ («"avisos@example.test"@bancoficticio.example.test»): banco-sospechoso; el dominio es el de tras la última @ (RFC 5322)
+        "sospechoso"
+ok    sin arroba (solo el dominio del banco): banco-sospechoso
+
+## IDN en Unicode (el mailparser 3.9.3 de n8n 2.42.6 entrega «xn--...» ya decodificado): nunca banco
+ok    tilde: bancofictício.example.test (xn--bancofictcio-0fb), nombre visible «Banco Ficticio»: banco-sospechoso (banco_estado=sospechoso, tags=["sospechoso-banco"], alertas=1)
+ok    tilde sin nombre visible: bancoficticío.example.test (xn--bancofictico-2fb): banco-sospechoso (banco_estado=sospechoso, tags=["sospechoso-banco"], alertas=1)
+ok    virgulilla: bañcoficticio.example.test (xn--bacoficticio-bhb): banco-sospechoso (banco_estado=sospechoso, tags=["sospechoso-banco"], alertas=1)
+ok    acento grave: bancoficticiò.example.test (xn--bancofictici-yhb): banco-sospechoso (banco_estado=sospechoso, tags=["sospechoso-banco"], alertas=1)
+ok    subdominio con tilde: mail.bancofictício.example.test: banco-sospechoso (banco_estado=sospechoso, tags=["sospechoso-banco"], alertas=1)
+ok    punycode ASCII (p. ej. desde Graph) sin la marca en asunto ni nombre: xn--bancofictcio-0fb.example.test: banco-sospechoso (banco_estado=sospechoso, tags=["sospechoso-banco"], alertas=1)
+info  ancho completo ｂａｎｃｏｆｉｃｔｉｃｉｏ.example.test: banco-sospechoso (UTS46 lo mapea al mismo dominio ASCII; no se cuenta como fallo)
+
+## Destacado / bandera gana a todo (incluido banco-sospechoso)
+ok    destacado Gmail + suplantación: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    destacado Gmail + aviso de seguridad: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    destacado Gmail + promoción: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    bandera Outlook + suplantación: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    bandera Outlook + red social: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    destacado + histórico: marcados-por-usuario, sin etiquetas, alertas ni acciones
+ok    el NoOp de marcados no conecta con Guardar resultado (no se escribe nada)
+ok    Clasificar envía solo a la primera regla que coincide (sin allMatchingOutputs)
+
+## Alertas: sin cuerpo del correo, solo lo mínimo
+ok    banco-sospechoso: alerta sin cuerpo ni snippet: «Posible suplantación de Davivienda en qa.gmail@example.test: avisos@davivienda.example.test - Su cuenta. No abras enlaces ni respondas; compruébalo en la app oficial del banco.»
+ok    seguridad-cuentas: alerta sin cuerpo ni snippet: «Aviso de seguridad en qa.gmail@example.test: Nuevo inicio de sesión (noreply@servicio.example.test). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.»
+ok    banco-posible: alerta sin cuerpo ni snippet: «Posible correo bancario en qa.gmail@example.test de Banco Regional: Extracto de su tarjeta. Si es de tu banco, añade su dominio a la lista de bancos.»
+ok    facturas: alerta sin cuerpo ni snippet: «Factura de cobros@proveedor.example.test: Factura FE-1»
+
+## Acciones: solo add_labels (salvo reenvio-ejemplo, que quita #659)
+ok    Acciones: facturas: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: boletines: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: reenvio-ejemplo: mark_read=false, archive=false, forward_to=={{ ["contabilidad@example.test"] }}
+ok    Acciones: banco-sospechoso: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: seguridad-cuentas: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: banco: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: banco-posible: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: redes-sociales: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: apps-notificaciones: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    Acciones: promociones: mark_read=false, archive=false, forward_to=={{ [] }}
+ok    8 reglas nuevas x gmail/outlook x personal/m365: acciones generadas = ["add_labels"]
+        add_labels generados: redes-sociales:{"categories":["Mailhub-revisar"]} | apps-notificaciones:{"categories":["Mailhub-revisar"]}
+
+## Histórico: solo etiquetas locales
+ok    banco-sospechoso histórico: ["sospechoso-banco","historico"], sin alertas ni acciones
+ok    seguridad-cuentas histórico: ["seguridad","historico"], sin alertas ni acciones
+ok    redes-sociales histórico: ["candidato-papelera","redes","historico"], sin alertas ni acciones
+
+Resultado: 1 fallo(s), 0 observación(es)
+exit=0

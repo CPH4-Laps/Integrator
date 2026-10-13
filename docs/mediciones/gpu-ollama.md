@@ -53,7 +53,7 @@ Secuencia `qwen3.5:4b` → `glm-ocr` → `qwen3-embedding:0.6b` → `qwen3.5:4b`
 | --- | --- | --- |
 | `qwen3.5:4b`, `num_ctx 8192`, KV q8_0 | 4–5 GB | 3,0 GB |
 | `glm-ocr` | 1,5–2,5 GB | 1,73 GB |
-| `qwen3-embedding:0.6b` | 0,7–1,2 GB | 2,0 GB (contexto por defecto; bajará fijando `num_ctx` en el workflow 12) |
+| `qwen3-embedding:0.6b` | 0,7–1,2 GB | 2,0 GB con el contexto por defecto y también con `num_ctx 2048` del workflow 12 (#85): fijar el contexto no lo reduce |
 
 Con ~31 tokens/s de generación y ~6 s por llamada de 187 tokens de salida, la extracción de la sección 8.4 (6–12 s por correo) es realista.
 

@@ -1,0 +1,7 @@
+SUELTO asunto de 199 letras + emoji (corte del titulo en 200): 1 trozos, 1 con un par sustituto suelto (JSON.stringify da "\ud83d", que Postgres rechaza en ::jsonb)
+SUELTO asunto «a» + 150 emojis: 1 trozos, 1 con un par sustituto suelto (JSON.stringify da "\ud83d", que Postgres rechaza en ::jsonb)
+ok     asunto de 150 emojis (alineado): 1 trozos, 0 con un par sustituto suelto
+SUELTO cuerpo «a» + 1500 emojis sin espacios: 3 trozos, 3 con un par sustituto suelto (JSON.stringify da "\ud83d", que Postgres rechaza en ::jsonb)
+ok     cuerpo de 1500 emojis sin espacios (alineado): 3 trozos, 0 con un par sustituto suelto
+ok     cuerpo con emojis separados por espacios: 4 trozos, 0 con un par sustituto suelto
+ok     asunto de 250 caracteres con acentos (BMP): 1 trozos, 0 con un par sustituto suelto

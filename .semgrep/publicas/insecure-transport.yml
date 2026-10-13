@@ -1,0 +1,496 @@
+# Origen: https://semgrep.dev/c/p/insecure-transport (descargado el 2026-10-13). Filtrado con filtrar.py: 7 de 53 reglas.
+# Licencia: Semgrep Rules License v1.0 (uso interno). No editar a mano: ajustes en .semgrep/mailhub/.
+rules:
+- id: problem-based-packs.insecure-transport.js-node.telnet-request.telnet-request
+  languages:
+  - javascript
+  message: Checks for creation of telnet servers or attempts to connect through telnet. This is insecure as the telnet protocol
+    supports no encryption, and data passes through unencrypted.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp: A03:2017 - Sensitive Data Exposure
+    references:
+    - https://www.npmjs.com/package/telnet
+    - https://www.npmjs.com/package/telnet-client
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9429
+        rule_id: EwU2GA
+        rv_id: 946073
+        url: https://semgrep.dev/playground/r/DkTNpJJ/problem-based-packs.insecure-transport.js-node.telnet-request.telnet-request
+        version_id: DkTNpJJ
+    shortlink: https://sg.run/weoA
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.telnet-request.telnet-request
+    subcategory:
+    - vuln
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-either:
+    - pattern-inside: '$TEL = require(''telnet-client'');
+
+        ...
+
+        $SERVER = new $TEL();
+
+        ...
+
+        '
+    - pattern-inside: '$SERVER = require(''telnet'');
+
+        ...
+
+        '
+  - pattern-either:
+    - pattern: '$SERVER.on(...)
+
+        '
+    - pattern: '$SERVER.connect(...)
+
+        '
+    - pattern: '$SERVER.createServer(...)
+
+        '
+  severity: WARNING
+- id: problem-based-packs.insecure-transport.js-node.http-request.http-request
+  languages:
+  - javascript
+  message: Checks for requests sent to http:// URLs. This is dangerous as the server is attempting to connect to a website
+    that does not encrypt traffic with TLS. Instead, only send requests to https:// URLs.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp: A03:2017 - Sensitive Data Exposure
+    references:
+    - https://nodejs.org/api/http.html#http_http_request_options_callback
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9427
+        rule_id: ZqU5r3
+        rv_id: 946071
+        url: https://semgrep.dev/playground/r/A8TJz8O/problem-based-packs.insecure-transport.js-node.http-request.http-request
+        version_id: A8TJz8O
+    shortlink: https://sg.run/N4Qy
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.http-request.http-request
+    subcategory:
+    - vuln
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-inside: '$HTTP = require(''http'');
+
+      ...
+
+      '
+  - pattern-either:
+    - pattern: '$HTTP.request("=~/http://.*/",...);
+
+        '
+    - pattern: '$HTTP.get("=~/http://.*/", ...)
+
+        '
+    - pattern: '$VAR = new URL("=~/http://.*/");
+
+        ...
+
+        $HTTP.request($VAR, ...);
+
+        '
+    - pattern: '$VAR = {...,hostname: "..."};
+
+        ...
+
+        $HTTP.request(..., $VAR, ...);
+
+        '
+    - pattern: '$HTTP.request(..., {...,hostname: "..."}, ...);
+
+        '
+  - pattern-not: '$VAR = {...,protocol: "https"};
+
+      ...
+
+      $HTTP.request(..., $VAR, ...);
+
+      '
+  - pattern-not: '$HTTP.request(..., {...,protocol: "https"}, ...);
+
+      '
+  severity: WARNING
+- id: problem-based-packs.insecure-transport.js-node.disallow-old-tls-versions2.disallow-old-tls-versions2
+  languages:
+  - javascript
+  - typescript
+  message: Detects creations of $HTTPS servers from option objects that don't disallow SSL v2, SSL v3, and TLS v1. These protocols
+    are deprecated due to POODLE, man in the middle attacks, and other vulnerabilities.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp: A03:2017 - Sensitive Data Exposure
+    references:
+    - https://us-cert.cisa.gov/ncas/alerts/TA14-290A
+    - https://stackoverflow.com/questions/40434934/how-to-disable-the-ssl-3-0-and-tls-1-0-in-nodejs
+    - https://nodejs.org/api/https.html#https_https_createserver_options_requestlistener
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9425
+        rule_id: v8UnPO
+        rv_id: 946069
+        url: https://semgrep.dev/playground/r/GxTP7y5/problem-based-packs.insecure-transport.js-node.disallow-old-tls-versions2.disallow-old-tls-versions2
+        version_id: GxTP7y5
+    shortlink: https://sg.run/rdKe
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.disallow-old-tls-versions2.disallow-old-tls-versions2
+    subcategory:
+    - vuln
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-either:
+    - pattern-inside: '$CONST = require(''crypto'');
+
+        ...
+
+        '
+    - pattern-inside: '$CONST = require(''constants'');
+
+        ...
+
+        '
+  - pattern-inside: '$HTTPS = require(''https'');
+
+      ...
+
+      '
+  - pattern: '$OPTIONS = {};
+
+      ...
+
+      $HTTPS.createServer($OPTIONS, ...);
+
+      '
+  - pattern-not: '$OPTIONS = {secureOptions: $CONST.SSL_OP_NO_TLSv1 | $CONST.SSL_OP_NO_SSLv3 | $CONST.SSL_OP_NO_SSLv2};
+
+      ...
+
+      $HTTPS.createServer($OPTIONS, ...);
+
+      '
+  - pattern-not: '$OPTIONS = {secureOptions: $CONST.SSL_OP_NO_TLSv1 | $CONST.SSL_OP_NO_SSLv2 | $CONST.SSL_OP_NO_SSLv3};
+
+      ...
+
+      $HTTPS.createServer($OPTIONS, ...);
+
+      '
+  - pattern-not: '$OPTIONS = {secureOptions: $CONST.SSL_OP_NO_SSLv2  | $CONST.SSL_OP_NO_TLSv1 | $CONST.SSL_OP_NO_SSLv3};
+
+      ...
+
+      $HTTPS.createServer($OPTIONS, ...);
+
+      '
+  - pattern-not: '$OPTIONS = {secureOptions: $CONST.SSL_OP_NO_SSLv2 | $CONST.SSL_OP_NO_SSLv3 | $CONST.SSL_OP_NO_TLSv1};
+
+      ...
+
+      $HTTPS.createServer($OPTIONS, ...);
+
+      '
+  - pattern-not: '$OPTIONS = {secureOptions: $CONST.SSL_OP_NO_SSLv3 | $CONST.SSL_OP_NO_SSLv2 | $CONST.SSL_OP_NO_TLSv1};
+
+      ...
+
+      $HTTPS.createServer($OPTIONS, ...);
+
+      '
+  - pattern-not: '$OPTIONS = {secureOptions: $CONST.SSL_OP_NO_SSLv3 | $CONST.SSL_OP_NO_TLSv1 | $CONST.SSL_OP_NO_SSLv2};
+
+      ...
+
+      $HTTPS.createServer($OPTIONS, ...);
+
+      '
+  severity: WARNING
+- id: problem-based-packs.insecure-transport.js-node.disallow-old-tls-versions1.disallow-old-tls-versions1
+  languages:
+  - javascript
+  - typescript
+  message: Detects direct creations of $HTTPS servers that don't disallow SSL v2, SSL v3, and TLS v1. These protocols are
+    deprecated due to POODLE, man in the middle attacks, and other vulnerabilities.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp: A03:2017 - Sensitive Data Exposure
+    references:
+    - https://us-cert.cisa.gov/ncas/alerts/TA14-290A
+    - https://stackoverflow.com/questions/40434934/how-to-disable-the-ssl-3-0-and-tls-1-0-in-nodejs
+    - https://nodejs.org/api/https.html#https_https_createserver_options_requestlistener
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9424
+        rule_id: eqU8nr
+        rv_id: 946068
+        url: https://semgrep.dev/playground/r/5PT9Ojl/problem-based-packs.insecure-transport.js-node.disallow-old-tls-versions1.disallow-old-tls-versions1
+        version_id: 5PT9Ojl
+    shortlink: https://sg.run/ydpP
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.disallow-old-tls-versions1.disallow-old-tls-versions1
+    subcategory:
+    - vuln
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-either:
+    - pattern-inside: '$CONST = require(''crypto'');
+
+        ...
+
+        '
+    - pattern-inside: '$CONST = require(''constants'');
+
+        ...
+
+        '
+  - pattern-inside: '$HTTPS = require(''https'');
+
+      ...
+
+      '
+  - pattern: '$HTTPS.createServer(...).$FUNC(...);
+
+      '
+  - pattern-not: '$HTTPS.createServer({secureOptions: $CONST.SSL_OP_NO_TLSv1 | $CONST.SSL_OP_NO_SSLv3 | $CONST.SSL_OP_NO_SSLv2
+      }, ...).$FUNC(...);
+
+      '
+  - pattern-not: '$HTTPS.createServer({secureOptions: $CONST.SSL_OP_NO_TLSv1 | $CONST.SSL_OP_NO_SSLv2 |$CONST.SSL_OP_NO_SSLv3
+      }, ...).$FUNC(...);
+
+      '
+  - pattern-not: '$HTTPS.createServer({secureOptions: $CONST.SSL_OP_NO_SSLv2 |$CONST.SSL_OP_NO_SSLv3 |$CONST.SSL_OP_NO_TLSv1
+      }, ...).$FUNC(...);
+
+      '
+  - pattern-not: '$HTTPS.createServer({secureOptions: $CONST.SSL_OP_NO_SSLv2 |$CONST.SSL_OP_NO_TLSv1 | $CONST.SSL_OP_NO_SSLv3},
+      ...).$FUNC(...);
+
+      '
+  - pattern-not: '$HTTPS.createServer({secureOptions:$CONST.SSL_OP_NO_SSLv3 | $CONST.SSL_OP_NO_SSLv2 |$CONST.SSL_OP_NO_TLSv1},
+      ...).$FUNC(...);
+
+      '
+  - pattern-not: '$HTTPS.createServer({secureOptions:$CONST.SSL_OP_NO_SSLv3 | $CONST.SSL_OP_NO_TLSv1| $CONST.SSL_OP_NO_SSLv2},
+      ...).$FUNC(...);
+
+      '
+  severity: WARNING
+- id: problem-based-packs.insecure-transport.js-node.rest-http-client-support.rest-http-client-support
+  languages:
+  - javascript
+  message: Checks for requests to http (unencrypted) sites using some of node js's most popular REST/HTTP libraries, including
+    node-rest-client, axios, and got.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp: A03:2017 - Sensitive Data Exposure
+    references:
+    - https://www.npmjs.com/package/axios
+    - https://www.npmjs.com/package/got
+    - https://www.npmjs.com/package/node-rest-client
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9428
+        rule_id: nJUzKP
+        rv_id: 946072
+        url: https://semgrep.dev/playground/r/BjT1N5l/problem-based-packs.insecure-transport.js-node.rest-http-client-support.rest-http-client-support
+        version_id: BjT1N5l
+    shortlink: https://sg.run/kXGP
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.rest-http-client-support.rest-http-client-support
+    subcategory:
+    - vuln
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-either:
+    - pattern-inside: '$CLIENT = require(''node-rest-client'').Client;
+
+        ...
+
+        $C = new $CLIENT();
+
+        ...
+
+        '
+    - pattern-inside: '$C = require(''axios'');
+
+        ...
+
+        '
+    - pattern-inside: '$C = require(''got'');
+
+        ...
+
+        '
+  - pattern-either:
+    - pattern: '$C.$REQ("=~/http://.*/", ...)
+
+        '
+    - pattern: '$C("=~/http://.*/", ...)
+
+        '
+    - pattern: '$C({...,url: "=~/http://.*/"})
+
+        '
+    - pattern: '$C.$REQ({...,url: "=~/http://.*/"})
+
+        '
+  severity: WARNING
+- id: problem-based-packs.insecure-transport.js-node.ftp-request.ftp-request
+  languages:
+  - javascript
+  - typescript
+  message: 'Checks for lack of usage of the "secure: true" option when sending ftp requests through the nodejs ftp module.
+    This leads to unencrypted traffic being sent to the ftp server. There are other options such as "implicit" that still
+    does not encrypt all traffic. ftp is the most utilized npm ftp module.'
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp: A03:2017 - Sensitive Data Exposure
+    references:
+    - https://www.npmjs.com/package/ftp
+    - https://openbase.io/js/ftp
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9426
+        rule_id: d8UjZ6
+        rv_id: 946070
+        url: https://semgrep.dev/playground/r/RGTAg7Z/problem-based-packs.insecure-transport.js-node.ftp-request.ftp-request
+        version_id: RGTAg7Z
+    shortlink: https://sg.run/b7QW
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.ftp-request.ftp-request
+    subcategory:
+    - vuln
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-inside: '$X = require(''ftp'');
+
+      ...
+
+      $C = new $X();
+
+      ...
+
+      '
+  - pattern-not-inside: '$OPTIONS = {secure: true};
+
+      ...
+
+      '
+  - pattern: '$C.connect($OPTIONS,...);
+
+      '
+  - pattern-not: '$C.connect({...,secure: true});
+
+      '
+  severity: WARNING
+- id: problem-based-packs.insecure-transport.js-node.using-http-server.using-http-server
+  languages:
+  - javascript
+  message: Checks for any usage of http servers instead of https servers. Encourages the usage of https protocol instead of
+    http, which does not have TLS and is therefore unencrypted. Using http can lead to man-in-the-middle attacks in which
+    the attacker is able to read sensitive information.
+  metadata:
+    category: security
+    confidence: LOW
+    cwe: 'CWE-319: Cleartext Transmission of Sensitive Information'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A02:2021 - Cryptographic Failures
+    - A03:2017 - Sensitive Data Exposure
+    - A04:2025 - Cryptographic Failures
+    references:
+    - https://nodejs.org/api/http.html#http_class_http_agent
+    - https://groups.google.com/g/rubyonrails-security/c/NCCsca7TEtY
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 9430
+        rule_id: 7KUQAE
+        rv_id: 1263329
+        url: https://semgrep.dev/playground/r/9lT4bNd/problem-based-packs.insecure-transport.js-node.using-http-server.using-http-server
+        version_id: 9lT4bNd
+    shortlink: https://sg.run/x1zL
+    source: https://semgrep.dev/r/problem-based-packs.insecure-transport.js-node.using-http-server.using-http-server
+    subcategory:
+    - audit
+    technology:
+    - node.js
+    vulnerability: Insecure Transport
+    vulnerability_class:
+    - Mishandled Sensitive Information
+  patterns:
+  - pattern-inside: '$HTTP = require(''http'');
+
+      ...
+
+      '
+  - pattern-either:
+    - pattern: '$HTTP.$FUNC(...);
+
+        '
+    - pattern: 'new $HTTP.$FUNC2(...);
+
+        '
+  - pattern: $HTTP
+  severity: WARNING

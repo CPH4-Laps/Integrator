@@ -1,0 +1,13 @@
+PS> .\scripts\turno-prueba.ps1 -Agente qa-mailhub-451 -- node evidencias\367\20261013-1018-13-qa-arnes-repetir-90.js.txt 3   (worktree en develop d185dd5, sin #451)
+turno: slot-1.txt tras 0.0 s
+[15:36:18] base t_qa_451_90_a9c38387 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 10.7 s
+[15:37:36] n8n de prueba mailhub-pruebas-n8n-1dc4f4f3 listo en 77.0 s, respondio en 23.1 s (slot-1.txt heredado)
+{"i":1,"reimporta":true,"exit":0,"s":"13.8","stdout":11394,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+{"i":2,"reimporta":true,"exit":0,"s":"12.5","stdout":10194,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+{"i":3,"reimporta":true,"exit":0,"s":"11.1","stdout":10194,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+ok     90 ejecutado 3 veces: 3 sin error, 0 con error
+[15:40:18] n8n de prueba parado: true
+[15:40:19] base borrada: true
+
+Resultado: ok
+turno: slot-1.txt liberado (252.4 s)

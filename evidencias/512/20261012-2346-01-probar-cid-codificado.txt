@@ -1,0 +1,13 @@
+node tests/n8n/probar-cid-codificado.js --base origin/develop (rama fix/512-cid-codificado a564d09 sobre origin/develop e92996d)
+
+# Prueba de #512: cid: codificado frente al contentId de Graph (Normalizar de workflows/02-normalizar-y-guardar.json; antes: origin/develop)
+ok    cid: con la arroba como %40 y contentId de Graph con @ (el caso de #512): esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=1
+ok    cid: en mayúsculas y contentId con <> (ya emparejaba): esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=0
+ok    contentId de Graph codificado y cid: del html con @: esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=1
+ok    la misma imagen con y sin codificar y Graph no la devuelve: falta 1 (se sigue reteniendo): esperado 1, inline_sin_obtener=1, 0 partes inline; antes: inline_sin_obtener=2
+ok    codificación rota (%E0%A4%A): no rompe 02 y, sin parte, se retiene: esperado 1, inline_sin_obtener=1, 0 partes inline; antes: inline_sin_obtener=1
+ok    codificación rota que Graph devuelve igual: empareja tal cual: esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=0
+ok    una codificada que llega y otra que no: falta 1: esperado 1, inline_sin_obtener=1, 1 partes inline; antes: inline_sin_obtener=2
+ok    parte de Graph sin binario (descarga fallida): empareja el cid y 08 la registra unscannable: esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=1
+
+Resultado: ok (8 casos)

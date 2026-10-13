@@ -1,33 +1,36 @@
 #!/usr/bin/env node
 // Prueba de #143: borra n8n 2.42.6 los binarios de las ejecuciones (modo filesystem, /home/node/.n8n/storage)?
-// Stack de docker compose efimero (mailhub-prueba-143-*: Postgres en tmpfs y n8n en una red interna sin salida)
-// con la configuracion de ejecuciones del stack (EXECUTIONS_DATA_SAVE_ON_SUCCESS=none, EXECUTIONS_DATA_PRUNE=true,
-// EXECUTIONS_DATA_MAX_AGE en horas y EXECUTIONS_DATA_HARD_DELETE_BUFFER por defecto, 1 h). Solo se acortan los
-// intervalos de la purga (15 s en lugar de 60 y 15 min); el paso de MAX_AGE y del buffer se simula restando horas a
-// stoppedAt y deletedAt. Workflows fake: tests/n8n/prueba-binarios-{exito,fallo,cli}-143.json.
-// Al terminar retira el stack con docker rm -f -v. No toca el stack ni usa Ollama.
-// Uso (Windows, Docker Desktop): node tests/n8n/probar-binarios-ejecuciones.js
+// Base y n8n de prueba de tests/sql/base-prueba.js: por defecto, base propia en el Postgres compartido de
+// mailhub-pruebas y n8n de tests/lib en su red, sin puertos (#396); con --efimero, Postgres en tmpfs y n8n propios en
+// una red interna sin salida. n8n lleva la configuracion de ejecuciones del stack (EXECUTIONS_DATA_SAVE_ON_SUCCESS=none,
+// EXECUTIONS_DATA_PRUNE=true, EXECUTIONS_DATA_MAX_AGE en horas y EXECUTIONS_DATA_HARD_DELETE_BUFFER por defecto, 1 h).
+// Solo se acortan los intervalos de la purga (15 s en lugar de 60 y 15 min); el paso de MAX_AGE y del buffer se simula
+// restando horas a stoppedAt y deletedAt. Workflows fake: tests/n8n/prueba-binarios-{exito,fallo,cli}-143.json.
+// Al terminar borra el n8n con docker rm -f -v y la base. No toca el stack ni usa Ollama.
+// Uso (Windows, Docker Desktop): node tests/n8n/probar-binarios-ejecuciones.js [--efimero]
 'use strict';
 
 const { spawnSync } = require('child_process');
-const crypto = require('crypto');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const P = require('../sql/base-prueba');
 
-const RAIZ = path.resolve(__dirname, '..', '..');
-const PROYECTO = `mailhub-prueba-143-${crypto.randomBytes(3).toString('hex')}`;
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-143-'));
-const ENV = { ...process.env, COMPOSE_FILE: path.join(TMP, 'compose.yml'), COMPOSE_PROJECT_NAME: PROYECTO };
 const EXITO = 'mhPrueba143Exito';
 const FALLO = 'mhPrueba143Fallo';
 const CLI = 'mhPrueba143CliMa';
+const ENV_N8N = {
+  EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'none', EXECUTIONS_DATA_PRUNE: 'true', EXECUTIONS_DATA_MAX_AGE: '1',
+  EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL: '0.25', EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: '0.25',
+};
+let pg = null;
+let n8n = null;
 let fallos = 0;
 
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const salida = (r) => `${r.stdout || ''}${r.stderr || ''}`.trim();
-const docker = (args, input) => spawnSync('docker', args, { encoding: 'utf8', env: ENV, cwd: TMP, input });
-const compose = (...args) => docker(['compose', ...args]);
+const docker = (args) => spawnSync('docker', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const enN8n = (...args) => docker(['exec', n8n.contenedor, ...args]);
+const workflow = (archivo) => JSON.parse(fs.readFileSync(path.join(__dirname, archivo), 'utf8').replace(/^\uFEFF/, ''));
 const nota = (texto) => console.log(`      ${texto}`);
 const hora = () => new Date().toISOString().slice(11, 19);
 
@@ -36,46 +39,10 @@ function ok(condicion, texto, detalle) {
   console.log(`${condicion ? 'ok   ' : 'FALLO'} ${texto}${!condicion && detalle ? `\n      ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
 }
 
-const yaml = `name: ${PROYECTO}
-services:
-  postgres:
-    image: postgres:17-alpine
-    environment: {POSTGRES_USER: n8n, POSTGRES_PASSWORD: prueba-no-secreta, POSTGRES_DB: n8n}
-    tmpfs: [/var/lib/postgresql/data]
-    networks: [interna]
-    healthcheck: {test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"], interval: 2s, retries: 30}
-  n8n:
-    image: docker.n8n.io/n8nio/n8n:2.42.6
-    depends_on: {postgres: {condition: service_healthy}}
-    environment:
-      DB_TYPE: postgresdb
-      DB_POSTGRESDB_HOST: postgres
-      DB_POSTGRESDB_DATABASE: n8n
-      DB_POSTGRESDB_USER: n8n
-      DB_POSTGRESDB_PASSWORD: prueba-no-secreta
-      N8N_ENCRYPTION_KEY: prueba-no-secreta-143
-      N8N_DIAGNOSTICS_ENABLED: "false"
-      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
-      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
-      EXECUTIONS_DATA_PRUNE: "true"
-      EXECUTIONS_DATA_MAX_AGE: "1"
-      EXECUTIONS_DATA_PRUNE_SOFT_DELETE_INTERVAL: "0.25"
-      EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: "0.25"
-    volumes:
-      - /home/node/.n8n
-      - type: bind
-        source: ${JSON.stringify(__dirname)}
-        target: /import
-        read_only: true
-    networks: [interna]
-networks:
-  interna: {internal: true}
-`;
-
 function sql(texto) {
-  const r = docker(['compose', 'exec', '-T', 'postgres', 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n', '-At', '-F', '|', '-f', '-'], texto);
-  if (r.status !== 0) throw new Error(`SQL fallo: ${texto}\n${salida(r)}`);
-  return r.stdout.trim();
+  const r = pg.psql(texto, null, { args: ['-F', '|'] });
+  if (r.status !== 0) throw new Error(`SQL fallo: ${texto}\n${r.err}`);
+  return r.out;
 }
 
 // Filas de execution_entity (incluidas las borradas logicamente) por id.
@@ -91,7 +58,7 @@ function filas() {
 
 // Binarios en disco por ejecucion: Map(id -> {wf, archivos}). No se lee su contenido.
 function binarios() {
-  const r = compose('exec', '-T', 'n8n', 'sh', '-c',
+  const r = enN8n('sh', '-c',
     'cd /home/node/.n8n/storage/workflows 2>/dev/null && find . -path "*/binary_data/*" -type f ! -name "*.metadata" || true');
   const m = new Map();
   for (const l of r.stdout.split('\n').filter(Boolean)) {
@@ -104,17 +71,6 @@ function binarios() {
   return m;
 }
 
-function esperarN8n() {
-  const limite = Date.now() + 180000;
-  while (Date.now() < limite) {
-    const r = compose('exec', '-T', 'n8n', 'node', '-e',
-      "fetch('http://127.0.0.1:5678/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))");
-    if (r.status === 0) return;
-    dormir(2000);
-  }
-  throw new Error(`n8n no arranco en 180 s:\n${salida(compose('logs', '--tail', '30', 'n8n'))}`);
-}
-
 function esperar(condicion, ms, paso = 2000) {
   const limite = Date.now() + ms;
   while (Date.now() < limite) {
@@ -124,30 +80,21 @@ function esperar(condicion, ms, paso = 2000) {
   return condicion();
 }
 
-function arrancar() {
-  fs.writeFileSync(ENV.COMPOSE_FILE, yaml);
-  const r = compose('up', '-d');
-  if (r.status !== 0) throw new Error(`docker compose up fallo: ${salida(r)}`);
-  const nombres = docker(['inspect', '-f', '{{.Name}}', ...compose('ps', '-q').stdout.trim().split(/\s+/)]).stdout;
-  if (!nombres.split(/\s+/).filter(Boolean).every((n) => n.startsWith(`/${PROYECTO}-`))) throw new Error(`compose no apunta al proyecto efimero: ${nombres}`);
-  esperarN8n();
-  for (const [archivo, id] of [['prueba-binarios-exito-143.json', EXITO], ['prueba-binarios-fallo-143.json', FALLO]]) {
-    let x = compose('exec', '-T', 'n8n', 'n8n', 'import:workflow', `--input=/import/${archivo}`);
-    if (x.status !== 0) throw new Error(`import ${archivo}: ${salida(x)}`);
-    x = compose('exec', '-T', 'n8n', 'n8n', 'publish:workflow', `--id=${id}`);
-    if (x.status !== 0) throw new Error(`publish ${id}: ${salida(x)}`);
-  }
-  const i = compose('exec', '-T', 'n8n', 'n8n', 'import:workflow', '--input=/import/prueba-binarios-cli-143.json');
-  if (i.status !== 0) throw new Error(`import prueba-binarios-cli-143.json: ${salida(i)}`);
-  const x = compose('restart', 'n8n');
-  if (x.status !== 0) throw new Error(`restart n8n: ${salida(x)}`);
-  esperarN8n();
+async function arrancar() {
+  pg = await P.prepararBase('binarios-143');
+  console.log(pg.descripcion);
+  n8n = await P.arrancarN8n(pg, { env: ENV_N8N, credenciales: false,
+    workflows: ['prueba-binarios-exito-143.json', 'prueba-binarios-fallo-143.json', 'prueba-binarios-cli-143.json'].map(workflow),
+    publicar: [EXITO, FALLO] });
+  const puertos = docker(['inspect', '-f', '{{json .HostConfig.PortBindings}}', n8n.contenedor]).stdout.trim();
+  if (!['{}', 'null'].includes(puertos)) throw new Error(`el n8n de prueba publica puertos: ${puertos}`);
+  console.log(`n8n de prueba ${n8n.contenedor} (2.42.6, sin puertos publicados)`);
+  await n8n.reiniciar();
 }
 
-function main() {
-  console.log(`Stack efimero ${PROYECTO}: postgres:17-alpine (tmpfs) y n8n 2.42.6 en una red interna sin salida`);
+async function main() {
   console.log('EXECUTIONS_DATA_SAVE_ON_SUCCESS=none, PRUNE=true, MAX_AGE=1 h, HARD_DELETE_BUFFER=1 h (defecto); intervalos de purga 15 s');
-  arrancar();
+  await arrancar();
   // n8n activa el workflow publicado sin esperar al reinicio: lo que empezo antes del reinicio no cuenta aqui.
   const base = Number(sql('SELECT last_value FROM execution_entity_id_seq;'));
   console.log(`[${hora()}] workflows ${EXITO} y ${FALLO} publicados (Schedule cada 20 s; binario fake con Convert to File); n8n listo tras la ejecucion ${base}`);
@@ -202,7 +149,7 @@ function main() {
   ok(f.has(control) && !f.get(control).borrada && binarios().has(control), `la ejecucion de control ${control}, mas reciente que MAX_AGE, sigue con su binario`);
 
   console.log('\n## Caracterizacion: n8n execute (CLI), como en #31');
-  const cli = compose('exec', '-T', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', 'n8n', 'n8n', 'execute', `--id=${CLI}`);
+  const cli = docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', n8n.contenedor, 'n8n', 'execute', `--id=${CLI}`]);
   nota(`n8n execute --id=${CLI} (Manual Trigger, Set y Convert to File): salida ${cli.status}`);
   if (cli.status !== 0) nota(salida(cli).split('\n').slice(-6).join('\n      '));
   const enCli = [...filas()].filter(([, x]) => x.mode === 'cli').map(([id]) => id);
@@ -218,36 +165,37 @@ function main() {
   nota(`[${hora()}] ejecucion ${idCli} (mode cli) al terminar: ${verCli()}`);
   dormir(35000);
   nota(`[${hora()}] tras dos ciclos de purga: ${verCli()}`);
-  compose('restart', 'n8n');
-  esperarN8n();
+  await n8n.reiniciar();
   dormir(35000);
   nota(`[${hora()}] tras reiniciar n8n y dos ciclos mas: ${verCli()}`);
 }
 
-// docker rm -f -v de los contenedores del proyecto (borra el volumen anonimo de /home/node/.n8n); sin "down -v".
-function retirar() {
-  const ids = docker(['ps', '-aq', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean);
-  const vols = ids.length ? docker(['inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', ...ids]).stdout.trim().split(/\s+/).filter(Boolean) : [];
-  if (ids.length) docker(['rm', '-f', '-v', ...ids]);
-  for (const n of docker(['network', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean)) docker(['network', 'rm', n]);
-  const quedan = [
-    ...docker(['ps', '-aq', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean),
-    ...docker(['network', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`]).stdout.trim().split(/\s+/).filter(Boolean),
-    ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0),
-  ];
-  return { contenedores: ids.length, vols, quedan };
+// docker rm -f -v del n8n de prueba (y su volumen anonimo de .n8n-files) y borrado de la base; sin "down -v".
+async function retirar() {
+  const quedan = [];
+  let vols = [];
+  if (n8n) {
+    const nombre = n8n.contenedor;
+    vols = docker(['inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', nombre]).stdout.trim().split(/\s+/).filter(Boolean);
+    await n8n.parar();
+    quedan.push(...docker(['ps', '-aq', '--filter', `name=^${nombre}$`]).stdout.trim().split(/\s+/).filter(Boolean),
+      ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0));
+  }
+  if (pg) quedan.push(...(await pg.retirar()).quedan);
+  return { vols, quedan };
 }
 
-try {
-  main();
-} catch (error) {
-  fallos++;
-  console.log(`FALLO ${error.message}`);
-} finally {
-  const r = retirar();
-  ok(r.quedan.length === 0, `stack efimero retirado: ${r.contenedores} contenedores con docker rm -f -v, ${r.vols.length} volumen anonimo borrado, sin redes`,
-    `quedan: ${r.quedan.join(', ')}`);
-  fs.rmSync(TMP, { recursive: true, force: true });
-  console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
-  process.exitCode = fallos ? 1 : 0;
-}
+(async () => {
+  try {
+    await main();
+  } catch (error) {
+    fallos++;
+    console.log(`FALLO ${error.message}`);
+  } finally {
+    const r = await retirar();
+    ok(r.quedan.length === 0, `n8n de prueba borrado con docker rm -f -v (${r.vols.length} volumen anonimo), base y contenedores de la prueba retirados`,
+      `quedan: ${r.quedan.join(', ')}`);
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();

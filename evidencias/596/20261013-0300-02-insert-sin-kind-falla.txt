@@ -1,0 +1,55 @@
+# #596: verificacion sobre develop 1f48811, donde la linea 57 de tests/sql/probar-entidad-mcp.js ya inserta las cuentas fake con kind 'personal' (entro con #406, commit a66c309)
+# Entorno compartido mailhub-pruebas (bases t_* propias, borradas al terminar), turno con scripts/turno-prueba.ps1, datos fake example.test.
+
+## Turno
+turno: slot-2.txt tras 0.0 s
+develop 1f48811
+### node tests/sql/probar-entidad-mcp.js
+exit=0
+### comprobacion de kind sin DEFAULT
+exit=0
+turno: slot-2.txt liberado (51.0 s)
+
+
+## Criterio 2: un INSERT sin kind sigue fallando (lo que comprueba probar-politica-m365.js:325)
+# probar-politica-m365.js levanta su propio Postgres y su n8n (prohibido con el entorno unico), asi que la comprobacion se hace con este script en una base del entorno compartido:
+
+// Comprobación puntual de #596 (criterio 2) en el entorno compartido: con todas las migraciones de develop, un INSERT en
+// mail.accounts sin kind sigue fallando (009 quita el DEFAULT), con el superusuario y con mail_app, y con kind entra.
+const path = require('path');
+const E = require(path.join(process.argv[2], 'tests', 'lib', 'entorno-compartido'));
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? `\n      ${d}` : ''}`); };
+(async () => {
+  let db = null;
+  try {
+    db = await E.crearBase('kind-596', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
+    ok(db.migraciones.some((m) => m.startsWith('009-')), `base ${db.base} con ${db.migraciones.length} migraciones (${db.migraciones.map((m) => m.slice(0, 3)).join(', ')})`);
+    const def = await db.valor("SELECT coalesce(column_default, '(sin DEFAULT)') || ' ' || is_nullable FROM information_schema.columns WHERE table_schema = 'mail' AND table_name = 'accounts' AND column_name = 'kind';");
+    ok(def === '(sin DEFAULT) NO', `mail.accounts.kind sin DEFAULT y NOT NULL: ${def}`);
+    for (const rol of [undefined, 'mail_app']) {
+      const r = await db.sql("INSERT INTO mail.accounts (provider, address) VALUES ('gmail', 'sin.tipo@example.test');", rol);
+      ok(!r.ok && /null value in column "kind"/.test(r.err), `INSERT sin kind (${rol || 'superusuario'}) falla: ${r.err.split('\n')[0].replace(/^psql:<stdin>:\d+: /, '')}`, r.out);
+    }
+    const r = await db.sql("INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'fake.gmail@example.test', 'personal'), ('outlook', 'fake.outlook@example.test', 'personal');");
+    ok(r.ok, 'la línea de datos fake de probar-entidad-mcp.js (con kind personal) entra sin error', r.err);
+  } catch (e) {
+    fallos++;
+    console.log(`FALLO ${e.stack || e.message}`);
+  } finally {
+    if (db) console.log(`      base ${await E.borrarBase(db)} borrada con sus roles`);
+    console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();
+
+## Salida
+      base t_kind_596_2af3ad58 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 17 migraciones en 3.7 s
+ok    base t_kind_596_2af3ad58 con 17 migraciones (001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 017, 018)
+ok    mail.accounts.kind sin DEFAULT y NOT NULL: (sin DEFAULT) NO
+ok    INSERT sin kind (superusuario) falla: ERROR:  null value in column "kind" of relation "accounts" violates not-null constraint
+ok    INSERT sin kind (mail_app) falla: ERROR:  null value in column "kind" of relation "accounts" violates not-null constraint
+ok    la línea de datos fake de probar-entidad-mcp.js (con kind personal) entra sin error
+      base t_kind_596_2af3ad58 borrada con sus roles
+
+Resultado: ok

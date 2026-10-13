@@ -1,0 +1,317 @@
+# Evidencia issue #556 paso 15
+# Comando: QA #578: fuente de qa-578.js y qa-578b.js
+# Fecha: 2026-10-13 02:46:24 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== Fuente qa-578.js =====
+#!/usr/bin/env node
+// QA de #578 (#556): la publicación por SQL (PUBLICAR_JS) frente a "n8n publish:workflow" de n8n 2.42.6, con un diff de
+// TODAS las tablas de n8n (todas las columnas), activación de triggers tras reiniciar, atomicidad y fallback uno-a-uno.
+// Uso (con turno): node qa-578.js <raiz del worktree>. Solo datos fake.
+'use strict';
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const RAIZ = path.resolve(process.argv[2]);
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'));
+
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${d !== undefined && d !== '' ? `: ${String(d).trim().replace(/\n/g, '\n      ')}` : ''}`); };
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function run(cmd, args, entrada) {
+  return new Promise((res) => {
+    const p = spawn(cmd, args, { windowsHide: true });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('close', (status) => res({ status, out, err }));
+    if (entrada !== undefined) p.stdin.end(entrada); else p.stdin.end();
+  });
+}
+const pgBase = async (base, sql) => {
+  const r = await run('docker', ['exec', '-i', E.contenedor('postgres'), 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', E.SUPERUSUARIO, '-d', base], sql);
+  if (r.status !== 0) throw new Error(`psql: ${r.err}`);
+  return r.out.trim();
+};
+
+// PUBLICAR_JS tal cual está en la librería del PR (no se exporta): se evalúa el literal de plantilla del fuente.
+const fuente = fs.readFileSync(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'), 'utf8');
+const m = /const PUBLICAR_JS = (`[\s\S]*?\r?\n`);\r?\n/.exec(fuente);
+if (!m) throw new Error('no encuentro PUBLICAR_JS en la librería');
+const PUBLICAR_JS = new Function(`return ${m[1]};`)();
+
+const SNAP = `CREATE FUNCTION pg_temp.snap() RETURNS jsonb LANGUAGE plpgsql AS $f$
+DECLARE r record; salida jsonb := '{}'; v jsonb;
+BEGIN
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1 LOOP
+    EXECUTE format('SELECT coalesce(jsonb_agg(to_jsonb(t)), ''[]'') FROM public.%I t', r.tablename) INTO v;
+    salida := salida || jsonb_build_object(r.tablename, v);
+  END LOOP;
+  RETURN salida;
+END $f$;
+SELECT pg_temp.snap();`;
+const foto = async (base) => JSON.parse(await pgBase(base, SNAP));
+const clave = (t, f) => f.id ?? f.workflowId ?? f.versionId ?? f.key ?? JSON.stringify(f);
+// Cambios por tabla y por fila: { tabla: { "<clave>": "nueva" | "borrada" | [columnas cambiadas] } }
+function diff(a, b, filtro = () => true) {
+  const res = {};
+  for (const t of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const A = new Map((a[t] || []).map((f) => [String(clave(t, f)), f]));
+    const B = new Map((b[t] || []).map((f) => [String(clave(t, f)), f]));
+    for (const k of new Set([...A.keys(), ...B.keys()])) {
+      if (!filtro(t, k, A.get(k) || B.get(k))) continue;
+      let c;
+      if (!A.has(k)) c = 'nueva';
+      else if (!B.has(k)) c = 'borrada';
+      else {
+        const cols = [...new Set([...Object.keys(A.get(k)), ...Object.keys(B.get(k))])].filter((col) => JSON.stringify(A.get(k)[col]) !== JSON.stringify(B.get(k)[col]));
+        if (!cols.length) continue;
+        c = cols.sort();
+      }
+      (res[t] ||= {})[k] = c;
+    }
+  }
+  return res;
+}
+
+const wf = (id, nombre, disparador) => ({
+  id, name: nombre, active: false, settings: {}, connections: { Inicio: { main: [[{ node: 'Fijar', type: 'main', index: 0 }]] } },
+  nodes: [
+    disparador === 'cron'
+      ? { id: `${id}-i`, name: 'Inicio', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [0, 0],
+        parameters: { rule: { interval: [{ field: 'hours', hoursInterval: 24 }] } } }
+      : { id: `${id}-i`, name: 'Inicio', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
+    { id: `${id}-f`, name: 'Fijar', type: 'n8n-nodes-base.set', typeVersion: 3.4, position: [240, 0],
+      parameters: { assignments: { assignments: [{ id: `${id}-a`, name: 'ok', value: 'fake', type: 'string' }] }, options: {} } },
+  ],
+});
+const CLI_M = 'qaPubCliManual01', SQL_M = 'qaPubSqlManual01', CLI_C = 'qaPubCliCron0001', SQL_C = 'qaPubSqlCron0001';
+const ARCH = 'qaPubArchivado01', SINV = 'qaPubSinVersion1', OTRO = 'qaPubOtroValido1';
+const FIX_M = 'qaPubFixManual01', FIX_C = 'qaPubFixCron0001';
+const WFS = [wf(CLI_M, 'QA 578 cli manual', 'manual'), wf(SQL_M, 'QA 578 sql manual', 'manual'), wf(CLI_C, 'QA 578 cli cron', 'cron'),
+  wf(SQL_C, 'QA 578 sql cron', 'cron'), wf(ARCH, 'QA 578 archivado', 'manual'), wf(SINV, 'QA 578 sin version', 'manual'), wf(OTRO, 'QA 578 otro', 'manual'),
+  wf(FIX_M, 'QA 578 fix manual', 'manual'), wf(FIX_C, 'QA 578 fix cron', 'cron')];
+// Propuesta de QA: lo que añade el UpdateQueryBuilder de TypeORM por la @UpdateDateColumn de updatedAt.
+const PUBLICAR_JS_FIX = PUBLICAR_JS.replace('SET active = true, "activeVersionId" = w."versionId"',
+  'SET active = true, "activeVersionId" = w."versionId", "updatedAt" = CURRENT_TIMESTAMP');
+if (PUBLICAR_JS_FIX === PUBLICAR_JS) throw new Error('no se pudo preparar la variante con updatedAt');
+
+async function publicarSql(n8n, ids, codigo = PUBLICAR_JS) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa578-'));
+  fs.writeFileSync(path.join(dir, 'publicar.js'), codigo);
+  fs.writeFileSync(path.join(dir, 'ids.json'), JSON.stringify(ids));
+  const remoto = `/tmp/qa578-${Date.now()}`;
+  await n8n.copiar(dir, remoto);
+  fs.rmSync(dir, { recursive: true, force: true });
+  const r = await n8n.exec(['node', `${remoto}/publicar.js`, `${remoto}/ids.json`]);
+  await run('docker', ['exec', '-u', 'root', n8n.contenedor, 'rm', '-rf', remoto]);
+  return r;
+}
+
+async function principal() {
+  console.log(`# QA de #578: publicación por SQL frente a n8n publish:workflow (${E.IMAGEN_N8N})`);
+  const db = await E.crearBase('qa578 publicar', { migraciones: [], log: (t) => console.log(`   ${t}`) });
+  let n8n;
+  try {
+    // Sin el reconciliador de publicación (cada 10 s) para que el diff aísle lo que hace cada método; su efecto, igual
+    // para CLI y SQL, lo mide qa-578b.js con la configuración por defecto.
+    n8n = await E.arrancarN8n({ base: db, workflows: WFS, publicar: [], env: { N8N_USE_WORKFLOW_PUBLICATION_SERVICE: 'false' },
+      log: (t) => console.log(`   ${t}`) });
+    const f0 = await foto(db.base);
+    const sinPub = f0.workflow_entity.filter((w) => WFS.some((x) => x.id === w.id) && (w.active || w.activeVersionId));
+    ok(sinPub.length === 0, 'tras importar en bloque sin "publicar", ninguno de los 7 está publicado', JSON.stringify(sinPub.map((w) => w.id)));
+
+    console.log('\n## 1. Diff completo de todas las tablas de n8n: publish:workflow (CLI) frente a PUBLICAR_JS (SQL)');
+    for (const id of [CLI_M, CLI_C]) {
+      const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 180000 });
+      if (r.status !== 0) throw new Error(`publish:workflow ${id}: ${r.err || r.out}`);
+    }
+    const f1 = await foto(db.base);
+    const r2 = await publicarSql(n8n, [SQL_M, SQL_C]);
+    ok(r2.status === 0, 'PUBLICAR_JS publica los dos del lado SQL', (r2.out || r2.err).trim());
+    const f2 = await foto(db.base);
+    const dCli = diff(f0, f1), dSql = diff(f1, f2);
+    console.log(`   CLI (${CLI_M}, ${CLI_C}): ${JSON.stringify(dCli)}`);
+    console.log(`   SQL (${SQL_M}, ${SQL_C}): ${JSON.stringify(dSql)}`);
+    const forma = (d, mapa) => JSON.stringify(Object.fromEntries(Object.entries(d).map(([t, filas]) => [t,
+      Object.fromEntries(Object.entries(filas).map(([k, v]) => [mapa[k] || k, v]))])));
+    const fCli = forma(dCli, { [CLI_M]: 'manual', [CLI_C]: 'cron' });
+    const fSql = forma(dSql, { [SQL_M]: 'manual', [SQL_C]: 'cron' });
+    ok(fCli === fSql, 'la CLI y el SQL cambian las mismas tablas, filas y columnas', `CLI ${fCli}\n SQL ${fSql}`);
+    const wfCols = (d, id) => (d.workflow_entity || {})[id] || [];
+    const extraCli = [...new Set([...wfCols(dCli, CLI_M), ...wfCols(dCli, CLI_C)])].filter((c) => !['active', 'activeVersionId'].includes(c));
+    const extraSql = [...new Set([...wfCols(dSql, SQL_M), ...wfCols(dSql, SQL_C)])].filter((c) => !['active', 'activeVersionId'].includes(c));
+    console.log(`   columnas de workflow_entity que cambian además de active y activeVersionId: CLI [${extraCli}] | SQL [${extraSql}]`);
+    const fila = (f, id) => f.workflow_entity.find((w) => w.id === id);
+    for (const [c, s] of [[CLI_M, SQL_M], [CLI_C, SQL_C]]) {
+      const a = fila(f2, c), b = fila(f2, s);
+      ok(a.active === true && b.active === true && a.activeVersionId === a.versionId && b.activeVersionId === b.versionId,
+        `${c} (CLI) y ${s} (SQL): active = true y activeVersionId = versionId`);
+      ok(a.versionCounter === b.versionCounter && a.triggerCount === b.triggerCount && a.versionId !== null,
+        `${c} y ${s}: mismo versionCounter (${a.versionCounter}/${b.versionCounter}) y triggerCount (${a.triggerCount}/${b.triggerCount})`);
+      const u0c = fila(f0, c).updatedAt, u0s = fila(f0, s).updatedAt;
+      console.log(`   updatedAt ${c}: ${u0c} -> ${a.updatedAt} | ${s}: ${u0s} -> ${b.updatedAt}`);
+    }
+    const rf = await publicarSql(n8n, [FIX_M, FIX_C], PUBLICAR_JS_FIX);
+    const f2b = await foto(db.base);
+    const dFix = diff(f2, f2b);
+    const fFix = forma(dFix, { [FIX_M]: 'manual', [FIX_C]: 'cron' });
+    console.log(`   SQL + "updatedAt" = CURRENT_TIMESTAMP (${FIX_M}, ${FIX_C}): ${JSON.stringify(dFix)}`);
+    ok(rf.status === 0 && fFix === fCli, 'propuesta de QA: con "updatedAt" = CURRENT_TIMESTAMP el SQL cambia exactamente lo mismo que la CLI', `CLI ${fCli}\n SQL+fix ${fFix}`);
+
+    console.log('\n## 2. Tras reiniciar n8n (sin el servicio de publicación), CLI y SQL quedan igual');
+    const rr = await run('docker', ['restart', '-t', '30', n8n.contenedor]);
+    if (rr.status !== 0) throw new Error(`docker restart: ${rr.err}`);
+    const t = Date.now();
+    for (;;) {
+      const s = await run('docker', ['exec', n8n.contenedor, 'node', '-e', "fetch('http://127.0.0.1:5678/healthz/readiness').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]);
+      if (s.status === 0) break;
+      if (Date.now() - t > 180000) throw new Error('n8n no respondió tras reiniciar');
+      await dormir(1000);
+    }
+    await dormir(5000);
+    const logs = await run('docker', ['logs', '--since', `${Math.ceil((Date.now() - t) / 1000) + 20}s`, n8n.contenedor]);
+    const texto = `${logs.out}\n${logs.err}`;
+    const conQa = texto.split('\n').filter((l) => /QA 578|qaPub/.test(l)).map((l) => l.trim());
+    console.log(`   lineas del log de n8n que mencionan los workflows de QA al arrancar: ${conQa.length ? conQa.join(' | ') : 'ninguna'}`);
+    ok(!/error|fail/i.test(conQa.join(' ')), 'el arranque no registra errores de activación de los workflows de QA');
+    const f3 = await foto(db.base);
+    const tras = (id) => JSON.stringify({ pv: (f3.workflow_published_version || []).some((p) => p.workflowId === id), tc: fila(f3, id).triggerCount, a: fila(f3, id).active });
+    console.log(`   tras arrancar: ${[CLI_M, SQL_M, CLI_C, SQL_C].map((id) => `${id} ${tras(id)}`).join(' | ')}`);
+    ok(tras(CLI_M) === tras(SQL_M) && tras(CLI_C) === tras(SQL_C), 'tras arrancar n8n, CLI y SQL quedan igual (workflow_published_version, triggerCount y active)');
+    const activos = await n8n.exec(['n8n', 'list:workflow', '--active=true', '--onlyId'], { tiempo: 180000 });
+    const lista = activos.out.split('\n').map((x) => x.trim()).filter((x) => /^qaPub/.test(x)).sort();
+    ok(JSON.stringify(lista) === JSON.stringify([CLI_C, CLI_M, SQL_C, SQL_M, FIX_C, FIX_M].sort()), 'n8n list:workflow --active=true da los 6 publicados (CLI, SQL y SQL con updatedAt)', lista.join(', '));
+
+    console.log('\n## 3. Atomicidad de PUBLICAR_JS: si uno no se puede publicar, no publica ninguno');
+    await pgBase(db.base, `UPDATE workflow_entity SET "isArchived" = true WHERE id = '${ARCH}';
+UPDATE workflow_entity SET "versionId" = '00000000-0000-4000-8000-000000000578' WHERE id = '${SINV}';`);
+    for (const [texto, ids] of [['uno archivado', [OTRO, ARCH]], ['uno sin su versión en workflow_history', [OTRO, SINV]], ['uno que no existe', [OTRO, 'qaPubNoExiste001']]]) {
+      const r = await publicarSql(n8n, ids);
+      const otro = await pgBase(db.base, `SELECT active || ' ' || ("activeVersionId" IS NOT NULL) FROM workflow_entity WHERE id = '${OTRO}';`);
+      ok(r.status !== 0 && /no se pueden publicar/.test(r.err + r.out) && otro === 'false false', `${texto}: falla y ${OTRO} sigue sin publicar`, `${(r.err || r.out).trim()} | ${OTRO}: ${otro}`);
+    }
+    const cliArch = await n8n.exec(['n8n', 'publish:workflow', `--id=${ARCH}`], { tiempo: 180000 });
+    const cliArchEstado = await pgBase(db.base, `SELECT active FROM workflow_entity WHERE id = '${ARCH}';`);
+    ok(/archived/i.test(cliArch.out + cliArch.err) && cliArchEstado === 'f', 'referencia: publish:workflow tampoco publica el archivado', `${(cliArch.out + cliArch.err).split('\n').filter((l) => /archived/i.test(l))[0] || ''} | active=${cliArchEstado}`);
+    const inj = await publicarSql(n8n, ["x' OR '1'='1"]);
+    const nAct = await pgBase(db.base, `SELECT count(*) FROM workflow_entity WHERE active AND id IN ('${ARCH}', '${SINV}', '${OTRO}');`);
+    ok(inj.status !== 0 && nAct === '0', 'un id con comillas va como parámetro: no publica nada', (inj.err || inj.out).trim());
+    const rol = await pgBase(db.base, "SELECT string_agg(DISTINCT usename, ',') FROM pg_stat_activity WHERE datname = current_database() AND usename <> 'prueba';");
+    ok(rol === db.roles.n8n.usuario, 'la conexión de n8n (y la de PUBLICAR_JS, con sus mismas variables) usa <base>_n8n, no el superusuario', rol);
+  } finally {
+    if (n8n) await n8n.parar();
+    await E.borrarBase(db);
+  }
+
+  console.log('\n## 4. Fallback uno-a-uno por variable de entorno (PRUEBAS_N8N_IMPORTAR_UNO_A_UNO=1)');
+  const db2 = await E.crearBase('qa578 uno a uno', { migraciones: [], log: (t) => console.log(`   ${t}`) });
+  let n2;
+  process.env.PRUEBAS_N8N_IMPORTAR_UNO_A_UNO = '1';
+  try {
+    const pub = [CLI_M, SQL_C];
+    n2 = await E.arrancarN8n({ base: db2, workflows: ['09-antivirus-adjuntos.json', ...WFS.slice(0, 4)], publicar: pub, log: (t) => console.log(`   ${t}`) });
+    const ws = JSON.parse(await pgBase(db2.base, `SELECT json_agg(json_build_object('id', id, 'a', active, 'v', "activeVersionId" = "versionId") ORDER BY id) FROM workflow_entity;`));
+    const publicados = ws.filter((w) => w.a && w.v).map((w) => w.id).sort();
+    ok(n2.importacion.modo === 'uno-a-uno' && n2.importacion.cli === 1 + 5 + 2,
+      `modo ${n2.importacion.modo}, ${n2.importacion.cli} arranques de la CLI (1 + 5 + 2) en ${(n2.importacion.ms / 1000).toFixed(1)} s`);
+    ok(ws.length === 5 && JSON.stringify(publicados) === JSON.stringify([...pub].sort()), 'importa los 5 y publica justo los 2 pedidos', publicados.join(', '));
+    const cred = await pgBase(db2.base, "SELECT string_agg(id, ',' ORDER BY id) FROM credentials_entity;");
+    ok(cred === 'mailhubPgApp0001,mailhubPgRead001', 'credenciales fijas importadas', cred);
+    const e = await n2.ejecutarWorkflow(CLI_M);
+    ok(!e.error, 'un workflow importado se ejecuta', e.error || 'sin error');
+  } finally {
+    delete process.env.PRUEBAS_N8N_IMPORTAR_UNO_A_UNO;
+    if (n2) await n2.parar();
+    await E.borrarBase(db2);
+  }
+  console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+  process.exitCode = fallos ? 1 : 0;
+}
+
+principal().catch((e) => { console.error(e.stack || e.message); process.exitCode = 2; });
+
+===== Fuente qa-578b.js =====
+#!/usr/bin/env node
+// QA de #578: convergencia del reconciliador de publicación de n8n 2.42.6 (cada 10 s) para lo publicado con
+// publish:workflow (CLI) y con PUBLICAR_JS (SQL), sin reiniciar n8n. Uso (con turno): node qa-578b.js <raiz>. Datos fake.
+'use strict';
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const RAIZ = path.resolve(process.argv[2]);
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'));
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${d !== undefined && d !== '' ? `: ${String(d).trim()}` : ''}`); };
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const run = (cmd, args, entrada) => new Promise((res) => {
+  const p = spawn(cmd, args, { windowsHide: true });
+  let out = '', err = '';
+  p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { err += d; });
+  p.on('close', (status) => res({ status, out, err }));
+  p.stdin.end(entrada === undefined ? '' : entrada);
+});
+const pg = async (base, sql) => {
+  const r = await run('docker', ['exec', '-i', E.contenedor('postgres'), 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', E.SUPERUSUARIO, '-d', base], sql);
+  if (r.status !== 0) throw new Error(r.err);
+  return r.out.trim();
+};
+const fuente = fs.readFileSync(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'), 'utf8');
+const PUBLICAR_JS = new Function(`return ${/const PUBLICAR_JS = (`[\s\S]*?\r?\n`);\r?\n/.exec(fuente)[1]};`)();
+
+const wf = (id, cron) => ({
+  id, name: `QA 578b ${id}`, active: false, settings: {}, connections: { Inicio: { main: [[{ node: 'Fijar', type: 'main', index: 0 }]] } },
+  nodes: [cron
+    ? { id: `${id}-i`, name: 'Inicio', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [0, 0], parameters: { rule: { interval: [{ field: 'hours', hoursInterval: 24 }] } } }
+    : { id: `${id}-i`, name: 'Inicio', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
+  { id: `${id}-f`, name: 'Fijar', type: 'n8n-nodes-base.set', typeVersion: 3.4, position: [240, 0],
+    parameters: { assignments: { assignments: [{ id: `${id}-a`, name: 'ok', value: 'fake', type: 'string' }] }, options: {} } }],
+});
+const CLI = ['qaRecCliManual01', 'qaRecCliCron0001'], SQL = ['qaRecSqlManual01', 'qaRecSqlCron0001'];
+
+(async () => {
+  console.log('# QA de #578: convergencia del reconciliador de publicación (n8n 2.42.6) sin reiniciar');
+  const db = await E.crearBase('qa578b', { migraciones: [], log: (t) => console.log(`   ${t}`) });
+  let n8n;
+  try {
+    n8n = await E.arrancarN8n({ base: db, workflows: [...CLI, ...SQL].map((id) => wf(id, /Cron/.test(id))), publicar: [], log: (t) => console.log(`   ${t}`) });
+    for (const id of CLI) { const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 180000 }); if (r.status) throw new Error(r.err); }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa578b-'));
+    fs.writeFileSync(path.join(dir, 'p.js'), PUBLICAR_JS);
+    fs.writeFileSync(path.join(dir, 'ids.json'), JSON.stringify(SQL));
+    await n8n.copiar(dir, '/tmp/qa578b');
+    fs.rmSync(dir, { recursive: true, force: true });
+    const r = await n8n.exec(['node', '/tmp/qa578b/p.js', '/tmp/qa578b/ids.json']);
+    if (r.status) throw new Error(r.err);
+    const t0 = Date.now();
+    const estado = async () => JSON.parse(await pg(db.base, `SELECT json_object_agg(w.id, json_build_object(
+      'pv', pv."publishedVersionId" = w."activeVersionId", 'tc', w."triggerCount",
+      'ts', (SELECT count(*) FROM workflow_publication_trigger_status s WHERE s."workflowId" = w.id),
+      'outbox', (SELECT string_agg(o.reason || ':' || o.status, ',' ORDER BY o.id) FROM workflow_publication_outbox o WHERE o."workflowId" = w.id)))
+      FROM workflow_entity w LEFT JOIN workflow_published_version pv ON pv."workflowId" = w.id WHERE w.id LIKE 'qaRec%';`));
+    const listo = {};
+    let e;
+    for (;;) {
+      e = await estado();
+      for (const id of [...CLI, ...SQL]) if (!listo[id] && e[id].pv && e[id].ts > 0) listo[id] = ((Date.now() - t0) / 1000).toFixed(1);
+      if (Object.keys(listo).length === 4 || Date.now() - t0 > 90000) break;
+      await dormir(2000);
+    }
+    for (const id of [...CLI, ...SQL]) console.log(`   ${id}: ${JSON.stringify(e[id])}, convergió ${listo[id] ? `a los ${listo[id]} s del último publicar` : 'NO (90 s)'}`);
+    ok(Object.keys(listo).length === 4, 'sin reiniciar, el reconciliador registra los 4 (published_version = activeVersionId y trigger_status)');
+    const forma = (id) => JSON.stringify({ pv: e[id].pv, tc: e[id].tc, ts: e[id].ts, outbox: e[id].outbox });
+    ok(forma(CLI[0]) === forma(SQL[0]) && forma(CLI[1]) === forma(SQL[1]), 'CLI y SQL acaban en el mismo estado (mismo triggerCount, trigger_status y motivo del outbox)',
+      `manual ${forma(CLI[0])} / ${forma(SQL[0])}; cron ${forma(CLI[1])} / ${forma(SQL[1])}`);
+    ok(/reconcile/i.test(e[SQL[1]].outbox || '') && /reconcile/i.test(e[CLI[1]].outbox || ''), 'en los dos casos encola el reconciliador (motivo reconcile), no publish:workflow',
+      `${e[CLI[1]].outbox} / ${e[SQL[1]].outbox}`);
+  } finally {
+    if (n8n) await n8n.parar();
+    await E.borrarBase(db);
+  }
+  console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+  process.exitCode = fallos ? 1 : 0;
+})().catch((e) => { console.error(e.stack || e.message); process.exitCode = 2; });

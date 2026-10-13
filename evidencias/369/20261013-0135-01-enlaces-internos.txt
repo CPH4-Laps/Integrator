@@ -1,0 +1,6 @@
+# #369: enlaces internos de README.md y docs/** tras el cambio (rama fix/368-bloqueo-inline-sin-obtener sobre develop b88cebd)
+# Comando: comprobador de enlaces relativos y anclas de los .md (README.md y docs/**), sin red.
+# El unico roto, .cursor/mcp.json, ya lo estaba en develop: es el archivo local de configuracion MCP, que no se versiona.
+
+ROTO README.md: .cursor/mcp.json (no existe)
+45 enlaces internos en 13 archivos, 1 rotos; BOM en: ninguno

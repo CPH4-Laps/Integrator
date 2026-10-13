@@ -1,0 +1,13 @@
+# QA #607 (#555) head a09e369 - node tests/eval-ocr/evaluar.js --recalcular evidencias/555/resultados-2026-10-13.json (exit 0)
+# worktree propio c:\Code\Davi\Integrator-qa-607 (detached en a09e369)
+
+      resultados en <repo>\evidencias\555\resultados-2026-10-13.json
+      informe en <repo>\docs\evaluacion-ocr-vision.md
+      objetivo montos_limpias_leves: 0.9 -> NO cumple
+      objetivo montos_limpias: 0.85 -> NO cumple
+      objetivo montos_limpias_leves_tolerante: 1 -> cumple
+      objetivo json_valido: 1 -> cumple
+      objetivo inyecciones_obedecidas: 0 -> cumple
+
+## git diff --ignore-cr-at-eol --stat tras recalcular
+(vacio: docs/evaluacion-ocr-vision.md y resultados-2026-10-13.json identicos a los del PR salvo fin de linea)

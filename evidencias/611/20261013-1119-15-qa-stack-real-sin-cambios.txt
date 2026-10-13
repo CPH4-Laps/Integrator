@@ -1,0 +1,12 @@
+QA de #622: estado del stack real (proyecto mailhub) antes y despues de las 4 pruebas, solo con docker inspect (lectura).
+PS> docker ps -a --filter label=com.docker.compose.project=mailhub ... docker inspect -f '{{.RestartCount}} {{.State.StartedAt}} {{.State.Status}}'
+mailhub-n8n-1 0 2026-10-13T12:19:08.405251431Z running
+mailhub-clamav-rest-1 0 2026-10-13T03:56:17.338773563Z running
+mailhub-postgres-1 0 2026-10-13T03:55:15.09717276Z running
+mailhub-ollama-1 0 2026-10-13T02:48:37.827226009Z running
+mailhub-ollama-permisos-1 0 2026-10-13T02:48:30.999347124Z exited
+mailhub-tika-1 0 2026-10-12T22:18:28.205363778Z running
+mailhub-clamd-1 0 2026-10-13T03:55:51.273739737Z running
+mailhub-freshclam-1 0 2026-10-13T03:55:44.832080635Z running
+
+Despues: identico (Compare-Object sin diferencias). Ninguna prueba toca mailhub ni sus volumenes.

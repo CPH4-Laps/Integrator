@@ -1,0 +1,100 @@
+# Evidencia issue #222 paso 09
+# Comando: probar-asistente-06 --solo union, probar-buscar-correos-06 y validate-workflows tras el rebase
+# Fecha: 2026-10-12 13:54:17 -05:00
+# Rama: feat/222-resumen-por-cuenta  Commit: c944b44 (con cambios sin commitear)
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"2m"}
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+== "Preparar prompt" y "Unir resúmenes" sin modelo
+OK    sin correos no hay ítems: "Resumir y clasificar" y "Guardar resumen" no se ejecutan (como antes)
+OK    una sola cuenta: un ítem y un resumen con 5 correos
+OK    una sola cuenta: un único subtítulo de cuenta
+OK    tres cuentas: un ítem por cuenta, en orden alfabético
+OK    cada prompt solo lleva los correos de su cuenta
+-- unión de prueba:
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+- Requiere respuesta: Clínica Fake confirma la cita.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+- Proveedor Fake SAS: FAC-001.
+Factura de energía de Energía Fake ESP.
+
+**3. Informativo**
+
+*fake.m365@example.test*
+* Recursos Humanos Fake: desprendible.
+
+**4. Publicidad y boletines**
+
+*fake.m365@example.test*
+1 correo (Tienda Fake)
+
+**Sin clasificar**
+
+*fake.outlook@example.test*
+Un texto sin encabezados que menciona a Laura Fake (jefa@empresa.example.test).
+--
+OK    tres cuentas: emails es el total (12)
+OK    las secciones salen en el orden fijo 1-4 y "Sin clasificar" al final
+OK    conserva las viñetas, las líneas sueltas y el texto tras los dos puntos de un encabezado
+OK    descarta el título, los separadores, el recuento de palabras, la línea de cuenta y los "no hay"
+OK    una salida sin encabezados no se pierde: va a "Sin clasificar"
+## Los filtros de total_coincidencias son los de mail.search_emails
+ok    el WHERE del recuento coincide con el de sql/init.sql (si cambia la función, esta prueba avisa)
+
+Postgres efímero postgres:17-alpine (mailhub-prueba-buscar-1346d2ef, --network none) con sql/init.sql
+Datos fake: 60 correos en 3 cuentas
+
+## Consulta del nodo como mail_reader
+ok    22 no leídos en fake.gmail, limit 15 (el caso de #224): total_coincidencias 22, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok      devuelve los 15 más recientes (Aviso fake 22 … 8)
+ok      cada correo conserva los campos de mail.search_emails
+ok    cuenta en mayúsculas: total_coincidencias 22, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    todas las cuentas, limit 15: total_coincidencias 60, devueltos 15
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 100 se recorta a 50; el total no: total_coincidencias 60, devueltos 50
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    limit 0 se sube a 1: total_coincidencias 60, devueltos 1
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    sin limit (null): 20 como mail.search_emails: total_coincidencias 60, devueltos 20
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok    texto libre "factura": total_coincidencias 8, devueltos 8
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    remitente "proveedor", no leídos: total_coincidencias 2, devueltos 2
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    desde una fecha: total_coincidencias 6, devueltos 6
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    cuenta inexistente: total_coincidencias 0, devueltos 0
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok    texto con comillas y punto y coma (parámetro, no SQL): total_coincidencias 0, devueltos 0
+ok      correos = mail.search_emails con los mismos parámetros, en el mismo orden
+ok      total_coincidencias = mail.search_emails con limit 50
+ok      mail.emails sigue con 60 correos
+
+Resultado: ok
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 8 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 5 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 16 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 591 archivos del repo

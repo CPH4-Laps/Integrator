@@ -4,15 +4,23 @@
   "nodes": [
     {
       "parameters": {
-        "width": 760,
-        "height": 300,
-        "content": "## 14 Retención de adjuntos\n**Cada hora: aviso de reenvíos retenidos (#335).** `mail.alert_held_forwards(60, 24, 20)` busca los `forward` en `pending` de hace más de 60 min, de cuentas activas, cuyo correo no es apto según `mail.attachments_safe` (adjuntos sin veredicto limpio del antivirus). Crea **una sola** alerta `reenvios_retenidos` por ejecución con cuántos son y como mucho 20 correos (cuenta, id, fecha y asunto; nunca el cuerpo ni los adjuntos). No repite el aviso de un reenvío hasta 24 h después (`mail.held_forward_alerts`). No cambia ningún `forward` ni envía nada: solo avisa. La alerta sale en la herramienta MCP `alertas_recientes`.\nLos tres números son los parámetros de la llamada: minutos de retención, horas entre avisos y correos listados.\nMigración 010. Plan: docs/plan-adjuntos-ia.md, sección 4.1."
+        "width": 1180,
+        "height": 340,
+        "content": "## 14 Retención de adjuntos\n**Cada hora: aviso de reenvíos retenidos (#335).** `mail.alert_held_forwards(60, 24, 20)` busca los `forward` en `pending` de hace más de 60 min, de cuentas activas, cuyo correo no es apto según `mail.attachments_safe` (adjuntos sin veredicto limpio del antivirus). Crea **una sola** alerta `reenvios_retenidos` por ejecución con cuántos son y como mucho 20 correos (cuenta, id, fecha y asunto; nunca el cuerpo ni los adjuntos). No repite el aviso de un reenvío hasta 24 h después (`mail.held_forward_alerts`). No cambia ningún `forward` ni envía nada: solo avisa. La alerta sale en la herramienta MCP `alertas_recientes`. Parámetros: minutos de retención, horas entre avisos y correos listados.\n**A las 03:00: retención de binarios (#68, D8 y D15).** `mail.expired_attachment_files(200, 30, 7)` da hasta 200 archivos cuyas filas han vencido todas: `clean`, `extracted` o `skipped` con más de 30 días y `unscannable` con más de 7, desde el alta del adjunto. Un archivo compartido no se toca hasta que vencen todos los adjuntos que lo usan. Cada archivo se sobrescribe con 0 bytes en `~/.n8n-files/<storage_path>` y `mail.attachment_file_purged` deja `storage_path = NULL` y `binary_purged_at`; el estado y el texto extraído no cambian. Si la escritura falla, se reintenta en la siguiente ejecución. `infected` y `blocked` ya los vacía 09.\n«Ejecutar ahora» lanza las dos ramas. Migraciones 010 y 011. Plan: docs/plan-adjuntos-ia.md, secciones 4.1 y 9.3."
       },
       "id": "14100000-0000-4000-8000-000000000001",
       "name": "Instrucciones",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [-60, -360]
+      "position": [-60, -380]
+    },
+    {
+      "parameters": {},
+      "id": "14100000-0000-4000-8000-000000000003",
+      "name": "Ejecutar ahora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200]
     },
     {
       "parameters": {
@@ -32,14 +40,6 @@
       "position": [0, 0]
     },
     {
-      "parameters": {},
-      "id": "14100000-0000-4000-8000-000000000003",
-      "name": "Ejecutar ahora",
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
-      "position": [0, 200]
-    },
-    {
       "parameters": {
         "operation": "executeQuery",
         "query": "SELECT mail.alert_held_forwards(60, 24, 20) AS aviso;",
@@ -50,6 +50,98 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [280, 100],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "14100000-0000-4000-8000-000000000005",
+      "name": "A las 03:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 420]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Archivos con todos sus adjuntos vencidos: lote, días para clean/extracted/skipped y días para unscannable.\nSELECT storage_path, ids FROM mail.expired_attachment_files(200, 30, 7);",
+        "options": {}
+      },
+      "id": "14100000-0000-4000-8000-000000000006",
+      "name": "Buscar binarios vencidos",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [280, 320],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const BASE = '/home/node/.n8n-files/';\nconst RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;\nconst salida = [];\nfor (const { json: fila } of $input.all()) {\n  if (!RUTA.test(fila.storage_path ?? '') || !Array.isArray(fila.ids) || !fila.ids.length) continue;\n  salida.push({\n    json: { storage_path: fila.storage_path, ids: fila.ids, ruta: BASE + fila.storage_path },\n    binary: { data: await this.helpers.prepareBinaryData(Buffer.alloc(0), 'neutralizado') },\n  });\n}\nreturn salida;"
+      },
+      "id": "14100000-0000-4000-8000-000000000007",
+      "name": "Preparar vaciado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 320]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.ruta }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "14100000-0000-4000-8000-000000000008",
+      "name": "Sobrescribir con 0 bytes",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [760, 320],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Si no se pudo escribir, storage_path se queda y se reintenta en la próxima ejecución.\nreturn $input.all().flatMap((item, i) => {\n  if (item.json.error) return [];\n  const { storage_path, ids } = $('Preparar vaciado').itemMatching(i).json;\n  return [{ json: { storage_path, ids } }];\n});"
+      },
+      "id": "14100000-0000-4000-8000-000000000009",
+      "name": "Solo los escritos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1000, 320]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.attachment_file_purged($1::jsonb) AS anotados;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ storage_path: $json.storage_path, ids: $json.ids }) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "id": "14100000-0000-4000-8000-000000000010",
+      "name": "Anotar neutralizado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [1240, 320],
       "credentials": {
         "postgres": {
           "id": "mailhubPgApp0001",
@@ -75,6 +167,66 @@
         [
           {
             "node": "Avisar reenvíos retenidos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Buscar binarios vencidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "A las 03:00": {
+      "main": [
+        [
+          {
+            "node": "Buscar binarios vencidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar binarios vencidos": {
+      "main": [
+        [
+          {
+            "node": "Preparar vaciado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar vaciado": {
+      "main": [
+        [
+          {
+            "node": "Sobrescribir con 0 bytes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sobrescribir con 0 bytes": {
+      "main": [
+        [
+          {
+            "node": "Solo los escritos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solo los escritos": {
+      "main": [
+        [
+          {
+            "node": "Anotar neutralizado",
             "type": "main",
             "index": 0
           }

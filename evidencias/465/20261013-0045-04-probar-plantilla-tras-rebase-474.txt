@@ -1,0 +1,47 @@
+# Prueba de la plantilla de n8n del entorno compartido (#465)
+# 2026-10-13T05:31:10.127Z | rama Integrator-dev465 | plantilla de esta rama plantilla_n8n_2_42_6_ca8d1ee8260b
+
+## Criterio 2: la huella cambia con la imagen de n8n o con init.sql
+ok    nombre plantilla_n8n_<version>_<huella>: plantilla_n8n_2_42_6_ca8d1ee8260b
+ok    otra version de n8n, otra plantilla: plantilla_n8n_2_43_0_e88d4bffe923
+ok    otro init.sql, otra plantilla: plantilla_n8n_2_42_6_dcdec9258a0d
+ok    los finales de linea (CRLF de un checkout de Windows) no cambian la huella
+ok    la misma imagen y el mismo init.sql dan siempre la misma plantilla
+
+## Referencia: base sin plantilla (plantillaN8n: false), su n8n migra la base vacia
+   base t_plantilla_sin_9cd5baf9 creada con init.sql en 1.6 s
+ok    la base se crea sin plantilla: t_plantilla_sin_9cd5baf9
+   n8n de prueba mailhub-pruebas-n8n-1b80bd75 listo en 27.5 s, respondio en 27.3 s (slot-3.txt heredado)
+ok    n8n migra la base vacia y responde en 27.3 s: 573 lineas de migracion en el log (sin contar el candado), la primera: Migrations in progress, please do NOT stop the process.
+
+## Criterio 1: base clonada de la plantilla actual
+ok    plantilla de esta rama reutilizada en 0.2 s: plantilla_n8n_2_42_6_ca8d1ee8260b
+ok    lista, con ALLOW_CONNECTIONS false y con su huella en los metadatos: {"lista":true,"conexiones":false,"tablas":148,"migraciones":286}
+   base t_plantilla_a_c4ce2b60 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 10 migraciones en 6.6 s
+   base t_plantilla_b_971a6100 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 4.1 s
+ok    las dos bases se clonan de la plantilla de esta rama: t_plantilla_a_c4ce2b60, t_plantilla_b_971a6100
+ok    las tablas, secuencias e indices de n8n son de t_plantilla_a_c4ce2b60_n8n: 148 tablas suyas, 0 objetos de otro rol
+ok    init.sql de la plantilla y despues todas las migraciones de mail: 10 de 10
+   n8n de prueba mailhub-pruebas-n8n-e5795096 listo en 30.6 s, respondio en 17.0 s (slot-3.txt heredado)
+ok    n8n no aplica ninguna migracion
+ok    n8n responde en 17.0 s (menos de 30 s)
+ok    importa credenciales y un workflow y lo ejecuta con <base>_app: {"usuario":"t_plantilla_a_c4ce2b60_app","cuentas":0}
+
+## Criterio 4: aislamiento y borrado
+ok    el rol de otra base no se conecta a esta: psql: error: connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed: FATAL:  permission denied for database "t_plantilla_a_c4ce2b60"
+ok    ni mail_app ni PUBLIC tienen CONNECT en la base clonada: false false
+ok    el lector de la base no lee las tablas de n8n: ERROR:  permission denied for table migrations
+ok    borrarBase quita las bases clonadas y sus roles: 0 bases, 0 roles
+ok    limpiarHuerfanas no borra la plantilla
+
+## Criterio 3: dos procesos sin plantilla a la vez, solo uno la genera (sal propia de esta prueba)
+ok    los dos procesos terminan en 34.8 s
+ok    solo uno genera la plantilla; el otro espera al candado y la reutiliza: 1 la generan
+ok    los dos clonan la plantilla de su huella, no la de esta rama: plantilla_n8n_2_42_6_bf751d5e5ed2, plantilla_n8n_2_42_6_bf751d5e5ed2
+ok    nunca usan una plantilla de otra huella
+ok    limpiar no borra una plantilla usada hace menos de 24 h
+ok    limpiar borra una plantilla de otra huella sin uso (la de la sal): plantilla_n8n_2_42_6_bf751d5e5ed2
+
+# Referencia sin plantilla: n8n respondio en 27.3 s
+
+Resultado: ok (130.3 s)

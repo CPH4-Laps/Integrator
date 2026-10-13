@@ -33,6 +33,8 @@ El script:
 Para cambiar la key más adelante, vuelve a ejecutar el script o edita la credencial en n8n (*Overview > Credentials*).
 
 > `bootstrap.ps1` importa todos los workflows, incluido el `07`, pero **no crea la credencial de Gemini**. Hasta que ejecutes `add-gemini-credential.ps1`, los nodos `Gemini (chat)` y `Gemini (resumen)` aparecen con la credencial sin resolver y el workflow no funciona. Además, reimportar con `bootstrap.ps1` sobrescribe los cambios que hayas hecho al `07` en la UI.
+>
+> Para reimportar solo el `07` (por ejemplo, tras actualizar el repo) usa `.\scripts\importar-workflow.ps1 workflows\07-asistente-gemini.json`. `n8n import:workflow` a secas **despublica** el workflow, y también lo hace este script, porque importa igual. El `07` no se publica solo porque necesita la credencial de Gemini: el script avisa de que queda sin publicar y, si quieres el resumen diario de las 07:00, vuelve a publicarlo desde la UI (botón *Publish*).
 
 ## 3. Usarlo
 

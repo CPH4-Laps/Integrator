@@ -1,0 +1,48 @@
+# Evidencia issue #73 paso 14
+# Comando: psql -U mail_reader tras aplicar 002: recuentos, objetos y permisos (raw_output, apply_ai_result)
+# Fecha: 2026-10-12 13:25:48 -05:00
+# Rama: qa/73-aplicacion-002  Commit: cbb8c9c
+# Secretos y correos fuera de example.* enmascarados.
+
+> psql -U mail_reader (solo lectura) despues de aplicar 002
+SELECT 'emails' t, count(*) FROM mail.emails UNION ALL SELECT 'accounts', count(*) FROM mail.accounts UNION ALL SELECT 'actions', count(*) FROM mail.actions UNION ALL SELECT 'notifications', count(*) FROM mail.notifications UNION ALL SELECT 'digests', count(*) FROM mail.digests UNION ALL SELECT 'attachments', count(*) FROM mail.attachments ORDER BY 1;
+       t       | count 
+---------------+-------
+ accounts      |     6
+ actions       |    16
+ attachments   |     0
+ digests       |     0
+ emails        |    38
+ notifications |    12
+(6 rows)
+
+SELECT to_regclass('mail.extractions') AS extractions, to_regclass('mail.v_montos') AS v_montos, to_regprocedure('mail.apply_ai_result(jsonb)') AS apply_ai_result;
+   extractions    |   v_montos    |       apply_ai_result       
+------------------+---------------+-----------------------------
+ mail.extractions | mail.v_montos | mail.apply_ai_result(jsonb)
+(1 row)
+
+SELECT count(*) AS extracciones FROM mail.extractions;
+ extracciones 
+--------------
+            0
+(1 row)
+
+SELECT count(*) AS filas_v_montos FROM mail.v_montos;
+ filas_v_montos 
+----------------
+              0
+(1 row)
+
+SELECT raw_output FROM mail.extractions LIMIT 1;
+SELECT * FROM mail.extractions LIMIT 1;
+ERROR:  permission denied for table extractions
+ERROR:  permission denied for table extractions
+SELECT has_column_privilege('mail_reader','mail.extractions','raw_output','SELECT') AS reader_raw_output, has_column_privilege('mail_reader','mail.extractions','data','SELECT') AS reader_data, has_table_privilege('mail_reader','mail.extractions','INSERT') AS reader_insert, has_function_privilege('mail_reader','mail.apply_ai_result(jsonb)','EXECUTE') AS reader_apply, has_function_privilege('mail_app','mail.apply_ai_result(jsonb)','EXECUTE') AS app_apply, has_table_privilege('mail_app','mail.extractions','UPDATE') AS app_update, has_table_privilege('mail_app','mail.extractions','DELETE') AS app_delete;
+ reader_raw_output | reader_data | reader_insert | reader_apply | app_apply | app_update | app_delete 
+-------------------+-------------+---------------+--------------+-----------+------------+------------
+ f                 | t           | f             | f            | t         | f          | f
+(1 row)
+
+SELECT mail.apply_ai_result('{"email_id":1,"tags":["ia:x"]}');
+ERROR:  permission denied for function apply_ai_result

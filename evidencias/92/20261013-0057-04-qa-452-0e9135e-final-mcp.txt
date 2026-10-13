@@ -1,0 +1,119 @@
+# Evidencia issue #92 paso 04
+# Comando: QA final #452 (0e9135e) sobre develop 541142e + #437
+# Fecha: 2026-10-13 00:57:30 -05:00
+# Rama: qa/evidencias-91-92-qaw  Commit: 3cce37c
+# Secretos y correos fuera de example.* enmascarados.
+
+QA final de #452 sobre el head 0e9135e, con develop 541142e (con la 009, la 016 y la 018) + #437 + #452; fusionado tras estas pruebas.
+Todo en mailhub-pruebas con turno, bases t_* propias y datos fake. Stack real no tocado.
+
+== Comparación del diff propio del PR entre el head validado antes y el nuevo (cmp-rebase.js) ==
+viejo refs/qa (base b240d66): 15 archivos; nuevo refs/qa (base 541142e): 17 archivos
+DISTINTO README.md  (blob 5a6b6d56c -> 37409df26)
+igual    docs/plan-adjuntos-ia.md  (blob 76062657e -> e28ffde49)
+igual    evidencias/91/20261012-1954-02-regresion-sql.txt  (blob 4a6d5650b -> 4a6d5650b)
+igual    evidencias/91/20261012-2012-01-probar-entidades.txt  (blob b781a7880 -> b781a7880)
+igual    evidencias/91/20261012-2040-03-regresion-tras-rebase.txt  (blob 5e181c2d5 -> 5e181c2d5)
+igual    evidencias/91/20261013-0018-04-qa-91-tras-rebase-entorno-compartido.txt  (blob 3109de2a1 -> 3109de2a1)
+DISTINTO evidencias/91/20261013-0046-05-qa-91-y-seguridad-337-tras-rebase.txt  (blob - -> 660aab6d8)
+igual    evidencias/92/20261012-2040-01-probar-entidad-mcp.txt  (blob b46395f70 -> b46395f70)
+igual    evidencias/92/20261012-2040-02-regresion.txt  (blob 7d2a7d465 -> 7d2a7d465)
+igual    evidencias/92/20261013-0018-03-qa-92-tras-rebase-entorno-compartido.txt  (blob 3c0fb32e7 -> 3c0fb32e7)
+DISTINTO evidencias/92/20261013-0046-04-qa-92-y-seguridad-337-tras-rebase.txt  (blob - -> 4c83fc33a)
+DISTINTO sql/migrations/013-grafo-entidades.sql  (blob 72a00e0f6 -> 9dd6eaa4f)
+igual    sql/migrations/015-consultas-entidad.sql  (blob 91a52dc36 -> 91a52dc36)
+igual    tests/sql/probar-entidad-mcp.js  (blob 26c5c5906 -> 26c5c5906)
+igual    tests/sql/probar-entidades.js  (blob 8f4666262 -> 8f4666262)
+igual    tests/sql/probar-extracciones.js  (blob ba959e1e8 -> 50ddc19f7)
+igual    workflows/05-servidor-mcp.json  (blob 1a40b47a8 -> 1a40b47a8)
+
+workflows/05-servidor-mcp.json y 015 idénticos al head validado (b3f036f): reglas 1-5 de develop literales + regla 6 de entidad.
+
+== qa-92.js (CP-92-01, con MCP de punta a punta en n8n efímero) ==
+turno: slot-3.txt tras 0.0 s
+base t_qa_92_8ebdb1a5: 001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 009-politica-m365.sql, 010-aviso-reenvios-retenidos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql, 015-consultas-entidad.sql, 016-ocr-glm.sql, 018-rol-ia-y-borradores-m365.sql
+
+## Conjunto con verdad conocida
+
+## Volumen: 30 000 correos más con entidades
+      30 000 + 411 correos cargados y derivados en 7 lotes, 72.4 s
+ok    todos derivados (30 409 correos con extracción valid/partial; p-6 rejected fuera)
+
+## Criterio 1: montos por mes de «Proveedor Ficticio S.A.S.» = verdad conocida
+ok    2026-07 COP 1 500 000 (2 correos), 2026-08 COP 2 000 000, 2026-09 COP 3 000 000 y USD 100; sin el 5 reprocesado ni el 999 999 999 rejected: 2026-09 COP total 1 3000000 | 2026-09 USD total 1 100 | 2026-08 COP total 1 2000000 | 2026-07 COP total 2 1500000
+ok    encuentra la entidad por cualquier variante, con 6 correos
+
+## Criterio 4: montos por entity_mentions.extraction_id, sin mail.v_montos
+ok    el código de entity_info no usa la vista mail.v_montos y une por m.extraction_id
+
+## Criterio 2: correos, montos y relacionadas hasta 2 saltos, con mail_reader
+ok    6 correos con id, cuenta, asunto y fecha
+ok    Contadora a 1 salto y Cliente Ficticio a 2 saltos (a través de la Contadora)
+ok    Transportes Ficticios (3 saltos) no aparece
+
+## Criterio 5: el hub no se atraviesa y como mucho 25 relacionadas
+ok    umbral de hub = max(200, 1 % de 30 409) = 304
+ok    Banco Ficticio (hub, 402 correos) sale a 1 salto, pero Lejano Ficticio, solo alcanzable a través del banco, no
+ok    25 relacionadas aunque hay más de 40 a 1 salto
+ok    consultar el propio hub funciona y lo marca es_hub
+
+## Criterio 3: la salida va etiquetada como dato no confiable y sin cuerpo
+ok    todo el texto de correos va dentro de datos_no_confiables, con aviso
+ok    el asunto con inyección sale solo como dato dentro de datos_no_confiables
+ok    nunca sale el cuerpo de los correos
+ok    ni las citas (evidence_quote)
+
+## Criterio 7: entrada como parámetro de una función STABLE con límites
+ok    entity_info es STABLE y SECURITY INVOKER
+ok    el nodo entidad del 05 ejecuta SELECT mail.entity_info($1::jsonb) con el JSON como parámetro
+ok    un nombre con SQL, pasado como parámetro, solo es un nombre no encontrado
+ok    nombre de 101 caracteres: error
+ok    nombre en blanco: error
+ok    tipo desconocido: error
+ok    entrada que no es objeto: error
+ok    limit 999 se acota a 30
+ok    limit -3 se acota a 1 y "2" como texto vale 2
+ok    una referencia se encuentra por su valor sin el tipo
+ok    un remitente se encuentra por su dirección en cualquier capitalización (5 correos: p-6 rejected no cuenta)
+ok    sin coincidencia exacta sugiere nombres parecidos (pg_trgm)
+ok    solo mail_reader (no PUBLIC) ejecuta entity_info
+
+## Criterio 6: < 500 ms con más de 30 000 correos
+ok    Proveedor Ficticio (30 correos): mediana 25.5 ms, máximo 28.0 ms
+ok    hub Banco Ficticio: mediana 69.2 ms, máximo 75.6 ms
+ok    Org Volumen 7 (muy conectada): mediana 35.0 ms, máximo 39.4 ms
+ok    no encontrada (pg_trgm): mediana 48.7 ms, máximo 51.9 ms
+
+## Herramienta MCP `entidad` de extremo a extremo (n8n de prueba con el 05 del PR)
+      n8n de prueba mailhub-pruebas-n8n-3e4c861a listo en 36.9 s (slot-3.txt heredado)
+ok    credencial Bearer de prueba importada
+ok    05 del PR importado y publicado (mhServidorMcp005)
+ok    sin token (403) o con otro token (403): rechazado
+ok    tools/list incluye entidad (9 herramientas)
+ok    tools/call entidad «PROVEEDOR FICTICIO, S.A.S.» (limit 5): entidad, 5 correos, 4 filas de montos y 25 relacionadas
+ok    la respuesta MCP lleva el aviso y no incluye el cuerpo
+      n8n de prueba borrado
+
+base t_qa_92_8ebdb1a5 borrada
+
+Resultado: 38 comprobaciones, ok
+turno: slot-3.txt liberado (171.8 s)
+
+== validate-workflows.js (develop + #437 + #452) ==
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 10 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 50 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 1242 archivos del repo
+ok    694 evidencias .txt en UTF-8 sin BOM ni mojibake

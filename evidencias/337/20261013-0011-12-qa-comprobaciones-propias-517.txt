@@ -1,0 +1,165 @@
+# Evidencia issue #337 paso 12
+# Comando: node %TEMP%\qa517\qa517-extra.js (QA, fusion d1bf6ef): 119 ok, 0 fallos
+# Fecha: 2026-10-13 00:11:43 -05:00
+# Rama: qa/337-evidencias-517  Commit: f078a33
+# Secretos y correos fuera de example.* enmascarados.
+
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt git-devops-363, slot-3.txt qa-mailhub-502)
+ 
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt git-devops-363, slot-3.txt qa-adicional)
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt git-devops-363, slot-3.txt qa-adicional)
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt git-devops-363, slot-3.txt desarrollador-3)
+turno: slot-2.txt tras 103.7 s
+## 1. Cadena de migraciones de develop + 018
+ok    orden de sql/migrations: 001, 002, 004, 005, 006, 007, 008, 010, 012, 018 (la 018 la última)
+ok    incluye 007, 008, 010 y 012 de develop
+      base t_qa517_todas_019053ab creada con init.sql y 10 migraciones en 2.8 s
+ok    base nueva: init.sql + 10 migraciones en orden, registradas (001,002,004,005,006,007,008,010,012,018)
+      base t_qa517_real_4f6c7945 creada con init.sql y 6 migraciones en 2.3 s
+ok    estado tipo stack real (001 002 004 005 006 010) + pendientes en orden de nombre como migrate.ps1: 007:ok 008:ok 012:ok 018:ok
+ok    permisos, dueños, search_path y cuerpos de funciones idénticos por los dos caminos
+
+## 2. Idempotencia: la 018 dos veces, y en paralelo en dos bases
+      base t_qa517_sin018_a_d686b05a creada con init.sql y 9 migraciones en 2.7 s
+      base t_qa517_sin018_b_46f828ab creada con init.sql y 9 migraciones en 3.0 s
+ok    primera aplicación en paralelo en dos bases (rol global mail_ai ya existente): sin errores
+ok    segunda aplicación en la misma base: sin errores y con permisos/funciones idénticos a la primera
+ok    tercera aplicación fuera de transacción (psql -f a mano): igual
+ok    resultado igual que en la base con la cadena completa
+ok    fuera de mail_ai y de las dos funciones tocadas, ningún permiso de mail_app/mail_reader/PUBLIC cambia
+
+## 3. Rol mail_ai: atributos, miembros y objetos
+ok    nadie es miembro de mail_ai y mail_ai no es miembro de ningún rol (nadie puede SET ROLE salvo superusuario)
+ok    mail_ai no es dueño de ninguna tabla ni función
+ok    sin CREATE en el esquema mail, en public ni en la base
+
+## 4. Lo que mail_ai no puede hacer (además de la prueba del autor)
+ok    INSERT en mail.actions (encolar): ERROR:  permission denied for table actions
+ok    UPDATE de mail.actions (aprobar/reactivar): ERROR:  permission denied for table actions
+ok    mail.request_draft como mail_app tras SET ROLE: ERROR:  permission denied for function request_draft
+ok    mail.upsert_email (crear correos): ERROR:  permission denied for function upsert_email
+ok    INSERT directo en mail.emails: ERROR:  permission denied for table emails
+ok    INSERT en mail.attachments: ERROR:  permission denied for table attachments
+ok    UPDATE de extracted_text de un adjunto: ERROR:  permission denied for table attachments
+ok    TRUNCATE mail.extractions: ERROR:  permission denied for table extractions
+ok    INSERT con id explícito en extractions: ERROR:  permission denied for table extractions
+ok    INSERT ... RETURNING raw_output (leer lo insertado): ERROR:  permission denied for table extractions
+ok    INSERT ... RETURNING *: ERROR:  permission denied for table extractions
+ok    SELECT * de extractions (incluye raw_output): ERROR:  permission denied for table extractions
+ok    COPY de raw_output: ERROR:  permission denied for table extractions
+ok    raw_output dentro de una función de agregado: ERROR:  permission denied for table extractions
+ok    setval de extractions_id_seq: ERROR:  permission denied for sequence extractions_id_seq
+ok    SELECT * de mail.emails (body_html, to_addrs...): ERROR:  permission denied for table emails
+ok    SELECT de mail.notifications: ERROR:  permission denied for table notifications
+ok    SELECT de mail.actions: ERROR:  permission denied for table actions
+ok    SELECT de mail.digests: ERROR:  permission denied for table digests
+ok    SELECT ... FOR UPDATE en mail.emails (bloquear filas): ERROR:  permission denied for table emails
+ok    LOCK TABLE mail.emails ACCESS EXCLUSIVE (bloquear la tabla): ERROR:  permission denied for table emails
+ok    CREATE TABLE en mail: ERROR:  permission denied for schema mail
+ok    CREATE FUNCTION en mail (secuestro de nombres): ERROR:  permission denied for schema mail
+ok    CREATE TABLE en public: ERROR:  permission denied for schema public
+ok    ALTER FUNCTION apply_ai_result (no es dueño): ERROR:  must be owner of function mail.apply_ai_result
+ok    mail.search_emails (herramienta MCP): ERROR:  permission denied for function search_emails
+ok    mail.list_accounts: ERROR:  permission denied for function list_accounts
+ok    apply_ai_result con alerta de regla vip: ERROR:  solo se permiten alertas con regla ia o ia:<nombre> y mensaje de 1 a 500 caracteres
+ok    apply_ai_result con mensaje de 501 caracteres: ERROR:  solo se permiten alertas con regla ia o ia:<nombre> y mensaje de 1 a 500 caracteres
+ok    apply_ai_result con 11 etiquetas: ERROR:  apply_ai_result: como mucho 10 etiquetas y 10 alertas
+ok    apply_ai_result con etiqueta ia: con mayúsculas o espacios: ERROR:  solo se permiten etiquetas ia:<nombre>
+ok    apply_ai_result con mark_read, archive y draft_new: las tres ignoradas y mail.actions sin cambios ({"actions": 0, "email_id": 1, "notifications": 0, "actions_ignored": 3})
+ok    apply_ai_result con email_id inexistente: no crea nada (ERROR:  email_id 987654321 no existe)
+
+## 4b. Con un rol de login que solo es miembro de mail_ai (como sería la credencial del 11)
+ok    conecta como t_qa517_todas_019053ab_ia (miembro solo de mail_ai)
+ok    login ia: SET ROLE mail_app: ERROR:  permission denied to set role "mail_app"
+ok    login ia: SET ROLE mail_reader: ERROR:  permission denied to set role "mail_reader"
+ok    login ia: SET SESSION AUTHORIZATION mail_app: ERROR:  permission denied to set session authorization "mail_app"
+ok    login ia: INSERT en mail.actions: ERROR:  permission denied for table actions
+ok    login ia: request_draft: ERROR:  permission denied for function request_draft
+ok    login ia: leer raw_output: ERROR:  permission denied for table extractions
+ok    login ia: fijar created_at: ERROR:  permission denied for table extractions
+ok    login ia: UPDATE de mail.emails: ERROR:  permission denied for table emails
+ok    login ia: apply_ai_result funciona ({"actions": 0, "email_id": 1, "notifications": 0, "actions_ignored": 0})
+
+## 5. search_path en las funciones SECURITY DEFINER
+ok    mail.apply_ai_result(jsonb): search_path=mail, pg_temp
+ok    mail.request_draft(jsonb): search_path=mail, pg_temp
+ok    las dos funciones de la 018 están entre las 2 SECURITY DEFINER
+ok    ninguna de las dos es ejecutable por PUBLIC
+
+## 6. request_draft en m365: mayúsculas, subdominios, espacios y listas mixtas
+ok    m365, destinatario de su dominio en mayúsculas: encola (1)
+ok    cuenta en mayúsculas, destinatario interno: encola (1)
+ok    interno repetido: encola (1)
+ok    externo en mayúsculas: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    cuenta en mayúsculas, externo: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    subdominio: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    subdominio en mayúsculas: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    dominio que termina igual (evilexample.test): ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    dominio que empieza igual (example.test.evil.test): ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    dominio con punto final (example.test.): ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    dominio con comentario (otra.test(c)): ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    espacio delante: ERROR:  to contiene direcciones no válidas
+ok    espacio detrás: ERROR:  to contiene direcciones no válidas
+ok    espacio antes de la arroba: ERROR:  to contiene direcciones no válidas
+ok    tabulador detrás: ERROR:  to contiene direcciones no válidas
+ok    salto de línea + Bcc: ERROR:  to contiene direcciones no válidas
+ok    dos direcciones con coma en un elemento: ERROR:  to contiene direcciones no válidas
+ok    formato Nombre <dir>: ERROR:  to contiene direcciones no válidas
+ok    local entrecomillado con arroba: ERROR:  to contiene direcciones no válidas
+ok    número en la lista: ERROR:  to contiene direcciones no válidas
+ok    lista mixta interno, interno mayúsculas, externo: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    lista mixta externo primero: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    lista mixta interno + subdominio: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    lista mixta interno + inválida: ERROR:  to contiene direcciones no válidas
+ok    lista vacía: ERROR:  to debe ser una lista con al menos un destinatario
+ok    cuenta con espacio delante: ERROR:  account  fake.m365@example.test no existe o está deshabilitada
+ok    misma dirección como gmail personal y outlook m365, externo: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.
+ok    misma dirección dual, interno: encola (1)
+ok    gmail personal: externos y subdominios siguen permitidos: encola (1)
+ok    la regla se aplica también llamando como mail_app: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios 
+ok    la regla se aplica también llamando como superusuario: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios 
+ok    draft_reply de m365 a un remitente externo sigue funcionando ({"status": "pending", "account": "fake.m365@example.test", "action_id": 6})
+ok      se encola draft_reply sin el "to" extra que pasó la llamada (draft_reply:{"body": "Respuesta fake"})
+
+## 7. Consultas actuales del workflow 05 (credencial de solo lectura)
+ok    05 buscar_correos: 2 filas
+ok    05 leer_correo: 1 filas
+ok    05 listar_cuentas: 4 filas
+ok    05 alertas_recientes: 0 filas
+ok    05 ultimo_resumen: 0 filas
+ok    05 estado_accion: 1 filas
+ok    05 crear_borrador_nuevo m365 "colega@example.test, X@OTRA.EXAMPLE.TEST" (split del nodo): {"to": ["colega@example.test", "X@OTRA.EXAMPLE.TEST"], "error": "Rechazado: las cuentas m365 solo pueden crear
+ok    05 crear_borrador_nuevo m365 " COLEGA@EXAMPLE.TEST " recortado por el nodo: {"to": ["COLEGA@EXAMPLE.TEST"], "status": "pending", "account": "fake.m365@example.test", "subject": "h", "act
+ok    05 crear_borrador_nuevo gmail a externo: {"to": ["x@otra.example.test"], "status": "pending", "account": "fake.gmail@example.test", "subject": "h", "ac
+ok    05 crear_borrador_nuevo dual a externo: {"to": ["x@otra.example.test"], "error": "Rechazado: las cuentas m365 solo pueden crear borradores nuevos para
+
+## 8. Consultas del workflow 11 de los PR #393 y #434 (tal cual, como mail_app y como mail_ai)
+ok    #393 mail_app "Seleccionar correos": 2 filas
+ok    #393 mail_app "Guardar extracción": 2|1|valid|["ia:factura"]
+ok    #393 mail_app "Ya extraídos": 1
+ok    #393 mail_app "Aplicar resultado": {"actions": 0, "email_id": 1, "notifications": 0, "actions_ignored": 0}
+ok    #393 mail_ai "Seleccionar correos": 2 filas
+ok    #393 mail_ai "Guardar extracción": 3|1|valid|["ia:factura"]
+ok    #393 mail_ai "Ya extraídos": 1
+ok    #393 mail_ai "Aplicar resultado": {"actions": 0, "email_id": 1, "notifications": 0, "actions_ignored": 0}
+ok    #434 mail_app "Seleccionar correos": 2 filas
+ok    #434 mail_app "Guardar extracción": 4|1|valid|["ia:factura"]
+ok    #434 mail_app "Ya extraídos": 1
+ok    #434 mail_app "Aplicar resultado": {"actions": 0, "email_id": 1, "notifications": 0, "actions_ignored": 0}
+ok    #434 mail_ai "Seleccionar correos": 2 filas
+ok    #434 mail_ai "Guardar extracción": 5|1|valid|["ia:factura"]
+ok    #434 mail_ai "Ya extraídos": 1
+ok    #434 mail_ai "Aplicar resultado": {"actions": 0, "email_id": 1, "notifications": 0, "actions_ignored": 0}
+
+## 9. Informativo: migraciones de PR abiertos aplicadas DESPUÉS de la 018 (orden de despliegue posible)
+INFO  011-retencion-adjuntos (#376) sobre la base tipo stack real con 018 ya aplicada: aplica
+INFO  009-politica-m365 (#363) sobre la base tipo stack real con 018 ya aplicada: aplica
+INFO  tras 011 y 009, request_draft: true mail_app search_path=mail, pg_temp; conserva la regla m365: t
+      rol t_qa517_todas_019053ab_ia borrado
+      base t_qa517_todas_019053ab borrada con sus roles
+      base t_qa517_real_4f6c7945 borrada con sus roles
+      base t_qa517_sin018_a_d686b05a borrada con sus roles
+      base t_qa517_sin018_b_46f828ab borrada con sus roles
+
+Resultado: ok (3 notas informativas) (50.7 s)
+turno: slot-2.txt liberado (154.5 s)

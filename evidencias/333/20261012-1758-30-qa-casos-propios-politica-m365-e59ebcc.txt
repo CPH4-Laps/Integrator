@@ -1,0 +1,175 @@
+# QA de #333 (PR #363), 20261012 17:58. Worktree de QA en e59ebcc (fix/333-m365-sin-reenvio), stack efímero propio y limpieza con docker rm -f -v.
+# Comando: node qa-m365.js (script propio de QA; copia en 20261012-1758-31-qa-script-casos-propios.js.txt)
+# Resultado: exit 0, 329 s
+
+# QA #333 (PR #363): casos propios. Red interna mailhub-prueba-qa333-baf3f2. Repo evaluado: e59ebcc6698e6a1f2ef1eaa68658cd42d1cfb6f8
+
+# Parte 1: CP-333-08, migraciones 007, 008 y 009 en cualquier orden (007 y 008 de #310 @ 0a766a4)
+
+## Orden 007 -> 008 -> 009
+ok    base de develop aplicada (001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql)
+ok    migrate.ps1 aplica 007-escanear-inline-filtradas.sql (solo esa)
+ok    migrate.ps1 aplica 008-inline-outlook-sin-obtener.sql (solo esa)
+ok    migrate.ps1 aplica 009-politica-m365.sql (solo esa)
+ok    schema_migrations: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,008-inline-outlook-sin-obtener,009-politica-m365
+ok    claim_actions final es la de la 008 (usa inline_missing)
+ok    upsert_email final es la de la 009
+ok    los 4 triggers de la 009 existen
+ok    el forward m365 previo queda cancelado (error, 99, motivo M365) con una alerta de cuenta
+ok    INSERT de un forward m365 con mail_app: rechazado
+ok    claim_actions final: no entrega el forward m365 colado (error, 99, una alerta) y sí el forward de Gmail personal
+ok    la 009 se puede volver a ejecutar al final: sin errores, sin alertas nuevas y sin tocar claim_actions
+
+## Orden 007 -> 009 -> 008
+ok    base de develop aplicada (001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql)
+ok    migrate.ps1 aplica 007-escanear-inline-filtradas.sql (solo esa)
+ok    migrate.ps1 aplica 009-politica-m365.sql (solo esa)
+ok    migrate.ps1 aplica 008-inline-outlook-sin-obtener.sql (solo esa)
+ok    schema_migrations: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,008-inline-outlook-sin-obtener,009-politica-m365
+ok    claim_actions final es la de la 008 (usa inline_missing)
+ok    upsert_email final es la de la 009
+ok    los 4 triggers de la 009 existen
+ok    el forward m365 previo queda cancelado (error, 99, motivo M365) con una alerta de cuenta
+ok    INSERT de un forward m365 con mail_app: rechazado
+ok    claim_actions final: no entrega el forward m365 colado (error, 99, una alerta) y sí el forward de Gmail personal
+ok    la 009 se puede volver a ejecutar al final: sin errores, sin alertas nuevas y sin tocar claim_actions
+
+## Orden 009 -> 007 -> 008
+ok    base de develop aplicada (001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql)
+ok    migrate.ps1 aplica 009-politica-m365.sql (solo esa)
+ok    migrate.ps1 aplica 007-escanear-inline-filtradas.sql (solo esa)
+ok    migrate.ps1 aplica 008-inline-outlook-sin-obtener.sql (solo esa)
+ok    schema_migrations: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,008-inline-outlook-sin-obtener,009-politica-m365
+ok    claim_actions final es la de la 008 (usa inline_missing)
+ok    upsert_email final es la de la 009
+ok    los 4 triggers de la 009 existen
+ok    el forward m365 previo queda cancelado (error, 99, motivo M365) con una alerta de cuenta
+ok    INSERT de un forward m365 con mail_app: rechazado
+ok    claim_actions final: no entrega el forward m365 colado (error, 99, una alerta) y sí el forward de Gmail personal
+ok    la 009 se puede volver a ejecutar al final: sin errores, sin alertas nuevas y sin tocar claim_actions
+
+# Parte 2: política M365 en la base, tipo-cuenta.ps1 y n8n
+
+## Postgres y n8n efímeros con las migraciones del PR (001-006 y 009)
+ok    migrate.ps1 aplica la 009
+ok    02, 03, 08, 90 y 92 del PR importados; 02, 03 y 08 publicados
+
+## CP-333-10: 90 (dos veces) y 92 sin ningún forward M365
+ok    90: demo.gmail (personal) reenvía el extracto, demo.m365 no tiene ningún forward y las cuentas demo quedan desactivadas
+ok    90 otra vez: mismos forward y acciones (idempotente)
+ok    92: forward_m365 = 0 (Comprobar: {"correos_fake":"35","acciones_fake":"16","acciones_done":"0","forward_m365":"0","cuentas_fake_activas":"0"}) y 0 filas forward de cuentas m365
+ok    correos m365 con la etiqueta reenviado (como M365-FWD-01): 2, todos sin forward
+ok    las cuentas personal siguen encolando forward (1)
+
+## CP-333-05: INSERT en mail.accounts sin kind
+ok    kind sin valor por defecto y NOT NULL
+ok    mail_app: INSERT sin kind falla
+ok    superusuario: INSERT sin kind también falla
+ok    INSERT con kind = 'empresa': CHECK
+ok    no queda ninguna de esas cuentas
+ok    con kind explícito sí se inserta
+
+## CP-333-02: cuenta personal que pasa a m365 por la ingesta
+ok    kind pasa a m365 (leído con mail_reader)
+ok    pending, error reintentable, error agotado y running quedan en error, 99 y motivo M365
+ok    el forward ya hecho (done) no se toca
+ok    una alerta de cuenta que cuenta los 4 cancelados
+ok    y ninguna alerta por acción repetida
+ok    claim_actions no reclama ninguno
+ok    otra ingesta con m365 no repite la alerta
+
+## CP-333-02: subida a m365 con UPDATE de mail_app
+ok    mail_app puede subir una cuenta a m365: cancela su forward con una alerta
+
+## CP-333-03: cuenta m365 que vuelve a entrar como personal (SQL)
+ok    tres ingestas con personal: sigue m365
+ok    una sola alerta de discrepancia (mientras no se lea)
+ok    y sigue sin poder reenviar
+ok    leída la alerta, una nueva discrepancia vuelve a avisar (una más) y sigue m365
+
+## CP-333-04: rebajar m365 a personal
+ok    mail_app: UPDATE kind = personal rechazado (solo el superusuario)
+ok    mail_app: tampoco en un UPDATE que cambia más columnas
+ok    mail_reader: sin permiso de UPDATE
+ok    mail_app: no puede borrar la cuenta para crearla otra vez
+ok    mail_app: no puede desactivar el trigger
+ok    mail_app: no puede redefinir la función del trigger
+ok    sigue m365
+ok    tipo-cuenta.ps1 sin parámetros la lista como m365
+ok    tipo-cuenta.ps1 -Tipo personal sin -Confirmar: falla y no cambia nada
+ok    tipo-cuenta.ps1 -Tipo personal -Confirmar (superusuario): la rebaja
+ok    ya personal, puede encolar un forward
+ok    si 01 la sigue marcando m365, la siguiente ingesta la sube y cancela el forward
+ok    tipo-cuenta.ps1 rechaza una dirección con inyección SQL
+
+## CP-333-06: forward M365 insertado o colado en la cola
+ok    mail_app: INSERT de un forward m365 rechazado
+ok    superusuario: el trigger también lo rechaza
+ok    cuenta en mayúsculas sobre el correo m365: rechazado
+ok    forward de una cuenta personal (fake.conkind.qa, Gmail) sobre el correo m365: rechazado
+ok    no queda ninguna fila
+ok    forward colado con el trigger desactivado (superusuario): acción 29 pending
+ok    claim_actions (3 pasadas, mail_app) nunca lo entrega
+ok    queda en error, attempts 99 y motivo M365 (sin reintentos)
+ok    una sola alerta para la acción tras 3 pasadas
+ok    reencolarlo con mail_app no sirve: sigue en error/99, sin alerta nueva y sin reclamarse
+
+## CP-333-11: intentos de evasión
+ok    mail_app no puede desactivar el trigger de mail.actions
+ok    mail_app no puede borrar el trigger
+ok    con mailhub.m365_cancelando=on en la sesión, el forward sigue sin entregarse y queda en error/99
+      (observación) alertas de la acción 30 con mailhub.m365_cancelando=on fijado por mail_app: 0
+
+## CP-333-01: 02 en n8n sin _account_kind o con un valor no válido
+ok    02 con sin _account_kind: falla pidiendo _account_kind, no guarda el correo ni crea la cuenta
+ok    02 con 'empresa': falla pidiendo _account_kind, no guarda el correo ni crea la cuenta
+ok    02 con 'M365' (mayúsculas): falla pidiendo _account_kind, no guarda el correo ni crea la cuenta
+ok    02 con '': falla pidiendo _account_kind, no guarda el correo ni crea la cuenta
+ok    02 con null: falla pidiendo _account_kind, no guarda el correo ni crea la cuenta
+ok    con 'personal' sí guarda (control)
+
+## CP-333-03: cuenta m365 que vuelve a entrar como personal (02 y 03 en n8n)
+ok    primera ingesta con m365
+ok    ingesta 1 con _account_kind = personal: sin error
+ok    ingesta 2 con _account_kind = personal: sin error
+ok    sigue m365 y hay una sola alerta de discrepancia
+ok    los 3 correos se guardan y 03 no encola ningún forward (extracto del banco, regla reenvio-ejemplo)
+
+## CP-333-07: 04 tres veces con un forward m365 que se salta la base
+ok    pasada 1: Construir petición da el motivo M365, sin petición, sin nodo HTTP (nodos: Ejecutar ahora, Reservar acciones, Construir petición, Por cuenta, Resultado, Marcar resultado)
+ok    pasada 2: Construir petición da el motivo M365, sin petición, sin nodo HTTP (nodos: Ejecutar ahora, Reservar acciones, Construir petición, Por cuenta, Resultado, Marcar resultado)
+ok    pasada 3: Construir petición da el motivo M365, sin petición, sin nodo HTTP (nodos: Ejecutar ahora, Reservar acciones, Construir petición, Por cuenta, Resultado, Marcar resultado)
+ok    la acción termina en error, attempts 99 y motivo M365
+ok    una sola alerta para la acción tras 3 pasadas de 04
+
+## CP-333-07/10: 04 con la cola real (dos pasadas)
+      (las 17 acciones pending de pasos anteriores se marcan done para que claim_actions(20) entregue las de este paso)
+ok    el forward m365 colado no llega a 04 (claim_actions no lo entrega)
+ok    mark_read, archive y add_labels de la cuenta m365 construyen su petición de Graph como antes
+ok    los forward de Gmail y Outlook personal construyen su petición (messages/send y /forward)
+ok    ninguna llamada HTTP real (las cuentas fake salen por "Sin nodo HTTP")
+ok    tras dos pasadas de 04, el colado sigue en error/99 con una sola alerta
+ok    en toda la base ningún forward m365 queda pending, running o reintentable; el único done es el que se ejecutó cuando fake.cambio.qa era personal
+
+## CP-333-09: mail_reader y las alertas politica_m365
+ok    mail_reader lee 9 alertas politica_m365 y ninguna contiene el cuerpo, el asunto, el remitente ni el nombre
+      | Cuenta fake.cambio.qa@example.test (outlook): pasó de personal a m365. 4 reenvío(s) pendiente(s) cancelado(s); su correo ya no se reenvía.
+      | Cuenta fake.personal.qa@example.test (gmail): pasó de personal a m365. 1 reenvío(s) pendiente(s) cancelado(s); su correo ya no se reenvía.
+      | Cuenta fake.vuelve.qa@example.test (outlook): 01 la marca personal pero está guardada como m365. Sigue como m365 y no se reenvía; para rebajarla, docs/setup-oauth.md (2.3).
+      | Cuenta fake.vuelve.qa@example.test (outlook): 01 la marca personal pero está guardada como m365. Sigue como m365 y no se reenvía; para rebajarla, docs/setup-oauth.md (2.3).
+      | Cuenta fake.rebaja.qa@example.test (outlook): pasó de personal a m365. 1 reenvío(s) pendiente(s) cancelado(s); su correo ya no se reenvía.
+      | Reenvío BLOQUEADO por la política M365: acción 29 (forward de fake.m365.qa@example.test, outlook) cerrada sin enviar; el correo de cuentas m365 nunca se reenvía.
+      | Cuenta fake.m365.n8n.qa@example.test (outlook): 01 la marca personal pero está guardada como m365. Sigue como m365 y no se reenvía; para rebajarla, docs/setup-oauth.md (2.3).
+      | Reenvío BLOQUEADO por la política M365: acción 32 (forward de fake.m365.n8n.qa@example.test, outlook) cerrada sin enviar; el correo de cuentas m365 nunca se reenvía.
+      | Reenvío BLOQUEADO por la política M365: acción 33 (forward de fake.m365.cola.qa@example.test, outlook) cerrada sin enviar; el correo de cuentas m365 nunca se reenvía.
+      columnas de mail.notifications: id,email_id,rule,message,created_at,seen_at
+ok    mail_reader no ejecuta mail.cancel_m365_forwards
+ok    mail_reader no ejecuta mail.alert_m365_forward
+ok    mail_reader no ejecuta mail.m365_forward_reason
+ok    mail_reader no inserta en mail.actions
+ok    PUBLIC no ejecuta ninguna función nueva
+
+## Limpieza (docker rm -f -v y docker network rm)
+ok    sin contenedores, volúmenes ni red de la prueba (4 volúmenes anónimos borrados)
+
+Resultado: ok (116 comprobaciones, 329.4 s)

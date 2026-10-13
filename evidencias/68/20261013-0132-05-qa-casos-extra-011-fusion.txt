@@ -1,0 +1,66 @@
+# Evidencia issue #68 paso 05
+# Comando: node %TEMP%\qa376\qa376-extra-c.js (QA, fusion 6ca79d3, entorno compartido con turno)
+# Fecha: 2026-10-13 01:32:09 -05:00
+# Rama: qa/68-evidencias-376  Commit: 7894122
+# Secretos y correos fuera de example.* enmascarados.
+
+turno: slot-2.txt tras 95.3 s
+base: base t_qa376_extra_8decde58 (roles t_qa376_extra_8decde58_app, t_qa376_extra_8decde58_reader, t_qa376_extra_8decde58_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente <efimero>
+ok    migrate.ps1 -Container sobre la fusión: aplica 001, 002, 004, 005, 006, 007, 008, 009, 010, 011, 012, 016, 018
+ok    en orden de nombre (la 011 entre la 010 y la 012, antes de la 016 y la 018)
+
+## Plazos y estados (D8)
+ok    clean con 31 dias: vence (1)
+ok    extracted con 31 dias: vence (1)
+ok    skipped con 31 dias: vence (1)
+ok    clean con 29 dias: no vence (0)
+ok    unscannable con 8 dias: vence (1)
+ok    unscannable con 6 dias: no vence (0)
+ok    pending con 90 dias: no vence (0)
+ok    scanning con 90 dias: no vence (0)
+ok    extracting con 90 dias: no vence (0)
+ok    error con 90 dias: no vence (0)
+ok    infected con 90 dias: no vence (0)
+ok    blocked con 90 dias: no vence (0)
+ok    clean con 30 dias menos 1 hora: no vence (plazo estricto)
+
+## Estados del OCR (016, #502, ya en develop)
+ok    extracting/ocr_en_curso de 40 dias: no vence
+ok    error/ocr_fallido de 40 dias: no vence
+INFO  clean/pending_ocr de 31 dias (en cola de OCR): VENCE: 14 vaciaría su binario antes del OCR
+INFO  tras el vaciado, claim_ocr la reserva igual: [{"id":16,"storage_path":null,"status":"extracting","reason":"ocr_en_curso"}] (el workflow 10 la cerraría como error/sin_binario)
+INFO  clean sin motivo (cola de Tika del 10) de 31 dias: vence igual que un clean ya extraído; el diseño D8 no distingue la cola
+
+## Archivo compartido
+ok    extracted 40 d + unscannable 10 d con el mismo archivo: vence con sus 2 ids ([{"storage_path":"683e4c4354c85a05e701991297a92469a713c571755688d5323ae1212ff1d57d","ids":[18,19]}])
+ok    si llega una fila pending nueva con el mismo archivo, ya no vence
+ok    compartido con una fila en error: no se toca
+
+## Anotar el vaciado
+ok    ids de otra ruta: no anota nada (0)
+ok    sin ids: no anota nada (0)
+ok    anota 1 fila: estado y texto extraido intactos, storage_path NULL y binary_purged_at: {"status":"extracted","storage_path":null,"anotado":true,"extracted_text":"texto extraido fake"}
+ok    repetir el anotado no cambia nada
+ok    la ruta vaciada ya no sale en la siguiente busqueda
+ok    la consulta de 08 (de develop) ve el archivo vaciado como no guardado (en_disco=f)
+
+## Limites
+ok    p_limit 0 se acota a 1
+ok    parametros NULL: valores por defecto
+ok    p_limit 2: lote de 2, del mas antiguo al mas nuevo
+ok    p_clean_days 50: nada vence
+ok    dias negativos se acotan a 1
+
+## Permisos (con mail_reader y mail_ai de la 018)
+ok    mail_reader no puede listar vencidos: psql:<stdin>:2: ERROR:  permission denied for function expired_attachment_files
+ok    mail_reader no puede anotar: psql:<stdin>:2: ERROR:  permission denied for function attachment_file_purged
+ok    mail_reader no lee binary_purged_at: psql:<stdin>:2: ERROR:  permission denied for table attachments
+ok    mail_ai no puede listar vencidos: psql:<stdin>:2: ERROR:  permission denied for function expired_attachment_files
+ok    mail_ai no puede anotar: psql:<stdin>:2: ERROR:  permission denied for function attachment_file_purged
+ok    mail_ai no puede leer binary_purged_at: psql:<stdin>:2: ERROR:  permission denied for table attachments
+ok    mail_ai sigue leyendo sus columnas de attachments con la 011 aplicada (5)
+INFO  las dos funciones de la 011 son SECURITY INVOKER (las ejecuta mail_app con sus permisos): false | false
+ok    base, roles y cliente de la prueba retirados
+
+Resultado: ok
+turno: slot-2.txt liberado (117.8 s)

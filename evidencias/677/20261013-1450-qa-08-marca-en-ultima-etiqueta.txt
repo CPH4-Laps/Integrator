@@ -1,0 +1,39 @@
+# QA #683: la marca solo en la ultima etiqueta del dominio no alerta (b3e9b8f). Columnas: from_addr, from_name, regla, etiquetas, alertas, dominio ASCII valido
+
+## node C:\Users\hilde\AppData\Local\Temp\qa683\acotar.js c:\Code\Davi\Integrator-qa-683-head
+"avisos@davivienda"              null        null              []                    alertas=0 dominio_ascii=""
+"avisos@nequi"                   null        null              []                    alertas=0 dominio_ascii=""
+"avisos@davivienda-"             null        null              []                    alertas=0 dominio_ascii=""
+"avisos@seguridad.davivienda"    null        null              []                    alertas=0 dominio_ascii="seguridad.davivienda"
+"avisos@mail.nequi"              null        null              []                    alertas=0 dominio_ascii="mail.nequi"
+"avisos@xn--dvivienda-7fg"       null        null              []                    alertas=0 dominio_ascii=""
+"avisos@davivienda"              Davivienda  banco-sospechoso  ["sospechoso-banco"]  alertas=1 dominio_ascii=""
+"davivienda"                     null        banco-sospechoso  ["sospechoso-banco"]  alertas=1 dominio_ascii=""
+"avisos@davivienda.co"           null        banco-sospechoso  ["sospechoso-banco"]  alertas=1 dominio_ascii="davivienda.co"
+
+exit=0
+
+## Script (acotar.js, reutiliza el arnes de qa-07b)
+
+// QA #683: la marca solo en la última etiqueta del dominio (posición de TLD) no da sospechoso-banco.
+// Uso: node acotar.js <raíz del repo>. Reutiliza el arnés de casos-qa-683.js (nodos de 03 sin n8n). Solo cadenas fake.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const src = fs.readFileSync(path.join(__dirname, 'casos-qa-683.js'), 'utf8');
+const arnes = src.split('let fallos = 0;')[0].replace("'use strict';", '');
+const base = { provider: 'gmail', account: 'qa.gmail@example.test', account_kind: 'personal', labels: ['INBOX'],
+  has_attachments: false, is_read: false, subject: 'Actualice sus datos', from_name: null, forwards_enabled: true };
+const casos = [
+  ['avisos@davivienda', null], ['avisos@nequi', null], ['avisos@davivienda-', null],
+  ['avisos@seguridad.davivienda', null], ['avisos@mail.nequi', null], ['avisos@xn--dvivienda-7fg', null],
+  ['avisos@davivienda', 'Davivienda'], ['davivienda', null], ['avisos@davivienda.co', null],
+];
+// eslint-disable-next-line no-eval
+eval(`${arnes}
+let k = 0;
+for (const [a, nm] of casos) {
+  const r = reglas03({ ...base, email_id: 'x' + (k++), from_addr: a, from_name: nm }, { list_unsubscribe: false, precedence: '', bandera: false });
+  console.log(JSON.stringify(a).padEnd(32), String(nm).padEnd(11), String(r.regla).padEnd(17), JSON.stringify(r.tags).padEnd(21),
+    'alertas=' + r.notif.length, 'dominio_ascii=' + JSON.stringify(r.prep.dominio_ascii));
+}`);

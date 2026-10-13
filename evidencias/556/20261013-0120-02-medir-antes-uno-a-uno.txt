@@ -1,0 +1,17 @@
+# Medicion del entorno compartido (#396) con probar-10
+   2026-10-13T05:55:31.918Z; maquina: 16 CPU, 32 GiB; contenedores en marcha: 22
+
+## Modo compartido: base t_<id> y n8n propios; ClamAV y Tika compartidos
+   entorno compartido: ya estaba sano en 0.1 s
+ok    ejecucion 1: mismos veredictos que probar-10 (extracted, pending_ocr, infected, skipped): pdf=extracted/- docx=extracted/- xlsx=extracted/- ics=extracted/- escaneado=clean/pending_ocr eicar=infected/firma zip=skipped/archive
+ok    duplicado reutiliza el texto sin Tika (dedupe_sha256)
+ok    orden de compra truncada a 300 caracteres
+ok    con Tika inaccesible el DOCX sigue clean (simulado sin parar el Tika compartido)
+ok    con Tika de vuelta se extrae
+   total 205.2 s = entorno 0.1 + base 4.6 + n8n 52.2 + datos 3.8 + ejecuciones 139.4 (12 llamadas a 09/10: 101.8) + limpieza 4.3
+   n8n respondio en 16.6 s sobre una base clonada de plantilla_n8n_2_42_6_ca8d1ee8260b; importar credenciales y workflows y publicarlos: 33.8 s (uno-a-uno, 5 docker exec, 5 arranques de la CLI de n8n)
+   contenedores propios de la prueba: 1 (n8n); pico de memoria de ese n8n: 777 MiB
+
+   memoria del entorno compartido (una vez para todas las pruebas): mailhub-pruebas-ia555-ollama-b1c74e 12.49MiB, mailhub-pruebas-n8n-a6f781ad 371.3MiB, mailhub-pruebas-puente20-eec36bdf 14.23MiB, mailhub-pruebas-puente12-42342139 22.02MiB, mailhub-pruebas-postgres-1 306.2MiB, mailhub-pruebas-clamav-rest-1 121.8MiB, mailhub-pruebas-tika-1 364.3MiB, mailhub-pruebas-clamd-1 268.2MiB, mailhub-pruebas-freshclam-1 2.629MiB
+
+Resultado: ok

@@ -1,0 +1,111 @@
+'use strict';
+// QA de #252 / CP-222-05 (#238) en el entorno compartido (mailhub-pruebas), no en el stack real (congelado para el MVP).
+// Base propia, n8n de prueba con turno, 06 del PR (fusionado en local sobre develop) importado y publicado, credencial
+// de Ollama hacia el único Ollama (mailhub_ollama_net). Correos fake (example.test) en 3 cuentas en las últimas 24 h y
+// una cuarta cuenta con un correo de hace 3 días. Ejecuta "Generar ahora" (n8n execute) y comprueba la fila de
+// mail.digests. Se ejecuta desde la raíz del worktree; el candado de Ollama lo toma quien lo lanza (tanda.ps1).
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const E = require(path.resolve('tests/lib/entorno-compartido.js'));
+const SALIDA = process.argv[2] || path.join(process.env.TEMP, 'qa252r4');
+let fallos = 0;
+const ok = (c, t) => { console.log(`${c ? 'ok    ' : 'FALLO '} ${t}`); if (!c) fallos += 1; };
+const log = (m) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m}`);
+
+const CUENTAS = [
+  ['gmail', 'fake.gmail@example.test', 'personal'],
+  ['outlook', 'fake.outlook@example.test', 'personal'],
+  ['outlook', 'fake.m365@example.test', 'm365'],
+  ['gmail', 'fake.vieja@example.test', 'personal'],
+];
+const C = (prov, cuenta, min, addr, name, subject, snippet) => ({ prov, cuenta, min, addr, name, subject, snippet });
+const CORREOS = [
+  C('gmail', 'fake.gmail@example.test', 30, 'facturacion@proveedor.example.test', 'Proveedor Fake SAS', 'Factura FAC-221 vence el 20/10/2026', 'Adjuntamos la factura FAC-221 por 450.000,00 COP. Fecha límite: 20/10/2026.'),
+  C('gmail', 'fake.gmail@example.test', 90, 'alertas@banco.example.test', 'Banco Fake', 'Compra no reconocida por 310.000,00 COP', 'Se registró una compra por 310.000,00 COP. Si no la reconoces, bloquea la tarjeta.'),
+  C('gmail', 'fake.gmail@example.test', 200, 'boletin@noticias.example.test', 'Noticias Fake', 'Boletín semanal de tecnología', 'Las novedades de la semana en tecnología.'),
+  C('gmail', 'fake.gmail@example.test', 400, 'citas@clinica.example.test', 'Clínica Fake', 'Recordatorio de cita 16/10/2026 08:00', 'Le recordamos su cita el 16/10/2026 a las 08:00.'),
+  C('outlook', 'fake.outlook@example.test', 45, 'jefa@empresa.example.test', 'Laura Fake', 'Necesito tu respuesta hoy: presupuesto', '¿Puedes confirmarme el presupuesto antes de las 17:00?'),
+  C('outlook', 'fake.outlook@example.test', 300, 'equipo@proyecto.example.test', 'Equipo Proyecto Fake', 'Acta de la reunión del lunes', 'Adjuntamos el acta con los acuerdos.'),
+  C('outlook', 'fake.outlook@example.test', 600, 'ofertas@tienda.example.test', 'Tienda Fake', '40 % de descuento solo hoy', 'Descuento del 40 % y envío gratis.'),
+  C('outlook', 'fake.m365@example.test', 60, 'nomina@empresa.example.test', 'Recursos Humanos Fake', 'Desprendible de nómina de septiembre', 'Ya está disponible tu desprendible de nómina en el portal.'),
+  C('outlook', 'fake.m365@example.test', 700, 'servicios@energia.example.test', 'Energía Fake ESP', 'Factura de energía de septiembre', 'Valor a pagar 245.300,00 COP. Vence el 25/10/2026.'),
+  C('gmail', 'fake.vieja@example.test', 3 * 24 * 60, 'antiguo@viejo.example.test', 'Remitente Antiguo Fake', 'Correo de hace tres días', 'No debería entrar en el resumen de hoy.'),
+];
+const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+(async () => {
+  let db = null; let n8n = null;
+  try {
+    db = await E.crearBase('qa-222-05', { migraciones: 'todas', log });
+    log(`base: ${String(db).replace(/:[^:@/]+@/, ':***@')}`);
+    let r = await db.sql(`INSERT INTO mail.accounts (provider, address, kind, display_name, enabled) VALUES ${CUENTAS.map(([p, a, k]) => `(${q(p)}, ${q(a)}, ${q(k)}, ${q(a)}, false)`).join(', ')};
+INSERT INTO mail.emails (provider, account, message_id, from_addr, from_name, subject, snippet, received_at) VALUES ${CORREOS.map((e, i) =>
+      `(${q(e.prov)}, ${q(e.cuenta)}, ${q(`qa222-05-${i}`)}, ${q(e.addr)}, ${q(e.name)}, ${q(e.subject)}, ${q(e.snippet)}, now() - interval '${e.min} minutes')`).join(', ')};`, 'mail_app');
+    ok(r.ok, `carga de ${CUENTAS.length} cuentas fake desactivadas y ${CORREOS.length} correos fake con mail_app ${r.ok ? '' : r.err}`);
+
+    // Paso 1
+    const porCuenta = await db.filas("SELECT account, count(*)::int AS n FROM mail.emails WHERE received_at >= now() - interval '24 hours' GROUP BY 1 ORDER BY 1", 'mail_reader');
+    const total = porCuenta.reduce((s, x) => s + x.n, 0);
+    const digestsAntes = Number(await db.valor('SELECT count(*) FROM mail.digests', 'mail_reader'));
+    console.log(`Paso 1 (mail_reader): correos en 24 h por cuenta ${JSON.stringify(porCuenta)}; total ${total}; filas en mail.digests ${digestsAntes}`);
+
+    // Paso 2
+    n8n = await E.arrancarN8n({ base: db, workflows: ['06-asistente-local-ollama.json', '05-servidor-mcp.json'], publicar: ['mhResumenOllama6'], agente: 'qa-mailhub #252 CP-222-05', log });
+    log(`n8n de prueba ${n8n.contenedor} listo en ${n8n.msListo} ms`);
+    const red = spawnSync('docker', ['network', 'connect', 'mailhub_ollama_net', n8n.contenedor], { encoding: 'utf8' });
+    ok(red.status === 0, `n8n de prueba unido a mailhub_ollama_net (llega al único Ollama) ${red.stderr || ''}`);
+    const cred = path.join(SALIDA, 'cred-ollama.json');
+    fs.writeFileSync(cred, JSON.stringify([{ id: 'mailhubOllama001', name: 'Ollama local', type: 'ollamaApi', data: { baseUrl: 'http://ollama:11434' } }]));
+    await n8n.copiar(cred, '/tmp/cred-ollama.json');
+    r = await n8n.exec(['n8n', 'import:credentials', '--input=/tmp/cred-ollama.json'], { tiempo: 120000 });
+    fs.rmSync(cred, { force: true });
+    ok(r.status === 0, 'credencial mailhubOllama001 (sin secretos: Ollama no usa clave) importada');
+    const lista = await n8n.exec(['n8n', 'list:workflow'], { tiempo: 120000 });
+    console.log(`list:workflow:\n${lista.out.trim()}`);
+    ok(/mhResumenOllama6/.test(lista.out), '06 importado');
+    const ver = await n8n.exec(['wget', '-qO-', 'http://ollama:11434/api/version'], { tiempo: 30000 });
+    ok(/0\.40\.3/.test(ver.out), `desde el n8n de prueba, Ollama responde ${ver.out.trim()}`);
+
+    // Paso 3
+    log('Generar ahora: n8n execute --id=mhResumenOllama6');
+    const ej = await n8n.ejecutarWorkflow('mhResumenOllama6', { tiempo: 900000 });
+    ok(!ej.error, `ejecución terminada sin error en ${(ej.ms / 1000).toFixed(1)} s ${ej.error ? `: ${ej.error}` : ''}`);
+    const nodos = Object.fromEntries(Object.entries(ej.runData).map(([k, v]) => [k, (v[0]?.data?.main?.[0] || []).length]));
+    console.log(`Elementos por nodo: ${JSON.stringify(nodos)}`);
+    const conCorreos = porCuenta.length;
+    ok(nodos['Preparar prompt'] === conCorreos && nodos['Resumir y clasificar'] === conCorreos, `Preparar prompt y Resumir y clasificar: un elemento por cuenta con correos (${conCorreos})`);
+    ok(nodos['Unir resúmenes'] === 1 && nodos['Guardar resumen'] === 1, 'Unir resúmenes y Guardar resumen: un elemento');
+
+    // Paso 4
+    const despues = await db.filas('SELECT id, period_start, period_end, emails, summary, created_at FROM mail.digests ORDER BY id', 'mail_reader');
+    ok(despues.length === digestsAntes + 1, `exactamente 1 fila nueva en mail.digests (${digestsAntes} -> ${despues.length})`);
+    const d = despues[despues.length - 1];
+    const horas = (new Date(d.period_end) - new Date(d.period_start)) / 3600000;
+    ok(d.emails === total, `emails = ${d.emails}, igual al total del paso 1 (${total})`);
+    ok(Math.abs(horas - 24) < 0.1, `el periodo cubre 24 h (${horas.toFixed(2)} h: ${d.period_start} a ${d.period_end})`);
+    fs.writeFileSync(path.join(SALIDA, 'cp222-05-resumen.txt'), d.summary, 'utf8');
+    for (const { account } of porCuenta) ok(d.summary.includes(`*${account}*`), `hay bloque de ${account}`);
+    ok(!d.summary.includes('fake.vieja@example.test'), 'no hay bloque para fake.vieja@example.test (sin correos en 24 h)');
+
+    // Paso 5: cada huella (dirección – «asunto») va en el bloque de su cuenta.
+    let cuenta = null; const mal = []; let vistos = 0;
+    for (const l of d.summary.split('\n')) {
+      const m = l.match(/^\*([^*\s]+@example\.test)\*$/); if (m) { cuenta = m[1]; continue; }
+      for (const e of CORREOS) if (l.includes(`– «${e.subject}»`)) { vistos += 1; if (e.cuenta !== cuenta) mal.push(`${e.subject} en ${cuenta}`); }
+    }
+    ok(vistos === total && !mal.length, `las ${vistos} huellas de correo están en el bloque de su cuenta ${mal.length ? JSON.stringify(mal) : ''}`);
+
+    // Paso 6: lo que devolvería ultimo_resumen (05-servidor-mcp.json), con mail_reader.
+    const ult = await db.filas('SELECT id, period_start, period_end, emails, summary, created_at FROM mail.digests ORDER BY id DESC LIMIT 1', 'mail_reader');
+    ok(ult[0] && ult[0].id === d.id && ult[0].summary === d.summary, 'la consulta de ultimo_resumen devuelve la fila nueva tal cual');
+    console.log(`\n-- resumen guardado (id ${d.id}, emails ${d.emails}):\n${d.summary}\n--`);
+  } catch (e) {
+    fallos += 1; console.log(`FALLO  error: ${e.stack || e.message}`);
+  } finally {
+    if (n8n) log(`n8n de prueba parado: ${await n8n.parar()}`);
+    if (db) log(`base borrada: ${await E.borrarBase(db).then(() => true, (e) => e.message)}`);
+  }
+  console.log(`\nResultado: ${fallos ? `${fallos} fallo(s)` : 'ok'}`);
+  process.exit(fallos ? 1 : 0);
+})();

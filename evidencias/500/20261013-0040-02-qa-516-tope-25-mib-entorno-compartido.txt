@@ -1,0 +1,129 @@
+# Evidencia issue #500 paso 02
+# Comando: QA #500 (PR #516) tope de clamav-rest en mailhub-pruebas
+# Fecha: 2026-10-13 00:40:19 -05:00
+# Rama: qa/evidencias-500-qaw  Commit: f8f52a1
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #500 (PR #516, e320dae753399df719a4d19e8a2adede213a8637), develop b240d66/cd34432 + PR; fusionado como d8641c3
+Todo en mailhub-pruebas con turno (scripts/turno-prueba.ps1); clientes efímeros en mailhub-pruebas-net; datos fake.
+No se ejecutó probar-entorno-compartido.js completo: para/mata postgres y borra tika si cree que nadie lo usa, y había 3 turnos ocupados.
+
+== 1. qa-500.js (alineación, lógica del paso nuevo, entorno en marcha, límites, stack real) ==
+turno: slot-2.txt tras 81.4 s
+## 1. Alineación estática (criterio 2)
+ok    docker-compose.yml (develop): 26214401 :: 26214401
+ok    docker-compose.pruebas.yml (develop + PR): 26214401 :: 26214401
+ok    stack-prueba.js no existe en develop (llega con #474)
+ok    stack-prueba.js en el head de #474 (refs/qaW/474) ya usa 26214401 :: 26214401
+
+## 2. Lógica del paso nuevo limiteAntivirus (regex del PR) ante desalineaciones
+ok    el paso usa la misma expresión que esta prueba
+ok    control: los tres archivos alineados -> pasa
+ok    pruebas con el valor antiguo 26214400 -> falla (detecta la regresión de #500)
+ok    stack-prueba.js con 26214400 -> falla
+ok    formato no reconocido (comillas simples) -> falla (ausente, fail-closed)
+ok    un segundo valor distinto en el mismo archivo -> falla
+
+## 3. Entorno compartido en marcha (criterio 3, aplicado con recrear)
+ok    mailhub-pruebas-clamav-rest-1 arrancado con APP_MAX_FILE_SIZE=26214401 :: APP_MAX_FILE_SIZE=26214401
+ok    sano, imagen 1.6.16 y del proyecto mailhub-pruebas :: running healthy benzino77/clamav-rest-api:1.6.16 mailhub-pruebas
+FALLO la copia del entorno (entorno-pruebas/docker-compose.pruebas.yml) es idéntica a la del PR: sin aviso de desalineación tras fusionar :: entorno-pruebas\docker-compose.pruebas.yml
+ok    mailhub-pruebas-net sigue siendo interna
+
+## 4. Límites reales del clamav-rest compartido (criterio 1), desde un cliente efímero en la red de pruebas
+      1 byte (1 B): HTTP 200 infectado=false {"success":true,"data":{"result":[{"name":"adjunto-fake.txt","is_infected":false,"viruses":[]}]}}
+      limite-2 (26214399 B): HTTP 200 infectado=false {"success":true,"data":{"result":[{"name":"adjunto-fake.txt","is_infected":false,"viruses":[]}]}}
+      25 MiB exactos (26214400 B): HTTP 200 infectado=false {"success":true,"data":{"result":[{"name":"adjunto-fake.txt","is_infected":false,"viruses":[]}]}}
+      limite (26214401 B): HTTP 413 infectado=undefined {"success":false,"data":{"error":"File size limit exceeded. Max size of uploaded file is: 25600.0009765625 KB"}}
+      limite+1 (26214402 B): HTTP 413 infectado=undefined {"success":false,"data":{"error":"File size limit exceeded. Max size of uploaded file is: 25600.0009765625 KB"}}
+      30 MiB (31457280 B): HTTP 413 infectado=undefined {"success":false,"data":{"error":"File size limit exceeded. Max size of uploaded file is: 25600.0009765625 KB"}}
+      EICAR 68 B (68 B): HTTP 200 infectado=true {"success":true,"data":{"result":[{"name":"adjunto-fake.txt","is_infected":true,"viruses":["Eicar-Test-Signature"]}]}}
+      EICAR al inicio de 25 MiB exactos (26214400 B): HTTP 200 infectado=false {"success":true,"data":{"result":[{"name":"adjunto-fake.txt","is_infected":false,"viruses":[]}]}}
+      EICAR en el limite (26214401 B): HTTP 413 infectado=undefined {"success":false,"data":{"error":"File size limit exceeded. Max size of uploaded file is: 25600.0009765625 KB"}}
+ok    el cliente termina sin error :: 
+ok    1 byte -> 200 limpio
+ok    26214399 B -> 200 limpio
+ok    26214400 B (25 MiB exactos) -> 200 limpio (antes 413: bug reproducido por el desarrollador)
+ok    26214401 B -> 413
+ok    26214402 B -> 413
+ok    30 MiB -> 413
+ok    EICAR suelto -> detectado
+FALLO EICAR en un archivo de 25 MiB exactos -> detectado (se escanea entero, no se da por limpio)
+ok    EICAR en un archivo de límite bytes -> 413, nunca «limpio» (fail-closed)
+
+## 5. Stack real
+ok    contenedores de mailhub: mismo id, estado y arranque antes y después (no se consultan sus tablas)
+ok    sin contenedores cliente sobrantes
+
+Resultado: 26 comprobaciones, 2 FALLOS
+turno: slot-2.txt liberado (87.9 s)
+
+Análisis de los 2 FALLO:
+- "EICAR al inicio de 25 MiB exactos": falso positivo del diseño de la prueba. La firma Eicar-Test-Signature de ClamAV solo
+  salta con la cadena sola (68 B; Eicar-Signature hasta 128 B con espacios). Con 1 byte de relleno ya no salta (diagnóstico 2).
+  La prueba correcta es la 3 (ZIP con EICAR como última entrada): se detecta con 26214400 B exactos.
+- "copia del entorno idéntica a la del PR": HALLAZGO DE ENTORNO, no del PR. C:\Code\Davi\entorno-pruebas\docker-compose.pruebas.yml
+  era idéntica a la de develop sin el PR (y a la del head de #474, f471d47): alguien ejecutó "recrear" desde una rama sin el
+  arreglo después del desarrollador 6. El contenedor seguía con 26214401 (recreado 22:59), pero si se volvía a crear desde esa
+  copia regresaba a 26214400. Corregido tras fusionar (sección 5).
+
+== 2. Diagnóstico de la firma EICAR con relleno ==
+turno: slot-3.txt tras 186.0 s
+relleno-a 68 -> 200 ,"is_infected":true,"viruses":["Eicar-Test-Signature"]}]}}
+relleno-a 69 -> 200 ,"is_infected":false,"viruses":[]}]}}
+relleno-a 128 -> 200 ,"is_infected":false,"viruses":[]}]}}
+relleno-a 129 -> 200 ,"is_infected":false,"viruses":[]}]}}
+relleno-a 1024 -> 200 ,"is_infected":false,"viruses":[]}]}}
+relleno-a 1048576 -> 200 ,"is_infected":false,"viruses":[]}]}}
+espacios 128 -> 200 ,"is_infected":true,"viruses":["Eicar-Signature"]}]}}
+espacios 129 -> 200 ,"is_infected":false,"viruses":[]}]}}
+espacios 4096 -> 200 ,"is_infected":false,"viruses":[]}]}}
+final 1024 -> 200 ,"is_infected":false,"viruses":[]}]}}
+zip-like 1024 -> 200 ,"is_infected":false,"viruses":[]}]}}
+
+turno: slot-3.txt liberado (187.8 s)
+
+== 3. qa-500-zip.js: ZIP stored de tamaño exacto con EICAR como última entrada ==
+turno: slot-3.txt tras 43.1 s
+zip pequeño con EICAR|198|200|{"success":true,"data":{"result":[{"name":"adjunto-fake.zip","is_infected":true,"viruses":["Eicar-Test-Signature"]}]}}
+zip 25 MiB exactos limpio|26214400|200|{"success":true,"data":{"result":[{"name":"adjunto-fake.zip","is_infected":false,"viruses":[]}]}}
+zip 25 MiB exactos, EICAR al final|26214400|200|{"success":true,"data":{"result":[{"name":"adjunto-fake.zip","is_infected":true,"viruses":["Eicar-Test-Signature"]}]}}
+zip 26214401 B, EICAR al final|26214401|413|{"success":false,"data":{"error":"File size limit exceeded. Max size of uploaded file is: 25600.0009765625 KB"}}
+ok    ZIP pequeño con EICAR -> detectado
+ok    ZIP limpio de 26214400 B exactos -> 200 limpio
+ok    ZIP de 26214400 B exactos con EICAR como última entrada -> 200 INFECTADO (se escanea entero)
+ok    ZIP de 26214401 B con EICAR -> 413 (nunca limpio)
+Resultado: 4 comprobaciones, ok
+turno: slot-3.txt liberado (107.4 s)
+
+== 4. validate-workflows.js sobre develop + PR ==
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 10 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 19 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 1091 archivos del repo
+ok    592 evidencias .txt en UTF-8 sin BOM ni mojibake
+Commits d08c98c y e320dae de Hilder Arrieta, sin trailers ni mención a herramientas. Diff: docker-compose.pruebas.yml,
+tests/lib/probar-entorno-compartido.js y una evidencia. Docs (plan-adjuntos-ia.md, clamd.conf) y probar-08 ya coherentes con 26214401.
+
+== 5. Copia del entorno reaplicada desde develop d8641c3 (recrear --con clamav) ==
+recrear --con clamav desde develop d8641c3 (05:09Z): esperó 30 min y terminó sin recrear nada porque el entorno nunca quedó libre:
+  recrear: sigue habiendo pruebas en marcha tras 30 min (...); no se recrea nada
+Contenedores postgres, freshclam, clamd, clamav-rest y tika: mismo id y arranque antes y después: True
+
+Restauración de la copia bajo entorno.lock, sin docker compose (restaurar-copia.js, equivalente a recrear sin cambios de contenedor):
+  antes: APP_MAX_FILE_SIZE=26214400 (6832 B)
+  líneas distintas respecto a develop: 102
+  después: APP_MAX_FILE_SIZE=26214401; idéntica a develop: true
+  (las líneas distintas son posicionales por la línea de comentario añadida; se comprobó antes de copiar que, quitando el tope y su comentario, la copia era idéntica a develop)

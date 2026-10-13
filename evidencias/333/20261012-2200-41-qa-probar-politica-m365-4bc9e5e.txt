@@ -1,0 +1,114 @@
+# QA de #333 (PR #363), revalidación tras el rebase. 20261012 22:00. Worktree de QA en 4bc9e5e (detached), stack efímero propio con turno de prueba (c:\Code\Davi\turnos-prueba\slot-N.txt) y limpieza con docker rm -f -v.
+# Comando: node tests/sql/probar-politica-m365.js
+# Resultado: exit 0, 192 s
+
+# Prueba de la politica M365 (#333): red interna mailhub-prueba-m365-7cbf04
+ok    Postgres efimero mailhub-postgres:17-pgvector0.8.7 con sql/init.sql, en red interna y sin puertos publicados
+
+## Antes de la 009 (como hoy en develop)
+ok    sin account_kind, upsert_email de init.sql guarda la cuenta como personal (el fallo)
+ok    antes de la 009, mail_app puede encolar un forward de una cuenta m365
+
+## Migraciones con scripts/migrate.ps1
+ok    aplica las pendientes, la 009 incluida
+      > Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 009-politica-m365, 010-aviso-reenvios-retenidos, 012-lector-batch-runs
+      > Aplicada 001-adjuntos
+      > Aplicada 002-extracciones
+      > Aplicada 004-antivirus-reenvios
+      > Aplicada 005-modo-estricto-reenvios
+      > Aplicada 006-extraccion-tika
+      > Aplicada 009-politica-m365
+      > Aplicada 010-aviso-reenvios-retenidos
+      > Aplicada 012-lector-batch-runs
+
+## Forward de una cuenta m365 que ya estaba en la cola (criterio 5)
+ok    la 009 lo deja en error, attempts 99 y motivo de politica M365
+ok    una alerta politica_m365 para la cuenta (sin el cuerpo) y ninguna por accion repetida
+ok    claim_actions no lo reclama y sigue en error con el motivo M365
+ok    el forward de la cuenta personal de Gmail sí se reclama (sin regresión)
+
+## Tipo de cuenta validado en cada ingesta (criterios 2 y 3)
+ok    fake.m365@example.test guardada como personal con un forward pending y otro en error reintentable
+ok    entra un correo con account_kind m365: kind pasa a m365 (leido con mail_reader)
+ok    sus dos forward quedan cancelados (error, attempts 99, motivo M365)
+ok    una sola alerta politica_m365 para la cuenta, sin cuerpo ni adjuntos
+ok    claim_actions ya no los reclama
+ok    otra ingesta con m365 no repite la alerta
+
+## Idempotencia y permisos
+ok    la 009 se puede ejecutar otra vez sin errores ni alertas nuevas
+ok    migrate.ps1 no la reaplica
+ok    PUBLIC no ejecuta ninguna funcion nueva
+ok    mail_reader no puede cancelar reenvios
+ok    mail.accounts.kind ya no tiene valor por defecto
+ok    un INSERT en mail.accounts sin kind falla (no queda como personal)
+
+## La base no admite un forward de una cuenta m365 (criterio 4)
+ok    INSERT directo con mail_app: error que nombra la politica M365
+ok    apply_rule_result (como 03) con un forward: mismo error
+ok    y no queda ninguna fila nueva
+ok    volver a poner en pending un forward cancelado no sirve: sigue en error con el motivo M365
+ok    convertir un mark_read de m365 en forward: queda en error con el motivo M365
+ok    un forward de la cuenta personal sobre un correo de la cuenta m365: rechazado
+ok    un forward m365 colado con el trigger desactivado: claim_actions no lo entrega y queda en error, sin reintentos y con el motivo M365
+
+## Una sola alerta por accion bloqueada
+ok    el forward colado: una alerta con el numero de la accion y sin cuerpo, aunque claim_actions vuelva a pasar
+ok    el mark_read convertido en forward: una alerta
+ok    un forward que la cancelacion por cuenta ya cerro no genera alerta por accion (ya tiene la de la cuenta)
+ok    04 lo cierra con el motivo M365 (dos veces): attempts 99, sin reintentos y una alerta
+
+## Cambio de tipo por la via documentada y rebajas
+ok    UPDATE kind = 'm365' (superusuario): cancela su forward y deja una alerta
+ok    mail_app no puede rebajar una cuenta m365 a personal
+ok    una ingesta con personal no la rebaja (fail-closed) y alerta una vez de la discrepancia
+ok    el superusuario sí puede rebajarla
+
+## scripts/tipo-cuenta.ps1
+ok    sin parametros lista las cuentas y su tipo
+ok    rebajar sin -Confirmar: falla y no cambia nada
+ok    -Tipo m365 la sube (direccion sin distinguir mayusculas) con la alerta de la cuenta
+ok    -Tipo personal -Confirmar la rebaja como superusuario y el forward cancelado sigue cancelado
+ok    rechaza una direccion no valida
+ok    una cuenta que no existe: falla
+
+## account_kind ausente o desconocido en upsert_email
+ok    cuenta nueva sin account_kind: se guarda como m365 (no reenvia) con una alerta
+ok    cuenta existente sin account_kind: conserva su tipo y alerta
+ok    account_kind 'empresa': error que pide personal o m365
+ok    y no guarda el correo
+
+## n8n efimero: credencial de mail_app y workflows del repo
+ok    02, 03, 08, 90 y 92 importados del repo; 02, 03 y 08 publicados
+
+## 02 y 03 en n8n: cuentas personales, m365 y cambio de tipo
+ok    ejecucion sin errores
+ok    reenvio-ejemplo: Gmail y Outlook personal encolan su forward
+ok    la cuenta m365 no encola ningun forward
+ok    01 corrige _account_kind a m365: en la siguiente ingesta kind pasa a m365, su forward se cancela, hay una alerta y el correo nuevo no se reenvia
+ok    02 sin _account_kind: falla pidiendo _account_kind y no guarda nada
+ok    02 con _account_kind = 'empresa': falla pidiendo _account_kind y no guarda nada
+
+## 04: un forward m365 que se salta la base (criterio 6)
+ok    Construir petición no construye la peticion: error con el motivo M365
+ok    ningun nodo HTTP se ejecuta (nodos: Ejecutar ahora, Reservar acciones, Construir petición, Por cuenta, Resultado, Marcar resultado)
+ok    la accion termina en error, sin reintentos (attempts 99) y con el motivo M365
+ok    una sola alerta politica_m365 para la accion, aunque 04 vuelva a pasar
+
+## 04 con la cola real: Gmail y Outlook personal siguen reenviando
+ok    Construir petición prepara el reenvio de Gmail (messages/send) y de Outlook (/forward) personales
+ok    ningun forward de cuentas m365 llega a 04 y no se ejecuta ningun nodo HTTP (las cuentas fake no tienen nodo: terminan en "sin nodo HTTP")
+ok    el forward colado de la parte SQL sigue en error y con una sola alerta
+
+## 90 Prueba sin cuentas
+ok    90 en verde: demo.gmail (personal) reenvia el extracto del banco y demo.m365 no
+
+## 92 Cargar correos fake (escenario M365-FWD-01 y manifiesto)
+ok    92 en verde: no encola ningun forward m365 (los 7 de los pasos anteriores siguen bloqueados): {"correos_fake":"52","acciones_fake":"29","acciones_done":"0","forward_m365":"7","cuentas_fake_activas":"0"}
+ok    acciones y etiquetas de los 35 escenarios con filas como en el manifiesto
+ok    M365-FWD-01: regla reenvio-ejemplo aplicada (etiqueta reenviado) sin forward
+
+## Limpieza (docker rm -f -v y docker network rm)
+ok    sin contenedores, volúmenes anónimos ni red de la prueba (1 volúmenes anónimos borrados)
+
+Resultado: ok (191.6 s)

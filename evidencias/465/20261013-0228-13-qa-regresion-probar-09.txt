@@ -1,0 +1,139 @@
+# Evidencia issue #465 paso 13
+# Comando: QA #543: regresion probar-09 con base clonada (lineas ok/FALLO)
+# Fecha: 2026-10-13 02:28:13 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== node tests/av/probar-09.js (develop c1a0ac2 + PR #543 622312b) =====
+turno: slot-2.txt tras 160.3 s
+# Prueba del workflow 09 y la migracion 004 (#48): entorno compartido mailhub-pruebas
+## Entorno compartido: base y n8n propios; clamd de mailhub-pruebas con clamav-rest propio (proxy de clamd parable)
+   base t_probar_09_7a3e7240 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 2.4 s
+   n8n de prueba mailhub-pruebas-n8n-6c334e9c listo en 13.8 s, respondio en 13.7 s (slot-2.txt heredado)
+   stack compartido de la prueba listo en 25.8 s: base t_probar_09_7a3e7240, red mailhub-pruebas-t-3978004d, mailhub-pruebas-n8n-6c334e9c (slot-2.txt), servicios postgres, clamav-rest, clamd (parables: clamd, clamav-rest)
+ok    stack de la prueba listo en 25.8 s (base t_probar_09_7a3e7240)
+ok    postgres responde
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001-adjuntos y 004-antivirus-reenvios: Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook [...]
+ok    mail.schema_migrations incluye 001-adjuntos y 004-antivirus-reenvios: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika,007-escanear-inline-filtradas,008-inline-outlook-sin-o [...]
+## C6 (#51): claim_actions retiene reenvios con adjuntos registrados sin veredicto limpio; el resto igual
+ok    se reclaman igual: etiquetas, leido, archivar, borradores, draft_new, reintento de etiquetas y forward sin adjuntos
+ok    004 aplicada y sin 08: el forward de un correo con has_attachments y sin filas de adjuntos sale como antes
+ok    no se reclaman: forward con un adjunto registrado en pending ni su reintento
+ok    exactamente 9 acciones reclamadas: 9
+ok    misma firma de retorno (el JSON de 04 no cambia) y filtro C6 en el WHERE
+ok    mail_app conserva EXECUTE sobre claim_actions
+## Funciones nuevas de la 004 y guardas de la 001
+ok    firmas de hace 1 dia con limite 3: sin alerta: {"stale":false,"alerted":false,"db_date":"2026-10-12T07:08:00.776+00:00"}
+ok    firmas de hace 5 dias: alerta antivirus_firmas_desactualizadas: {"stale":true,"alerted":true,"db_date":"2026-10-08T07:08:00.912+00:00"}
+ok    fecha ilegible cuenta como desactualizada, pero no repite la alerta en 24 h: {"stale":true,"alerted":false,"db_date":null}
+ok    una sola alerta, sin correo asociado (email_id NULL)
+ok    max_age_days fuera de rango: error: ERROR:  check_av_signatures: max_age_days debe estar entre 0 y 30
+ok    mail_reader no ejecuta las funciones nuevas: ERROR:  permission denied for function check_av_signatures
+ok    reuse_clean_scan: B pasa a clean sin escanear
+ok    B: clean/dedupe_24h con el av_scanned_at y av_engine de A: {"id":3,"status":"clean","status_reason":"dedupe_24h","av_engine":"ClamAV prueba","av_signature":null,"av_scanned_at":"2026-10-13T07:08:02.90897+00:00","attempts":1, [...]
+ok    C: el escaneo de referencia tiene 25 h -> no reutiliza (encadenar no alarga la ventana)
+ok    reuse_clean_scan sobre un adjunto que no esta en scanning: false
+ok    scanning -> clean directo lo permite el trigger (es lo que hace 09 tras el veredicto)
+ok    trigger de la 001: pending -> clean sin veredicto, rechazado: ERROR:  transición pending -> clean no permitida sin veredicto del antivirus (adjunto 5)
+ok    attachment_neutralized: infected -> storage_path NULL
+ok    attachment_neutralized: no repite y no toca adjuntos limpios
+ok    av_wait_state con el antivirus disponible: wait false
+ok    primer fallo: caido, failures 1 y alerta: {"alerted":true,"failures":1,"available":false,"retry_after":"2026-10-13T07:13:05.220693+00:00"}
+ok    dentro de la espera: wait true y sin repetir la alerta: {"wait":true,"alerted":false,"failures":1,"retry_after":"2026-10-13T07:13:05.220693+00:00"}
+ok    espera creciente entre comprobaciones: 5, 10, 20, 40, 60 y 60 min (tope): 5,10,20,40,60,60
+ok    alertas antivirus_no_disponible: una al caer y otra pasada una hora (no una por fallo): 2
+ok    en espera y pasada una hora: av_wait_state repite la alerta: {"wait":true,"alerted":true,"failures":6,"retry_after":"2026-10-13T07:38:08.907509+00:00"}
+ok    av_report ok: vuelve a disponible y reinicia los fallos
+ok    av_report: base_min fuera de rango, error: ERROR:  av_report: base_min entre 1 y 60 y max_min entre base_min y 1440
+ok    finish_scan deferred: vuelve a pending sin gastar el intento: {"id":6,"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"av_scanned_at":null,"attempts":0,"last_error":"antivirus no disponible: prue [...]
+ok    dos adjuntos aplazados en el mismo lote cuentan un solo fallo del antivirus
+ok    finish_scan deferred de un adjunto que no esta en scanning: error: ERROR:  adjunto 6 no existe o no está en scanning
+ok    deferred sin outage no marca caida; cualquier otro status va a finish_attachment y gasta el intento: 0 pending 1
+ok    mail_reader no ejecuta av_wait_state: ERROR:  permission denied for function av_wait_state
+## n8n: credencial de mail_app, workflow 09 y adjuntos fake (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    workflow mhAntivirusAdj09 importado del repo
+ok    mhAntivirusAdj09 publicado como en bootstrap.ps1 (sub-workflow de 13)
+ok    19 adjuntos fake generados en el contenedor (/home/node/.n8n-files/prueba-09)
+ok    manifiesto: vacio de 0 bytes, grande > 25 MiB, copia con el mismo sha256
+## Ejecucion 1: veredictos, alertas, neutralizacion y reenvios
+ok    antes de 09: solo se reclama la etiqueta; los dos forward quedan retenidos (C6): [13]
+ok    09 termina sin error en 11.9 s (15 adjuntos, uno de 26 MiB)
+ok    av_engine (motor/base/fecha): ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026
+ok    PDF limpio -> clean: {"status":"clean","reason":null,"firma":null,"error":null,"intentos":1}
+ok    PDF limpio con av_engine y av_scanned_at
+ok    EICAR suelto -> infected con av_signature: {"status":"infected","reason":"firma","firma":"Eicar-Test-Signature","error":null,"intentos":1}
+ok    EICAR dentro de ZIP -> infected con av_signature: {"status":"infected","reason":"firma","firma":"Eicar-Test-Signature","error":null,"intentos":1}
+ok    ZIP cifrado -> unscannable/encrypted: {"status":"unscannable","reason":"encrypted","firma":"Heuristics.Encrypted.Zip","error":null,"intentos":1}
+ok    PDF cifrado -> unscannable/encrypted: {"status":"unscannable","reason":"encrypted","firma":"Heuristics.Encrypted.PDF","error":null,"intentos":1}
+ok    DOCX con macros fake -> infected/macros (D6): {"status":"infected","reason":"macros","firma":"Heuristics.OLE2.ContainsMacros.VBA","error":null,"intentos":1}
+ok    archivo de 0 bytes -> clean/empty sin consultar al antivirus: {"status":"clean","reason":"empty","firma":null,"error":null,"intentos":1}
+ok    archivo de 26 MiB -> unscannable/too_large (413): {"status":"unscannable","reason":"too_large","firma":null,"error":"clamav-rest: 413","intentos":1}
+ok    sha256 distinto del registrado -> error/integridad: {"status":"error","reason":"integridad","firma":null,"error":"en disco 81 bytes y sha256 93442105ac427494189cf6c8b9e5929d6ed58ecbdc3b3931328670b840c54efd; registrado 81 byt [...]
+ok    archivo inexistente -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    storage_path con espacio (no pasa el filtro) -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    storage_path NULL -> error/sin_binario: {"status":"error","reason":"sin_binario","firma":null,"error":"el binario no está en disco o storage_path no es válida","intentos":1}
+ok    ningun adjunto queda en scanning
+ok    7 alertas antivirus: 2 EICAR (archivo compartido), EICAR en ZIP, 2 cifrados, macros y el de 26 MiB: Adjunto EN CUARENTENA: eicar.com (Eicar-Test-Signature) | Adjunto EN CUARENTENA: eicar.zip (Eicar-Test-Signature) | Adjunto  [...]
+ok    sin alerta para los limpios
+ok    binarios infectados sobrescritos con 0 bytes (D15): {"caido.txt":88,"cifrado.pdf":1090,"cifrado.zip":991,"control.txt":83,"cortado-dos.txt":110,"cortado.txt":99,"eicar-caida.zip":182,"eicar.com":0,"eicar.zip":0,"grande-24mib [...]
+ok    no escaneables y limpios conservan el binario
+ok    archivo compartido infectado: los dos adjuntos infected, neutralizados y el archivo a 0 bytes: [{"email_id":7,"status":"clean","storage_path":"prueba-09/limpio.pdf"},{"email_id":8,"status":"infected","storage_path":null},{"e [...]
+ok    archivo compartido limpio: los dos clean y el archivo intacto
+ok    infected: storage_path NULL tras neutralizar
+ok    orden v1: la rama de neutralizacion empieza despues del ultimo Cerrar adjunto: cerrar termina 1791875330509, neutralizar empieza 1791875330509
+ok    10 peticiones a clamav-rest (15 adjuntos - vacio - integridad - 3 sin binario): 10
+ok    forward del correo con EICAR -> error: bloqueado por antivirus: {"status":"error","attempts":99,"last_error":"bloqueado por antivirus"}
+ok    tras 09: se reclama el forward del correo limpio y no el bloqueado: [12]
+ok    09 no llama a Tika y escanea de uno en uno (batchSize 1)
+## Ejecucion 2: deduplicacion (mismo sha256 limpio hace < 24 h)
+ok    09 termina sin error
+ok    mismo sha256 limpio hace < 24 h -> clean/dedupe_24h sin reescanear, con el av_scanned_at del ultimo escaneo: {"id":23,"status":"clean","status_reason":"dedupe_24h","av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","a [...]
+ok    ninguna peticion de escaneo (Escanear no se ejecuta)
+## Ejecuciones 3-12: antivirus caido mas tiempo del que antes agotaba los 5 intentos
+ok    ejecucion 1 (clamd parado): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 1: HTTP 500; adjuntos pending/0 y pending/0
+ok    ejecucion 2 (clamd parado): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 2: HTTP 500; adjuntos pending/0 y pending/0
+ok    ejecucion 3 (clamd parado): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 3: HTTP 500; adjuntos pending/0 y pending/0
+ok    ejecucion 4 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 4: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    ejecucion 5 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 5: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    ejecucion 6 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 6: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    ejecucion 7 (clamd y clamav-rest parados): no reserva nada, los adjuntos siguen pending con 0 intentos: fallos del antivirus 7: getaddrinfo EAI_AGAIN clamav-rest; adjuntos pending/0 y pending/0
+ok    espera creciente entre comprobaciones: 5, 10, 20, 40 y 60 min (tope): 5,10,20,40,60,60,60
+ok    alerta antivirus_no_disponible al caer y otra pasada una hora (no una por ejecucion): Antivirus no disponible desde 2026-10-13 07:09 UTC (1 comprobaciones fallidas; 2 adjuntos esperando): HTTP 500 | Antivirus no disponible d [...]
+ok    nunca error, clean ni veredicto con el antivirus caido
+ok    dentro de la espera: ni siquiera consulta clamav-rest
+ok    clamd y clamav-rest vuelven a healthy (5.8 s)
+ok    pasada la espera: el antivirus responde y vuelve a disponible: {"failures":0,"caido":false,"min":null,"last_error":null}
+ok    el adjunto limpio termina clean (1 intento, el bueno): {"id":24,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:10:45.389107+ [...]
+ok    el EICAR en ZIP termina infected y neutralizado: {"id":25,"status":"infected","status_reason":"firma","av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":"Eicar-Test-Signature","av_scanned_at":"2026-10-1 [...]
+## Fallo al escanear con el antivirus respondiendo (cuenta para el limite) y sin respuesta (caida, no cuenta)
+ok    intento 1: escaneo sin respuesta y version OK -> pending: pending/null, intentos 1: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 2: escaneo sin respuesta y version OK -> pending: pending/null, intentos 2: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 3: escaneo sin respuesta y version OK -> pending: pending/null, intentos 3: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 4: escaneo sin respuesta y version OK -> pending: pending/null, intentos 4: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9
+ok    intento 5: escaneo sin respuesta y version OK -> error/escaneo_fallido: error/escaneo_fallido, intentos 5: escaneo fallido con el antivirus disponible: connect ECONNREFUSED 172.19.0.5:9 (intento 5)
+ok    un fallo atribuible al archivo no marca el antivirus caido
+ok    cae entre la version y el escaneo: vuelve a pending sin gastar el intento y marca el antivirus caido: {"id":27,"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"av_scanned_at":null,"attempts":0,"l [...]
+ok    con el antivirus de vuelta: clean al primer intento que cuenta: {"id":27,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:12:1 [...]
+## Conexion cortada por clamav-rest (#231): un reintento por una conexion nueva, sin gastar el intento
+ok    las 4 llamadas a clamav-rest van con Connection: close (no reutilizan conexiones): Versión del antivirus, Escanear, Comprobar de nuevo, Reintentar escaneo
+ok    reproducido: el primer envio falla como en #231: {"message":"read ECONNRESET","name":"Error","stack":"Error: read ECONNRESET\n    at AxiosError.from (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/axios@1.18.0_patch_hash [...]
+ok    cortada una vez: clean por la conexion nueva, con 1 intento (el de la reserva) y sin error: {"id":28,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_sca [...]
+ok    dos conexiones: la primera cortada y la segunda nueva, las dos con Connection: close: [{"n":1,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":true},{"n":2,"metodo":"POST","ruta":"/api/v1/scan","connectio [...]
+ok    Reintentar escaneo envia solo el archivo cortado
+ok    cortada tambien la conexion nueva: con la version respondiendo cuenta como fallo del archivo (pending, intento 1): {"id":29,"status":"pending","status_reason":null,"av_engine":null,"av_signature":null,"av_scanned_at":null,"a [...]
+ok    un solo reintento por ejecucion (dos envios, sin bucles): [{"n":1,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":true},{"n":2,"metodo":"POST","ruta":"/api/v1/scan","connection":"close","cortada":true}]
+ok    en la siguiente ejecucion, sin cortes: clean en el segundo intento: {"id":29,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07: [...]
+ok    24 MiB aleatorios -> clean: {"id":30,"status":"clean","status_reason":null,"av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":null,"av_scanned_at":"2026-10-13T07:13:08.075395+00:00","attempts":1,"last_e [...]
+ok    partes.zip justo despues -> unscannable/limits_exceeded (MaxScanSize), sin EPIPE: {"id":31,"status":"unscannable","status_reason":"limits_exceeded","av_engine":"ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026","av_signature":"He [...]
+ok    con Connection: close no hizo falta reintentar: ""
+## Firmas desactualizadas (simulado con firmas_max_dias = 0)
+ok    con firmas de 1.03 dias y limite 3, alertas previas: 0
+ok    Config de 09: firmas_max_dias 3
+ok    alerta antivirus_firmas_desactualizadas (sin correo asociado): Firmas del antivirus con más de 0 días (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026): revisa freshclam
+ok    segunda ejecucion: no repite la alerta en 24 h
+## Limpieza
+ok    sin contenedores, red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)
+Resultado: ok (375.2 s)
+turno: slot-2.txt liberado (535.8 s)

@@ -1,0 +1,11 @@
+# QA #511: retencion de binarios (011) frente a las colas pending_ocr (016) y pending_vision (017)
+      base t_qa_511_ret_a57790b9 creada con init.sql y 16 migraciones en 3.7 s
+      migraciones: 001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 009-politica-m365.sql, 010-aviso-reenvios-retenidos.sql, 011-retencion-adjuntos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql, 015-consultas-entidad.sql, 016-ocr-glm.sql, 017-vision-qwen.sql, 018-rol-ia-y-borradores-m365.sql
+      expired_attachment_files(200, 30, 7): [{"storage_path":"qa-511-ret/pending_vision.png","ids":[1]},{"storage_path":"qa-511-ret/pending_ocr.png","ids":[2]},{"storage_path":"qa-511-ret/extracted_vlm.png","ids":[4]}]
+ok    control: una imagen ya descrita (extracted/vlm) de 31 dias vence (esperado por D8)
+ok    control: una imagen en vision (extracting) no vence
+      HALLAZGO pending_vision de 31 dias: VENCE (14 vaciaria su binario antes de describirla)
+      HALLAZGO pending_ocr de 31 dias: VENCE (14 vaciaria su binario antes del OCR)
+      tras vaciarla, claim_vision reserva: (nada) -> 10 la cerraria como error/sin_binario («Preparar lectura vision» descarta storage_path NULL)
+
+Resultado: ok

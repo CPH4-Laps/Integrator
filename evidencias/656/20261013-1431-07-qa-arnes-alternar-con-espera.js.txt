@@ -1,0 +1,100 @@
+'use strict';
+// #656: copia del arnes de QA evidencias/367/20261013-1018-13-qa-arnes-repetir-90.js.txt (criterio de cierre: --alternar
+// y 20 vueltas). Unica diferencia: en las vueltas que reimportan, tras publish:workflow de 02 y 03 espera con
+// tests/lib/publicacion-n8n.js a que n8n escriba workflow_published_version, como el README pide a toda prueba que
+// publique por CLI con n8n en marcha. Si la espera agota el tope, la vuelta cuenta como error (campo prev).
+// Repite el paso "90 Prueba sin cuentas" de tests/sql/probar-aviso-retenidos.js (importar 02, 03 y 90,
+// publicar 02 y 03 y ejecutar 90 con la CLI) N veces en el entorno compartido (mailhub-pruebas), con base propia y
+// n8n de prueba con turno. Registra lo que ejecutarWorkflow() no expone: codigo de salida del CLI, duracion, bytes de
+// stdout y stderr y si el JSON se puede leer. Solo cuentas demo.*@example.test. Uso: node <este> [repeticiones]
+const path = require('path');
+const { execFile } = require('child_process');
+const E = require(path.resolve('tests/lib/entorno-compartido.js'));
+const { esperarPublicacion } = require(path.resolve('tests/lib/publicacion-n8n.js'));
+const N = Number(process.argv[2] || 8);
+// --sin-reimportar: ejecuta 90 sin el import/publish previo de cada vuelta (para separar causas).
+const SIN_REIMPORTAR = process.argv.includes('--sin-reimportar');
+// --alternar: borra los correos demo antes de cada vuelta (para que 02 llame siempre a 03) y reimporta y publica solo
+// en las vueltas impares; antes de ejecutar 90 muestra el estado de publicacion de 02, 03 y 90 en la base de n8n.
+const ALTERNAR = process.argv.includes('--alternar');
+const IDS = "('mhNormalizarGua2','mhReglasCorreo03','mhPruebaSinCta90')";
+const log = (m) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m}`);
+let fallos = 0;
+const ok = (c, t) => { console.log(`${c ? 'ok    ' : 'FALLO '} ${t}`); if (!c) fallos += 1; };
+const docker = (args, tiempo) => new Promise((res) => {
+  const t = Date.now();
+  execFile('docker', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: tiempo, windowsHide: true },
+    (e, out, err) => res({ status: e ? (typeof e.code === 'number' ? e.code : `senal ${e.signal || '?'} (killed=${e.killed})`) : 0,
+      out: out || '', err: err || '', ms: Date.now() - t }));
+});
+(async () => {
+  let db = null; let n8n = null;
+  const filas = [];
+  try {
+    db = await E.crearBase('dev-656-90', { migraciones: 'todas', log });
+    n8n = await E.arrancarN8n({ base: db, agente: 'desarrollador-mailhub #656 arnes QA alternar', log,
+      workflows: ['02-normalizar-y-guardar.json', '03-reglas.json', '90-prueba-sin-cuentas.json'],
+      publicar: ['mhNormalizarGua2', 'mhReglasCorreo03'] });
+    for (let i = 1; i <= N; i++) {
+      const prev = [];
+      let esperaS = null;
+      const reimportar = ALTERNAR ? i % 2 === 1 : !SIN_REIMPORTAR;
+      if (ALTERNAR) {
+        await db.valor(`DELETE FROM mail.actions WHERE account LIKE 'demo.%@example.test';
+          DELETE FROM mail.notifications WHERE email_id IN (SELECT id FROM mail.emails WHERE account LIKE 'demo.%@example.test');
+          DELETE FROM mail.emails WHERE account LIKE 'demo.%@example.test';`);
+      }
+      if (reimportar) for (const a of ['02-normalizar-y-guardar.json', '03-reglas.json', '90-prueba-sin-cuentas.json']) {
+        const r = await docker(['exec', n8n.contenedor, 'n8n', 'import:workflow', `--input=/import/workflows/${a}`], 180000);
+        if (r.status !== 0) prev.push(`import ${a}: ${r.status}`);
+      }
+      if (reimportar) for (const id of ['mhNormalizarGua2', 'mhReglasCorreo03']) {
+        const r = await docker(['exec', n8n.contenedor, 'n8n', 'publish:workflow', `--id=${id}`], 120000);
+        if (r.status !== 0) prev.push(`publish ${id}: ${r.status}`);
+      }
+      if (reimportar) {
+        const t = Date.now();
+        await esperarPublicacion((sql) => db.valor(sql), ['mhNormalizarGua2', 'mhReglasCorreo03'])
+          .catch((e) => prev.push(`espera: ${e.message}`));
+        esperaS = ((Date.now() - t) / 1000).toFixed(1);
+      }
+      if (ALTERNAR) {
+        const est = await db.filas(`SELECT id, active, "activeVersionId" IS NOT NULL AS tiene_active_version,
+          "activeVersionId" = "versionId" AS active_es_la_actual FROM workflow_entity WHERE id IN ${IDS} ORDER BY id`).catch((e) => e.message);
+        console.log(`   vuelta ${i} (${reimportar ? `reimporta, publica y espera ${esperaS} s` : 'sin reimportar'}): ${JSON.stringify(est)}`);
+        const pub = await db.filas(`SELECT "workflowId", count(*)::int AS n FROM workflow_published_version WHERE "workflowId" IN ${IDS} GROUP BY 1 ORDER BY 1`).catch((e) => `(${e.message.split('\n')[0]})`);
+        console.log(`   workflow_published_version: ${JSON.stringify(pub)}`);
+      }
+      const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', n8n.contenedor, 'n8n', 'execute', '--id=mhPruebaSinCta90', '--rawOutput'], 300000);
+      const j = r.out.indexOf('{');
+      let datos = null; try { datos = j >= 0 ? JSON.parse(r.out.slice(j)) : null; } catch { datos = null; }
+      const errorTest = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-600));
+      const demo = Number(await db.valor("SELECT count(*) FROM mail.emails WHERE account LIKE 'demo.%@example.test'", 'mail_reader'));
+      const fila = { i, reimporta: reimportar, esperaS, exit: r.status, s: (r.ms / 1000).toFixed(1), stdout: r.out.length, stderr: r.err.length,
+        json: datos ? 'si' : (j >= 0 ? 'roto' : 'no'), status: datos?.status ?? null, errorTest: errorTest ? String(errorTest).slice(0, 200) : errorTest, demo, prev: prev.join('; ') };
+      filas.push(fila);
+      console.log(JSON.stringify(fila));
+      if (r.err.trim()) console.log(`   stderr (cola): ${r.err.trim().slice(-400).replace(/\n/g, ' | ')}`);
+      if (r.status !== 0 || errorTest) {
+        const antesJson = j >= 0 ? r.out.slice(0, j) : r.out;
+        console.log(`   stdout antes del primer '{' (${antesJson.length} bytes):\n${antesJson.trim().slice(0, 3000).replace(/^/gm, '   | ')}`);
+        const m = r.out.match(/"message":\s*"[^"]{0,400}"/g) || [];
+        console.log(`   mensajes en stdout: ${JSON.stringify([...new Set(m)].slice(0, 8))}`);
+        const fin = r.out.lastIndexOf('\n{');
+        console.log(`   ultimas lineas de texto (no JSON):\n${r.out.split('\n').filter((l) => !/^\s*[{}\[\]"]/.test(l)).slice(-25).join('\n').replace(/^/gm, '   | ')}`);
+        if (fin > 0) console.log(`   (hay otro bloque JSON en el byte ${fin})`);
+      }
+    }
+    const malas = filas.filter((f) => f.exit !== 0 || f.errorTest || f.prev);
+    const resumen = (sel) => `${sel.length} vueltas, ${sel.filter((f) => malas.includes(f)).length} con error`;
+    if (ALTERNAR) console.log(`   con reimportacion: ${resumen(filas.filter((f) => f.reimporta))}; sin reimportacion: ${resumen(filas.filter((f) => !f.reimporta))}`);
+    ok(malas.length === 0, `90 ejecutado ${N} veces: ${N - malas.length} sin error, ${malas.length} con error`);
+  } catch (e) {
+    fallos += 1; console.log(`FALLO  error: ${e.stack || e.message}`);
+  } finally {
+    if (n8n) log(`n8n de prueba parado: ${await n8n.parar()}`);
+    if (db) log(`base borrada: ${await E.borrarBase(db).then(() => true, (e) => e.message)}`);
+  }
+  console.log(`\nResultado: ${fallos ? `${fallos} fallo(s)` : 'ok'}`);
+  process.exit(fallos ? 1 : 0);
+})();

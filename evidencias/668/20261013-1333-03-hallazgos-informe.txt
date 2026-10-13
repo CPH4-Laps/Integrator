@@ -1,0 +1,43 @@
+# Evidencia issue #668 paso 03
+# Comando: .semgrep-tmp/salida/hallazgos.md (generado por scripts/semgrep-informe.js)
+# Fecha: 2026-10-13 13:33:11 -05:00
+# Rama: chore/668-semgrep-sast-local  Commit: e57a0ed
+# Secretos y correos fuera de example.* enmascarados.
+
+## Semgrep (SAST local, sin red)
+
+Reglas locales de `.semgrep/`; nada se envía fuera. Versión 1.179.0.
+
+| Severidad | Hallazgos | Efecto |
+|---|---|---|
+| ERROR (alta o crítica) | 0 | bloquea |
+| WARNING (media) | 4 | avisa |
+| INFO (baja) | 0 | informa |
+| Descartados en .semgrep/excepciones.json | 11 | no cuentan |
+
+| Sev | Regla | Lugar | Mensaje |
+|---|---|---|---|
+| WARNING | `mailhub.prompt-correo-sin-envoltura` | workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 6 del código | Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ... |
+| WARNING | `mailhub.prompt-correo-sin-envoltura` | workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 7 del código | Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us... |
+| WARNING | `mailhub.prompt-correo-sin-envoltura` | workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 6 del código | Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ... |
+| WARNING | `mailhub.prompt-correo-sin-envoltura` | workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 7 del código | Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us... |
+
+<details><summary>Descartados como falso positivo (.semgrep/excepciones.json)</summary>
+
+| Sev | Regla | Lugar | Motivo |
+|---|---|---|---|
+| WARNING | `javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp` | workflows/02-normalizar-y-guardar.json › nodo «Detectar texto oculto» › línea 61 del código | atributo(attrs, nombre) solo se llama con las constantes 'class', 'hidden' y 'style'; el HTML del correo es el texto que se prueba, no el patrón. |
+| WARNING | `javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp` | workflows/04-ejecutor-acciones.json › nodo «Construir petición» › línea 27 del código | new RegExp(`^${prefix}:`) solo recibe las constantes 'Re' y 'Fwd' de withPrefix(); el asunto del correo es el texto que se prueba, no el patrón. |
+| WARNING | `javascript.lang.security.audit.detect-redos.detect-redos` | workflows/09-antivirus-adjuntos.json › nodo «Preparar lectura» › línea 6 del código | RUTA = ^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$: cada repetición empieza por una / obligatoria que no está en la clase anterior, así que no hay ambigüedad ni retroceso exponencial; además storage_p... |
+| WARNING | `javascript.lang.security.audit.detect-redos.detect-redos` | workflows/09-antivirus-adjuntos.json › nodo «Preparar vaciado» › línea 5 del código | Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08. |
+| WARNING | `javascript.lang.security.audit.detect-redos.detect-redos` | workflows/10-extraer-contenido.json › nodo «Preparar lectura» › línea 7 del código | Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08. |
+| WARNING | `javascript.lang.security.audit.detect-redos.detect-redos` | workflows/10-extraer-contenido.json › nodo «Preparar lectura OCR» › línea 6 del código | Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08. |
+| WARNING | `javascript.lang.security.audit.detect-redos.detect-redos` | workflows/10-extraer-contenido.json › nodo «Preparar lectura visión» › línea 6 del código | Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08. |
+| WARNING | `javascript.lang.security.insecure-object-assign.insecure-object-assign` | workflows/13-orquestador-lotes.json › nodo «Decidir» › línea 28 del código | Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web. |
+| WARNING | `javascript.lang.security.audit.detect-redos.detect-redos` | workflows/14-retencion-adjuntos.json › nodo «Preparar vaciado» › línea 5 del código | Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08. |
+| WARNING | `javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp` | workflows/pendientes/11-extraccion-llm.json › nodo «Construir entrada» › línea 55 del código | Copia de prompts/ext-v2/entrada.js. quitarOcultos() escapa cada palabra del texto oculto con escapar() y las une con \s+: la expresión es un literal sin cuantificadores anidados, así que no hay retroceso exponencial (... |
+| WARNING | `javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp` | prompts/ext-v2/entrada.js:54 | quitarOcultos() escapa cada palabra del texto oculto con escapar() y las une con \s+: la expresión es un literal sin cuantificadores anidados, así que no hay retroceso exponencial (#156). Se copia tal cual al nodo «Co... |
+
+</details>
+
+Archivos con partes que Semgrep no pudo analizar: 4 (ver semgrep.json, campo errors).

@@ -1,0 +1,43 @@
+# QA #656 (PR #703): revalidacion sobre el head rebasado fbd95b3
+develop: 8ddcab5. gh pr view 703: base develop, mergeable MERGEABLE, mergeStateStatus CLEAN.
+git merge-tree --write-tree origin/develop fbd95b3: sin conflictos.
+Alcance (git diff --stat origin/develop...fbd95b3): 25 archivos, solo tests/, README.md y evidencias/656/.
+Entorno compartido mailhub-pruebas (ENTORNO-UNICO-ACTIVO.txt), cada ejecucion con scripts\turno-prueba.ps1, en serie.
+Datos solo demo.*@example.test y fixtures fake. Sin Ollama. Stack real sin tocar.
+
+## Ejecuciones (salida completa en cada archivo)
+| Prueba                                   | exit | FALLO | Resultado       | Espera de publicacion (#656)                    |
+| probar-aviso-retenidos r1                | 0    | 0     | ok (145.8 s)    | 02 y 03 publicados tras 9.0 s; 90 sin errores   |
+| probar-aviso-retenidos r2                | 0    | 0     | ok (178.5 s)    | 4.7 s; 90 sin errores                           |
+| probar-aviso-retenidos r3                | 0    | 0     | ok (150.7 s)    | 2.2 s; 90 sin errores                           |
+| probar-aviso-retenidos r4                | 0    | 0     | ok (168.5 s)    | 0.9 s; 90 sin errores                           |
+| probar-aviso-retenidos r5                | 0    | 0     | ok (135.6 s)    | 8.9 s; 90 sin errores                           |
+| tests/av/probar-02-08.js                 | 0    | 0     | ok (149.9 s)    | ok mhAntivirusAdj09 publicado (79ca3c8)         |
+| tests/av/probar-08.js                    | 0    | 0     | ok (317.2 s)    | ok mhAdjGuardar0008 y mhAntivirusAdj09          |
+| tests/av/probar-inline-outlook.js        | 0    | 0     | ok (120.3 s)    | dentro de "02, 03, 08 y 09 importados ... publicados" |
+| tests/av/probar-09.js                    | 0    | 0     | ok (327.8 s)    | ok mhAntivirusAdj09 publicado                   |
+| tests/av/probar-13.js                    | 0    | 0     | ok (281.3 s)    | dentro de las comprobaciones de 09 y fase 10    |
+| tests/av/probar-verificar.js             | 0    | 0     | ok (138.0 s)    | dentro de "02, 03 y 08 publicados"              |
+| tests/tika/probar-10.js                  | 0    | 0     | ok (231.9 s)    | ok mhAntivirusAdj09 y mhExtraerConte10          |
+Las 7 pruebas av/tika arrancan en "entorno compartido mailhub-pruebas" (base y n8n propios, ClamAV/Tika compartidos).
+Al terminar: los 3 turnos libres y ningun contenedor de prueba restante.
+
+## Modo --efimero de probar-aviso-retenidos: documentado, no ejecutado
+--efimero levanta un Postgres propio (tests/sql/base-prueba.js:177) y un n8n propio (base-prueba.js:268), prohibido
+mientras exista ENTORNO-UNICO-ACTIVO.txt. Revision estatica: el modo sigue disponible (base-prueba.js:28) y su n8n
+ofrece la misma publicar(ids) con la espera (base-prueba.js:295, consulta con pg.valor del Postgres efimero),
+que es lo que usa regresion90 (probar-aviso-retenidos.js:280). El helper es el mismo en los dos modos y ya se probo
+aparte (qa-02 y qa-03).
+
+## Criterio de cierre "arnes de QA con --alternar y 20 vueltas"
+evidencias/656/20261013-1431-07-qa-arnes-alternar-con-espera.js.txt frente a
+evidencias/367/20261013-1018-13-qa-arnes-repetir-90.js.txt (git diff --no-index): la unica diferencia funcional es
+esperarPublicacion() tras publish:workflow de 02 y 03 en las vueltas que reimportan (y el nombre de la base/agente).
+Se acepta: el arnes original reproduce la carrera a proposito (publica por CLI y ejecuta 90 sin esperar); el arreglo
+de #656 consiste precisamente en esperar a workflow_published_version antes de llamar a los sub-workflows, y la copia
+lo aplica solo donde lo aplica el arreglo. Resultado de desarrollo (20261013-1442-08): 20 de 20 sin error
+(10 con reimportacion, esperas de 2.9 a 8.4 s; 10 sin reimportacion).
+
+## Revision de 79ca3c8
+probar-02-08.js:257-258, probar-08.js:233-234, probar-09.js:360-361, tika/probar-10.js:251-252: la espera agotada se
+anota con ok(false, ...) y la prueba sigue; cierra el hallazgo menor de qa-04.

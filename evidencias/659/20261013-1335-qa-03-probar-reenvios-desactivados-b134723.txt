@@ -1,0 +1,99 @@
+# Prueba de #659 (D35, reenvios desactivados): modo compartido
+      base t_reenvios_659_stack_7da6a76a creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 12.6 s
+      base t_reenvios_659_stack_7da6a76a (roles t_reenvios_659_stack_7da6a76a_app, t_reenvios_659_stack_7da6a76a_reader, t_reenvios_659_stack_7da6a76a_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-a27c299c
+
+## 1. Migracion 023 sobre una base con el orden real del stack
+ok    antes de la 023: 001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 017, 018, 019, 021, 022
+ok    sin la 023 no hay ajuste forwards_enabled
+ok    scripts/migrate.ps1 aplica solo la 023 sobre 001-013, 015-019, 021 y 022
+ok    copia previa de migrate.ps1 en una carpeta temporal (mailhub-20261013-132519-antes-de-023-reenvios-desactivados.sql)
+ok    forwards_enabled = off por defecto
+ok    los forward pendientes y los que esperaban reintento quedan en error/99 con el motivo D35
+ok    los forward ya enviados, ya bloqueados por otro motivo o en curso no cambian
+ok    las demás acciones siguen pendientes
+ok    una sola alerta reenvios_cancelados con cuántos son (3), sin asunto, cuerpo ni destinatarios
+ok    la migración no crea más alertas que esa
+
+## 1b. Idempotencia, CHECK y deshacer
+ok    volver a ejecutar el SQL de la 023 no cambia acciones, alertas ni ajustes
+ok    migrate.ps1 otra vez: ninguna migración pendiente
+ok    el ajuste solo admite on u off (CHECK)
+
+## 2. claim_actions con los reenvios desactivados
+ok    devuelve las demás acciones (3, 8) y ningún forward
+ok    tres reclamaciones seguidas (04 corriendo varias veces): ningún forward sale
+ok    los forward encolados con el ajuste off quedan en error/99 sin reintentos y con el motivo D35
+ok    una sola alerta reenvios_desactivados por correo (aunque tenga dos forward), sin cuerpo ni destinatarios
+ok    un forward en curso abandonado (>15 min) se cierra igual, con su alerta
+ok    si alguien lo devuelve a pending, se vuelve a cerrar sin otra alerta
+ok    tres claim_actions a la vez: los 3 forward cerrados y una sola alerta
+ok    sin la fila forwards_enabled se trata como off (fail-closed)
+
+## 2b. Activar despues no envia los cerrados
+ok    con on, ninguno de los 11 forward cerrados por D35 se reclama
+ok    y siguen en error/99
+
+## 2c. Con on: retenciones y politica M365
+ok    el forward de un correo sin adjuntos se reclama
+ok    retenidos: adjunto sin veredicto del antivirus (C6) e imágenes inline sin obtener
+ok    modo estricto: un correo con adjuntos sin registrar retiene su forward
+ok    m365 nunca reenvía (009 intacta): el forward no se encola o queda bloqueado
+ok    triggers de la política M365 activos: accounts_kind_changed,accounts_kind_guard,actions_m365_close,actions_m365_guard
+ok    al desactivar otra vez, el forward que estaba en cola se cierra con el motivo D35
+
+## 3. Solo el usuario cambia el ajuste
+ok    mail_app: UPDATE sobre mail.settings denegado
+ok    mail_app: INSERT sobre mail.settings denegado
+ok    mail_app: DELETE sobre mail.settings denegado
+ok    mail_reader: UPDATE sobre mail.settings denegado
+ok    mail_reader: INSERT sobre mail.settings denegado
+ok    mail_reader: DELETE sobre mail.settings denegado
+ok    ningún rol de la aplicación escribe mail.settings (public, mail_app, mail_reader, mail_ai, mail_av, t_reenvios_659_stack_7da6a76a_app, t_reenvios_659_stack_7da6a76a_reader)
+ok    el ajuste sigue off
+ok    05-servidor-mcp.json no lee ni escribe mail.settings ni forwards_enabled
+ok    06-asistente-local-ollama.json no lee ni escribe mail.settings ni forwards_enabled
+ok    07-asistente-gemini.json no lee ni escribe mail.settings ni forwards_enabled
+      (workflow 15 no existe en esta rama)
+ok    reenvio-ejemplo con forward_to vacío
+ok    03 lee forwards_enabled y solo encola forward con on
+ok    la nota de 03 explica D35 y por qué reenvio-ejemplo ya no reenvía
+
+## 3b. scripts/reenvios.ps1
+ok    sin parámetros solo consulta
+ok    -Activar con la entrada redirigida (un agente, un workflow) falla sin cambiar nada
+ok    -Activar y -Desactivar a la vez: error
+ok    confirmación distinta de ACTIVAR (en minúsculas): no cambia
+ok    escribiendo ACTIVAR en la consola: activados
+ok    diagnostico.ps1 con on: AVISO activados por el usuario: las reglas con forward_to reenvian
+ok    -Desactivar vuelve a off sin preguntar
+ok    diagnostico.ps1 con off: OK desactivados (D35): ninguna regla reenvia
+ok    el diagnóstico no muestra asuntos, cuerpos, cuentas ni destinatarios
+
+## 1c. sql/deshacer/023 y volver a aplicar
+ok    el deshacer quita la función, el ajuste, el CHECK, el registro y deja claim_actions como en la 021
+ok    claim_actions conserva el bloqueo inline de la 021
+ok    migrate.ps1 la vuelve a aplicar: off otra vez
+ok    base t_reenvios_659_stack_7da6a76a retirada
+
+## 5. n8n: 90, 03 y 04
+      base t_reenvios_659_n8n_078424fd creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 14.7 s
+      base t_reenvios_659_n8n_078424fd (roles t_reenvios_659_n8n_078424fd_app, t_reenvios_659_n8n_078424fd_reader, t_reenvios_659_n8n_078424fd_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-a84f5263
+ok    base con todas las migraciones (21, la 023 incluida): forwards_enabled off
+      n8n de prueba mailhub-pruebas-n8n-20c258dd listo en 170.7 s, respondio en 28.4 s (slot-1.txt heredado)
+ok    90 con el valor por defecto: 0 filas forward (20.7 s)
+      demo.gmail@example.test | Factura #123 de octubre | factura | add_labels
+      demo.outlook@example.test | Novedades de la semana | boletin | mark_read,archive
+      demo.m365@example.test | Extracto disponible | reenviado | 
+      demo.gmail@example.test | Extracto disponible | reenviado | 
+ok    las demás acciones y etiquetas de 90 siguen (factura y boletín con sus acciones); reenvio-ejemplo etiqueta reenviado sin forward
+ok    reenvio-ejemplo sigue alertando (demo.gmail y demo.m365)
+ok    03 con una regla con forward_to y el ajuste off: no encola forward (sí etiqueta)
+ok    03 antiguo (sin la comprobación del ajuste): encola 2 forward
+ok    04 dos veces: ningún nodo HTTP ni "Sin nodo HTTP" se ejecuta
+ok    los forward del 03 antiguo quedan en error/99 con el motivo D35 y una sola alerta por correo
+ok    con on, 03 encola el forward de la cuenta personal y ninguno de la m365
+ok    los cerrados mientras estaba off no se reclaman al activar
+ok    n8n de la prueba retirado
+ok    base t_reenvios_659_n8n_078424fd retirada
+
+TODO OK: reenvios automaticos desactivados por defecto (D35, #659)

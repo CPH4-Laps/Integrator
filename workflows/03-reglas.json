@@ -12,11 +12,23 @@
       "name": "Instrucciones",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [380, -420],
+      "position": [-460, -460],
       "parameters": {
         "width": 820,
-        "height": 300,
-        "content": "## Reglas sobre cada correo NUEVO\n1. **Clasificar** (Switch): una salida por regla. Gana la **primera** que coincide; el resto se ignora.\n2. **Acciones: ...** (Set): qué hacer con los correos de esa regla:\n   - `tags`: etiquetas locales (solo en la bandeja unificada).\n   - `notify`: texto de alerta (`{from}`, `{subject}`, `{account}`); se consulta con la herramienta MCP `alertas_recientes`.\n   - `add_labels_gmail`: **IDs** de etiqueta Gmail (`IMPORTANT`, `STARRED` o `Label_...`). `add_labels_outlook`: nombres de categoría.\n   - `mark_read`, `archive`: en el buzón de origen.\n   - `forward_to`: reenvío. **Nunca** se aplica a cuentas `m365`.\n3. Las acciones sobre el buzón se encolan en `mail.actions` y las ejecuta **04 Ejecutor de acciones**.\n\nPara añadir una regla: añade una salida al Switch y conecta un nodo Set copiado de los existentes."
+        "height": 360,
+        "content": "## Reglas sobre cada correo NUEVO\n1. **Clasificar** (Switch): una salida por regla. Gana la **primera** que coincide; el resto se ignora.\n2. **Acciones: ...** (Set): qué hacer con los correos de esa regla:\n   - `tags`: etiquetas locales (solo en la bandeja unificada).\n   - `notify`: texto de alerta (`{from}`, `{subject}`, `{account}`); se consulta con la herramienta MCP `alertas_recientes`.\n   - `add_labels_gmail`: **IDs** de etiqueta Gmail (`IMPORTANT`, `STARRED` o `Label_...`). `add_labels_outlook`: nombres de categoría.\n   - `mark_read`, `archive`: en el buzón de origen.\n   - `forward_to`: reenvío. **Desactivado por defecto**: mailhub nunca reenvía por su cuenta (D35). Solo se encola si el usuario lo activa con `scripts/reenvios.ps1 -Activar`; si no, la regla etiqueta y avisa igual, sin reenviar, y la base cierra cualquier forward que llegue a la cola. **Nunca** se aplica a cuentas `m365`.\n   - `reenvio-ejemplo` ya no reenvía (`forward_to` vacío): solo etiqueta y avisa. Si quieres un reenvío, ponlo tú aquí y actívalos.\n3. Las acciones sobre el buzón se encolan en `mail.actions` y las ejecuta **04 Ejecutor de acciones**.\n4. **Guardar resultado** usa `mail.apply_rules_guarded` (migración 025, #670): en **simulacro** o **pausa** solo anota en `mail.rule_log` lo que haría, sin etiquetas, alertas ni acciones. Activo: como mucho 50 correos con acciones por ejecución, y el freno pausa las reglas (una alerta `freno_reglas`) con más de 300 acciones en 24 h en una cuenta o una regla con acciones en más del 50 % de un lote de más de 20. Estado e informe: `scripts/reglas-modo.ps1`.\n\nPara añadir una regla: añade una salida al Switch y conecta un nodo Set copiado de los existentes."
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0310",
+      "name": "Reglas de la fase A",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-460, 220],
+      "parameters": {
+        "width": 820,
+        "height": 420,
+        "content": "## Reglas de la fase A: solo etiquetar (#677)\nOrden de **Clasificar** (gana la primera):\n1. `marcados-por-usuario`: destacado (Gmail) o con bandera (Outlook): **no se toca**, aunque imite a un banco (gana también a `banco-sospechoso`: sin alerta).\n2. `banco-sospechoso`: imita a un banco protegido (marca en el dominio o en el nombre, 1-2 letras de diferencia, tildes, homoglifos o punycode, remitente sin @): `sospechoso-banco` + alerta.\n3. `seguridad-cuentas`: códigos, inicios de sesión, contraseñas: `seguridad` + alerta.\n4. `banco`: dominio o subdominio **exacto** de un banco protegido, en ASCII (nunca con tildes, otros alfabetos ni `xn--`): `banco` (no se archiva).\n5. `facturas` y 6. `reenvio-ejemplo`: como antes.\n7. `banco-posible`: parece bancario pero no está en la lista: `banco-posible` + alerta.\n8. `redes-sociales` y 9. `apps-notificaciones`: `candidato-papelera` + etiqueta `Mailhub-revisar` en el buzón.\n10. `promociones`: `candidato-papelera` + `promocion`.\n11. `boletines`: `boletin` (no marca leído ni archiva).\n\nLas listas de bancos, redes y apps vienen de `config/reglas-correo.json` (nodo **Preparar datos**; se actualiza con `node scripts/reglas-config.js`). Los candidatos a papelera nunca llevan adjuntos. **Filtrar histórico**: el correo antiguo (#651) solo recibe etiquetas locales. Ninguna regla borra, mueve ni reenvía.\n\nLas alertas de seguridad y de bancos no llevan códigos: en el asunto y en el remitente, 4 o más dígitos (también separados por espacios, puntos o guiones) salen como `••••`."
       }
     },
     {
@@ -24,7 +36,7 @@
       "name": "Llamado tras guardar",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
-      "position": [0, 0],
+      "position": [-440, 0],
       "parameters": {
         "inputSource": "passthrough"
       }
@@ -34,10 +46,10 @@
       "name": "Cargar correo",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
-      "position": [220, 0],
+      "position": [-220, 0],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT e.id AS email_id, e.provider, e.account, a.kind AS account_kind,\n       e.from_addr, e.from_name, e.subject, e.snippet, e.body_text,\n       e.labels, e.has_attachments, e.is_read\n  FROM mail.emails e\n  JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account\n WHERE e.id = $1::bigint;",
+        "query": "SELECT e.id AS email_id, e.provider, e.account, a.kind AS account_kind,\n       e.from_addr, e.from_name, e.subject, e.snippet, e.body_text,\n       e.labels, e.has_attachments, e.is_read,\n       coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS forwards_enabled\n  FROM mail.emails e\n  JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account\n WHERE e.id = $1::bigint;",
         "options": {
           "queryReplacement": "={{ $json.email_id }}"
         }
@@ -50,6 +62,36 @@
       }
     },
     {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0311",
+      "name": "Leer señales",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT e.id AS email_id,\n       coalesce(e.raw->'headers'->>'list-unsubscribe', '') <> '' AS list_unsubscribe,\n       lower(trim(regexp_replace(coalesce(e.raw->'headers'->>'precedence', ''), '^precedence:', '', 'i'))) AS precedence,\n       coalesce(e.raw->'flag'->>'flagStatus', '') = 'flagged' AS bandera\n  FROM mail.emails e\n WHERE e.id = $1::bigint;",
+        "options": {
+          "queryReplacement": "={{ $json.email_id }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0312",
+      "name": "Preparar datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0],
+      "parameters": {
+        "jsCode": "// Señales para «Clasificar». Las listas son una copia de config/reglas-correo.json:\n// no las edites aquí; cambia ese archivo y ejecuta `node scripts/reglas-config.js`.\n// INICIO CONFIG reglas-correo\nconst CONFIG = {\n  \"version\": 1,\n  \"bancos\": [\n    {\n      \"nombre\": \"Davivienda\",\n      \"marcas\": [\n        \"davivienda\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"davivienda.com\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"DaviPlata\",\n      \"marcas\": [\n        \"daviplata\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"daviplata.com\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"DAVIbank (antes Scotiabank Colpatria)\",\n      \"marcas\": [\n        \"davibank\",\n        \"scotiabank\",\n        \"colpatria\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"davibank.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"scotiabankcolpatria.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"colpatria.com\",\n          \"estado\": \"probable\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"Banco Caja Social\",\n      \"marcas\": [\n        \"cajasocial\",\n        \"bancocajasocial\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"bancocajasocial.co\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"bancocajasocial.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"fundaciongruposocial.co\",\n          \"estado\": \"probable\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"Nequi\",\n      \"marcas\": [\n        \"nequi\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"nequi.com.co\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"nequi.com\",\n          \"estado\": \"probable\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"MOVii\",\n      \"marcas\": [\n        \"movii\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"movii.com.co\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"Lulo Bank\",\n      \"marcas\": [\n        \"lulobank\",\n        \"luloempresas\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"lulobank.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"luloempresas.com\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    }\n  ],\n  \"redes_sociales\": [\n    \"facebookmail.com\",\n    \"facebook.com\",\n    \"instagram.com\",\n    \"linkedin.com\",\n    \"x.com\",\n    \"twitter.com\",\n    \"tiktok.com\",\n    \"pinterest.com\",\n    \"redditmail.com\",\n    \"youtube.com\"\n  ],\n  \"apps_notificaciones\": [],\n  \"parecidos_legitimos\": [\n    \"movil\",\n    \"movie\"\n  ],\n  \"gmail_etiqueta_revisar\": \"\",\n  \"solo_pruebas\": {\n    \"bancos\": [\n      {\n        \"nombre\": \"Banco Ficticio\",\n        \"marcas\": [\n          \"bancoficticio\"\n        ],\n        \"dominios\": [\n          {\n            \"dominio\": \"bancoficticio.example.test\",\n            \"estado\": \"confirmado\"\n          }\n        ]\n      }\n    ],\n    \"redes_sociales\": [\n      \"redsocial-ficticia.example.test\"\n    ],\n    \"apps_notificaciones\": [\n      \"app-ficticia.example.test\"\n    ]\n  }\n};\n// FIN CONFIG reglas-correo\n\nconst normalizar = (texto) => String(texto || '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();\n// Un dominio de la lista cubre sus subdominios; nunca se compara por parecido.\nconst enLista = (dominio, lista) => Boolean(dominio) && lista.some((d) => dominio === d || dominio.endsWith(`.${d}`));\n\nconst pruebas = CONFIG.solo_pruebas || {};\nconst bancos = [...(CONFIG.bancos || []), ...(pruebas.bancos || [])]\n  .map((b) => ({ nombre: b.nombre, dominios: b.dominios.filter((d) => d.estado !== 'probable').map((d) => d.dominio.toLowerCase()),\n    probables: b.dominios.filter((d) => d.estado === 'probable').map((d) => d.dominio.toLowerCase()), marcas: b.marcas }));\nconst marcas = bancos.flatMap((b) => b.marcas.map((marca) => ({ marca, entidad: b.nombre })));\nconst parecidosLegitimos = new Set(CONFIG.parecidos_legitimos || []);\nconst redes = [...(CONFIG.redes_sociales || []), ...(pruebas.redes_sociales || [])].map((d) => d.toLowerCase());\nconst apps = [...(CONFIG.apps_notificaciones || []), ...(pruebas.apps_notificaciones || [])].map((d) => d.toLowerCase());\nconst CUENTAS_PROVEEDOR = ['accounts.google.com', 'accountprotection.microsoft.com'];\n\nconst SEGURIDAD = /(codigo de (verificacion|seguridad|acceso|confirmacion)|verification code|security (alert|code)|alerta de seguridad|nuevo inicio de sesion|inicio de sesion (nuevo|desde|en )|new sign-?in|sign-?in attempt|cambio de contrasena|contrasena (cambiada|actualizada)|password (changed|reset)|restablecer (tu |la )?contrasena|autenticacion en dos pasos|two-factor|\\b2fa\\b|\\botp\\b)/;\nconst LOCAL_SEGURIDAD = /^(security|seguridad|account-?security|accountprotection)$/;\nconst REMITENTE_BANCARIO = /(banco|bank|financier|fiduciari|cooperativa|tarjeta|credito)/;\nconst ASUNTO_BANCARIO = /(extracto|estado de cuenta|movimiento|transferencia|pago|tarjeta|credito|\\bpse\\b|transaccion)/;\nconst LOCAL_APP = /^(notifications?|notificaciones|notify|alerts?|alertas|updates?|news|noticias|mailer|marketing)$/;\nconst ASUNTO_PROMO = /(oferta|descuento|promo|% ?off\\b|rebaja|liquidacion|black friday|cyber ?(monday|days?)|cupon|gratis|solo hoy|ultimas unidades|\\bsale\\b)/;\n\n// Punycode (RFC 3492): una etiqueta del dominio a su forma ASCII (lo que va tras xn--) y de vuelta.\nconst umbralPuny = (k, bias) => (k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias);\nfunction adaptarPuny(delta, puntos, primera) {\n  let d = primera ? Math.floor(delta / 700) : Math.floor(delta / 2);\n  d += Math.floor(d / puntos);\n  let k = 0;\n  while (d > 455) {\n    d = Math.floor(d / 35);\n    k += 36;\n  }\n  return k + Math.floor((36 * d) / (d + 38));\n}\nconst digitoPuny = (d) => String.fromCharCode(d < 26 ? 97 + d : 22 + d);\n\nfunction aPunycode(etiqueta) {\n  const puntos = Array.from(etiqueta, (c) => c.codePointAt(0));\n  const basicos = puntos.filter((c) => c < 128).map((c) => String.fromCharCode(c)).join('');\n  let salida = basicos ? `${basicos}-` : '';\n  let n = 128;\n  let delta = 0;\n  let bias = 72;\n  let h = basicos.length;\n  while (h < puntos.length) {\n    const m = Math.min(...puntos.filter((c) => c >= n));\n    delta += (m - n) * (h + 1);\n    n = m;\n    for (const c of puntos) {\n      if (c < n) delta++;\n      if (c !== n) continue;\n      let q = delta;\n      for (let k = 36; ; k += 36) {\n        const t = umbralPuny(k, bias);\n        if (q < t) break;\n        salida += digitoPuny(t + ((q - t) % (36 - t)));\n        q = Math.floor((q - t) / (36 - t));\n      }\n      salida += digitoPuny(q);\n      bias = adaptarPuny(delta, h + 1, h === basicos.length);\n      delta = 0;\n      h++;\n    }\n    delta++;\n    n++;\n  }\n  return salida;\n}\n\nfunction dePunycode(texto) {\n  const corte = texto.lastIndexOf('-');\n  const salida = corte > 0 ? Array.from(texto.slice(0, corte), (c) => c.codePointAt(0)) : [];\n  let n = 128;\n  let i = 0;\n  let bias = 72;\n  for (let p = corte >= 0 ? corte + 1 : 0; p < texto.length;) {\n    const antes = i;\n    for (let w = 1, k = 36; ; k += 36) {\n      if (p >= texto.length) return null;\n      const c = texto.charCodeAt(p++);\n      const d = c >= 48 && c <= 57 ? c - 22 : c >= 97 && c <= 122 ? c - 97 : -1;\n      if (d < 0) return null;\n      i += d * w;\n      const t = umbralPuny(k, bias);\n      if (d < t) break;\n      w *= 36 - t;\n    }\n    bias = adaptarPuny(i - antes, salida.length + 1, antes === 0);\n    n += Math.floor(i / (salida.length + 1));\n    i %= salida.length + 1;\n    if (n > 0x10ffff) return null;\n    salida.splice(i++, 0, n);\n  }\n  return String.fromCodePoint(...salida);\n}\n\nconst SOLO_ASCII = /^[\\x00-\\x7f]*$/;\nconst HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]*[a-z0-9])$/;\n\n// Remitente para comparar con las listas: el dominio en su forma ASCII (cada etiqueta con caracteres no ASCII pasa a\n// xn--), en minúsculas y sin punto final. Sin exactamente una @ (fuera de una parte local entre comillas), con la\n// parte local o el dominio vacíos o con un dominio mal formado, no hay dominio. Para dar confianza nunca se quitan\n// tildes ni se normaliza Unicode.\nfunction remitente(direccion) {\n  const texto = String(direccion || '').trim();\n  const citada = /^(\"(?:[^\"\\\\]|\\\\.)+\")@([^@]*)$/.exec(texto);\n  const partes = citada ? citada.slice(1) : texto.split('@');\n  const invalido = { texto, dominio: '', ascii: '', unicode: '', valido: false, idn: false };\n  if (partes.length !== 2 || !partes[0] || !partes[1]) return invalido;\n  const ascii = partes[1].replace(/\\.+$/, '').split('.')\n    .map((x) => (SOLO_ASCII.test(x) ? x.toLowerCase() : `xn--${aPunycode(x.toLowerCase())}`)).join('.');\n  if (!HOST.test(ascii)) return { ...invalido, ascii };\n  const etiquetas = ascii.split('.');\n  const unicode = etiquetas.map((x) => (x.startsWith('xn--') ? dePunycode(x.slice(4)) ?? x : x)).join('.');\n  return { texto, dominio: ascii, ascii, unicode, valido: true, idn: etiquetas.some((x) => x.startsWith('xn--')), citada: Boolean(citada) };\n}\n\n// Letras de otros alfabetos que se confunden con una latina (cirílico, griego y latinas sin descomposición NFKD).\nconst HOMOGLIFOS = new Map([\n  ...Object.entries({\n    a: '\\u0430\\u0251\\u03b1', b: '\\u0432\\u044c\\u03b2\\u0185', c: '\\u0441\\u03f2', d: '\\u0501\\u0111\\u00f0',\n    e: '\\u0435\\u03b5', g: '\\u0261', h: '\\u04bb\\u043d\\u0127', i: '\\u0456\\u03b9\\u0131\\u0269\\u026a', j: '\\u0458\\u03f3',\n    k: '\\u043a\\u03ba', l: '\\u04cf\\u0142\\u029f', m: '\\u043c', n: '\\u03b7\\u043f', o: '\\u043e\\u03bf\\u00f8\\u03c3',\n    p: '\\u0440\\u03c1\\u00fe', q: '\\u051b', s: '\\u0455', t: '\\u0442\\u03c4\\u0167', u: '\\u03c5\\u03bc', v: '\\u03bd\\u0475',\n    w: '\\u051d\\u03c9\\u0448', x: '\\u0445\\u03c7', y: '\\u0443\\u04af', '.': '\\u3002',\n  }).flatMap(([latina, otras]) => Array.from(otras, (c) => [c, latina])),\n  ['\\u00df', 'ss'], ['\\u00e6', 'ae'], ['\\u0153', 'oe'],\n]);\nconst DIGITOS = { 0: 'o', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };\n\n// Formas «esqueleto» de un texto, solo para buscar imitaciones (nunca para dar confianza): sin tildes, cada\n// homoglifo como su letra latina y los dígitos como la letra que imitan; el 1 da dos variantes (l e i).\nfunction esqueletos(texto) {\n  const base = Array.from(String(texto || '').normalize('NFKD').toLowerCase().replace(/[\\u0300-\\u036f]/g, ''),\n    (c) => HOMOGLIFOS.get(c) || DIGITOS[c] || c).join('');\n  return [base.replace(/1/g, 'l'), base.replace(/1/g, 'i')];\n}\nconst compactos = (texto) => esqueletos(texto).map((x) => x.replace(/[^a-z0-9]/g, ''));\n\n// TLD que no se miran al buscar la marca: los de 2 letras (países) y los genéricos habituales. Cualquier otro último\n// trozo (avisos@davivienda, seguridad.nequi, xn--...) se evalúa como una etiqueta más (#715).\nconst TLD = new Set(['com', 'net', 'org', 'edu', 'gov', 'mil', 'int', 'info', 'biz', 'name', 'pro', 'mobi', 'aero', 'asia',\n  'coop', 'jobs', 'tel', 'travel', 'app', 'dev', 'page', 'online', 'site', 'website', 'web', 'store', 'shop', 'tech', 'cloud',\n  'xyz', 'top', 'club', 'email', 'digital', 'news', 'live', 'blog', 'link', 'click', 'vip', 'work', 'art', 'agency',\n  'services', 'solutions', 'finance', 'bank', 'money', 'pay', 'credit', 'global', 'world', 'test', 'example', 'invalid',\n  'localhost', 'local']);\n// Dónde buscar la marca: cada etiqueta (las xn-- decodificadas), sin el último trozo solo si es un TLD, sus palabras\n// separadas por guiones y todo junto. Un texto de un solo trozo o sin TLD conocido se evalúa entero.\nfunction trozos(texto) {\n  const legible = String(texto || '').replace(/xn--[a-z0-9-]+/gi, (x) => dePunycode(x.slice(4).toLowerCase()) ?? x);\n  return esqueletos(legible).flatMap((x) => {\n    const todas = x.replace(/\\.+$/, '').split(/[.@]/);\n    const ultimo = todas[todas.length - 1].replace(/[^a-z0-9]/g, '');\n    const etiquetas = todas.length > 1 && (/^[a-z]{2}$/.test(ultimo) || TLD.has(ultimo)) ? todas.slice(0, -1) : todas;\n    return [...etiquetas, ...etiquetas.flatMap((e) => e.split('-')), etiquetas.join('')];\n  }).map((x) => x.replace(/[^a-z0-9]/g, '')).filter(Boolean);\n}\n\n// Distancia de edición con transposiciones de letras vecinas (OSA).\nfunction distancia(a, b) {\n  let anterior = null;\n  let previa = Array.from({ length: b.length + 1 }, (_, j) => j);\n  for (let i = 1; i <= a.length; i++) {\n    const fila = [i];\n    for (let j = 1; j <= b.length; j++) {\n      fila[j] = Math.min(previa[j] + 1, fila[j - 1] + 1, previa[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));\n      if (anterior && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) fila[j] = Math.min(fila[j], anterior[j - 2] + 1);\n    }\n    anterior = previa;\n    previa = fila;\n  }\n  return previa[b.length];\n}\n\n// Imita una marca si la contiene o si está cerca: marcas de 4 letras, solo si la contiene; de 5 a 9, a 1 cambio\n// (letra cambiada, añadida, quitada o dos vecinas intercambiadas); de 10 o más, a 2. Las palabras de\n// parecidos_legitimos (movil, movie...) no cuentan como cercanas, aunque estén a 1 cambio de nequi o movii.\nconst umbral = (marca) => (marca.length >= 10 ? 2 : marca.length >= 5 ? 1 : 0);\nconst imitaMarca = (texto, marca) => texto.includes(marca) || (umbral(marca) > 0 && !parecidosLegitimos.has(texto)\n  && Math.abs(texto.length - marca.length) <= umbral(marca) && distancia(texto, marca) <= umbral(marca));\n\n// «banco» solo con el dominio ASCII exacto de la lista o un subdominio suyo. Con caracteres no ASCII, etiquetas xn--\n// o un remitente vacío o mal formado, nunca: si además imita una marca (o el nombre visible la cita), es sospechoso.\nfunction banco(e, r) {\n  if (r.valido && !r.idn) {\n    const propio = bancos.find((b) => enLista(r.dominio, b.dominios));\n    if (propio) return { estado: 'dominio', entidad: propio.nombre };\n    // Dominio «probable» sin confirmar con la cuenta real: ni banco ni sospechoso; sigue con el resto de reglas.\n    if (bancos.some((b) => enLista(r.dominio, b.probables))) return { estado: '', entidad: '' };\n  }\n  // Una parte local entre comillas puede llevar otra dirección dentro: también se busca ahí la marca.\n  const partes = trozos(r.valido && !r.citada ? r.unicode : r.texto);\n  const nombre = compactos(e.from_name);\n  const asunto = compactos(e.subject);\n  const imitada = marcas.find(({ marca }) => partes.some((p) => imitaMarca(p, marca))\n    || nombre.some((x) => x.includes(marca)) || (r.idn && asunto.some((x) => x.includes(marca))));\n  return imitada ? { estado: 'sospechoso', entidad: imitada.entidad } : { estado: '', entidad: '' };\n}\n\n// Texto para las alertas: sin códigos (4 o más dígitos seguidos, también separados por espacios, puntos o guiones).\nconst sinCodigos = (texto) => String(texto || '').replace(/\\d(?:[ .\\u00a0-]?\\d){3,}/g, '••••');\n\nconst senales = new Map($input.all().map(({ json }) => [String(json.email_id), json]));\nconst historicos = new Set($('Llamado tras guardar').all()\n  .filter(({ json }) => json.historico === true).map(({ json }) => String(json.email_id)));\n\nreturn $('Cargar correo').all().map(({ json: e }) => {\n  const s = senales.get(String(e.email_id)) || {};\n  const etiquetas = Array.isArray(e.labels) ? e.labels : [];\n  const r = remitente(e.from_addr);\n  const dominio = r.idn ? '' : r.dominio;\n  const local = normalizar(e.from_addr).trim().split('@')[0];\n  const asunto = normalizar(e.subject);\n  const sinAdjuntos = e.has_attachments !== true;\n  const b = banco(e, r);\n  const app = enLista(dominio, apps) || (LOCAL_APP.test(local) && s.list_unsubscribe === true);\n  const promocion = etiquetas.includes('CATEGORY_PROMOTIONS') || ['bulk', 'junk'].includes(s.precedence)\n    || (s.list_unsubscribe === true && ASUNTO_PROMO.test(asunto));\n\n  return {\n    json: {\n      ...e,\n      historico: historicos.has(String(e.email_id)),\n      marcado_usuario: etiquetas.includes('STARRED') || s.bandera === true,\n      banco_estado: b.estado,\n      banco_entidad: b.entidad,\n      dominio_ascii: r.dominio,\n      remitente_alerta: SOLO_ASCII.test(r.texto) ? r.texto || '(sin remitente)' : `${r.texto} (en ASCII: ${r.ascii || '?'})`,\n      asunto_alerta: sinCodigos(e.subject) || '(sin asunto)',\n      de_alerta: sinCodigos(e.from_name || e.from_addr) || '(desconocido)',\n      seguridad: SEGURIDAD.test(asunto) || LOCAL_SEGURIDAD.test(local) || enLista(dominio, CUENTAS_PROVEEDOR),\n      banco_posible: REMITENTE_BANCARIO.test(normalizar(`${e.from_name || ''} ${e.from_addr || ''}`)) && ASUNTO_BANCARIO.test(asunto),\n      // Candidatos a papelera: nunca con adjuntos (el antivirus y la extracción los necesitan intactos).\n      red_social: sinAdjuntos && (enLista(dominio, redes) || etiquetas.includes('CATEGORY_SOCIAL')),\n      app_notificacion: sinAdjuntos && app,\n      promocion: sinAdjuntos && promocion,\n      etiqueta_revisar_gmail: CONFIG.gmail_etiqueta_revisar || '',\n    },\n  };\n});\n"
+      }
+    },
+    {
       "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0304",
       "name": "Clasificar",
       "type": "n8n-nodes-base.switch",
@@ -58,6 +100,70 @@
       "parameters": {
         "rules": {
           "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000101",
+                    "leftValue": "={{ $json.marcado_usuario === true }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "marcados-por-usuario"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000111",
+                    "leftValue": "={{ $json.banco_estado || '' }}",
+                    "rightValue": "sospechoso",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "banco-sospechoso"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000121",
+                    "leftValue": "={{ $json.seguridad === true }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "seguridad-cuentas"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000131",
+                    "leftValue": "={{ $json.banco_estado || '' }}",
+                    "rightValue": "dominio",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "banco"
+            },
             {
               "conditions": {
                 "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
@@ -91,6 +197,86 @@
                 "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
                 "conditions": [
                   {
+                    "id": "c0a80001-0000-4000-8000-000000000021",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "@banco.example.test",
+                    "operator": { "type": "string", "operation": "endsWith" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reenvio-ejemplo"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000141",
+                    "leftValue": "={{ $json.banco_posible === true }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "banco-posible"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000151",
+                    "leftValue": "={{ $json.red_social === true }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "redes-sociales"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000161",
+                    "leftValue": "={{ $json.app_notificacion === true }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "apps-notificaciones"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000171",
+                    "leftValue": "={{ $json.promocion === true }}",
+                    "rightValue": "",
+                    "operator": { "type": "boolean", "operation": "true", "singleValue": true }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "promociones"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "conditions": [
+                  {
                     "id": "c0a80001-0000-4000-8000-000000000011",
                     "leftValue": "={{ $json.from_addr || '' }}",
                     "rightValue": "newsletter",
@@ -113,22 +299,6 @@
               },
               "renameOutput": true,
               "outputKey": "boletines"
-            },
-            {
-              "conditions": {
-                "options": { "caseSensitive": false, "leftValue": "", "typeValidation": "strict", "version": 2 },
-                "conditions": [
-                  {
-                    "id": "c0a80001-0000-4000-8000-000000000021",
-                    "leftValue": "={{ $json.from_addr || '' }}",
-                    "rightValue": "@banco.example.test",
-                    "operator": { "type": "string", "operation": "endsWith" }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "reenvio-ejemplo"
             }
           ]
         },
@@ -174,8 +344,8 @@
             { "id": "d1000002-0000-4000-8000-000000000003", "name": "notify", "value": "", "type": "string" },
             { "id": "d1000002-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
             { "id": "d1000002-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
-            { "id": "d1000002-0000-4000-8000-000000000006", "name": "mark_read", "value": true, "type": "boolean" },
-            { "id": "d1000002-0000-4000-8000-000000000007", "name": "archive", "value": true, "type": "boolean" },
+            { "id": "d1000002-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000002-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
             { "id": "d1000002-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
           ]
         },
@@ -199,11 +369,190 @@
             { "id": "d1000003-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
             { "id": "d1000003-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
             { "id": "d1000003-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
-            { "id": "d1000003-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [\"contabilidad@example.test\"] }}", "type": "array" }
+            { "id": "d1000003-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
           ]
         },
         "includeOtherFields": true,
         "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0313",
+      "name": "Ignorar: marcado por el usuario",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [700, -1000],
+      "parameters": {}
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0314",
+      "name": "Acciones: banco-sospechoso",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, -800],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000004-0000-4000-8000-000000000001", "name": "rule", "value": "banco-sospechoso", "type": "string" },
+            { "id": "d1000004-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"sospechoso-banco\"] }}", "type": "array" },
+            { "id": "d1000004-0000-4000-8000-000000000003", "name": "notify", "value": "={{ 'Posible suplantación de ' + $json.banco_entidad + ' en ' + $json.account + ': ' + $json.remitente_alerta + ' - ' + $json.asunto_alerta + '. No abras enlaces ni respondas; compruébalo en la app oficial del banco.' }}", "type": "string" },
+            { "id": "d1000004-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000004-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000004-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000004-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000004-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0315",
+      "name": "Acciones: seguridad-cuentas",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, -600],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000005-0000-4000-8000-000000000001", "name": "rule", "value": "seguridad-cuentas", "type": "string" },
+            { "id": "d1000005-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"seguridad\"] }}", "type": "array" },
+            { "id": "d1000005-0000-4000-8000-000000000003", "name": "notify", "value": "={{ 'Aviso de seguridad en ' + $json.account + ': ' + $json.asunto_alerta + ' (' + $json.de_alerta + '). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.' }}", "type": "string" },
+            { "id": "d1000005-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000005-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000005-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000005-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000005-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0316",
+      "name": "Acciones: banco",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, -400],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000006-0000-4000-8000-000000000001", "name": "rule", "value": "banco", "type": "string" },
+            { "id": "d1000006-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"banco\"] }}", "type": "array" },
+            { "id": "d1000006-0000-4000-8000-000000000003", "name": "notify", "value": "", "type": "string" },
+            { "id": "d1000006-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000006-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000006-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000006-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000006-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0317",
+      "name": "Acciones: banco-posible",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 400],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000007-0000-4000-8000-000000000001", "name": "rule", "value": "banco-posible", "type": "string" },
+            { "id": "d1000007-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"banco-posible\"] }}", "type": "array" },
+            { "id": "d1000007-0000-4000-8000-000000000003", "name": "notify", "value": "={{ 'Posible correo bancario en ' + $json.account + ' de ' + $json.de_alerta + ': ' + $json.asunto_alerta + '. Si es de tu banco, añade su dominio a la lista de bancos.' }}", "type": "string" },
+            { "id": "d1000007-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000007-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
+            { "id": "d1000007-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000007-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000007-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0318",
+      "name": "Acciones: redes-sociales",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 600],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000008-0000-4000-8000-000000000001", "name": "rule", "value": "redes-sociales", "type": "string" },
+            { "id": "d1000008-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"candidato-papelera\", \"redes\"] }}", "type": "array" },
+            { "id": "d1000008-0000-4000-8000-000000000003", "name": "notify", "value": "", "type": "string" },
+            { "id": "d1000008-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ $json.etiqueta_revisar_gmail ? [$json.etiqueta_revisar_gmail] : [] }}", "type": "array" },
+            { "id": "d1000008-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [\"Mailhub-revisar\"] }}", "type": "array" },
+            { "id": "d1000008-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000008-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000008-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0319",
+      "name": "Acciones: apps-notificaciones",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 800],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d1000009-0000-4000-8000-000000000001", "name": "rule", "value": "apps-notificaciones", "type": "string" },
+            { "id": "d1000009-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"candidato-papelera\", \"apps\"] }}", "type": "array" },
+            { "id": "d1000009-0000-4000-8000-000000000003", "name": "notify", "value": "", "type": "string" },
+            { "id": "d1000009-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ $json.etiqueta_revisar_gmail ? [$json.etiqueta_revisar_gmail] : [] }}", "type": "array" },
+            { "id": "d1000009-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [\"Mailhub-revisar\"] }}", "type": "array" },
+            { "id": "d1000009-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d1000009-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d1000009-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0320",
+      "name": "Acciones: promociones",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 1000],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "d100000a-0000-4000-8000-000000000001", "name": "rule", "value": "promociones", "type": "string" },
+            { "id": "d100000a-0000-4000-8000-000000000002", "name": "tags", "value": "={{ [\"candidato-papelera\", \"promocion\"] }}", "type": "array" },
+            { "id": "d100000a-0000-4000-8000-000000000003", "name": "notify", "value": "", "type": "string" },
+            { "id": "d100000a-0000-4000-8000-000000000004", "name": "add_labels_gmail", "value": "={{ [] }}", "type": "array" },
+            { "id": "d100000a-0000-4000-8000-000000000005", "name": "add_labels_outlook", "value": "={{ [] }}", "type": "array" },
+            { "id": "d100000a-0000-4000-8000-000000000006", "name": "mark_read", "value": false, "type": "boolean" },
+            { "id": "d100000a-0000-4000-8000-000000000007", "name": "archive", "value": false, "type": "boolean" },
+            { "id": "d100000a-0000-4000-8000-000000000008", "name": "forward_to", "value": "={{ [] }}", "type": "array" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7d2e9c10-3a4b-4c5d-8e6f-0a1b2c3d0321",
+      "name": "Filtrar histórico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [830, 0],
+      "parameters": {
+        "jsCode": "// Histórico (#651): solo etiquetas locales; ninguna alerta ni acción en el buzón.\nreturn $input.all().map(({ json: e }) => (e.historico === true\n  ? { json: { ...e, tags: [...(Array.isArray(e.tags) ? e.tags : []), 'historico'], notify: '', add_labels_gmail: [], add_labels_outlook: [], mark_read: false, archive: false, forward_to: [] } }\n  : { json: e }));\n"
       }
     },
     {
@@ -213,7 +562,7 @@
       "typeVersion": 2,
       "position": [960, 0],
       "parameters": {
-        "jsCode": "const fill = (template, e) => String(template).replace(/\\{(\\w+)\\}/g, (match, key) => ({\n  from: e.from_name || e.from_addr || '(desconocido)',\n  subject: e.subject || '(sin asunto)',\n  account: e.account,\n}[key] ?? match));\n\nconst list = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()) : []);\n\nreturn $input.all().map(({ json: e }) => {\n  const actions = [];\n  const labels = list(e.provider === 'gmail' ? e.add_labels_gmail : e.add_labels_outlook);\n\n  if (labels.length) {\n    actions.push({\n      action: 'add_labels',\n      rule: e.rule,\n      payload: e.provider === 'gmail' ? { labelIds: labels } : { categories: labels },\n    });\n  }\n  if (e.mark_read === true && e.is_read !== true) {\n    actions.push({ action: 'mark_read', rule: e.rule });\n  }\n  // Política: el correo de cuentas corporativas (m365) nunca se reenvía fuera (docs/setup-oauth.md, 2.3).\n  if (e.account_kind !== 'm365') {\n    for (const to of list(e.forward_to)) {\n      actions.push({ action: 'forward', rule: e.rule, payload: { to: [to] } });\n    }\n  }\n  // Archivar al final: en Outlook mover el mensaje cambia su id.\n  if (e.archive === true) {\n    actions.push({ action: 'archive', rule: e.rule });\n  }\n\n  return {\n    json: {\n      email_id: e.email_id,\n      tags: list(e.tags),\n      notifications: e.notify ? [{ rule: e.rule, message: fill(e.notify, e) }] : [],\n      actions,\n    },\n  };\n});\n"
+        "jsCode": "const fill = (template, e) => String(template).replace(/\\{(\\w+)\\}/g, (match, key) => ({\n  from: e.from_name || e.from_addr || '(desconocido)',\n  subject: e.subject || '(sin asunto)',\n  account: e.account,\n}[key] ?? match));\n\nconst list = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()) : []);\n\n// Simulacro, límite y freno (#670, migración 025): la base cuenta por lote (esta ejecución de 03) y por regla.\nconst lote = typeof $execution !== 'undefined' ? String($execution.id) : '';\nconst loteTotal = $('Llamado tras guardar').all().length;\n\nreturn $input.all().map(({ json: e }) => {\n  const actions = [];\n  const labels = list(e.provider === 'gmail' ? e.add_labels_gmail : e.add_labels_outlook);\n\n  if (labels.length) {\n    actions.push({\n      action: 'add_labels',\n      rule: e.rule,\n      payload: e.provider === 'gmail' ? { labelIds: labels } : { categories: labels },\n    });\n  }\n  if (e.mark_read === true && e.is_read !== true) {\n    actions.push({ action: 'mark_read', rule: e.rule });\n  }\n  // Política: el correo de cuentas corporativas (m365) nunca se reenvía fuera (docs/setup-oauth.md, 2.3).\n  // D35: solo se encola si el usuario activó los reenvíos (scripts/reenvios.ps1 -Activar).\n  if (e.account_kind === 'personal' && e.forwards_enabled === true) {\n    for (const to of list(e.forward_to)) {\n      actions.push({ action: 'forward', rule: e.rule, payload: { to: [to] } });\n    }\n  }\n  // Archivar al final: en Outlook mover el mensaje cambia su id.\n  if (e.archive === true) {\n    actions.push({ action: 'archive', rule: e.rule });\n  }\n\n  return {\n    json: {\n      email_id: e.email_id,\n      rule: e.rule || '',\n      lote,\n      lote_total: loteTotal,\n      tags: list(e.tags),\n      notifications: e.notify ? [{ rule: e.rule, message: fill(e.notify, e) }] : [],\n      actions,\n    },\n  };\n});\n"
       }
     },
     {
@@ -224,7 +573,7 @@
       "position": [1200, 0],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT mail.apply_rule_result($1::jsonb) AS result;",
+        "query": "SELECT mail.apply_rules_guarded($1::jsonb) AS result;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json) }}",
           "queryBatching": "independently"
@@ -243,22 +592,60 @@
       "main": [[{ "node": "Cargar correo", "type": "main", "index": 0 }]]
     },
     "Cargar correo": {
+      "main": [[{ "node": "Leer señales", "type": "main", "index": 0 }]]
+    },
+    "Leer señales": {
+      "main": [[{ "node": "Preparar datos", "type": "main", "index": 0 }]]
+    },
+    "Preparar datos": {
       "main": [[{ "node": "Clasificar", "type": "main", "index": 0 }]]
     },
     "Clasificar": {
       "main": [
+        [{ "node": "Ignorar: marcado por el usuario", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: banco-sospechoso", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: seguridad-cuentas", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: banco", "type": "main", "index": 0 }],
         [{ "node": "Acciones: facturas", "type": "main", "index": 0 }],
-        [{ "node": "Acciones: boletines", "type": "main", "index": 0 }],
-        [{ "node": "Acciones: reenvio-ejemplo", "type": "main", "index": 0 }]
+        [{ "node": "Acciones: reenvio-ejemplo", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: banco-posible", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: redes-sociales", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: apps-notificaciones", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: promociones", "type": "main", "index": 0 }],
+        [{ "node": "Acciones: boletines", "type": "main", "index": 0 }]
       ]
     },
-    "Acciones: facturas": {
-      "main": [[{ "node": "Construir acciones", "type": "main", "index": 0 }]]
+    "Acciones: banco-sospechoso": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
     },
-    "Acciones: boletines": {
-      "main": [[{ "node": "Construir acciones", "type": "main", "index": 0 }]]
+    "Acciones: seguridad-cuentas": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Acciones: banco": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Acciones: facturas": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
     },
     "Acciones: reenvio-ejemplo": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Acciones: banco-posible": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Acciones: redes-sociales": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Acciones: apps-notificaciones": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Acciones: promociones": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Acciones: boletines": {
+      "main": [[{ "node": "Filtrar histórico", "type": "main", "index": 0 }]]
+    },
+    "Filtrar histórico": {
       "main": [[{ "node": "Construir acciones", "type": "main", "index": 0 }]]
     },
     "Construir acciones": {

@@ -1,0 +1,206 @@
+# Evidencia issue #556 paso 14
+# Comando: QA #578: codigo de n8n 2.42.6 (publish:workflow, publishVersion, entidad y reconciliador)
+# Fecha: 2026-10-13 02:43:11 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== n8n 2.42.6: dist/commands/publish/workflow.js y WorkflowRepository.publishVersion =====
+"use strict";
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.PublishWorkflowCommand = void 0;
+const db_1 = require("@n8n/db");
+const decorators_1 = require("@n8n/decorators");
+const di_1 = require("@n8n/di");
+const zod_1 = require("zod");
+const base_command_1 = require("../base-command");
+const flagsSchema = zod_1.z.object({
+    id: zod_1.z.string().describe('The ID of the workflow to publish'),
+    versionId: zod_1.z
+        .string()
+        .describe('The version ID to publish. If not provided, publishes the current version')
+        .optional(),
+    all: zod_1.z.boolean().describe('(Deprecated) This flag is no longer supported').optional(),
+});
+let PublishWorkflowCommand = class PublishWorkflowCommand extends base_command_1.BaseCommand {
+    async run() {
+        const { flags } = this;
+        if (flags.all) {
+            this.logger.error('The --all flag is no longer supported for workflow publishing.');
+            this.logger.error('Please publish workflows individually using: publish:workflow --id=<workflow-id> [--versionId=<version-id>]');
+            return;
+        }
+        if (flags.versionId) {
+            this.logger.info(`Publishing workflow with ID: ${flags.id}, version: ${flags.versionId}`);
+        }
+        else {
+            this.logger.info(`Publishing workflow with ID: ${flags.id} (current version)`);
+        }
+        await di_1.Container.get(db_1.WorkflowRepository).publishVersion(flags.id, flags.versionId);
+        this.logger.info('Note: Changes will not take effect if n8n is running.');
+        this.logger.info('Please restart n8n for changes to take effect if n8n is currently running.');
+    }
+    async catch(error) {
+        this.logError(error, 'Error updating database. See log messages for details.');
+    }
+};
+exports.PublishWorkflowCommand = PublishWorkflowCommand;
+exports.PublishWorkflowCommand = PublishWorkflowCommand = __decorate([
+    (0, decorators_1.Command)({
+        name: 'publish:workflow',
+        description: 'Publish a specific version of a workflow. If no version is specified, publishes the current version.',
+        examples: ['--id=5 --versionId=abc123', '--id=5'],
+        flagsSchema,
+    })
+], PublishWorkflowCommand);
+//# sourceMappingURL=workflow.js.map=====REPO
+999:    async publishVersion(workflowId, versionId) {
+1000-        const workflow = await this.findOne({
+1001-            where: { id: workflowId },
+1002-            select: ['id', 'versionId', 'isArchived'],
+1003-        });
+1004-        if (!workflow) {
+1005-            throw new n8n_workflow_1.UserError(`Workflow "${workflowId}" not found.`);
+1006-        }
+1007-        if (workflow.isArchived) {
+1008-            throw new n8n_workflow_1.UserError('Cannot publish archived Workflow', {
+1009-                extra: { workflowId },
+1010-            });
+1011-        }
+1012-        const versionIdToPublish = versionId ?? workflow.versionId;
+1013-        const version = await this.workflowHistoryRepository.findOneBy({
+1014-            workflowId,
+1015-            versionId: versionIdToPublish,
+1016-        });
+1017-        if (!version) {
+1018-            throw new n8n_workflow_1.UserError(`Version "${versionIdToPublish}" not found for workflow "${workflowId}".`);
+1019-        }
+1020-        return await this.update({ id: workflowId }, { active: true, activeVersionId: versionIdToPublish });
+1021-    }
+1022-    async unpublishAll() {
+1023-        return await this.update({ activeVersionId: (0, typeorm_1.Not)((0, typeorm_1.IsNull)()) }, { active: false, activeVersionId: null });
+1024-    }
+1025-    async findByActiveState(activeState) {
+1026-        return await this.findBy({ activeVersionId: activeState ? (0, typeorm_1.Not)((0, typeorm_1.IsNull)()) : (0, typeorm_1.IsNull)() });
+1027-    }
+1028-    async moveAllToFolder(fromFolderId, toFolderId, tx) {
+1029-        await tx.update(entities_1.WorkflowEntity, { parentFolder: { id: fromFolderId } }, {
+1030-            parentFolder: toFolderId === n8n_workflow_1.PROJECT_ROOT
+1031-                ? null
+1032-                : {
+1033-                    id: toFolderId,
+1034-                },
+1035-        });
+1036-    }
+1037-    async moveToFolder(workflowIds, toFolderId) {
+1038-        await this.update({ id: (0, typeorm_1.In)(workflowIds) }, { parentFolder: toFolderId === n8n_workflow_1.PROJECT_ROOT ? null : { id: toFolderId } });
+1039-    }
+
+===== n8n 2.42.6: updatedAt es @UpdateDateColumn (abstract-entity.js); versionCounter es columna normal =====
+workflow-entity.js-115-    (0, typeorm_1.Column)({ default: 1 }),
+workflow-entity.js-116-    __metadata("design:type", Number)
+workflow-entity.js:117:], WorkflowEntity.prototype, "versionCounter", void 0);
+workflow-entity.js-118-__decorate([
+workflow-entity.js-119-    (0, typeorm_1.Column)({ default: 0 }),
+workflow-entity.js-120-    __metadata("design:type", Number)
+workflow-entity.js-121-], WorkflowEntity.prototype, "triggerCount", void 0);
+workflow-entity.js-122-__decorate([
+workflow-entity.js-123-    (0, typeorm_1.ManyToOne)('Folder', 'workflows', {
+--
+abstract-entity.js-76-    class Derived extends base {
+abstract-entity.js-77-        setUpdateDate() {
+abstract-entity.js:78:            this.updatedAt = new Date();
+abstract-entity.js-79-        }
+abstract-entity.js-80-    }
+abstract-entity.js-81-    __decorate([
+abstract-entity.js:82:        (0, typeorm_1.UpdateDateColumn)(tsColumnOptions),
+abstract-entity.js-83-        __metadata("design:type", Date)
+abstract-entity.js:84:    ], Derived.prototype, "updatedAt", void 0);
+abstract-entity.js-85-    __decorate([
+abstract-entity.js:86:        (0, typeorm_1.BeforeUpdate)(),
+abstract-entity.js-87-        __metadata("design:type", Function),
+abstract-entity.js-88-        __metadata("design:paramtypes", []),
+abstract-entity.js-89-        __metadata("design:returntype", void 0)
+abstract-entity.js-90-    ], Derived.prototype, "setUpdateDate", null);
+abstract-entity.js-91-    return Derived;
+abstract-entity.js-92-}
+
+===== n8n 2.42.6: consultas del reconciliador y configuracion por defecto (cada 10 s) =====
+103:    async findVersionSkewedWorkflowIds() {
+104-        const outboxTableName = this.getTableName('workflow_publication_outbox');
+105-        const retryStateTableName = this.getTableName('workflow_publication_retry_state');
+106-        const workflowTableName = this.getTableName('workflow_entity');
+107-        const publishedVersionTableName = this.getTableName('workflow_published_version');
+108-        const rows = await this.query(`SELECT w."id" AS "workflowId"
+109-             FROM ${workflowTableName} w
+110-             LEFT JOIN ${publishedVersionTableName} pv ON pv."workflowId" = w."id"
+111-             WHERE (
+112-                 (w."activeVersionId" IS NULL) <> (pv."workflowId" IS NULL)
+113-                 OR w."activeVersionId" <> pv."publishedVersionId"
+114-             )
+115-             AND NOT EXISTS (
+116-                 SELECT 1 FROM ${outboxTableName} o
+117-                 WHERE o."workflowId" = w."id"
+118-                 AND o."status" IN ('${workflow_publication_outbox_1.WorkflowPublicationOutboxStatus.Pending}', '${workflow_publication_outbox_1.WorkflowPublicationOutboxStatus.InProgress}')
+119-             )
+120-             AND NOT EXISTS (
+121-                 SELECT 1 FROM ${retryStateTableName} retry
+122-                 WHERE retry."workflowId" = w."id"
+123-                 AND retry."targetVersionId" = w."activeVersionId"
+124-             )`);
+125-        return rows.map((row) => row.workflowId);
+126-    }
+127-    async findTriggerStatusDriftedWorkflowIds() {
+128-        const outboxTableName = this.getTableName('workflow_publication_outbox');
+--
+149:    async findUnreportedPublishedWorkflowIds() {
+150-        const outboxTableName = this.getTableName('workflow_publication_outbox');
+151-        const retryStateTableName = this.getTableName('workflow_publication_retry_state');
+152-        const workflowTableName = this.getTableName('workflow_entity');
+153-        const triggerStatusTableName = this.getTableName('workflow_publication_trigger_status');
+154-        const rows = await this.query(`SELECT w."id" AS "workflowId"
+155-             FROM ${workflowTableName} w
+156-             WHERE w."activeVersionId" IS NOT NULL
+157-             AND w."isArchived" = false
+158-             AND NOT EXISTS (
+159-                 SELECT 1 FROM ${triggerStatusTableName} ts
+160-                 WHERE ts."workflowId" = w."id"
+161-             )
+162-             AND NOT EXISTS (
+163-                 SELECT 1 FROM ${outboxTableName} o
+164-                 WHERE o."workflowId" = w."id"
+165-                 AND o."status" IN ('${workflow_publication_outbox_1.WorkflowPublicationOutboxStatus.Pending}', '${workflow_publication_outbox_1.WorkflowPublicationOutboxStatus.InProgress}')
+166-             )
+167-             AND NOT EXISTS (
+168-                 SELECT 1 FROM ${retryStateTableName} retry
+169-                 WHERE retry."workflowId" = w."id"
+170-                 AND retry."targetVersionId" = w."activeVersionId"
+171-             )`);
+172-        return rows.map((row) => row.workflowId);
+173-    }
+174-    async claimNextPendingRecord() {
+=====CFG
+22-        this.callerPolicyDefaultOption = 'workflowsFromSameOwner';
+23-        this.activationBatchSize = 1;
+24-        this.indexingBatchSize = 10;
+25:        this.useWorkflowPublicationService = true;
+--
+30-        this.publicationOutboxFailedRetentionHours = 7 * 24;
+31-        this.publicationOutboxCleanupIntervalSeconds = 20 * constants_1.Time.minutes.toSeconds;
+32-        this.publicationOutboxCleanupBatchSize = 1000;
+33:        this.publicationReconcileIntervalSeconds = 10;
+--
+56-__decorate([
+57-    (0, decorators_1.Env)('N8N_USE_WORKFLOW_PUBLICATION_SERVICE'),
+58-    __metadata("design:type", Boolean)
+59:], WorkflowsConfig.prototype, "useWorkflowPublicationService", void 0);
+--
+88-__decorate([
+89-    (0, decorators_1.Env)('N8N_WORKFLOW_PUBLICATION_RECONCILE_INTERVAL_SECONDS', schemas_1.positiveIntSchema),
+90-    __metadata("design:type", Number)
+91:], WorkflowsConfig.prototype, "publicationReconcileIntervalSeconds", void 0);

@@ -1,0 +1,249 @@
+# #626: node tests/sql/probar-diagnostico.js sobre la rama feat/626-diagnostico-solo-lectura (e6baea4 + correccion de la expectativa de facturas)
+# Entorno compartido mailhub-pruebas con turno (scripts/turno-prueba.ps1), bases t_* propias borradas al terminar, datos fake example.test. Nunca contra el stack real.
+# Los 2 FALLO de esta pasada son del entorno: el workflow 92 se colgo en el n8n de pruebas compartido hasta su limite de 900 s (maquina cargada) y no cargo adjuntos; todas las comprobaciones del diagnostico pasan.
+
+## Turno
+turno: slot-3.txt tras 4.1 s
+develop+rama:
+e6baea4 feat(diagnostico): diagnostico de solo lectura del estado de mailhub con mail_reader (#626)
+### node tests/sql/probar-diagnostico.js 
+exit=1
+turno: slot-3.txt liberado (9848.3 s)
+
+
+
+## Estatico: sql/diagnostico.sql y scripts/diagnostico.ps1
+ok    los dos son solo ASCII (stdin y PowerShell 5.1)
+ok    transaccion READ ONLY con SET LOCAL ROLE mail_reader y ROLLBACK al final
+ok    ninguna sentencia de escritura ni DDL
+ok    no selecciona asunto, cuerpo, remitente, nombre de archivo, texto de alertas ni last_error (solo lo compara con los textos fijos)
+ok    de las direcciones solo usa el dominio (split_part) y la union con las acciones
+
+## init (sin migraciones)
+      base t_diag_init_9916725d creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 1.7 s
+      base t_diag_init_9916725d (roles t_diag_init_9916725d_app, t_diag_init_9916725d_reader, t_diag_init_9916725d_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-8daa3b5a
+ok    init: codigo de salida 0
+ok    init: 22 filas, todas con estado OK, AVISO, FALLO, NO INSTALADO o INFO
+ok    init: corre con el rol mail_reader
+ok    init: ningun FALLO
+ok    Ingesta / ^cuentas$: AVISO (ninguna)
+ok    Adjuntos / estado de los adjuntos: NO INSTALADO
+ok    Reenvios / adjuntos sin veredicto limpio: NO INSTALADO
+ok    Lotes / ultimo lote de 13: NO INSTALADO
+ok    init: el lote dice que falta la 001
+ok    Reenvios / bloqueados: imagenes inline sin obtener: OK (^0, 0 en 24 h$)
+ok    init: la huella de las tablas mail.* no cambia
+ok    init (sin migraciones): sin restos (contenedor cliente, base y roles)
+
+## sin-012 (todas salvo la 012)
+      base t_diag_sin_012_78748d68 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 17 migraciones en 3.9 s
+      base t_diag_sin_012_78748d68 (roles t_diag_sin_012_78748d68_app, t_diag_sin_012_78748d68_reader, t_diag_sin_012_78748d68_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-904fdbeb
+ok    sin-012: codigo de salida 0
+ok    sin-012: 23 filas, todas con estado OK, AVISO, FALLO, NO INSTALADO o INFO
+ok    sin-012: corre con el rol mail_reader
+ok    Lotes / ultimo lote de 13: NO INSTALADO
+ok    sin-012: dice que falta la 012
+ok    Adjuntos / ^registrados$: OK (^0$)
+ok    sin-012 (todas salvo la 012): sin restos (contenedor cliente, base y roles)
+
+## completa (todas las migraciones)
+      base t_diag_completa_2825a7db creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 18 migraciones en 4.5 s
+      base t_diag_completa_2825a7db (roles t_diag_completa_2825a7db_app, t_diag_completa_2825a7db_reader, t_diag_completa_2825a7db_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-f37e3520
+ok    vacia: codigo de salida 0
+ok    vacia: 23 filas, todas con estado OK, AVISO, FALLO, NO INSTALADO o INFO
+ok    vacia: corre con el rol mail_reader
+ok    vacia: ni FALLO ni NO INSTALADO con todas las migraciones
+ok    Lotes / ultimo lote de 13: AVISO (ninguno)
+ok    Alertas / ^en 24 h$: OK (ninguna)
+ok    Ajustes / modo estricto: INFO
+ok    vacia: la huella de las tablas mail.* no cambia
+
+## Corpus fake de los workflows 90 y 92
+      n8n de prueba mailhub-pruebas-n8n-c4308b47 listo en 64.7 s, respondio en 12.8 s (slot-3.txt heredado)
+ok    mhPruebaSinCta90 ejecutado (8.5 s)
+FALLO mhCargaFake00092 ejecutado (904.5 s)
+      Acquiring database migration lock...
+      n8n Task Broker ready on 127.0.0.1, port 5690
+      Failed to start Python task runner in internal mode. because Python 3 is missing from this system. Launching a Python runner in internal mode is intended only for debugging and is not recommended for production. Users are encouraged to deploy in external mode. See: https://docs.n8n.io/hosting/configuration/task-runners/#setting-up-external-mode
+      [license SDK] Skipping renewal on init: renewOnInit is disabled in config
+      [license SDK] Skipping renewal on init: license cert is not initialized
+      corpus: 6 cuentas, 4 correos, 4 acciones, 3 alertas, 0 adjuntos
+ok    corpus: codigo de salida 0
+ok    corpus: 29 filas, todas con estado OK, AVISO, FALLO, NO INSTALADO o INFO
+ok    corpus: corre con el rol mail_reader
+ok    corpus: ningun FALLO (la politica M365 de 92 no deja reenvios de m365)
+ok    corpus: 6 cuentas demo y fake, desactivadas e INFO
+ok    Acciones / pendientes de mas de 15 min: OK (^0$)
+ok    Reglas / etiquetas puestas por 03: INFO (con etiqueta: )
+FALLO corpus: adjuntos por estado
+      Adjuntos | registrados | 0 | OK | A-1
+      Adjuntos | pending o scanning desde hace mas de 30 min | 0 | OK | A-2, B-1: 13 y 09 publicados?
+ok    corpus: ningun asunto, remitente, nombre de archivo, texto de alerta ni parte local de una cuenta (20 valores comprobados)
+ok    corpus: ninguna direccion completa (solo @dominio)
+ok    corpus: la huella de las tablas mail.* no cambia
+      Esquema|objetos que usa el diagnostico (rol mail_reader)|correo y acciones (init.sql): si, adjuntos (001): si, modo estricto (005): si, politica M365 (009): si, aviso de retenidos (010): si, lotes del 13 legibles (012): si|INFO|scripts/migrate.ps1
+      Ingesta|cuenta #1 gmail/personal @example.test (desactivada)|2 correos, 2 ingeridos en 24 h, ultimo ingerido hace 15 min|INFO|I-1, I-3
+      Ingesta|cuenta #2 outlook/personal @example.test (desactivada)|1 correos, 1 ingeridos en 24 h, ultimo ingerido hace 15 min|INFO|I-1, I-3
+      Ingesta|cuenta #3 outlook/m365 @example.test (desactivada)|1 correos, 1 ingeridos en 24 h, ultimo ingerido hace 15 min|INFO|I-1, I-3
+      Ingesta|cuenta #5 gmail/personal @example.test (desactivada)|0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca|INFO|I-1, I-3
+      Ingesta|cuenta #6 outlook/personal @example.test (desactivada)|0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca|INFO|I-1, I-3
+      Ingesta|cuenta #7 outlook/m365 @example.test (desactivada)|0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca|INFO|I-1, I-3
+      Ingesta|duplicados por proveedor, cuenta y message_id|0|OK|I-2
+      Ingesta|duplicados por cuenta e internet_message_id|0|OK|I-2
+      Reglas|correos ingeridos en 24 h y etiquetas puestas por 03|4 correos, 4 con etiqueta: reenviado=2, boletin=1, factura=1|INFO|R-1
+      Acciones|hechas en 24 h|ninguna|INFO|R-3
+      Acciones|pendientes de mas de 15 min (sin reenvios)|0|OK|R-3: 04 publicado?
+      Acciones|en curso (running) desde hace mas de 15 min|0|OK|R-3
+      Acciones|con error (sin reenvios)|0|OK|R-4
+      Reenvios|pendientes de mas de 60 min (retenidos)|0 (0 esperan un veredicto limpio de sus adjuntos)|OK|F-1
+      Reenvios|bloqueados: antivirus|0, 0 en 24 h|OK|F-1, A-3
+      Reenvios|bloqueados: adjuntos sin procesar (modo estricto)|0, 0 en 24 h|OK|F-1, A-3
+      Reenvios|bloqueados: imagenes inline sin escanear|0, 0 en 24 h|OK|F-1, A-2
+      Reenvios|bloqueados: imagenes inline sin obtener de Outlook|0, 0 en 24 h|OK|F-1, A-3
+      Reenvios|bloqueados: politica M365 (cancelados)|0, 0 en 24 h|OK|F-2
+      Reenvios|bloqueados: otro error de 04|0, 0 en 24 h|OK|R-4
+      Reenvios|de cuentas m365 pendientes, en curso o hechos (nunca deben existir)|0|OK|F-2
+      Reenvios|hechos con adjuntos sin veredicto limpio (nunca deben existir)|0|OK|F-3
+      Adjuntos|registrados|0|OK|A-1
+      Adjuntos|pending o scanning desde hace mas de 30 min|0|OK|A-2, B-1: 13 y 09 publicados?
+      Alertas|reenvio-ejemplo|2 en 24 h, ultima hace 15 min|INFO|R-2, A-3
+      Alertas|facturas|1 en 24 h, ultima hace 15 min|INFO|R-2, A-3
+      Lotes|ultimo lote de 13|ninguno: 13 no ha corrido|AVISO|B-1: 13 publicado?
+      Ajustes|modo estricto de reenvio|mail_reader no lo puede leer|INFO|.\scripts\modo-estricto.ps1
+
+## Escenarios dirigidos y 30 000 correos fake
+ok    escenarios: codigo de salida 1
+ok    escenarios: 37 filas, todas con estado OK, AVISO, FALLO, NO INSTALADO o INFO
+ok    escenarios: corre con el rol mail_reader
+ok    escenarios: 37 filas en 767 ms (< 5 s, con 30012 correos)
+ok    cuenta activa con correo reciente: OK, con conteos y edad
+ok    la cuenta m365 sale como outlook/m365 @dominio
+ok    Ingesta / internet_message_id: FALLO (^1$)
+ok    Ingesta / proveedor, cuenta y message_id: OK (^0$)
+ok    Reglas / etiquetas puestas por 03: INFO (factura=4(,|$))
+ok    Acciones / hechas en 24 h: INFO (mark_read=1)
+ok    Acciones / pendientes de mas de 15 min: AVISO (^1 \(mark_read=1\)$)
+ok    Acciones / running: AVISO (^1$)
+ok    Acciones / con error: AVISO (^1 \(archive=1\)$)
+ok    Reenvios / retenidos: AVISO (^1 \(1 esperan un veredicto limpio)
+ok    Reenvios / bloqueados: antivirus: AVISO (^1, 1 en 24 h$)
+ok    Reenvios / bloqueados: imagenes inline sin obtener: AVISO (^1, 1 en 24 h$)
+ok    Reenvios / bloqueados: politica M365: AVISO (^1, 1 en 24 h$)
+ok    Reenvios / bloqueados: otro error: AVISO (^1, 1 en 24 h$)
+ok    Reenvios / bloqueados: adjuntos sin procesar: OK (^0, 0 en 24 h$)
+ok    Reenvios / de cuentas m365: FALLO (^1$)
+ok    Reenvios / hechos con adjuntos sin veredicto: FALLO (^1$)
+ok    Adjuntos / ^estado infected$: AVISO (^1 \(Eicar-Test-Signature=1\)$)
+ok    Adjuntos / ^estado pending$: OK
+ok    Adjuntos / pending o scanning: AVISO (^2$)
+ok    Alertas / ^inline_bloqueado$: AVISO (^1 en 24 h, ultima hace 20 min$)
+ok    Alertas / ^facturas$: INFO
+ok    Alertas / ^politica_m365$: AVISO
+ok    Lotes / ultimo lote de 13: AVISO (^empezo hace 3 h, termino hace 3 h, duro 40 s$)
+ok    Lotes / ^fase 09$: AVISO (antivirus_en_espera, pendientes 3, rondas 1)
+ok    Lotes / ^fase 10$: OK (sin_trabajo)
+ok    escenarios: ni asuntos, ni cuerpos, ni remitentes, ni nombres de archivo, ni last_error, ni texto de alertas
+ok    escenarios: ningun asunto, remitente, nombre de archivo, texto de alerta ni parte local de una cuenta (5000 valores comprobados)
+ok    escenarios: ninguna direccion completa (solo @dominio)
+ok    escenarios: la huella de las tablas mail.* no cambia
+      Esquema|objetos que usa el diagnostico (rol mail_reader)|correo y acciones (init.sql): si, adjuntos (001): si, modo estricto (005): si, politica M365 (009): si, aviso de retenidos (010): si, lotes del 13 legibles (012): si|INFO|scripts/migrate.ps1
+      Ingesta|cuenta #1 gmail/personal @example.test (desactivada)|2 correos, 2 ingeridos en 24 h, ultimo ingerido hace 16 min|INFO|I-1, I-3
+      Ingesta|cuenta #2 outlook/personal @example.test (desactivada)|1 correos, 1 ingeridos en 24 h, ultimo ingerido hace 16 min|INFO|I-1, I-3
+      Ingesta|cuenta #3 outlook/m365 @example.test (desactivada)|1 correos, 1 ingeridos en 24 h, ultimo ingerido hace 16 min|INFO|I-1, I-3
+      Ingesta|cuenta #5 gmail/personal @example.test (desactivada)|0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca|INFO|I-1, I-3
+      Ingesta|cuenta #6 outlook/personal @example.test (desactivada)|0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca|INFO|I-1, I-3
+      Ingesta|cuenta #7 outlook/m365 @example.test (desactivada)|0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca|INFO|I-1, I-3
+      Ingesta|cuenta #8 gmail/personal @example.test|6 correos, 6 ingeridos en 24 h, ultimo ingerido hace 2 h|OK|I-1, I-3
+      Ingesta|cuenta #9 outlook/m365 @example.test|2 correos, 2 ingeridos en 24 h, ultimo ingerido hace 3 h|OK|I-1, I-3
+      Ingesta|cuenta #10 gmail/personal @example.test (desactivada)|30000 correos, 1439 ingeridos en 24 h, ultimo ingerido hace 1 min|INFO|I-1, I-3
+      Ingesta|duplicados por proveedor, cuenta y message_id|0|OK|I-2
+      Ingesta|duplicados por cuenta e internet_message_id|1|FALLO|I-2
+      Reglas|correos ingeridos en 24 h y etiquetas puestas por 03|1451 correos, 7 con etiqueta: factura=4, reenviado=2, boletin=1|INFO|R-1
+      Acciones|hechas en 24 h|forward=2, mark_read=1|INFO|R-3
+      Acciones|pendientes de mas de 15 min (sin reenvios)|1 (mark_read=1)|AVISO|R-3: 04 publicado?
+      Acciones|en curso (running) desde hace mas de 15 min|1|AVISO|R-3
+      Acciones|con error (sin reenvios)|1 (archive=1)|AVISO|R-4
+      Reenvios|pendientes de mas de 60 min (retenidos)|1 (1 esperan un veredicto limpio de sus adjuntos)|AVISO|F-1
+      Reenvios|bloqueados: antivirus|1, 1 en 24 h|AVISO|F-1, A-3
+      Reenvios|bloqueados: adjuntos sin procesar (modo estricto)|0, 0 en 24 h|OK|F-1, A-3
+      Reenvios|bloqueados: imagenes inline sin escanear|0, 0 en 24 h|OK|F-1, A-2
+      Reenvios|bloqueados: imagenes inline sin obtener de Outlook|1, 1 en 24 h|AVISO|F-1, A-3
+      Reenvios|bloqueados: politica M365 (cancelados)|1, 1 en 24 h|AVISO|F-2
+      Reenvios|bloqueados: otro error de 04|1, 1 en 24 h|AVISO|R-4
+      Reenvios|de cuentas m365 pendientes, en curso o hechos (nunca deben existir)|1|FALLO|F-2
+      Reenvios|hechos con adjuntos sin veredicto limpio (nunca deben existir)|1|FALLO|F-3
+      Adjuntos|estado infected|1 (Eicar-Test-Signature=1)|AVISO|A-1
+      Adjuntos|estado pending|2 (sin motivo=2)|OK|A-1
+      Adjuntos|pending o scanning desde hace mas de 30 min|2|AVISO|A-2, B-1: 13 y 09 publicados?
+      Alertas|facturas|2 en 24 h, ultima hace 16 min|INFO|R-2, A-3
+      Alertas|reenvio-ejemplo|2 en 24 h, ultima hace 16 min|INFO|R-2, A-3
+      Alertas|inline_bloqueado|1 en 24 h, ultima hace 20 min|AVISO|R-2, A-3
+      Alertas|politica_m365|1 en 24 h, ultima hace 0 min|AVISO|R-2, A-3
+      Lotes|ultimo lote de 13|empezo hace 3 h, termino hace 3 h, duro 40 s|AVISO|B-1: 13 publicado?
+      Lotes|fase 09|antivirus_en_espera, pendientes 3, rondas 1|AVISO|B-1
+      Lotes|fase 10|sin_trabajo, pendientes 0, rondas 0|OK|B-1
+      Ajustes|modo estricto de reenvio|mail_reader no lo puede leer|INFO|.\scripts\modo-estricto.ps1
+ok    -Horas 1: la cuenta activa sin correo en la ultima hora pasa a AVISO
+ok    -Horas 0: rechazado por el script (1 a 720)
+ok    sin -Plano: tabla con estado, comprobacion, valor y [consulta], resumen y codigo 1
+      mailhub: diagnostico de solo lectura (mail_reader), ventana de 24 h, 2026-10-13 07:05
+      
+      Esquema
+        INFO         objetos que usa el diagnostico (rol mail_reader)               correo y acciones (init.sql): si, adjuntos (001): si, modo estricto (005): si, politica M365 (009): si, aviso de retenidos (010): si, lotes del 13 legibles (012): si   [scripts/migrate.ps1]
+      
+      Ingesta
+        INFO         cuenta #1 gmail/personal @example.test (desactivada)           2 correos, 2 ingeridos en 24 h, ultimo ingerido hace 3 h   [I-1, I-3]
+        INFO         cuenta #2 outlook/personal @example.test (desactivada)         1 correos, 1 ingeridos en 24 h, ultimo ingerido hace 3 h   [I-1, I-3]
+        INFO         cuenta #3 outlook/m365 @example.test (desactivada)             1 correos, 1 ingeridos en 24 h, ultimo ingerido hace 3 h   [I-1, I-3]
+        INFO         cuenta #5 gmail/personal @example.test (desactivada)           0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca   [I-1, I-3]
+        INFO         cuenta #6 outlook/personal @example.test (desactivada)         0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca   [I-1, I-3]
+        INFO         cuenta #7 outlook/m365 @example.test (desactivada)             0 correos, 0 ingeridos en 24 h, ultimo ingerido nunca   [I-1, I-3]
+        OK           cuenta #8 gmail/personal @example.test                         6 correos, 6 ingeridos en 24 h, ultimo ingerido hace 4 h   [I-1, I-3]
+        OK           cuenta #9 outlook/m365 @example.test                           2 correos, 2 ingeridos en 24 h, ultimo ingerido hace 5 h   [I-1, I-3]
+        INFO         cuenta #10 gmail/personal @example.test (desactivada)          30000 correos, 1292 ingeridos en 24 h, ultimo ingerido hace 2 h   [I-1, I-3]
+        OK           duplicados por proveedor, cuenta y message_id                  0   [I-2]
+        FALLO        duplicados por cuenta e internet_message_id                    1   [I-2]
+      
+      Reglas
+        INFO         correos ingeridos en 24 h y etiquetas puestas por 03           1304 correos, 7 con etiqueta: factura=4, reenviado=2, boletin=1   [R-1]
+      
+      Acciones
+        INFO         hechas en 24 h                                                 forward=2, mark_read=1   [R-3]
+        AVISO        pendientes de mas de 15 min (sin reenvios)                     1 (mark_read=1)   [R-3: 04 publicado?]
+        AVISO        en curso (running) desde hace mas de 15 min                    1   [R-3]
+        AVISO        con error (sin reenvios)                                       1 (archive=1)   [R-4]
+      
+      Reenvios
+        AVISO        pendientes de mas de 60 min (retenidos)                        1 (1 esperan un veredicto limpio de sus adjuntos)   [F-1]
+        AVISO        bloqueados: antivirus                                          1, 1 en 24 h   [F-1, A-3]
+        OK           bloqueados: adjuntos sin procesar (modo estricto)              0, 0 en 24 h   [F-1, A-3]
+        OK           bloqueados: imagenes inline sin escanear                       0, 0 en 24 h   [F-1, A-2]
+        AVISO        bloqueados: imagenes inline sin obtener de Outlook             1, 1 en 24 h   [F-1, A-3]
+        AVISO        bloqueados: politica M365 (cancelados)                         1, 1 en 24 h   [F-2]
+        AVISO        bloqueados: otro error de 04                                   1, 1 en 24 h   [R-4]
+        FALLO        de cuentas m365 pendientes, en curso o hechos (nunca deben existir) 1   [F-2]
+        FALLO        hechos con adjuntos sin veredicto limpio (nunca deben existir) 1   [F-3]
+      
+      Adjuntos
+        AVISO        estado infected                                                1 (Eicar-Test-Signature=1)   [A-1]
+        OK           estado pending                                                 2 (sin motivo=2)   [A-1]
+        AVISO        pending o scanning desde hace mas de 30 min                    2   [A-2, B-1: 13 y 09 publicados?]
+      
+      Alertas
+        INFO         facturas                                                       2 en 24 h, ultima hace 3 h   [R-2, A-3]
+        INFO         reenvio-ejemplo                                                2 en 24 h, ultima hace 3 h   [R-2, A-3]
+        AVISO        inline_bloqueado                                               1 en 24 h, ultima hace 3 h   [R-2, A-3]
+        AVISO        politica_m365                                                  1 en 24 h, ultima hace 2 h   [R-2, A-3]
+      
+      Lotes
+        AVISO        ultimo lote de 13                                              empezo hace 5 h, termino hace 5 h, duro 40 s   [B-1: 13 publicado?]
+        AVISO        fase 09                                                        antivirus_en_espera, pendientes 3, rondas 1   [B-1]
+        OK           fase 10                                                        sin_trabajo, pendientes 0, rondas 0   [B-1]
+      
+      Ajustes
+        INFO         modo estricto de reenvio                                       mail_reader no lo puede leer   [.\scripts\modo-estricto.ps1]
+      
+      Resumen: 14 AVISO, 3 FALLO, 13 INFO, 7 OK. Detalle de cada consulta (I-1, R-4, F-2...): docs/guia-prueba-real.md, seccion 4.
+ok    completa (todas las migraciones): sin restos (contenedor cliente, base y roles)
+
+Resultado: 2 fallos

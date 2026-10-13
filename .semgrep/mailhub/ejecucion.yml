@@ -1,0 +1,126 @@
+# Reglas propias de mailhub: ejecución de código o de comandos construidos con datos externos.
+# Datos externos: los items de n8n ($json, $input, $('Nodo'), items), que traen el correo y los adjuntos; los
+# argumentos de línea de comandos; la entrada estándar; y las respuestas HTTP. Compilar o ejecutar código del
+# propio repo (por ejemplo, validate-workflows.js o las pruebas que cargan el jsCode de un nodo) no es dato externo.
+rules:
+  - id: mailhub.eval-datos-externos
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      eval, new Function, vm o setTimeout/setInterval con texto reciben datos externos (correo, item de n8n, argumento
+      o respuesta HTTP): ejecutan código que puede escribir un tercero. Usa JSON.parse o una tabla de funciones
+      permitidas.
+    metadata:
+      category: security
+      cwe: ["CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"]
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+    mode: taint
+    pattern-sources:
+      - pattern: $json
+      - pattern: $input
+      - pattern: $items(...)
+      - pattern: $(...)
+      - pattern: items
+      - pattern: process.argv
+      - pattern: process.stdin
+      - pattern: await fetch(...)
+    pattern-sanitizers:
+      - pattern: JSON.stringify(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($X)
+              - pattern: new Function(..., $X)
+              - pattern: Function(..., $X)
+              - pattern: $VM.runInNewContext($X, ...)
+              - pattern: $VM.runInThisContext($X, ...)
+              - pattern: $VM.runInContext($X, ...)
+              - pattern: new $VM.Script($X, ...)
+              - pattern: setTimeout($X, ...)
+              - pattern: setInterval($X, ...)
+          - focus-metavariable: $X
+
+  - id: mailhub.child-process-datos-externos
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Un comando del sistema se construye con datos externos (item de n8n, respuesta HTTP, argumento de línea de
+      comandos o entrada estándar). Con exec/execSync o shell: true es inyección de comandos. Usa execFile/spawn sin
+      shell, con el ejecutable fijo y los argumentos en un array, y valida el valor contra una lista permitida.
+    metadata:
+      category: security
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    mode: taint
+    pattern-sources:
+      - pattern: $json
+      - pattern: $input
+      - pattern: $items(...)
+      - pattern: $(...)
+      - pattern: items
+      - pattern: process.argv
+      - pattern: process.stdin
+      - pattern: await fetch(...)
+    pattern-sanitizers:
+      - pattern: Number(...)
+      - pattern: parseInt(...)
+      - pattern: JSON.stringify(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $CP.exec($CMD, ...)
+                      - pattern: $CP.execSync($CMD, ...)
+                  - pattern-either:
+                      - pattern-inside: |
+                          $CP = require('child_process');
+                          ...
+                      - pattern-inside: |
+                          $CP = require('node:child_process');
+                          ...
+              - patterns:
+                  - pattern: exec($CMD, ...)
+                  - pattern-either:
+                      - pattern-inside: |
+                          {..., exec, ...} = require('child_process');
+                          ...
+                      - pattern-inside: |
+                          {..., exec, ...} = require('node:child_process');
+                          ...
+              - patterns:
+                  - pattern: execSync($CMD, ...)
+                  - pattern-either:
+                      - pattern-inside: |
+                          {..., execSync, ...} = require('child_process');
+                          ...
+                      - pattern-inside: |
+                          {..., execSync, ...} = require('node:child_process');
+                          ...
+              - pattern: require('child_process').exec($CMD, ...)
+              - pattern: require('child_process').execSync($CMD, ...)
+          - focus-metavariable: $CMD
+      - patterns:
+          - pattern-either:
+              - pattern: '$CP.spawn($CMD, $ARGS, {..., shell: true, ...})'
+              - pattern: '$CP.spawnSync($CMD, $ARGS, {..., shell: true, ...})'
+              - pattern: 'spawn($CMD, $ARGS, {..., shell: true, ...})'
+              - pattern: 'spawnSync($CMD, $ARGS, {..., shell: true, ...})'
+              - pattern: '$CP.execFileSync($CMD, $ARGS, {..., shell: true, ...})'
+              - pattern: 'execFileSync($CMD, $ARGS, {..., shell: true, ...})'
+          - focus-metavariable: $ARGS
+      - patterns:
+          - pattern-either:
+              - pattern: $CP.spawn($CMD, ...)
+              - pattern: $CP.spawnSync($CMD, ...)
+              - pattern: $CP.execFile($CMD, ...)
+              - pattern: $CP.execFileSync($CMD, ...)
+              - pattern: spawn($CMD, ...)
+              - pattern: spawnSync($CMD, ...)
+              - pattern: execFile($CMD, ...)
+              - pattern: execFileSync($CMD, ...)
+          - focus-metavariable: $CMD

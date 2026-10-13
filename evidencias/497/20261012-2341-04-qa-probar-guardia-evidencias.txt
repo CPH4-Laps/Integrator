@@ -1,0 +1,28 @@
+# Evidencia issue #497 paso 04
+# Comando: node tests/qa/probar-guardia-evidencias.js en 8788274
+# Fecha: 2026-10-12 23:41:18 -05:00
+# Rama: qa/497-evidencias  Commit: 8788274
+# Secretos y correos fuera de example.* enmascarados.
+
+ok   texto con acentos y bordes de tabla: la guardia no lo señala
+ok   lista de vocales acentuadas en un translate() y mayúsculas acentuadas (#497): la guardia no lo señala
+ok   mojibake cp850 (\u251C\u2502): la guardia lo señala
+ok   mojibake cp850 de un guion largo (\u00D4\u00C7\u00F6): la guardia lo señala
+ok   mojibake cp850 de una flecha (\u00D4\u00E5\u00C6): la guardia lo señala
+ok   bordes de tabla rotos (\u00D4\u00F6\u00C7): la guardia lo señala
+ok   BOM en medio del texto leído como cp850 (\u00B4\u2557\u2510): la guardia lo señala
+ok   mojibake cp850 de un emoji: la guardia lo señala
+ok   mojibake cp1252 (\u00C3\u00B3): la guardia lo señala
+ok   mojibake cp1252 de un guion largo (\u00E2\u20AC\u201D): la guardia lo señala
+ok   UTF-8 con BOM: la guardia lo señala
+ok   UTF-16 LE con BOM: la guardia lo señala
+ok   latin1 (UTF-8 inválido): la guardia lo señala
+ok   mojibake intencionado de probar-backup: la guardia no lo señala
+ok   mojibake en otra línea del mismo archivo: la guardia lo señala
+ok   por línea de comandos sale con 1 y señala 12 archivos .txt (ni el .log ni los correctos)
+ok   la salida de la guardia con esos errores se puede guardar como evidencia .txt (cita el mojibake con escapes)
+ok   docs/spikes/90-grafo-entidades-poc.sql (translate con acentos): la guardia no lo señala
+ok   evidencias del repo: ok    536 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok   la salida de esta prueba se puede guardar como evidencia .txt
+
+todas las comprobaciones pasan

@@ -1,0 +1,23 @@
+# Evidencia issue #239 paso 18
+# Comando: regresion90.js: 90 Prueba sin cuentas en mailhub-pruebas (develop e7fc14d + PR 5db1ab5)
+# Fecha: 2026-10-13 07:09:01 -05:00
+# Rama: qa/222-r4-evidencias  Commit: ce627f1
+# Secretos y correos fuera de example.* enmascarados.
+
+[12:06:58] base t_qa_252_90_6d66531b creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 19 migraciones en 5.9 s
+[12:06:59] esperando turno de n8n (desarrollador-ia-2 probar-12, desarrollador-5, desarrollador-ia-2 probar-12)
+[12:07:30] esperando turno de n8n (desarrollador-2, desarrollador-4, desarrollador-ia-2 probar-12)
+[12:08:39] n8n de prueba mailhub-pruebas-n8n-d292894a listo en 58.3 s, respondio en 14.5 s (slot-3.txt)
+ok     90 Prueba sin cuentas termina sin error en 7.4 s 
+correos demo: 4
+etiquetas por cuenta: [{"account":"demo.gmail@example.test","n":2,"tags":["factura","reenviado"]},{"account":"demo.m365@example.test","n":1,"tags":["reenviado"]},{"account":"demo.outlook@example.test","n":1,"tags":["boletin"]}]
+acciones: [{"account":"demo.gmail@example.test","action":"add_labels","status":"pending","n":1},{"account":"demo.gmail@example.test","action":"forward","status":"pending","n":1},{"account":"demo.outlook@example.test","action":"archive","status":"pending","n":1},{"account":"demo.outlook@example.test","action":"mark_read","status":"pending","n":1}]
+cuentas demo activas: 0
+ok     inserta 4 correos demo
+ok     las reglas etiquetan correos demo
+ok     deja las cuentas demo desactivadas
+ok     sin reenvíos sobre cuentas m365
+[12:08:48] n8n de prueba parado: true
+[12:08:48] base borrada: true
+
+Resultado: ok

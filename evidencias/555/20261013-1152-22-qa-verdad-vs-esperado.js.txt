@@ -1,0 +1,10 @@
+const ev=require(process.cwd()+'/scripts/fake-mail/evaluacion');const {conjunto}=ev.construir();const m=require(process.cwd()+'/tests/fixtures/eval-ocr/manifiesto.json');
+let malos=0;
+for(const id of ['EV04','EV05','EV08','EV24','EV35','EV36']){const c=conjunto.casos.find(x=>x.id===id);
+ const els=m.elementos.filter(e=>e.origen===id);
+ for(const e of els){const v=e.verdad;
+  const fm=(c.esperado.montos||[]).filter(x=>x.origen_tipo==='adjunto').map(x=>Math.round(Number(x.valor_decimal)*100)).filter(x=>!v.montos.includes(x));
+  const ff=(c.esperado.fechas||[]).filter(x=>x.origen_tipo==='adjunto').map(x=>x.fecha).filter(f=>{const [y,mo,d]=f.split('-');return !v.fechas.includes(f)&&!v.fechas.includes(`${d}/${mo}/${y}`)});
+  if(fm.length||ff.length){malos++;console.log('FALTA',e.id,fm,ff)}}
+ console.log(id,'variantes:',els.map(e=>e.variante).join(','),'| montos esperado en verdad: ok');}
+console.log(malos===0?'RESULTADO ok: los montos y fechas de esperado (#74) estan en la verdad de las 54 variantes':'RESULTADO falla');

@@ -1,0 +1,25 @@
+# QA del PR #553 (#541), head 99e3fd1 sobre develop b632859. Entorno compartido mailhub-pruebas con turno (scripts/turno-prueba.ps1),
+# en serie, sin Ollama, solo datos fake example.test. Stack real mailhub sin tocar.
+# Negativa: prepararBase falla antes de crear ninguna base (QA553_CASO=sinbase). Con el PR (99e3fd1) la linea de restos da FALLO;
+# con la version de develop b632859 daba "ok ... 0 bases ()" en vacio. Es el retoque retirados.length > 0.
+
+## neg-sinbase-pr.txt
+turno: slot-2.txt tras 0.0 s
+ 
+FALLO fallo simulado por QA antes de crear la base
+FALLO sin restos de la prueba: 0 bases () con su contenedor, volúmenes, bases y roles retirados
+      quedan:
+
+Resultado: 2 fallos
+turno: slot-2.txt liberado (0.1 s)
+exit=1
+
+## neg-sinbase-develop.txt
+turno: slot-1.txt tras 0.1 s
+ 
+FALLO fallo simulado por QA antes de crear la base
+ok    sin restos de la prueba: 0 bases () con su contenedor, volúmenes, bases y roles retirados
+
+Resultado: 1 fallos
+turno: slot-1.txt liberado (0.2 s)
+exit=1

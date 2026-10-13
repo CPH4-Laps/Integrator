@@ -1,23 +1,22 @@
 #!/usr/bin/env node
-// Prueba sql/migrations/002-extracciones.sql (HU #73) en un Postgres efímero (docker run --rm, sin red) con
-// sql/init.sql y datos fake example.test: mail.extractions, mail.v_montos, mail.apply_ai_result y sus permisos.
+// Prueba sql/migrations/002-extracciones.sql (HU #73) sobre una base con sql/init.sql y datos fake example.test:
+// mail.extractions, mail.v_montos, mail.apply_ai_result y sus permisos. Por defecto, base propia en el Postgres
+// compartido de mailhub-pruebas (#396); con --efimero, un Postgres propio en tmpfs (tests/sql/base-prueba.js).
 // No toca el stack de docker compose ni sus volúmenes y no llama a ningún modelo.
-// Uso (Windows, Docker Desktop): node tests/sql/probar-extracciones.js
+// Uso (Windows, Docker Desktop): node tests/sql/probar-extracciones.js [--efimero]
 'use strict';
 
 const { spawnSync } = require('child_process');
-const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const P = require('./base-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
-const NOMBRE = `mailhub-prueba-ext-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-ext-'));
+let pg = null;
 let fallos = 0;
 
-const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const sha = (c) => c.repeat(64);
 
 function ok(condicion, texto, detalle) {
@@ -25,13 +24,7 @@ function ok(condicion, texto, detalle) {
   console.log(`${condicion ? 'ok   ' : 'FALLO'} ${texto}${!condicion && detalle ? `\n      ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
 }
 
-const docker = (args, opciones = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opciones });
-
-function psql(sql, rol) {
-  const r = docker(['exec', '-i', NOMBRE, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n', '-At', '-f', '-'],
-    { input: (rol ? `SET ROLE ${rol};\n` : '') + sql });
-  return { status: r.status, out: (r.stdout || '').trim(), err: (r.stderr || '').trim() };
-}
+const psql = (sql, rol) => pg.psql(sql, rol);
 
 function valor(sql, rol) {
   const r = psql(sql, rol);
@@ -46,38 +39,12 @@ function esperaError(texto, sql, rol, patron) {
 
 function migrate(...args) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(RAIZ, 'scripts', 'migrate.ps1'), '-Container', NOMBRE, '-NoBackup', ...args], { encoding: 'utf8' });
+    path.join(RAIZ, 'scripts', 'migrate.ps1'), '-Container', pg.contenedor, '-NoBackup', ...args], { encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
 
-// docker rm -f sin -v deja el volumen anónimo de /var/lib/postgresql/data (#307, como #284): se anotan los volúmenes
-// del contenedor, se borra con -v y se quita lo que quede (si el autoborrado de --rm gana la carrera).
-function retirar(nombre) {
-  const montajes = (docker(['inspect', '-f', '{{range .Mounts}}{{.Type}}={{.Name}} {{end}}', nombre]).stdout || '').trim().split(/\s+/);
-  const vols = montajes.filter((m) => m.startsWith('volume=')).map((m) => m.slice('volume='.length)).filter(Boolean);
-  docker(['rm', '-f', '-v', nombre]);
-  for (const v of vols) if (docker(['volume', 'inspect', v]).status === 0) docker(['volume', 'rm', '-f', v]);
-  return { vols, quedan: [...(docker(['ps', '-aq', '--filter', `name=^${nombre}$`]).stdout || '').trim().split(/\s+/).filter(Boolean),
-    ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0)] };
-}
-
-function arrancar() {
-  const r = docker(['run', '-d', '--rm', '--name', NOMBRE, '--network', 'none',
-    '-e', 'POSTGRES_USER=n8n', '-e', 'POSTGRES_PASSWORD=prueba-no-secreta', '-e', 'POSTGRES_DB=n8n',
-    '-e', 'MAIL_APP_PASSWORD=prueba-no-secreta-app', '-e', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
-    '-v', `${path.join(RAIZ, 'sql', 'init.sql')}:/docker-entrypoint-initdb.d/10-init.sql:ro`, IMAGEN]);
-  if (r.status !== 0) throw new Error(`docker run falló: ${r.stderr}`);
-  const limite = Date.now() + 90000;
-  while (Date.now() < limite) {
-    const logs = docker(['logs', NOMBRE]);
-    if (/PostgreSQL init process complete/.test(`${logs.stdout}${logs.stderr}`) && psql('SELECT 1;').out === '1') return;
-    dormir(1000);
-  }
-  throw new Error('Postgres efímero no arrancó en 90 s');
-}
-
 const correo = (mid, cuenta, asunto, extra = {}) => `SELECT mail.upsert_email('${JSON.stringify({
-  provider: cuenta.includes('gmail') ? 'gmail' : 'outlook', account: cuenta, message_id: mid, subject: asunto,
+  provider: cuenta.includes('gmail') ? 'gmail' : 'outlook', account: cuenta, account_kind: 'personal', message_id: mid, subject: asunto,
   from_addr: 'facturacion@proveedor.example.test', received_at: '2026-10-01T10:00:00Z', ...extra })}');`;
 const SEMILLA = [
   correo('ext-a', 'fake.gmail@example.test', 'Factura FAC-001'),
@@ -109,16 +76,19 @@ function extraccion(mid, { estado = 'valid', montos = [], version = 'ext-v2', ha
 }
 const aplicar = (p) => `SELECT mail.apply_ai_result(${lit(p)});`;
 
-function main() {
-  console.log(`Postgres efímero ${IMAGEN} (${NOMBRE}, --network none) con sql/init.sql y correos fake`);
-  arrancar();
+async function main() {
+  pg = await P.prepararBase('extracciones');
+  console.log(`${pg.descripcion}, con sql/init.sql y correos fake`);
   valor(SEMILLA, 'mail_app');
 
   console.log('\n## Criterio 1: la migración se aplica con scripts/migrate.ps1');
   const sin002 = path.join(TMP, 'sin-002');
   fs.mkdirSync(sin002);
-  for (const f of fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((x) => x.endsWith('.sql') && !x.startsWith('002-'))) {
-    fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', f), path.join(sin002, f));
+  // Las migraciones que usan mail.extractions (013 en adelante) no pueden existir sin la 002: quedan pendientes con ella.
+  const dependientes = [];
+  for (const f of fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((x) => x.endsWith('.sql') && !x.startsWith('002-')).sort()) {
+    if (/mail\.extractions\b/.test(fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', f), 'utf8'))) dependientes.push(f.slice(0, -4));
+    else fs.copyFileSync(path.join(RAIZ, 'sql', 'migrations', f), path.join(sin002, f));
   }
   let r = migrate('-MigrationsDir', sin002);
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out) && /Aplicada 004-antivirus-reenvios/.test(r.out),
@@ -127,8 +97,9 @@ function main() {
   ok(r.status === 0 && /pendiente\s+002-extracciones/.test(r.out) && /aplicada\s+004-antivirus-reenvios/.test(r.out),
     '-List muestra 002-extracciones pendiente aunque 004 ya esté aplicada', r.out);
   r = migrate();
-  ok(r.status === 0 && /Migraciones pendientes: 002-extracciones\r?\n/.test(r.out) && /Aplicada 002-extracciones/.test(r.out),
-    'aplica solo 002-extracciones', r.out);
+  const pendientes = ['002-extracciones', ...dependientes].join(', ');
+  ok(r.status === 0 && new RegExp(`Migraciones pendientes: ${pendientes}\\r?\\n`).test(r.out) && /Aplicada 002-extracciones/.test(r.out),
+    `aplica 002-extracciones y las que dependen de ella (${pendientes})`, r.out);
   r = migrate();
   ok(r.status === 0 && r.out.includes(`ninguna pendiente (${MIGRACIONES.length} aplicadas)`), 'segunda ejecución: no reaplica nada', r.out);
   ok(valor(`SELECT concat_ws(', ', to_regclass('mail.extractions'), to_regclass('mail.v_montos'), to_regprocedure('mail.apply_ai_result(jsonb)'));`)
@@ -238,16 +209,19 @@ function main() {
   ok(valor(`SELECT subject FROM mail.search_emails('{"q":"dudosa"}');`, 'mail_reader') === 'Factura dudosa', 'search_emails (mail_reader) sigue funcionando');
 }
 
-try {
-  main();
-} catch (error) {
-  fallos++;
-  console.log(`FALLO ${error.message}`);
-} finally {
-  const r = retirar(NOMBRE);
-  ok(r.quedan.length === 0 && r.vols.length === 1,
-    `sin contenedor ni volúmenes de la prueba (${r.vols.length} volumen anónimo borrado)`, `quedan: ${r.quedan.join(', ')}; volúmenes: ${r.vols.join(', ')}`);
-  fs.rmSync(TMP, { recursive: true, force: true });
-  console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
-  process.exitCode = fallos ? 1 : 0;
-}
+(async () => {
+  try {
+    await main();
+  } catch (error) {
+    fallos++;
+    console.log(`FALLO ${error.message}`);
+  } finally {
+    if (pg) {
+      const r = await pg.retirar();
+      ok(r.quedan.length === 0, 'sin restos de la prueba (contenedor, volúmenes, base o red)', `quedan: ${r.quedan.join(', ')}`);
+    }
+    fs.rmSync(TMP, { recursive: true, force: true });
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();

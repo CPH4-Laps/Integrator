@@ -10,7 +10,8 @@
       despublica: si ya estaba publicado, sigue publicado (y con Tika caido 10 no reserva nada).
   Si tika existe pero aun esta arrancando, reintenta hasta -EsperaSeg segundos. Si el nombre no resuelve (perfil
   tika sin levantar), no espera.
-  bootstrap.ps1 lo llama tras publicar el resto, antes de publicar-orquestador.ps1 y de reiniciar n8n.
+  Lo llama publicar-workflows.ps1 (desde bootstrap.ps1 e importar-workflow.ps1) tras publicar el resto, antes de
+  publicar-orquestador.ps1 y de reiniciar n8n.
 
 .PARAMETER EsperaSeg
   Segundos maximos esperando a que tika responda (0 a 300; por defecto 60).

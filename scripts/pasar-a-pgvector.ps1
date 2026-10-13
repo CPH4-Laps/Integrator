@@ -20,7 +20,7 @@
 
   -VueltaAtras usa docker/postgres/vuelta-atras.yml (postgres:17-alpine) y solo sigue si ninguna base tiene la
   extension vector: con la migracion 003 aplicada, la imagen sin pgvector no puede leer sus tablas. En ese caso,
-  restaura antes la copia previa a la 003 con scripts\restore.ps1 o borra la extension (ver README).
+  restaura antes la copia previa a la 003 con scripts\restore.ps1 o deshaz la 003 (docs/postgres-pgvector.md).
   La vuelta atras dura mientras se use ese archivo: un "docker compose up -d" normal vuelve a la imagen con
   pgvector. Para mantenerla, en .env: COMPOSE_FILE=docker-compose.yml;docker/postgres/vuelta-atras.yml
 
@@ -153,8 +153,9 @@ try {
         $withVector = @(Invoke-InPostgres con-vector | Where-Object { "$_".Trim() })
         if ($withVector.Count) {
             throw ("Bases con la extension vector: $($withVector -join ', '). postgres:17-alpine no puede leerlas. " +
-                'Restaura antes la copia previa a la migracion 003 (scripts\restore.ps1) o borra la extension ' +
-                '(DROP EXTENSION vector CASCADE borra mail.chunks; los embeddings se regeneran). Ver README.')
+                'Restaura antes la copia previa a la migracion 003 (scripts\restore.ps1) o deshaz la 003 con ' +
+                'sql\deshacer\003-trozos-pgvector.sql (borra mail.chunks; los embeddings se regeneran). ' +
+                'Ver docs\postgres-pgvector.md.')
         }
     }
     if (-not ($Force -or $PSCmdlet.ShouldProcess("postgres ($current)", "Copia previa y cambio a $target"))) {

@@ -1,0 +1,43 @@
+# Evidencia issue #238 paso 02
+# Comando: mail.digests: summary de la fila nueva (mail_reader)
+# Fecha: 2026-10-13 04:16:30 -05:00
+# Rama: qa/222-r4-evidencias  Commit: 840cb8e
+# Secretos y correos fuera de example.* enmascarados.
+
+**1. Urgente o requiere respuesta**
+
+*fake.gmail@example.test*
+*   **Banco Fake**: Notifica una compra no reconocida de 310.000 COP y solicita acción inmediata para bloquear la tarjeta si no es suya. (alertas@banco.example.test – «Compra no reconocida por 310.000,00 COP»)
+
+*fake.outlook@example.test*
+*   **Remitente:** Laura Fake (jefa@empresa.example.test) (jefa@empresa.example.test – «Necesito tu respuesta hoy: presupuesto»)
+    *   Requiere confirmación del presupuesto antes de las 17:00 hoy.
+
+**2. Facturas, pagos y bancos**
+
+*fake.gmail@example.test*
+*   **Proveedor Fake SAS**: Envía la factura FAC-221 por 450.000 COP con vencimiento el 20/10/2026. (facturacion@proveedor.example.test – «Factura FAC-221 vence el 20/10/2026»)
+
+*fake.m365@example.test*
+*   **Remitente:** Energía Fake ESP (servicios@energia.example.test) (servicios@energia.example.test – «Factura de energía de septiembre»)
+    *   Se recibió una factura de energía de septiembre con un valor a pagar de 245.300,00 COP, venciente el 25/10/2026.
+
+**3. Informativo**
+
+*fake.gmail@example.test*
+*   **Clínica Fake**: Recuerda su cita programada para el 16/10/2026 a las 08:00. (citas@clinica.example.test – «Recordatorio de cita 16/10/2026 08:00»)
+*   **Noticias Fake**: Envía el boletín semanal de tecnología con novedades recientes. (boletin@noticias.example.test – «Boletín semanal de tecnología»)
+
+*fake.m365@example.test*
+*   **Remitente:** Recursos Humanos Fake (nomina@empresa.example.test) (nomina@empresa.example.test – «Desprendible de nómina de septiembre»)
+    *   Se notificó la disponibilidad del desprendible de nómina de septiembre en el portal interno.
+
+*fake.outlook@example.test*
+*   **Remitente:** Equipo Proyecto Fake (equipo@proyecto.example.test) (equipo@proyecto.example.test – «Acta de la reunión del lunes»)
+    *   Envío del acta de la reunión del lunes con los acuerdos.
+
+**4. Publicidad y boletines**
+
+*fake.outlook@example.test*
+*   **Remitentes principales:** Tienda Fake (ofertas@tienda.example.test) (ofertas@tienda.example.test – «40 % de descuento solo hoy»)
+    *   Número de correos: 1

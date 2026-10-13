@@ -1,0 +1,155 @@
+// QA de #91 (PR #437): migración 013 en una base propia del Postgres compartido mailhub-pruebas, datos fake example.test.
+// Uso: node qa-91.js <worktree con develop + el PR>
+'use strict';
+const path = require('path');
+const E = require(path.join(process.argv[2], 'tests', 'lib', 'entorno-compartido.js'));
+
+let fallos = 0, total = 0;
+const ok = (c, t, d) => { total++; if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d !== undefined ? `\n      ${String(d).slice(0, 400)}` : ''}`); };
+const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
+const txt = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+async function main() {
+  await E.asegurarEntorno({ servicios: ['postgres'] });
+  const db = await E.crearBase('qa-91', { migraciones: 'todas' });
+  console.log(`base ${db.base} con ${db.migraciones.length} migraciones: ${db.migraciones.join(', ')}`);
+  const v = (s, rol) => db.valor(s, rol);
+  const err = async (s, rol) => { const r = await db.sql(s, rol); return r.ok ? null : r.err; };
+  const correo = (mid, desde, asunto = mid) => `SELECT mail.upsert_email(${lit({ provider: 'outlook', account: 'qa.entidades@example.test',
+    message_id: mid, subject: asunto, from_addr: desde, received_at: '2026-10-05T08:00:00Z' })});`;
+  const id = (mid) => `(SELECT id FROM mail.emails WHERE message_id = ${txt(mid)})`;
+  let n = 0;
+  const ext = (mid, { estado = 'valid', org = [], per = [], refs = [], montos = [], creada, data } = {}) => v(`INSERT INTO mail.extractions
+      (email_id, categoria, prioridad, requiere_accion, resumen, data, model, prompt_version, input_sha256, confidence, validation_status${creada ? ', created_at' : ''})
+    SELECT ${id(mid)}, 'factura', 'media', false, 'QA fake', ${lit(data || { montos, entidades: { organizaciones: org, personas: per, referencias: refs } })},
+      'qwen3.5:4b', 'ext-v2', '${(++n).toString(16).padStart(64, '0')}', 0.8, '${estado}'${creada ? `, '${creada}'` : ''} RETURNING id;`, 'mail_app');
+  const derivar = async (l = 200) => JSON.parse(await v(`SELECT mail.derive_entities(${l});`, 'mail_app'));
+  const menc = (mid) => v(`SELECT coalesce(string_agg(en.tipo || '=' || en.clave || '/' || m.origen, ' | ' ORDER BY en.tipo, en.clave), '-')
+      FROM mail.entity_mentions m JOIN mail.entities en ON en.id = m.entity_id WHERE m.email_id = ${id(mid)};`, 'mail_reader');
+  const cuenta = (where) => v(`SELECT count(*) FROM mail.entities WHERE ${where};`, 'mail_reader');
+
+  try {
+    console.log('\n## Migración, objetos y extensiones');
+    ok(db.migraciones.includes('013-grafo-entidades.sql'), '013 aplicada por crearBase junto con las de develop (001-012)');
+    ok(await v("SELECT string_agg(extname, ',' ORDER BY extname) FROM pg_extension;") === 'pg_trgm,plpgsql', 'sin extensiones nuevas (pg_trgm de init.sql y plpgsql)');
+    ok(await v("SELECT count(*) FROM pg_matviews WHERE schemaname = 'mail' AND matviewname IN ('entity_edges', 'entity_degree');") === '2', 'existen las vistas materializadas entity_edges y entity_degree');
+    ok(/REFRESH MATERIALIZED VIEW CONCURRENTLY mail\.entity_edges/.test(await v("SELECT prosrc FROM pg_proc WHERE proname = 'derive_entities';")), 'derive_entities usa REFRESH MATERIALIZED VIEW CONCURRENTLY');
+    ok(await v("SELECT prosecdef AND proconfig::text LIKE '%search_path=mail, pg_temp%' FROM pg_proc WHERE proname = 'derive_entities';") === 't', 'derive_entities es SECURITY DEFINER con search_path fijo');
+
+    console.log('\n## Permisos (mail_reader solo SELECT; mail_app solo vía derive_entities)');
+    const objetos = ['mail.entities', 'mail.entity_mentions', 'mail.entity_derivations', 'mail.entity_edges', 'mail.entity_degree'];
+    const privs = await v(`SELECT string_agg(o || ':' || p, ',') FROM unnest(ARRAY[${objetos.map(txt)}]) o,
+        unnest(ARRAY['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p WHERE has_table_privilege('mail_reader', o, p);`);
+    ok(privs === '', 'mail_reader sin INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER en las 5 tablas y vistas nuevas', privs);
+    ok(await v(`SELECT bool_and(has_table_privilege('mail_reader', o, 'SELECT')) FROM unnest(ARRAY[${objetos.map(txt)}]) o;`) === 't', 'mail_reader con SELECT en las 5');
+    ok(/permission denied/.test(await err('UPDATE mail.entities SET nombre = nombre;', 'mail_reader') || ''), 'mail_reader no puede UPDATE (error real de permisos)');
+    ok(/permission denied/.test(await err('SELECT mail.derive_entities(1);', 'mail_reader') || ''), 'mail_reader no puede ejecutar derive_entities');
+    ok(/permission denied/.test(await err("DELETE FROM mail.entity_mentions;", 'mail_app') || ''), 'mail_app no borra menciones a mano');
+    ok(/permission denied/.test(await err("REFRESH MATERIALIZED VIEW mail.entity_edges;", 'mail_app') || ''), 'mail_app no refresca las vistas a mano');
+
+    console.log('\n## Datos fake');
+    await v([correo('qa-1', 'facturas@globex.example.test'), correo('qa-2', 'Cobros@Globex.example.test'), correo('qa-3', 'x@rechazo.example.test'),
+      correo('qa-4', 'pagos@initech.example.test', 'Reproceso Initech'), correo('qa-5', 'hostil@ataque.example.test'), correo('qa-6', 'borrar@temporal.example.test'),
+      correo('qa-7', 'vacio@nada.example.test')].join('\n'), 'mail_app');
+    await ext('qa-1', { org: ['GLOBEX S.A.S.'], per: ['Marta Ficticia'], refs: [{ tipo: 'factura', valor: 'FV-0042', evidence_quote: 'Factura FV-0042' }], montos: [{ valor: 100, tipo: 'total' }] });
+    await ext('qa-2', { estado: 'partial', org: ['Globex, S.A.S', 'globex  sas', 'GLÓBEX SAS'], refs: [{ tipo: 'factura', valor: 'fv-0042', evidence_quote: 'fv-0042' }, { tipo: 'pedido', valor: 'FV-0042' }] });
+    await ext('qa-3', { estado: 'rejected', org: ['Rechazada Ficticia'], per: ['Persona Rechazada'] });
+    await ext('qa-4', { org: ['Initech Vieja'], montos: [{ valor: 7, tipo: 'total' }], creada: '2026-10-05T09:00:00Z' });
+    await ext('qa-5', { org: ["Robert'); DROP TABLE mail.emails;--", '<script>alert(1)</script> Ficticia', '🙂🙂', 'Ａｃｍｅ　Ｆｉｃｔｉｃｉａ'],
+      per: ['x'.repeat(250)], refs: [{ tipo: 'factura', valor: 'Z-1', evidence_quote: 'q'.repeat(400) }, { tipo: 'FACTURA', valor: 'Z-2' }, { tipo: 'a b', valor: 'Z-3' }] });
+    await ext('qa-6', { org: ['Temporal Ficticia', 'GLOBEX SAS'] });
+    await ext('qa-7', { data: { categoria: 'otro' } });
+
+    console.log('\n## Criterio 1: valid/partial crean entidades y menciones');
+    let d = await derivar();
+    console.log(`      derive_entities: ${JSON.stringify(d)}`);
+    ok(d.correos === 6 && d.pendientes === 0 && d.refrescado === true, '6 correos derivados (qa-3 rejected fuera), 0 pendientes, refrescado', JSON.stringify(d));
+    ok(await menc('qa-1') === 'organizacion=globex sas/extraccion | persona=marta ficticia/extraccion | referencia=factura:fv-0042/extraccion | remitente=facturas@globex.example.test/cabecera', 'qa-1 (valid): organización, persona, referencia y remitente', await menc('qa-1'));
+    ok(await v(`SELECT count(*) FROM mail.entity_mentions m JOIN mail.entities e ON e.id = m.entity_id WHERE m.email_id = ${id('qa-2')};`, 'mail_reader') === '4', 'qa-2 (partial): 4 menciones (globex, 2 referencias, remitente)', await menc('qa-2'));
+    ok(await v(`SELECT cita FROM mail.entity_mentions m JOIN mail.entities e ON e.id = m.entity_id WHERE e.clave = 'factura:fv-0042' AND m.email_id = ${id('qa-1')};`, 'mail_reader') === 'Factura FV-0042', 'la mención de referencia guarda la cita');
+
+    console.log('\n## Criterio 2: «GLOBEX S.A.S.», «Globex, S.A.S», «globex  sas», «GLÓBEX SAS» son la misma entidad');
+    ok(await cuenta("tipo = 'organizacion' AND clave LIKE 'globex%'") === '1' && await cuenta("tipo = 'organizacion' AND clave = 'globex sas'") === '1', 'una sola organización «globex sas»');
+    ok(await v("SELECT correos FROM mail.entity_degree WHERE entity_id = (SELECT id FROM mail.entities WHERE tipo = 'organizacion' AND clave = 'globex sas');", 'mail_reader') === '3', 'en 3 correos (qa-1, qa-2, qa-6), sin menciones duplicadas por las tres variantes de qa-2');
+    ok(await v("SELECT nombre FROM mail.entities WHERE clave = 'globex sas';", 'mail_reader') === 'GLOBEX S.A.S.', 'conserva la forma de la primera extracción para mostrar');
+
+    console.log('\n## Referencias: misma clave tipo:valor y tipos distintos separados');
+    ok(await cuenta("clave = 'factura:fv-0042'") === '1' && await v("SELECT count(*) FROM mail.entity_mentions WHERE entity_id = (SELECT id FROM mail.entities WHERE clave = 'factura:fv-0042');", 'mail_reader') === '2', 'FV-0042 y fv-0042 (factura): una entidad con 2 menciones');
+    ok(await cuenta("clave = 'pedido:fv-0042'") === '1', 'pedido:FV-0042 es otra entidad (el tipo forma parte de la clave)');
+
+    console.log('\n## Criterio 3: rejected no genera nada');
+    ok(await menc('qa-3') === '-' && await cuenta("clave IN ('rechazada ficticia', 'persona rechazada', 'x@rechazo.example.test')") === '0', 'qa-3 sin menciones ni entidades (tampoco el remitente)');
+    await ext('qa-1', { estado: 'rejected', org: ['Sustituta Rechazada'], creada: '2031-01-01T00:00:00Z' });
+    d = await derivar();
+    ok(d.correos === 0 && (await menc('qa-1')).startsWith('organizacion=globex sas'), 'una rejected más reciente no sustituye a la valid anterior');
+
+    console.log('\n## Remitente de cabecera');
+    ok(await cuenta("tipo = 'remitente' AND clave = 'cobros@globex.example.test'") === '1', 'remitente en minúsculas como entidad remitente (Cobros@Globex → cobros@globex)');
+    ok(await v("SELECT string_agg(DISTINCT origen, ',') FROM mail.entity_mentions m JOIN mail.entities e ON e.id = m.entity_id WHERE e.tipo = 'remitente';", 'mail_reader') === 'cabecera', 'todas las menciones de remitente tienen origen = cabecera');
+    ok(await menc('qa-7') === 'remitente=vacio@nada.example.test/cabecera', 'una extracción sin entidades solo da el remitente', await menc('qa-7'));
+
+    console.log('\n## Entradas hostiles y límites (dato no confiable)');
+    ok(await v("SELECT to_regclass('mail.emails') IS NOT NULL;") === 't' && await cuenta("nombre = 'Robert''); DROP TABLE mail.emails;--'") === '1', 'un nombre con SQL se guarda literal y no ejecuta nada');
+    ok(await cuenta("nombre LIKE '<script>%'") === '1', 'un nombre con HTML se guarda literal (lo escapa quien lo muestre)');
+    ok(await cuenta("clave = 'acme ficticia'") === '1', 'ancho completo e ideográfico (NFKC) se normaliza a «acme ficticia»');
+    ok(await cuenta("nombre LIKE '🙂%'") === '0', 'un nombre solo con emoji no crea entidad (normaliza a NULL)');
+    ok(await cuenta("tipo = 'persona' AND length(clave) > 120") === '0' && await cuenta("tipo = 'persona' AND nombre LIKE 'xxxx%'") === '0', 'una persona de 250 caracteres (clave > 120) se ignora sin error');
+    ok(await v("SELECT max(length(cita)) FROM mail.entity_mentions;", 'mail_reader') === '300', 'una cita de 400 caracteres se recorta a 300');
+    ok(await cuenta("clave LIKE 'factura:z-%'") === '1' && await cuenta("clave LIKE 'a b:%' OR clave LIKE 'FACTURA:%'") === '0', 'tipos de referencia inválidos («FACTURA», «a b») se ignoran');
+
+    console.log('\n## Reproceso: la última extracción sustituye las menciones; montos sin duplicar');
+    await ext('qa-4', { estado: 'partial', org: ['Initech Nueva'], montos: [{ valor: 900, tipo: 'total' }], creada: '2026-10-06T09:00:00Z' });
+    d = await derivar();
+    ok(d.correos === 1 && d.entidades_purgadas === 1, 'rederiva 1 correo y purga «Initech Vieja»', JSON.stringify(d));
+    ok(await menc('qa-4') === 'organizacion=initech nueva/extraccion | remitente=pagos@initech.example.test/cabecera', 'solo quedan las menciones de la extracción nueva', await menc('qa-4'));
+    ok(await v(`SELECT count(DISTINCT extraction_id) FROM mail.entity_mentions WHERE email_id = ${id('qa-4')};`) === '1', 'todas con el extraction_id de la última');
+    ok(await v(`SELECT sum((mo->>'valor')::numeric) FROM mail.entity_mentions m JOIN mail.extractions x ON x.id = m.extraction_id,
+        jsonb_array_elements(x.data->'montos') mo WHERE m.email_id = ${id('qa-4')} AND m.origen = 'extraccion';`, 'mail_reader') === '900', 'el monto por extraction_id es 900: el viejo (7) no cuenta');
+
+    console.log('\n## Criterio 4: borrado en cascada y purga');
+    const e6 = await v(`SELECT ${id('qa-6')};`);
+    await v(`DELETE FROM mail.emails WHERE id = ${e6};`);
+    ok(await v(`SELECT count(*) FROM mail.entity_mentions WHERE email_id = ${e6};`) === '0' && await v(`SELECT count(*) FROM mail.entity_derivations WHERE email_id = ${e6};`) === '0', 'borrar el correo borra sus menciones y su derivación');
+    d = await derivar();
+    ok(d.entidades_purgadas === 2 && d.refrescado === true, 'la siguiente derivación purga «Temporal Ficticia» y su remitente, y refresca', JSON.stringify(d));
+    ok(await cuenta("clave IN ('temporal ficticia', 'borrar@temporal.example.test')") === '0', 'no quedan nombres del correo borrado');
+    ok(await v("SELECT correos FROM mail.entity_degree WHERE entity_id = (SELECT id FROM mail.entities WHERE clave = 'globex sas');", 'mail_reader') === '2', 'el grado de Globex baja a 2');
+
+    console.log('\n## Borrar una extracción (no está en los criterios)');
+    const x4 = await v(`SELECT extraction_id FROM mail.entity_derivations WHERE email_id = ${id('qa-4')};`);
+    await v(`DELETE FROM mail.extractions WHERE id = ${x4};`);
+    ok(await v(`SELECT count(*) FROM mail.entity_mentions WHERE email_id = ${id('qa-4')};`) === '0', 'borrar la extracción derivada borra sus menciones (cascada)');
+    d = await derivar();
+    ok(d.correos === 1 && await menc('qa-4') === 'organizacion=initech vieja/extraccion | remitente=pagos@initech.example.test/cabecera', 'el correo vuelve a derivarse de la valid anterior', `${JSON.stringify(d)} ${await menc('qa-4')}`);
+
+    console.log('\n## Idempotencia y concurrencia');
+    d = await derivar();
+    ok(d.correos === 0 && d.refrescado === false && d.entidades_purgadas === 0, 'sin cambios: no deriva ni refresca', JSON.stringify(d));
+    await v(Array.from({ length: 40 }, (_, i) => correo(`qa-c${i}`, `c${i}@concurrencia.example.test`)).join('\n'), 'mail_app');
+    for (let i = 0; i < 40; i++) await ext(`qa-c${i}`, { org: [`Concurrente ${i % 4}`] });
+    const par = await Promise.all([derivar(25), derivar(25), derivar(25)]);
+    ok(par.reduce((s, x) => s + x.correos, 0) === 40 && (await derivar()).pendientes === 0, `3 derivaciones simultáneas de 25: reparten los 40 correos sin error ni duplicados (${par.map((x) => x.correos).join('+')})`);
+    ok(await v("SELECT count(*) FROM (SELECT entity_id, email_id, origen FROM mail.entity_mentions GROUP BY 1, 2, 3 HAVING count(*) > 1) x;") === '0', 'ninguna mención duplicada');
+
+    console.log('\n## Volumen: 3000 correos con 2 entidades y remitente');
+    await v(`DO $$ BEGIN FOR i IN 1..3000 LOOP PERFORM mail.upsert_email(jsonb_build_object('provider','gmail','account','qa.volumen@example.test',
+        'message_id','qa-v' || i, 'subject','V' || i, 'from_addr','v' || (i % 300) || '@volumen.example.test', 'received_at','2026-10-01T00:00:00Z')); END LOOP; END $$;`, 'mail_app');
+    await v(`INSERT INTO mail.extractions (email_id, categoria, prioridad, requiere_accion, resumen, data, model, prompt_version, input_sha256, confidence, validation_status)
+      SELECT e.id, 'factura', 'media', false, 'v', jsonb_build_object('entidades', jsonb_build_object('organizaciones', jsonb_build_array('Proveedor ' || (e.id % 150)),
+        'referencias', jsonb_build_array(jsonb_build_object('tipo','factura','valor','V-' || e.id)))), 'qwen3.5:4b', 'ext-v2', md5(e.id::text) || md5(e.id::text), 0.8, 'valid'
+        FROM mail.emails e WHERE e.account = 'qa.volumen@example.test';`, 'mail_app');
+    const t = Date.now();
+    d = await derivar(5000);
+    ok(d.correos === 3000 && d.pendientes === 0, `3000 correos en un lote en ${((Date.now() - t) / 1000).toFixed(1)} s (refresco ${d.refresco_ms} ms)`, JSON.stringify(d));
+    ok(await v("SELECT count(*) FROM mail.entities WHERE clave LIKE 'proveedor %';", 'mail_reader') === '150' && await v("SELECT count(*) FROM mail.entities WHERE tipo = 'remitente' AND clave LIKE '%@volumen.example.test';", 'mail_reader') === '300', '150 proveedores y 300 remitentes distintos');
+
+    console.log('\n## Regresión');
+    ok(await v(`SELECT subject FROM mail.search_emails('{"q":"Reproceso"}');`, 'mail_reader') === 'Reproceso Initech', 'search_emails sigue funcionando como mail_reader');
+  } finally {
+    await E.borrarBase(db);
+    console.log(`\nbase ${db.base} borrada`);
+  }
+}
+
+main().catch((e) => { fallos++; console.log(`FALLO ${e.stack || e.message}`); })
+  .finally(() => { console.log(`\nResultado: ${total} comprobaciones, ${fallos === 0 ? 'ok' : `${fallos} fallos`}`); process.exitCode = fallos ? 1 : 0; });

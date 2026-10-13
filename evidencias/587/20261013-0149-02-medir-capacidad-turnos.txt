@@ -1,0 +1,40 @@
+# Capacidad de turnos de prueba (#587), solo lectura
+# inicio 2026-10-13T06:49:38.921Z | 25 min cada 15 s | 16 CPU en la VM | margen 1 GiB | memoria leida en mailhub-pruebas-postgres-1
+
+## Resultado (100 muestras en 25.0 min)
+memoria de la VM: 15.48 GiB; pico usado 8.51 GiB a las 2026-10-13T06:51:08.972Z (libre minima 6.96 GiB con 2 turnos ocupados)
+CPU de los contenedores sobre 16 CPU: pico 53 %, media 25 %
+turnos ocupados: maximo 3; muestras con 3 ocupados: 85 (21.3 min)
+pico de memoria por grupo:
+   stack real: 7.43 GiB
+   n8n de prueba: 3.26 GiB
+   compartidos: 1.26 GiB
+   auxiliares de prueba: 0.25 GiB
+   otros: 0.03 GiB
+pico por n8n de prueba (18):
+   mailhub-pruebas-n8n-591b19b2: 1.97 GiB
+   mailhub-pruebas-n8n-3602ed01: 1.53 GiB
+   mailhub-pruebas-t-480ccf8f-n8n: 0.86 GiB
+   mailhub-pruebas-n8n-a6f781ad: 0.84 GiB
+   mailhub-pruebas-n8n-26a53c4e: 0.81 GiB
+   mailhub-pruebas-n8n-5474efeb: 0.79 GiB
+   mailhub-pruebas-n8n-62d9a58e: 0.77 GiB
+   mailhub-pruebas-t-1bdcf20c-n8n: 0.77 GiB
+   mailhub-pruebas-n8n-6c334e9c: 0.76 GiB
+   mailhub-pruebas-n8n-59643d53: 0.74 GiB
+   mailhub-pruebas-n8n-56d9cc6e: 0.73 GiB
+   mailhub-pruebas-n8n-211ff832: 0.73 GiB
+   mailhub-pruebas-n8n-331dac91: 0.70 GiB
+   mailhub-pruebas-t-81d5a653-n8n: 0.69 GiB
+   mailhub-pruebas-n8n-22ab9407: 0.68 GiB
+   mailhub-pruebas-n8n-plantilla-b5d0879b: 0.44 GiB
+   mailhub-pruebas-n8n-691fdae2: 0.34 GiB
+   mailhub-pruebas-n8n-plantilla-416a2d46: 0.32 GiB
+OOM de Docker en 24 h: ninguno
+servicios compartidos (nombre, OOMKilled, reinicios): mailhub-pruebas-postgres-1 false 0; mailhub-pruebas-clamd-1 false 0; mailhub-pruebas-clamav-rest-1 false 0; mailhub-pruebas-freshclam-1 false 0; mailhub-pruebas-tika-1 false 0
+
+## Recomendacion
+libre con 3 turnos ocupados (minimo): 4.99 GiB (medida con 3 ocupados o estimada) = 6.96 libres - 1.97 x 1 n8n que faltaban a las 2026-10-13T06:51:08.972Z
+con un cuarto n8n quedarian 4.99 - 1.97 = 3.02 GiB (margen pedido 1 GiB)
+recomendacion: 4 turnos; en C:\Code\Davi\turnos-prueba\max-turnos.txt: "4" y "holgura_gib: 3"
+el cuarto turno solo se da si en ese momento hay holgura_gib libres y ningun OOM en 30 min (tests/lib/turnos.js)

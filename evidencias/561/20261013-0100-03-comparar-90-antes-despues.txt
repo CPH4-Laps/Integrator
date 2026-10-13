@@ -1,0 +1,54 @@
+# #561 workflow 90 de develop frente al de la rama en el entorno compartido (mismo comportamiento)
+# Comando: node tests/lib/turnos.js ejecutar --agente desarrollador-5 -- node evidencias/561/comparar-90-antes-despues.js
+# Rama: fix/561-dominios-fake-example-test (desde develop 3cce37c)
+# Codigo de salida: 0
+
+ok    mismo id (mhPruebaSinCta90) y nombre (90 Prueba sin cuentas)
+ok    mismos nodos (Ejecutar prueba, Correos de ejemplo, Normalizar y guardar, Desactivar cuentas demo) y conexiones
+ok    el JSON solo cambia en @news.example -> @news.example.test
+      base t_noventa_561_31fddc19 creada con init.sql y 14 migraciones en 4.1 s
+      n8n de prueba mailhub-pruebas-n8n-7f3cd551 listo en 50.5 s (slot-3.txt heredado)
+
+## 90 de develop 3cce37c
+ok    se ejecuta sin errores en 7.7 s: 4 correos, 4 acciones, 3 notificaciones, 3 cuentas
+      demo.gmail@example.test | demo-gmail-1 | Factura #123 de octubre | de facturacion@proveedor-ficticio.example.test | etiquetas ["INBOX","UNREAD"]
+      demo.gmail@example.test | demo-gmail-4 | Extracto disponible | de alertas@banco.example.test | etiquetas ["INBOX"]
+      demo.m365@example.test | AAMk-demo-3 | Extracto disponible | de alertas@banco.example.test | etiquetas ["Banco"]
+      demo.outlook@example.test | AAMk-demo-2 | Novedades de la semana | de newsletter@news.example | etiquetas []
+      accion AAMk-demo-2: archive=pending
+      accion AAMk-demo-2: mark_read=pending
+      accion demo-gmail-1: add_labels=pending
+      accion demo-gmail-4: forward=pending
+      notificacion AAMk-demo-3: reenvio-ejemplo
+      notificacion demo-gmail-1: facturas
+      notificacion demo-gmail-4: reenvio-ejemplo
+      cuenta demo.gmail@example.test: {"kind":"personal","enabled":false,"provider":"gmail","display_name":null}
+      cuenta demo.m365@example.test: {"kind":"m365","enabled":false,"provider":"outlook","display_name":null}
+      cuenta demo.outlook@example.test: {"kind":"personal","enabled":false,"provider":"outlook","display_name":null}
+
+## 90 de rama #561
+ok    se ejecuta sin errores en 8.6 s: 4 correos, 4 acciones, 3 notificaciones, 3 cuentas
+      demo.gmail@example.test | demo-gmail-1 | Factura #123 de octubre | de facturacion@proveedor-ficticio.example.test | etiquetas ["INBOX","UNREAD"]
+      demo.gmail@example.test | demo-gmail-4 | Extracto disponible | de alertas@banco.example.test | etiquetas ["INBOX"]
+      demo.m365@example.test | AAMk-demo-3 | Extracto disponible | de alertas@banco.example.test | etiquetas ["Banco"]
+      demo.outlook@example.test | AAMk-demo-2 | Novedades de la semana | de newsletter@news.example.test | etiquetas []
+      accion AAMk-demo-2: archive=pending
+      accion AAMk-demo-2: mark_read=pending
+      accion demo-gmail-1: add_labels=pending
+      accion demo-gmail-4: forward=pending
+      notificacion AAMk-demo-3: reenvio-ejemplo
+      notificacion demo-gmail-1: facturas
+      notificacion demo-gmail-4: reenvio-ejemplo
+      cuenta demo.gmail@example.test: {"kind":"personal","enabled":false,"provider":"gmail","display_name":null}
+      cuenta demo.m365@example.test: {"kind":"m365","enabled":false,"provider":"outlook","display_name":null}
+      cuenta demo.outlook@example.test: {"kind":"personal","enabled":false,"provider":"outlook","display_name":null}
+
+## Comparación
+ok    acciones: idénticas (4)
+ok    notificaciones: idénticas (3)
+ok    cuentas: idénticas (3)
+ok    correos (cuenta, message_id, asunto, etiquetas y el resto de columnas): idénticos salvo el dominio del boletín (4)
+ok    con la rama, el boletín es de newsletter@news.example.test y ya no queda ningún @news.example
+ok    sin restos: ni la base t_noventa_561_31fddc19, ni sus roles, ni el n8n de la prueba
+
+Resultado: ok

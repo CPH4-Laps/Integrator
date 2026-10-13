@@ -1,0 +1,43 @@
+# Evidencia issue #236 paso 01
+# Comando: CP-222-03: peor caso de carga y tope num_predict
+# Fecha: 2026-10-12 14:13:06 -05:00
+# Rama: qa/222-evidencias  Commit: 517238f
+# Secretos y correos fuera de example.* enmascarados.
+
+> node scripts/probar-asistente-06.js --solo carga   (PR #252 @ 517238f, modo suave)
+Límite: 80 correos con líneas de 400 caracteres en 3 cuentas y en una sola cuenta (más duro que 40 en una cuenta).
+
+GPU (gpu-estado.ps1, umbral 5,5 GiB / 85 C; lock c:\Code\Davi\ollama-en-uso.txt por tanda):
+[antes QA-R3 carga 80 correos] GPU 14:06:58 vram=4021 MiB (3.93 GiB) de 6141 MiB temp=64 C potencia=2.53 W uso=5 % limites=0x0000000000000001
+[durante QA-R3 carga 80 correos] MAXIMO vram=4031 MiB (3.94 GiB) temp=73 C (21 lecturas cada 3 s)
+[despues QA-R3 carga 80 correos] GPU 14:08:04 vram=4021 MiB (3.93 GiB) de 6141 MiB temp=67 C potencia=6.12 W uso=0 % limites=0x0000000000000001
+
+Ollama (chat): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":8192,"numPredict":2900,"keepAlive":"2m"}
+Ollama (resumen): model=qwen3.5:4b options={"think":false,"temperature":0.1,"numCtx":12288,"numPredict":1900,"keepAlive":"2m"}
+== Peor caso del resumen: 80 correos (LIMIT del nodo) con líneas de 400 caracteres, repartidos en 3 cuentas
+Modo suave: pausa 6 s, tandas de 4 con descanso de 45 s, keep_alive 1m, num_predict 2048 si la petición no lo fija (--intensivo lo desactiva).
+┌─────────┬───────────────────────────────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┬────────────────┬────────┐
+│ (index) │ llamada                           │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │ thinking_chars │ fin    │
+├─────────┼───────────────────────────────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┼────────────────┼────────┤
+│ 0       │ 'carga fake.gmail@example.test'   │ 0       │ 2652          │ 1048.8       │ 163           │ 31.8       │ 7.81    │ 0              │ 'stop' │
+│ 1       │ 'carga fake.m365@example.test'    │ 0       │ 2642          │ 1061         │ 253           │ 31.52      │ 10.71   │ 0              │ 'stop' │
+│ 2       │ 'carga fake.outlook@example.test' │ 0       │ 2682          │ 1065.7       │ 193           │ 31.54      │ 8.84    │ 0              │ 'stop' │
+└─────────┴───────────────────────────────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┴────────────────┴────────┘
+OK    prompt + salida (2652 + 163) caben en num_ctx 12288
+OK    prompt + salida (2642 + 253) caben en num_ctx 12288
+OK    prompt + salida (2682 + 193) caben en num_ctx 12288
+OK    ninguna llamada cortada por num_predict (163, 253, 193 tokens)
+== Peor caso del resumen: 80 correos con líneas de 400 caracteres en una sola cuenta
+┌─────────┬─────────────────────────────────┬─────────┬───────────────┬──────────────┬───────────────┬────────────┬─────────┬────────────────┬────────┐
+│ (index) │ llamada                         │ carga_s │ prompt_tokens │ prompt_tok_s │ salida_tokens │ eval_tok_s │ total_s │ thinking_chars │ fin    │
+├─────────┼─────────────────────────────────┼─────────┼───────────────┼──────────────┼───────────────┼────────────┼─────────┼────────────────┼────────┤
+│ 0       │ 'carga fake.gmail@example.test' │ 0       │ 7616          │ 1432.2       │ 311           │ 30.35      │ 15.78   │ 0              │ 'stop' │
+└─────────┴─────────────────────────────────┴─────────┴───────────────┴──────────────┴───────────────┴────────────┴─────────┴────────────────┴────────┘
+OK    prompt + salida (7616 + 311) caben en num_ctx 12288
+OK    ninguna llamada cortada por num_predict (311 tokens)
+┌─────────┬──────────────┬─────────┬─────────┬──────────┐
+│ (index) │ modelo       │ gb_vram │ gpu     │ contexto │
+├─────────┼──────────────┼─────────┼─────────┼──────────┤
+│ 0       │ 'qwen3.5:4b' │ 3.03    │ '100 %' │ 12288    │
+└─────────┴──────────────┴─────────┴─────────┴──────────┘
+OK    un único modelo cargado y al 100 % GPU con num_ctx 12288

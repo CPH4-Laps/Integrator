@@ -1,0 +1,80 @@
+# Evidencia issue #222 paso 07
+# Comando: node scripts/medir-chat-06.js (modo suave) + scripts/gpu-estado.ps1
+# Fecha: 2026-10-12 12:21:14 -05:00
+# Rama: feat/222-resumen-por-cuenta  Commit: 3cfa989
+# Secretos y correos fuera de example.* enmascarados.
+
+# Medicion del tope numPredict del chat del 06 en modo suave (#222, #257). Conversaciones C1-C6 de scripts/medir-chat-06.js,
+# 102 correos fake de tests/fixtures/resumen-06/bandejas.json, una repeticion, --con-tope (numPredict 4300 del nodo), num_ctx 8192 del nodo
+# salvo TD (--num-ctx 12288, diagnostico de la longitud natural de C2). En TA y TB la columna s incluye las pausas del modo suave
+# (corregido despues en el script); los tokens no cambian. Los muestreos de TB, TC y TD se solapan en el tiempo.
+
+== TA: C2, C3 (node scripts/medir-chat-06.js --conversaciones C2,C3 --repeticiones 1 --con-tope)
+FILA {"rep":1,"conv":"C2","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":780,"salida_tokens":17,"fin":"stop","s":7.2,"tok_s":30.1,"herramientas":"listar_cuentas({})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":2,"tipo":"herramienta","prompt_tokens":977,"salida_tokens":30,"fin":"stop","s":7.6,"tok_s":30.2,"herramientas":"buscar_correos({\"limit\":50})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":3,"tipo":"respuesta","prompt_tokens":6886,"salida_tokens":1306,"fin":"contexto","s":57.4,"tok_s":28,"herramientas":""}
+FILA {"rep":1,"conv":"C3","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":778,"salida_tokens":30,"fin":"stop","s":8.4,"tok_s":31.9,"herramientas":"buscar_correos({\"limit\":50})"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"rep":1,"conv":"C3","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":6687,"salida_tokens":1007,"fin":"stop","s":85.7,"tok_s":27.9,"herramientas":""}
+┌─────────┬──────┬───────┬────────────┬───────────────┬────────────┬───────────────┬───────────────────┬─────────┐
+│ (index) │ conv │ pasos │ max_salida │ max_respuesta │ max_prompt │ cortados_tope │ cortados_contexto │ s_total │
+├─────────┼──────┼───────┼────────────┼───────────────┼────────────┼───────────────┼───────────────────┼─────────┤
+│ 0       │ 'C2' │ 3     │ 1306       │ 1306          │ 6886       │ 0             │ 1                 │ 72.2    │
+│ 1       │ 'C3' │ 2     │ 1007       │ 1007          │ 6687       │ 0             │ 0                 │ 94.1    │
+└─────────┴──────┴───────┴────────────┴───────────────┴────────────┴───────────────┴───────────────────┴─────────┘
+TOKENS {"pasos":5,"p50":30,"p95":1306,"p99":1306,"max":1306,"cortados_tope":0,"cortados_contexto":1,"num_ctx":8192,"max_prompt":6886,"tope_propuesto":2000}
+# nvidia-smi (gpu-estado.ps1 -Cada 3): primera lectura, ultima y maximo
+[TA chat C2,C3] GPU 12:10:50 vram=155 MiB (0.15 GiB) de 6141 MiB temp=63 C potencia=4.93 W uso=34 % limites=0x0000000000000001
+[TA chat C2,C3] GPU 12:17:29 vram=3975 MiB (3.88 GiB) de 6141 MiB temp=70 C potencia=6.72 W uso=21 % limites=0x0000000000000001
+[TA chat C2,C3] MAXIMO vram=4004 MiB (3.91 GiB) temp=76 C
+
+== TB: C1, C4
+FILA {"rep":1,"conv":"C1","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":774,"salida_tokens":45,"fin":"stop","s":3.1,"tok_s":30,"herramientas":"buscar_correos({\"account\":\"fake.gmail@example.test\",\"limit\":50})"}
+FILA {"rep":1,"conv":"C1","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":5126,"salida_tokens":658,"fin":"stop","s":33.9,"tok_s":27.3,"herramientas":""}
+FILA {"rep":1,"conv":"C1","turno":2,"paso":1,"tipo":"respuesta","prompt_tokens":1449,"salida_tokens":233,"fin":"stop","s":15.1,"tok_s":29.8,"herramientas":""}
+FILA {"rep":1,"conv":"C4","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":770,"salida_tokens":44,"fin":"stop","s":8.6,"tok_s":30.7,"herramientas":"buscar_correos({\"q\":\"factura pago pendiente\",\"limit\":10})"}
+-- descanso de 45 s tras una tanda de 4 peticiones
+FILA {"rep":1,"conv":"C4","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":828,"salida_tokens":41,"fin":"stop","s":46.8,"tok_s":30.1,"herramientas":""}
+FILA {"rep":1,"conv":"C4","turno":2,"paso":1,"tipo":"herramienta","prompt_tokens":831,"salida_tokens":30,"fin":"stop","s":7.4,"tok_s":31.4,"herramientas":"buscar_correos({\"q\":\"Proveedor Fake SAS\"})"}
+FILA {"rep":1,"conv":"C4","turno":2,"paso":2,"tipo":"respuesta","prompt_tokens":875,"salida_tokens":38,"fin":"stop","s":7.7,"tok_s":30.4,"herramientas":""}
+┌─────────┬──────┬───────┬────────────┬───────────────┬────────────┬───────────────┬───────────────────┬─────────┐
+│ (index) │ conv │ pasos │ max_salida │ max_respuesta │ max_prompt │ cortados_tope │ cortados_contexto │ s_total │
+├─────────┼──────┼───────┼────────────┼───────────────┼────────────┼───────────────┼───────────────────┼─────────┤
+│ 0       │ 'C1' │ 3     │ 658        │ 658           │ 5126       │ 0             │ 0                 │ 52.1    │
+│ 1       │ 'C4' │ 4     │ 44         │ 41            │ 875        │ 0             │ 0                 │ 70.5    │
+└─────────┴──────┴───────┴────────────┴───────────────┴────────────┴───────────────┴───────────────────┴─────────┘
+TOKENS {"pasos":7,"p50":44,"p95":658,"p99":658,"max":658,"cortados_tope":0,"cortados_contexto":0,"num_ctx":8192,"max_prompt":5126,"tope_propuesto":1000}
+# nvidia-smi (gpu-estado.ps1 -Cada 3): primera lectura, ultima y maximo
+[TB chat C1,C4] GPU 12:14:06 vram=3981 MiB (3.89 GiB) de 6141 MiB temp=70 C potencia=5.54 W uso=39 % limites=0x0000000000000001
+[TB chat C1,C4] GPU 12:21:04 vram=149 MiB (0.15 GiB) de 6141 MiB temp=70 C potencia=5.83 W uso=39 % limites=0x0000000000000001
+[TB chat C1,C4] MAXIMO vram=4029 MiB (3.93 GiB) temp=79 C
+
+== TC: C5, C6
+FILA {"rep":1,"conv":"C5","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":769,"salida_tokens":43,"fin":"stop","s":7.7,"tok_s":30.1,"herramientas":"buscar_correos({\"unread_only\":true,\"limit\":10})"}
+FILA {"rep":1,"conv":"C5","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":2031,"salida_tokens":132,"fin":"stop","s":6,"tok_s":30.1,"herramientas":""}
+FILA {"rep":1,"conv":"C6","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":777,"salida_tokens":17,"fin":"stop","s":1.7,"tok_s":32,"herramientas":"listar_cuentas({})"}
+FILA {"rep":1,"conv":"C6","turno":1,"paso":2,"tipo":"respuesta","prompt_tokens":974,"salida_tokens":159,"fin":"stop","s":6,"tok_s":29.5,"herramientas":""}
+┌─────────┬──────┬───────┬────────────┬───────────────┬────────────┬───────────────┬───────────────────┬─────────┐
+│ (index) │ conv │ pasos │ max_salida │ max_respuesta │ max_prompt │ cortados_tope │ cortados_contexto │ s_total │
+├─────────┼──────┼───────┼────────────┼───────────────┼────────────┼───────────────┼───────────────────┼─────────┤
+│ 0       │ 'C5' │ 2     │ 132        │ 132           │ 2031       │ 0             │ 0                 │ 13.7    │
+│ 1       │ 'C6' │ 2     │ 159        │ 159           │ 974        │ 0             │ 0                 │ 7.7     │
+└─────────┴──────┴───────┴────────────┴───────────────┴────────────┴───────────────┴───────────────────┴─────────┘
+TOKENS {"pasos":4,"p50":43,"p95":159,"p99":159,"max":159,"cortados_tope":0,"cortados_contexto":0,"num_ctx":8192,"max_prompt":2031,"tope_propuesto":300}
+# nvidia-smi (gpu-estado.ps1 -Cada 3): primera lectura, ultima y maximo
+[TC chat C5,C6] GPU 12:17:04 vram=3989 MiB (3.9 GiB) de 6141 MiB temp=69 C potencia=5.60 W uso=33 % limites=0x0000000000000001
+[TC chat C5,C6] GPU 12:21:13 vram=146 MiB (0.14 GiB) de 6141 MiB temp=70 C potencia=5.79 W uso=39 % limites=0x0000000000000001
+
+== TD: C2 con --num-ctx 12288 (diagnostico)
+FILA {"rep":1,"conv":"C2","turno":1,"paso":1,"tipo":"herramienta","prompt_tokens":780,"salida_tokens":17,"fin":"stop","s":7.7,"tok_s":30,"herramientas":"listar_cuentas({})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":2,"tipo":"herramienta","prompt_tokens":977,"salida_tokens":30,"fin":"stop","s":1.6,"tok_s":29.6,"herramientas":"buscar_correos({\"limit\":50})"}
+FILA {"rep":1,"conv":"C2","turno":1,"paso":3,"tipo":"respuesta","prompt_tokens":6886,"salida_tokens":1869,"fin":"stop","s":72.8,"tok_s":27.5,"herramientas":""}
+┌─────────┬──────┬───────┬────────────┬───────────────┬────────────┬───────────────┬───────────────────┬─────────┐
+│ (index) │ conv │ pasos │ max_salida │ max_respuesta │ max_prompt │ cortados_tope │ cortados_contexto │ s_total │
+├─────────┼──────┼───────┼────────────┼───────────────┼────────────┼───────────────┼───────────────────┼─────────┤
+│ 0       │ 'C2' │ 3     │ 1869       │ 1869          │ 6886       │ 0             │ 0                 │ 82.1    │
+└─────────┴──────┴───────┴────────────┴───────────────┴────────────┴───────────────┴───────────────────┴─────────┘
+TOKENS {"pasos":3,"p50":30,"p95":1869,"p99":1869,"max":1869,"cortados_tope":0,"cortados_contexto":0,"num_ctx":12288,"max_prompt":6886,"tope_propuesto":2900}
+# nvidia-smi (gpu-estado.ps1 -Cada 3): primera lectura, ultima y maximo
+[TD chat C2 12288] GPU 12:18:08 vram=3981 MiB (3.89 GiB) de 6141 MiB temp=72 C potencia=5.76 W uso=33 % limites=0x0000000000000001
+[TD chat C2 12288] GPU 12:21:13 vram=146 MiB (0.14 GiB) de 6141 MiB temp=70 C potencia=5.79 W uso=39 % limites=0x0000000000000001

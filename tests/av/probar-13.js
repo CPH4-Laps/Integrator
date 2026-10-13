@@ -3,7 +3,10 @@
 // el docker-compose.yml real con perfiles av y tika y sin puertos publicados: Postgres con las migraciones aplicadas por
 // scripts/migrate.ps1, n8n con 09, 10 y 13 del repo, ClamAV y Tika. Los adjuntos son textos y RTF fake generados dentro
 // del contenedor de n8n. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
-// Uso (Windows, Docker Desktop): node tests/av/probar-13.js [--semilla <volumen de firmas>] [--salida <archivo.txt>]
+// Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia en el Postgres
+// compartido, n8n propio con turno y el ClamAV y el Tika compartidos; "tika parado" y "clamav-rest parado" paran o
+// pausan los proxies de la prueba, nunca los servicios compartidos. Con --efimero levanta el proyecto efímero como antes.
+// Uso (Windows, Docker Desktop): node tests/av/probar-13.js [--efimero] [--semilla <volumen de firmas>] [--salida <archivo.txt>]
 'use strict';
 
 const { execFile, spawnSync } = require('child_process');
@@ -11,6 +14,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -20,6 +25,9 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-13-'));
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
 const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, rest: `${PROYECTO}-clamav-rest-1`, tika: `${PROYECTO}-tika-1` };
+const COMPARTIDO = !efimero();
+let S = null;
+let DB = 'prueba';
 const ID = { w09: 'mhAntivirusAdj09', w10: 'mhExtraerConte10', w13: 'mhOrquestaLote13', presupuesto: 'mhOrquestaPres13', orden: 'mhOrquestaOrdn13',
   fase10: 'mhPruebaFase10x1' };
 const DIR = '/home/node/.n8n-files/prueba-13';
@@ -55,7 +63,7 @@ const compose = (args, opciones) => docker(['compose', '--project-directory', RA
   '--env-file', ENV, '-p', PROYECTO, '--profile', 'av', '--profile', 'tika', ...args], opciones);
 
 async function sql(texto, usuario = 'prueba') {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', S ? S.usuario(usuario) : usuario, '-d', DB], { entrada: texto });
   return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
 }
 async function valor(texto, usuario) {
@@ -145,18 +153,24 @@ const E = {};
 
 const pasos = {
   async estructura() {
-    log(`# Prueba del workflow 13 (#65): proyecto ${PROYECTO}`);
+    log(`# Prueba del workflow 13 (#65): ${COMPARTIDO ? 'entorno compartido mailhub-pruebas' : `proyecto ${PROYECTO}`}`);
     log('\n## 13 en el repo');
     const cron = nodo('Cada 15 minutos')?.parameters?.rule?.interval?.[0];
     ok(W.id === ID.w13 && cron?.field === 'minutes' && cron?.minutesInterval === 15 && nodo('Ejecutar ahora')?.type === 'n8n-nodes-base.manualTrigger',
       `${ID.w13}: schedule cada 15 min y Ejecutar ahora`, JSON.stringify(cron));
-    const cfg = nodo('Config').parameters.jsCode;
-    ok(/lease: 'orquestador_lotes'/.test(cfg) && /lease_min: 20,/.test(cfg) && /presupuesto_min: 12,/.test(cfg)
-      && /\{ fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 \},\s*\{ fase: '10', workflow: 'mhExtraerConte10', desde: 'clean', hacia: 'extracting', excluir_motivo: 'pending_ocr', lote: 50, max: 50 \},\s*\]/.test(cfg),
-    'Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200 y despues fase 10 con 50 documentos (plan, seccion 8.1)');
+    const cfg = new Function(nodo('Config').parameters.jsCode)()[0].json;
+    const fc = (f) => cfg.fases.find((x) => x.fase === f) ?? {};
+    const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    ok(cfg.lease === 'orquestador_lotes' && cfg.lease_min === 20 && cfg.presupuesto_min === 12
+      && igual(cfg.fases.map((x) => x.fase), ['09', '10', '10b', '10c'])
+      && igual(fc('09'), { fase: '09', workflow: 'mhAntivirusAdj09', desde: 'pending', hacia: 'scanning', lote: 50, max: 200 })
+      && fc('10').lote === 50 && fc('10').max === 50 && !fc('10').modo
+      && igual([fc('10b').modo, fc('10b').lote, fc('10b').max, fc('10c').modo, fc('10c').lote, fc('10c').max], ['ocr', 5, 15, 'vision', 5, 15]),
+    'Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200, fase 10 con 50 documentos y despues 10b (OCR) y 10c (vision) con rondas de 5 hasta 15 (plan, seccion 8.1; #554)');
     const contar = nodo('Contar trabajo').parameters.query;
-    ok(/a\.status_reason IS DISTINCT FROM f\.fase->>'excluir_motivo'/.test(contar) && /f\.fase->>'excluir_motivo' IS NULL/.test(contar),
-      'Contar trabajo cuenta como claim_extraction (006): clean sin pending_ocr, y como antes en 09');
+    ok(/= ANY \(m\.excluir\)/.test(contar) && /f\.fase->'solo_motivo' IS NULL/.test(contar) && /to_regprocedure/.test(contar) && /AS gpu_ocupada/.test(contar)
+      && igual(fc('10').excluir_motivo, ['pending_ocr', 'pending_vision', 'ocr_en_curso', 'vision_en_curso']),
+    'Contar trabajo cuenta como cada claim: 10 sin las colas de OCR y vision (claim_extraction, 017), 10b y 10c con su motivo, gpu_ocupada y no_instalado; 09 como antes (#554)');
     ok(/'alertado' in j/.test(nodo('Tras la fase').parameters.jsCode) && /tika_no_disponible/.test(nodo('Decidir').parameters.jsCode),
       'Tras la fase reconoce la salida de 10 sin Tika (Avisar sin Tika) y Decidir para la fase como tika_no_disponible');
     const fase = nodo('Ejecutar fase');
@@ -168,6 +182,7 @@ const pasos = {
   },
 
   async preparar() {
+    if (COMPARTIDO) return;
     fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
       'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
       `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, 'EXECUTIONS_DATA_SAVE_ON_SUCCESS=all', ''].join('\n'));
@@ -185,6 +200,16 @@ const pasos = {
   },
 
   async levantar() {
+    if (COMPARTIDO) {
+      log('\n## Entorno compartido: base y n8n propios (3 GiB: dos n8n execute a la vez); ClamAV y Tika de mailhub-pruebas (proxies parables)');
+      const t = Date.now();
+      S = await stackPrueba({ nombre: 'probar-13', servicios: ['clamav', 'tika'], parables: ['tika', 'clamav-rest'], n8nMemoria: '3g',
+        n8nEnv: { EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'all' }, semilla: SEMILLA, agente: 'probar-13', log: (x) => log(`   ${x}`) });
+      DB = S.base;
+      Object.assign(C, S.C);
+      ok(true, `stack de la prueba listo en ${segundos(t)} s (base ${DB})`);
+      return;
+    }
     log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest, tika)');
     const t = Date.now();
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
@@ -205,7 +230,7 @@ const pasos = {
     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+      data: { host: 'postgres', port: 5432, database: DB, ...(S ? S.credencial('mail_app') : { user: 'mail_app', password: 'prueba-no-secreta-app' }), ssl: 'disable' } }]));
     await docker(['cp', creds, `${C.n8n}:/tmp/creds-13.json`]);
     let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-13.json']);
     ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
@@ -217,6 +242,7 @@ const pasos = {
     }
     r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w09}`]);
     if (r.status !== 0) errores.push(`publish ${ID.w09}: ${r.err}`);
+    if (!errores.length) await esperarPublicacion((q) => valor(q), [ID.w09]).catch((e) => errores.push(e.message));
     ok(errores.length === 0, '09, 10 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (10 lo publica publicar-extraccion.ps1; 13 se ejecuta sin publicar)',
       errores.join('\n'));
 
@@ -238,9 +264,11 @@ const pasos = {
   async publicarExtraccion() {
     log('\n## scripts/publicar-extraccion.ps1 (lo llama bootstrap.ps1): publica 10 solo si tika responde');
     const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
-    ok(boot.indexOf('publicar-extraccion.ps1') > 0 && boot.indexOf('publicar-extraccion.ps1') < boot.indexOf('publicar-orquestador.ps1')
-      && !/'mhExtraerConte10'/.test(boot.match(/\$autoPublishIds = .*/)[0]),
-    'bootstrap.ps1 llama a publicar-extraccion.ps1 antes de publicar-orquestador.ps1 (y de reiniciar n8n) y 10 no esta en $autoPublishIds');
+    const reglas = fs.readFileSync(path.join(RAIZ, 'scripts', 'publicar-workflows.ps1'), 'utf8');
+    ok(boot.indexOf('publicar-workflows.ps1') > 0 && boot.indexOf('publicar-workflows.ps1') < boot.lastIndexOf('compose restart n8n')
+      && reglas.lastIndexOf('publicar-extraccion.ps1') < reglas.lastIndexOf('publicar-orquestador.ps1')
+      && !/'mhExtraerConte10'/.test(reglas.match(/\$autoPublishIds = .*/)[0]),
+    'bootstrap.ps1 publica con publicar-workflows.ps1 antes de reiniciar n8n; este llama a publicar-extraccion.ps1 antes que a publicar-orquestador.ps1 y 10 no esta en $autoPublishIds');
     ok(await publicado(ID.w10) === 'false', '10 importado y sin publicar');
     const parar = await docker(['stop', '-t', '5', C.tika]);
     let r = await script('publicar-extraccion.ps1', 15);
@@ -353,7 +381,8 @@ const pasos = {
       connections: { 'Llamado desde 13': { main: [[{ node: 'Nada', type: 'main', index: 0 }]] } },
     });
     const pub = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.fase10}`]);
-    ok(pub.status === 0, `fase 10 de prueba (${ID.fase10}) publicada: no reserva nada`, pub.err);
+    const lista = pub.status === 0 ? await esperarPublicacion((q) => valor(q), [ID.fase10]).then(() => '', (e) => e.message) : '';
+    ok(pub.status === 0 && !lista, `fase 10 de prueba (${ID.fase10}) publicada: no reserva nada`, pub.err || lista);
     // Tras la primera ronda, 3,5 s de espera para pasar del presupuesto de 3 s sin depender de lo que tarde 09.
     await importar('13-presupuesto', copia13(ID.presupuesto, (n) => {
       n('Config').parameters.jsCode = n('Config').parameters.jsCode.replace('presupuesto_min: 12,', 'presupuesto_min: 0.05,')
@@ -456,9 +485,10 @@ const pasos = {
   async publicarOrquestador() {
     log('\n## scripts/publicar-orquestador.ps1 (lo llama bootstrap.ps1): publica 13 solo si clamav-rest responde');
     const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
-    ok(/publicar-orquestador\.ps1/.test(boot) && boot.indexOf('publicar-orquestador.ps1') < boot.lastIndexOf('compose restart n8n')
-      && !/'mhOrquestaLote13'/.test(boot.match(/\$autoPublishIds = .*/)[0]),
-    'bootstrap.ps1 llama a publicar-orquestador.ps1 antes de reiniciar n8n y 13 no esta en $autoPublishIds');
+    const reglas = fs.readFileSync(path.join(RAIZ, 'scripts', 'publicar-workflows.ps1'), 'utf8');
+    ok(/publicar-orquestador\.ps1/.test(reglas) && boot.indexOf('publicar-workflows.ps1') < boot.lastIndexOf('compose restart n8n')
+      && !/'mhOrquestaLote13'/.test(reglas.match(/\$autoPublishIds = .*/)[0]),
+    'publicar-workflows.ps1 (lo llama bootstrap.ps1 antes de reiniciar n8n) llama a publicar-orquestador.ps1 y 13 no esta en $autoPublishIds');
     const publicado = async () => await valor(`SELECT coalesce((SELECT (active AND "activeVersionId" IS NOT NULL)::text
       FROM public.workflow_entity WHERE id = '${ID.w13}'), 'ausente');`);
     const script = async () => {
@@ -498,6 +528,12 @@ const pasos = {
 
 async function limpiar() {
   log('\n## Limpieza');
+  if (COMPARTIDO) {
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores, red, base ni roles de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
   const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
   for (const v of vols) await docker(['volume', 'rm', v]);

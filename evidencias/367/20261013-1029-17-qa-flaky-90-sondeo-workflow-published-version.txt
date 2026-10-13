@@ -1,0 +1,42 @@
+QA de #451 / bug del paso "90 sin errores" (intermitente). Sondeo del estado de publicación en la base de n8n.
+develop 4da0950 + #451 + #495 fusionados en local, entorno compartido mailhub-pruebas, base propia y n8n de prueba
+con turno. Arnés 20261013-1018-13-qa-arnes-repetir-90.js.txt con --alternar: antes de cada vuelta borra los correos demo
+(demo.*@example.test) para que 02 llame siempre a 03; en las vueltas impares reimporta 02, 03 y 90 y publica 02 y 03
+con la CLI; antes de ejecutar 90 consulta workflow_entity y workflow_published_version para 02, 03 y 90.
+Nota: salida transcrita de la consola de QA (filtrada a las líneas de resultado; las filas de workflow_entity se
+cortaron a 260 caracteres en la consola). El .txt original se borró por error al renombrarlo.
+
+PS> .\scripts\turno-prueba.ps1 -Agente qa-mailhub-451 -- node evidencias\451\qa-repetir-90.js 6 --alternar
+   vuelta 1 (reimporta y publica): [{"id":"mhNormalizarGua2","active":true,"tiene_active_version":true,"active_es_la_actual":true},{"id":"mhPruebaSinCta90","active":false,"tiene_active_version":false,"active_es_la_actual":null},{"id":"mhReglasCorreo03","active…
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1}]
+{"i":1,"reimporta":true,"exit":0,"s":"12.8","stdout":11393,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 2 (sin reimportar): [{"id":"mhNormalizarGua2","active":true,…},{"id":"mhPruebaSinCta90","active":false,…},{"id":"mhReglasCorreo03","active":tru…
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":2,"reimporta":false,"exit":0,"s":"17.6","stdout":11393,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 3 (reimporta y publica): (igual que la 1)
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1}]
+{"i":3,"reimporta":true,"exit":0,"s":"11.5","stdout":11395,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 4 (sin reimportar): (igual que la 2)
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":4,"reimporta":false,"exit":0,"s":"10.2","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 5 (reimporta y publica): (igual que la 1)
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1}]
+{"i":5,"reimporta":true,"exit":0,"s":"12.3","stdout":11397,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   vuelta 6 (sin reimportar): (igual que la 2)
+   workflow_published_version: [{"workflowId":"mhNormalizarGua2","n":1},{"workflowId":"mhReglasCorreo03","n":1}]
+{"i":6,"reimporta":false,"exit":0,"s":"11.0","stdout":11396,"stderr":0,"json":"si","status":"success","errorTest":null,"demo":4,"prev":""}
+   con reimportacion: 3 vueltas, 0 con error; sin reimportacion: 3 vueltas, 0 con error
+ok     90 ejecutado 6 veces: 6 sin error, 0 con error
+
+Resultado: ok
+
+Lectura de QA:
+- Justo después de "import:workflow" + "publish:workflow" de 03 por CLI (vueltas 1, 3 y 5), 03 no tiene fila en
+  workflow_published_version. 02 sí la tiene, aunque se reimporta y publica igual. La fila de 03 aparece más tarde,
+  y en las vueltas pares ya está.
+- Esta vez las 6 ejecuciones pasaron, también las que llamaron a 03 sin esa fila: la fila ausente no basta por sí
+  sola para que falle. El estado de publicación de 03 tras import + publish por CLI, con el n8n principal en marcha,
+  tarda en asentarse, y que el Execute Workflow de 02 lo vea "no activo" depende del momento. Es una carrera, no
+  un fallo determinista. Encaja con la observación de QA en #451 sobre -SinReiniciar ("hasta el reinicio los
+  Execute Workflow pueden seguir usando la versión publicada anterior"). No se ha determinado la causa interna
+  exacta en n8n.

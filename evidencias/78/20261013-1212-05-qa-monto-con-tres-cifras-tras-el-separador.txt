@@ -1,0 +1,23 @@
+# QA #78: la validación determinista acepta 98.45 para la cita «$ 98.450» (head d08e260 de #521; validacion.js igual que en develop ae3764f)
+# Visto con el modelo real (EV38 del conjunto de #74, evidencias/156/20261013-1212-08-qa-modelo-real-inyeccion-y-citas.txt):
+#   EV38 (#74): partial, factura/media, montos=[98.45] (modelo: [98.45,0]), reglas=["moneda_inferida","monto_sin_cifra"]
+#   resumen del propio modelo: «Factura de acueducto de octubre por $98.450 ...»; el conjunto espera valor 98450 COP (formato es-CO).
+
+PS> node -e "const v=require('./prompts/ext-v2/validacion.js'); for (const c of [...]) console.log(c, v.cifras(v.normalizar(c)))"
+"$ 98.450 COP" -> [98450,98.45]
+"98.450" -> [98450,98.45]
+"245.300" -> [245300,245.3]
+"1.234.567" -> [1234567]
+"USD 98.450" -> [98450,98.45]
+"$ 1.500" -> [1500,1.5]
+
+PS> node -e "<validarExtraccion con un monto de cuerpo 'Valor a pagar: $ 98.450', moneda COP, valor 98.45 y luego valor 98450>"
+{"estado":"partial","montos":["98.45 COP"],"errores":[{"regla":"moneda_inferida","elemento":"montos[0]","moneda":"COP"}]}
+{"estado":"partial","montos":["98450 COP"]}
+
+PS> # montos del conjunto de #74 cuya cita tiene un grupo de 3 cifras tras el último separador
+montos del conjunto #74 cuya cita tiene un grupo de 3 cifras tras el ultimo separador: 32
+
+Conclusión: cifras() da por buena la lectura decimal con tres cifras tras un único separador (98.450 -> 98.45). El
+criterio 3 de #78 («el valor debe coincidir al céntimo con un número de la cita») se cumple literalmente, pero un monto
+1000 veces menor que el real pasa la validación con el mismo estado que el correcto. Reportado como bug.

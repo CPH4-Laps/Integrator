@@ -1,0 +1,55 @@
+QA del PR #667 (#665) sobre f6c829d: criterios 1 a 3
+
+== VERSION (bytes del blob en git, git cat-file -p f6c829d:VERSION)
+30 2E 31 2E 31 0A  -> '0.1.1' y un salto de linea final; diagnostico.ps1 lo lee con Trim()
+
+== Etiquetas: tipo, commit, ancestro de la anterior, contenida en origin/develop
+v0.0.1 tag 0fd4518 ancestro-de-la-anterior:- en-develop:si
+v0.0.2 tag bf45464 ancestro-de-la-anterior:si en-develop:si
+v0.0.3 tag ab63d43 ancestro-de-la-anterior:si en-develop:si
+v0.0.4 tag 472d243 ancestro-de-la-anterior:si en-develop:si
+v0.0.5 tag 412796d ancestro-de-la-anterior:si en-develop:si
+v0.0.6 tag 2ebabd7 ancestro-de-la-anterior:si en-develop:si
+v0.0.7 tag 69e2bdb ancestro-de-la-anterior:si en-develop:si
+v0.0.8 tag 1a6d05d ancestro-de-la-anterior:si en-develop:si
+v0.0.9 tag 7d0cc05 ancestro-de-la-anterior:si en-develop:si
+v0.1.0 tag 8674ed3 ancestro-de-la-anterior:si en-develop:si
+v0.1.1 tag c95803f ancestro-de-la-anterior:si en-develop:si
+
+== CHANGELOG.md: secciones de version y enlaces de comparacion
+CHANGELOG.md:9: ## [Sin publicar]
+CHANGELOG.md:17: ## [0.1.1] - 2026-10-13
+CHANGELOG.md:41: ## [0.1.0] - 2026-10-13
+CHANGELOG.md:81: ## [0.0.9] - 2026-10-12
+CHANGELOG.md:131: ## [0.0.8] - 2026-10-12
+CHANGELOG.md:139: ## [0.0.7] - 2026-10-12
+CHANGELOG.md:149: ## [0.0.6] - 2026-10-12
+CHANGELOG.md:158: ## [0.0.5] - 2026-10-12
+CHANGELOG.md:176: ## [0.0.4] - 2026-10-11
+CHANGELOG.md:196: ## [0.0.3] - 2026-10-11
+CHANGELOG.md:215: ## [0.0.2] - 2026-10-11
+CHANGELOG.md:223: ## [0.0.1] - 2026-10-11
+CHANGELOG.md:235: [Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.1.1...HEAD
+CHANGELOG.md:236: [0.1.1]: https://github.com/CPH4-Laps/Integrator/compare/v0.1.0...v0.1.1
+CHANGELOG.md:237: [0.1.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.9...v0.1.0
+CHANGELOG.md:238: [0.0.9]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.8...v0.0.9
+CHANGELOG.md:239: [0.0.8]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.7...v0.0.8
+CHANGELOG.md:240: [0.0.7]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.6...v0.0.7
+CHANGELOG.md:241: [0.0.6]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.5...v0.0.6
+CHANGELOG.md:242: [0.0.5]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.4...v0.0.5
+CHANGELOG.md:243: [0.0.4]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.3...v0.0.4
+CHANGELOG.md:244: [0.0.3]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.2...v0.0.3
+CHANGELOG.md:245: [0.0.2]: https://github.com/CPH4-Laps/Integrator/compare/v0.0.1...v0.0.2
+CHANGELOG.md:246: [0.0.1]: https://github.com/CPH4-Laps/Integrator/releases/tag/v0.0.1
+
+== docs/flujo-de-ramas.md: versionado
+docs/flujo-de-ramas.md:18: - **Cuándo.** El coordinador etiqueta en cada despliegue al stack real y en cada promoción `develop` → `stg`. La etiqueta va sobre el commit de `develop` desplegado o promovido (en una promoción, el que se fusiona en `stg`, con el mismo árbol), de modo que cada etiqueta es ancestro de la siguiente.
+docs/flujo-de-ramas.md:20:   - PARCHE (`0.1.1` → `0.1.2`): solo correcciones.
+docs/flujo-de-ramas.md:21:   - MENOR (`0.1.x` → `0.2.0`): alguna funcionalidad nueva, con o sin correcciones.
+docs/flujo-de-ramas.md:22:   - `1.0.0`: cuando el uso diario con cuentas reales sea estable.
+docs/flujo-de-ramas.md:23:   - Antes de `1.0.0`, un cambio incompatible (por ejemplo, una migración que obliga a pasos manuales) sube también la MENOR y se avisa en las notas.
+docs/flujo-de-ramas.md:28: - **Nunca** se mueve ni se borra una etiqueta publicada, ni se etiquetan `stg`, `main`, `PREproduccion` o `PRD`. Si una versión sale mal, se corrige con la siguiente PARCHE.
+
+== Hallazgo menor: encabezado vacio y duplicado en 0.0.1
+CHANGELOG.md:227: ### Añadido
+CHANGELOG.md:233: ### Añadido

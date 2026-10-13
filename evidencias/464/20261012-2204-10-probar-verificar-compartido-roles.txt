@@ -1,0 +1,85 @@
+# Prueba de scripts/fake-mail/verificar.js con estados de adjunto (#338): entorno compartido mailhub-pruebas
+
+## verificar.js en el repo
+ok    la consulta empieza con SET ROLE mail_reader y no lee cuerpos, texto extraido, rutas ni sha256 (solo length(body_text))
+ok    el manifiesto trae estado esperado en los 67 adjuntos descargados
+
+## Entorno compartido: base y n8n propios; ClamAV y Tika de mailhub-pruebas
+   base t_probar_verificar_84b87920 creada con init.sql en 1.2 s
+   n8n de prueba mailhub-pruebas-n8n-fee38b13 listo en 20.6 s (slot-1.txt heredado)
+   stack compartido de la prueba listo en 27.1 s: base t_probar_verificar_84b87920, red mailhub-pruebas-t-c6050f76, mailhub-pruebas-n8n-fee38b13 (slot-1.txt), servicios postgres, clamav-rest, tika
+ok    stack de la prueba listo en 27.1 s (base t_probar_verificar_84b87920)
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001 a 006
+
+## n8n: credencial de mail_app y workflows del repo
+ok    credencial Postgres mailhub (escritura) importada
+ok    02, 03, 08, 09, 10 y 92 importados del repo; 02, 03 y 08 publicados
+
+## 92: correos fake por 02 -> 08 -> 03
+ok    92 termina sin error en 14.3 s
+ok    08 registra 64 adjuntos (los descargados de los escenarios que carga 92): 64 filas; ejecuciones [{"w":"mhAdjGuardar0008","status":"success","n":22},{"w":"mhCargaFake00092","status":"success","n":1},{"w":"mhNormalizarGua2","status":"success","n":1},{"w":"mhReglasCorreo03","status":"success","n":2}]; partes anunciadas 64
+      estados tras 08: {"blocked/mime_mismatch":1,"pending":55,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"unscannable/limits_exceeded":1}
+
+## Solo ha corrido 08 (como sin el perfil av): verificar.js --hasta 08
+ok    --hasta 08: blocked, unscannable y skipped de 08 y el resto pending; sale con 0: adjuntos comparados con el estado tras 08: 64
+      Todo coincide con el manifiesto.
+
+      alertas de 08 (rule antivirus, se comparan aparte de las notificaciones de reglas): ["Adjunto no escaneable: nota-21.txt (limits_exceeded)","Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch)"]
+ok    sin --hasta (fase 10) con 09 y 10 sin correr: sale con 1 y sugiere --hasta 08 o 09: adjuntos comparados con el estado tras 10: 64
+      Hay adjuntos en pending: si 09 o 10 todavía no han corrido, usa --hasta 08 o --hasta 09.
+      17 fallo(s).
+
+## 09 (antivirus) hasta que no queda nada pending: verificar.js --hasta 09
+ok    09 ejecucion 1 (55 pendientes) sin error en 8.7 s: null
+ok    09 ejecucion 2 (5 pendientes) sin error en 9.0 s: null
+      estados tras 09: {"blocked/mime_mismatch":1,"clean":55,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"unscannable/limits_exceeded":1}
+ok    --hasta 09: lo de 08 igual y el resto clean (o clean/dedupe_24h); sale con 0: adjuntos comparados con el estado tras 09: 64
+      Todo coincide con el manifiesto.
+
+## 10 (extraccion con Tika) hasta que no queda nada por extraer: verificar.js
+ok    10 ejecucion 1 (55 por extraer) sin error en 9.0 s: null
+ok    10 ejecucion 2 (5 por extraer) sin error en 7.7 s: null
+      estados tras 10: {"blocked/mime_mismatch":1,"clean/pending_ocr":6,"extracted":7,"skipped/archive":1,"skipped/icon":3,"skipped/repeated_logo":3,"skipped/tracking_pixel":1,"skipped/unsupported":41,"unscannable/limits_exceeded":1}
+ok    sin --hasta: status y status_reason de cada adjunto como el manifiesto; dice "Todo coincide con el manifiesto": adjuntos comparados con el estado tras 10: 64
+      Todo coincide con el manifiesto.
+
+      con dedupe (cuentan como el mismo estado): []
+
+## Privacidad de la salida
+ok    la salida no contiene texto extraido (7 adjuntos) ni cuerpos (35 correos) ni asuntos; solo ids, nombres de archivo fake y estados
+
+## Diferencias en mail.attachments (como superusuario y sin triggers; se deshacen al final)
+ok    estado distinto en ADJ-PDF-01: sale con 1 y dice el correo, el adjunto (nombre e id), el estado real y el esperado: FALLA ADJ-PDF-01 -> adjunto factura-FE-2026-0101.pdf (id 1): skipped/unsupported, se esperaba extracted o extracted/dedupe_sha256
+      adjuntos comparados con el estado tras 10: 64
+      1 fallo(s).
+ok    una fila de mas en ADJ-20-ADJUNTOS-01 (21, como en #166): sale con 1 y la senala (message_id f47f6d9ea8f43715): FALLA ADJ-20-ADJUNTOS-01 -> 21 filas en mail.attachments, se esperaban 20; adjunto adjunto-21-de-mas.txt (id 65, skipped/unsupported): fila de más
+      adjuntos comparados con el estado tras 10: 65
+      1 fallo(s).
+ok    una fila de menos en ADJ-ICONO-02: sale con 1 y dice que adjunto falta y su estado esperado: FALLA ADJ-ICONO-02 -> 0 filas en mail.attachments, se esperaban 1; adjunto plano-201.png (9527 bytes): sin fila en mail.attachments, se esperaba clean/pending_ocr
+      adjuntos comparados con el estado tras 10: 63
+      1 fallo(s).
+ok    sin la alerta de 08 del MZ disfrazado (rule antivirus): sale con 1 y dice que alerta falta: FALLA ADJ-MZ-01 -> falta la alerta "Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch)"
+      adjuntos comparados con el estado tras 10: 64
+      1 fallo(s).
+ok    deshechos los cambios: la salida vuelve a ser identica y sale con 0: adjuntos comparados con el estado tras 10: 64
+      Todo coincide con el manifiesto.
+
+## Escenarios del manifiesto sin estados de adjunto esperados (copia en <tmp>)
+ok    ADJ-PDF-01 (estado null) y ADJ-DOCX-01 (sin lista de adjuntos) se omiten con un aviso (aunque la fila de ADJ-PDF-01 este mal) y el resto se comprueba: sale con 0: AVISO ADJ-PDF-01: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments
+      AVISO ADJ-DOCX-01: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments
+      adjuntos comparados con el estado tras 10: 62 (2 escenario(s) omitidos)
+      Todo coincide con el manifiesto.
+
+## Opciones no validas
+ok    --hasta 11: sale con 1, explica el error y el uso, sin consultar la base: Error: --hasta debe ser 08, 09 o 10 (llegó 11).
+ok    --hasta: sale con 1, explica el error y el uso, sin consultar la base: Error: opción no válida: --hasta.
+ok    --otra x: sale con 1, explica el error y el uso, sin consultar la base: Error: opción no válida: --otra.
+ok    --contenedor x;rm: sale con 1, explica el error y el uso, sin consultar la base: Error: --contenedor no es un nombre de contenedor.
+ok    --manifiesto <tmp>\no-existe.json: sale con 1, explica el error y el uso, sin consultar la base: Error: --manifiesto: no se pudo leer <tmp>\no-existe.json (ENOENT: no such file or directory, open '<tmp>\no-existe.json').
+
+## Limpieza
+ok    sin contenedores, red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)
+
+Resultado: ok (154.6 s)

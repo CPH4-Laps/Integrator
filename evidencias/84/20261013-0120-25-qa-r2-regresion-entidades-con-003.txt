@@ -1,0 +1,37 @@
+QA 4 (qa-mailhub) - PR #406 (#84 migracion 003 + bug #475), segunda pasada tras el rebase
+Head validado: 91e99c3846e344bcaecf9580ee8d11d35b13a3cd (base del autor: develop 070feaa)
+Arbol integrado: develop 541142e + #406 (merge local sin push); develop puro para comparar: e4f8de0
+Entorno: ENTORNO-UNICO activo; Postgres compartido mailhub-pruebas (mailhub-postgres:17-pgvector0.8.7), bases t_* propias,
+turnos con scripts/turno-prueba.ps1 -Agente qa-mailhub-406. Datos fake example.test. Stack real mailhub: no tocado.
+
+## Pruebas de develop que entraron despues de la base del autor (070feaa) y aplican todas las migraciones
+git merge-base --is-ancestor f66baa7 070feaa -> no; 778b72f -> no (013 y 015 llegaron a develop despues del rebase)
+
+### tests/sql/probar-entidades.js (#91), develop e4f8de0
+tests/sql/probar-entidades.js:16: const IMAGEN = 'postgres:17-alpine';
+tests/sql/probar-entidades.js:106:   console.log('\n## Migración 013 con scripts/migrate.ps1');
+tests/sql/probar-entidades.js:107:   let r = migrate();
+tests/sql/probar-entidades.js:108:   ok(r.status === 0 && /Aplicada 013-grafo-entidades/.test(r.out), 'aplica 013-grafo-entidades junto con las anteriores', r.out);
+tests/sql/probar-entidades.js:115:   ok(valor("SELECT string_agg(extname, ',' ORDER BY extname) FROM pg_extension;") === 'pg_trgm,plpgsql',
+tests/sql/probar-entidades.js:116:     'sin extensiones nuevas: solo pg_trgm (init.sql) y plpgsql');
+
+### tests/sql/probar-entidad-mcp.js (#92), develop e4f8de0
+tests/sql/probar-entidad-mcp.js:15: const IMAGEN = 'postgres:17-alpine';
+tests/sql/probar-entidad-mcp.js:218:   console.log('\n## Migración 015 con scripts/migrate.ps1');
+tests/sql/probar-entidad-mcp.js:219:   const r = migrate();
+tests/sql/probar-entidad-mcp.js:220:   ok(r.status === 0 && /Aplicada 015-consultas-entidad/.test(r.out), 'aplica 015-consultas-entidad junto con las anteriores', r.out);
+tests/sql/probar-entidad-mcp.js:221:   ok(migrate().out.includes('ninguna pendiente'), 'segunda ejecución: no reaplica nada');
+
+### Por que fallan al fusionar #406
+1. Con postgres:17-alpine, migrate.ps1 se detiene en la 003 ("La migracion 003 necesita la imagen de Postgres con
+   pgvector (#83)") y no aplica 004..018: "aplica 013-grafo-entidades" y "aplica 015-consultas-entidad" fallan. Es el
+   mismo patron que #475 (evidencia 18 de la 1.a pasada) y el aviso que comprueba probar-trozos-003 --efimero (evidencia 12).
+2. Aun con la imagen con pgvector, probar-entidades.js:115-116 exige que pg_extension sea exactamente "pg_trgm,plpgsql";
+   la 003 crea "vector" y "unaccent", asi que ese assert falla.
+No se ejecutan aqui: arrancan un Postgres propio postgres:17-alpine y con ENTORNO-UNICO no se levanta otro Postgres.
+
+### Revisadas sin riesgo
+- probar-seguridad-337.js: con la 003 en verde (evidencia 24).
+- probar-politica-m365.js y probar-extracciones.js: ya usan require('./imagen-postgres')().
+- probar-backup.js, probar-buscar-correos-06.js: postgres:17-alpine pero solo init.sql, sin migrate.ps1.
+- probar-salida-redirigida.js: migrate.ps1 con una carpeta de migraciones propia (-MigrationsDir).

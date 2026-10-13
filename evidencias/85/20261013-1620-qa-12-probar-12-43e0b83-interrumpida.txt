@@ -1,0 +1,14 @@
+QA del PR #492 (#85): probar-12 sobre el head 43e0b83
+Resultado: INTERRUMPIDA POR ORDEN DEL USUARIO (no es un fallo; no hay veredicto de esta ejecucion)
+
+Comando (con turno):
+  scripts/turno-prueba.ps1 -Agente qa-mailhub-492 -- node tests/ia/probar-12.js --salida evidencias/85/20261013-1630-qa-02-probar-12-43e0b83.txt
+
+Intentos (2026-10-13, hora de Colombia):
+  1. 16:15 (turno slot-2): cortado a mitad por la orden del usuario de parar todas las pruebas.
+  2. 16:20 (turno slot-2): cortado a mitad por la misma orden.
+Ninguno llego a escribir el archivo de --salida, asi que no hay salida que adjuntar. Los restos de los dos intentos (n8n de
+prueba, puente de probar-12, bases t_probar_12_* con sus roles y el turno) se limpiaron a mano despues de comprobar que sus
+procesos estaban muertos.
+
+Ultima ejecucion completa de probar-12 sobre la rama: 20261013-1543-11-probar-12-rebase-completo.txt.

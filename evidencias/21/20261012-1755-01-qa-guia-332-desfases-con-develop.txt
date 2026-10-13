@@ -1,0 +1,74 @@
+# Evidencia issue #21 paso 01
+# Comando: node desfase.js: afirmaciones de la guia (#332, 9d5c1f3) frente a develop c17ca81
+# Fecha: 2026-10-12 17:55:23 -05:00
+# Rama: qa/21-evidencias  Commit: 9d5c1f3
+# Secretos y correos fuera de example.* enmascarados.
+
+Guía del PR #332 (9d5c1f3, escrita sobre develop 93a76ac) frente a origin/develop c17ca81
+Commits de develop posteriores a 93a76ac:
+c17ca81 feat(n8n): workflow 91 Prueba de adjuntos (#53) (#343)
+  d18c5d6 test(qa): evidencias de QA de #65 (casos adicionales, probar-10 y stack real tras el merge) (#362)
+  a1dc345 fix(scripts): backup, restore, migrate y eicar con la salida redirigida (#229) (#336)
+  02003f7 feat: workflow 13 orquestador de lotes con lease, rondas por fase y presupuesto (#65) (#283)
+  c4176f3 fix(mcp): alertas_recientes muestra las alertas sin correo (#199) (#342)
+  0e6570f fix(#307): probar-extracciones.js borra el volumen anonimo de su Postgres (#308)
+
+DESFASE #229 resuelto: backup.ps1 y restore.ps1 ya no abortan con la salida redirigida
+  guía:88: - **No redirijas su salida a un log** (`> log.txt`, `*> log.txt`): con la salida redirigida, `backup.ps1` y `restore.ps1` abortan sin hacer nada ([#229](https://github.com/CPH4-Laps/Integrator/issues/229), abierto).
+  guía:521: - No redirijas su salida (#229).
+  develop:
+a1dc345 fix(scripts): backup, restore, migrate y eicar con la salida redirigida (#229) (#336)
+    origin/develop:scripts/backup.ps1:46:function Invoke-Docker {
+    origin/develop:scripts/backup.ps1:55:function Invoke-DockerCleanup {
+    origin/develop:scripts/restore.ps1:69:function Invoke-Docker {
+    origin/develop:scripts/restore.ps1:78:function Invoke-DockerCleanup {
+    #229 cerrado por #336.
+
+DESFASE 13 Orquestador de lotes (#283, #65) ya está en develop: llama a 09 y a 10 cada 15 min
+  guía:337: En `develop`, `02` llama a `08 Guardar adjuntos` con cada correo nuevo que trae binarios. **`09 Antivirus de adjuntos` se ejecuta a mano**: abre `09` y pulsa *Execute workflow* sobre `Ejecutar ahora`. El orquestador que lo llamarí
+  guía:376: `10 Extraer contenido de adjuntos` **se ejecuta a mano** (*Execute workflow* sobre `Ejecutar ahora`) y solo toma adjuntos en `clean`. Necesita el perfil `tika`.
+  guía:569: | [#283](https://github.com/CPH4-Laps/Integrator/pull/283) | [#65](https://github.com/CPH4-Laps/Integrator/issues/65) | Orquestador `13`: ejecuta `09` cada 15 minutos | Hoy `09` y `10` se ejecutan a mano |
+  develop:
+02003f7 feat: workflow 13 orquestador de lotes con lease, rondas por fase y presupuesto (#65) (#283)
+    workflows/13-orquestador-lotes.json
+
+DESFASE bootstrap.ps1 ahora publica 10 y 13 si Tika y clamav-rest responden (la guía levanta av y tika DESPUÉS del bootstrap)
+  guía:101: .\scripts\bootstrap.ps1 -WithAI          # sin GPU: .\scripts\bootstrap.ps1
+  guía:104: docker compose --profile av --profile tika up -d
+  guía:116: 5. Importa todos los workflows de `workflows/` y publica `02`, `03`, `05`, `08` y `09`.
+  guía:117: 6. Activa el modo estricto de reenvío si el pipeline de adjuntos está completo (`modo-estricto.ps1 -Activar -SiProcede`) y reinicia n8n.
+  develop:
+    origin/develop:scripts/bootstrap.ps1:109:    & (Join-Path $PSScriptRoot 'publicar-extraccion.ps1')
+    origin/develop:scripts/bootstrap.ps1:111:    & (Join-Path $PSScriptRoot 'publicar-orquestador.ps1')
+
+DESFASE #199 resuelto (#342): alertas_recientes ya muestra las alertas sin correo
+  guía:447: | `alertas_recientes` | Las alertas de las reglas con correo asociado | Cursor; R-2 |
+  guía:463: `alertas_recientes` no muestra las alertas sin correo asociado (`antivirus_no_disponible`, `antivirus_firmas_desactualizadas` y `tika_no_disponible`; [#199](https://github.com/CPH4-Laps/Integrator/issues/199), abierto): usa A-3. E
+  guía:580: - Alertas sin correo en el MCP (#199).
+  develop:
+c4176f3 fix(mcp): alertas_recientes muestra las alertas sin correo (#199) (#342)
+    origin/develop:workflows/05-servidor-mcp.json:1 (LEFT JOIN en alertas_recientes)
+
+DESFASE #308 (#307) fusionado
+  guía:572: | [#308](https://github.com/CPH4-Laps/Integrator/pull/308) | [#307](https://github.com/CPH4-Laps/Integrator/issues/307) | Limpieza de un volumen en una prueba automatizada | Ninguno |
+  develop:
+0e6570f fix(#307): probar-extracciones.js borra el volumen anonimo de su Postgres (#308)
+
+DESFASE Workflow 91 (#53) fusionado (#343)
+  guía:579: - Workflow `91` de prueba de adjuntos (#53).
+  develop:
+c17ca81 feat(n8n): workflow 91 Prueba de adjuntos (#53) (#343)
+    workflows/91-prueba-adjuntos.json
+
+DESFASE Aviso de reenvíos retenidos: la guía dice «no tienen PR», pero hay PR abierto #361 (#335, HU de #70)
+  guía:371: - **De adjuntos [no existe aún]:** la limpieza de binarios vencidos (`14`, [#68](https://github.com/CPH4-Laps/Integrator/issues/68), [#69](https://github.com/CPH4-Laps/Integrator/issues/69)) y el aviso de reenvíos retenidos más de
+  develop:
+    PR #361 abierto hacia develop: feat(n8n): aviso horario de reenvios retenidos en el workflow 14 (#335)
+
+DESFASE Cabecera: «Describe lo que hay en develop» y fecha de la sección 7
+  guía:3: Hasta ahora todo mailhub se ha desarrollado y probado con datos fake (`example.test`). Esta guía es para la **única prueba con correo y OAuth reales**, la que ejecuta el usuario ([#21](https://github.com/CPH4-Laps/Integrator/issue
+  guía:563: **[PR abierto]**: en revisión, no fusionados en `develop` (12-oct-2026).
+  develop:
+    La guía no indica el commit de develop que describe; el PR dice 93a76ac.
+
+Resultado: 8 desfases con develop c17ca81

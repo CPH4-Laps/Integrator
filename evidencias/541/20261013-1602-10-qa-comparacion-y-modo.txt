@@ -1,0 +1,30 @@
+# QA del PR #553 (#541), head 99e3fd1 sobre develop b632859. Entorno compartido mailhub-pruebas con turno (scripts/turno-prueba.ps1),
+# en serie, sin Ollama, solo datos fake example.test. Stack real mailhub sin tocar.
+# Criterios 2 y 3. Comparacion normalizada de las lineas ok (comparar.js, fuente en la evidencia 12) y modo que elige base-prueba.js.
+# El modo --efimero no se ejecuta: levanta un Postgres propio, prohibido con ENTORNO-UNICO-ACTIVO.txt.
+
+## cmp-04.txt
+qa-compartido-99e3fd1: 103 comprobaciones; devops-04-99e3fd1: 103
+solo en qa-compartido-99e3fd1 (0):
+solo en devops-04-99e3fd1 (0):
+
+## cmp-efimero.txt
+qa-compartido-99e3fd1: 103 comprobaciones; efimero-e8e12df: 102
+solo en qa-compartido-99e3fd1 (4):
+  ok    y la 023 con los reenvíos ya activados (no cierra los forward fake)
+  ok    mail.schema_migrations tiene una fila por migración (001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 017-vision-qwen, 018-rol-ia-y-borradores-m365, 019-veredicto-antivirus-protegido, 021-bloqueo-inline-sin-obtener, 022-retencion-sin-colas, 023-reenvios-desactivados) y no se hizo otra copia
+  ok    dos llamadas simultáneas (lease vencido): t en <n> ms, f en <n> ms
+  ok    sin restos de la prueba: 2 bases (t_<id>, t_<id>) con su contenedor, volúmenes, bases y roles retirados
+solo en efimero-e8e12df (3):
+  ok    mail.schema_migrations tiene una fila por migración (001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 010-aviso-reenvios-retenidos, 012-lector-batch-runs) y no se hizo otra copia
+  ok    dos llamadas simultáneas (lease vencido): f en <n> ms, t en <n> ms
+  ok    sin restos de la prueba: 2 bases (t_<id>, t_<id>) con su contenedor, volúmenes y roles retirados
+
+## modo-matriz.txt
+# QA #553 (99e3fd1): modo que elige tests/sql/base-prueba.js (solo require, sin prepararBase ni docker)
+sin opciones, con ENTORNO-UNICO-ACTIVO.txt       -> compartido
+--efimero                                        -> efimero
+MAILHUB_PRUEBAS_EFIMERAS=1                       -> efimero
+MAILHUB_PRUEBAS_MODO=efimero                     -> efimero
+sin el archivo (MAILHUB_TURNOS_DIR vacia)        -> efimero
+--efimero y MAILHUB_PRUEBAS_MODO=compartido      -> efimero

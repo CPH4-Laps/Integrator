@@ -1,0 +1,39 @@
+'use strict';
+// Aplica «Juntar texto» del 10 de una rama a las respuestas crudas guardadas: las de #555 (extracted_text de 10 de
+// develop, que ya es la respuesta entera de glm-ocr sin recortar) y las de la medición del flujo nuevo.
+const fs = require('fs');
+const path = require('path');
+const [archivo10, res555, man] = process.argv.slice(2);
+const w = JSON.parse(fs.readFileSync(archivo10, 'utf8'));
+const codigo = (n) => w.nodes.find((x) => x.name === n).parameters.jsCode;
+const cfg = new Function('$input', '$', codigo('Config'))({ first: () => ({ json: { modo: 'ocr' } }) }, () => ({ isExecuted: false }))[0].json;
+const juntar = new Function('$', '$input', codigo('Juntar texto'));
+const $ = (n) => (n === 'Config' ? { first: () => ({ json: cfg }) } : { all: () => [] });
+const normalizar = (t) => String(t ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+function lev(a, b) { let p = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; }
+const cer = (o, v) => { const x = normalizar(v); return x.length ? lev(normalizar(o), x) / x.length : null; };
+const r = JSON.parse(fs.readFileSync(res555, 'utf8'));
+const m = JSON.parse(fs.readFileSync(man, 'utf8'));
+const porId = Object.fromEntries(Object.entries(r.entrada.ids).map(([k, v]) => [v, k]));
+const verdad = Object.fromEntries(m.elementos.map((e) => [e.id, e]));
+const filas = [];
+for (const f of r.entrada.filas) {
+  const id = porId[f.id];
+  const e = verdad[id];
+  const corte = /num_predict/.test(f.last_error || '');
+  const tipo = e.mime === 'application/pdf' ? 'pdf' : 'jpeg';
+  const cierre = juntar($, { all: () => [{ json: { id: 1, attempts: 1, tipo, pages: 1, paginas_ocr: 1, pagina: 1, tope: cfg.num_predict_ocr,
+    respuesta: { statusCode: 200, body: { message: { content: f.extracted_text ?? '' }, done_reason: corte ? 'length' : 'stop' } } } }] })[0].json.cierre;
+  filas.push({ id, corte, antes: `${f.status}/${f.status_reason ?? '-'}`, despues: `${cierre.status}/${cierre.reason ?? '-'}`,
+    cer_antes: cer(f.extracted_text, e.verdad.texto), cer_despues: cer(cierre.extracted_text, e.verdad.texto), texto: cierre.extracted_text, error: cierre.error });
+}
+const media = (xs) => xs.filter((x) => x != null).reduce((a, b, _, s) => a + b / s.length, 0);
+const cuenta = (k) => filas.reduce((o, f) => ((o[f[k]] = (o[f[k]] || 0) + 1), o), {});
+console.log(`#555 (64 respuestas de glm-ocr con el 10 de develop), recortadas con «Juntar texto» de la rama:`);
+console.log(`  CER media antes ${media(filas.map((f) => f.cer_antes)).toFixed(2)} y después ${media(filas.map((f) => f.cer_despues)).toFixed(2)}`);
+console.log(`  estados antes ${JSON.stringify(cuenta('antes'))}; después ${JSON.stringify(cuenta('despues'))}`);
+for (const f of filas.filter((x) => x.id.startsWith('V-') || x.cer_despues > 0.1)) {
+  console.log(`  ${f.id}: ${f.antes} -> ${f.despues}, CER ${f.cer_antes?.toFixed(2) ?? '-'} -> ${f.cer_despues?.toFixed(2) ?? '-'}: ${JSON.stringify((f.texto || '').slice(0, 80))}`);
+}
+const repetido = filas.filter((f) => { const l = (f.texto || '').split('\n').filter(Boolean); return l.some((x, i) => x.length >= 6 && l.indexOf(x) !== i && l.slice(i).join('\n').startsWith(l.slice(l.indexOf(x), i).join('\n'))); });
+console.log(`  textos con un bloque de líneas repetido seguido: ${repetido.map((f) => f.id).join(', ') || 'ninguno'}`);

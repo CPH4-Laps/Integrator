@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// QA: ejecuta los pasos con Docker de tests/ia/probar-11.js (Ollama falso) sobre el entorno compartido de pruebas (#396)
+// en vez de un proyecto efímero con su propio Postgres. No cambia el archivo del repo: lo carga, sustituye la
+// infraestructura (Postgres -> base t_* en mailhub-pruebas-postgres-1, n8n -> arrancarN8n con turno, Ollama falso ->
+// contenedor mailhub-pruebas-qa11-* en mailhub-pruebas-net) y deja intactas todas las comprobaciones (datos, ejecuciones,
+// D9, idempotencia, OCR, Ollama caído).
+//   node qa-probar-11-compartido.js <raiz-del-worktree> [--salida archivo.txt]
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const Module = require('module');
+
+const RAIZ = path.resolve(process.argv[2]);
+const ARCH = path.join(RAIZ, 'tests', 'ia', 'probar-11.js');
+let src = fs.readFileSync(ARCH, 'utf8');
+
+function cambiar(desde, hasta, etiqueta) {
+  const i = src.indexOf(desde);
+  if (i < 0) throw new Error(`adaptador: no encuentro ${etiqueta}`);
+  src = src.slice(0, i) + hasta + src.slice(i + desde.length);
+}
+function cambiarBloque(inicio, fin, hasta, etiqueta) {
+  const i = src.indexOf(inicio);
+  const j = src.indexOf(fin, i);
+  if (i < 0 || j < 0) throw new Error(`adaptador: no encuentro ${etiqueta}`);
+  src = src.slice(0, i) + hasta + src.slice(j);
+}
+
+// Nombre protegido por la librería del entorno compartido (todo lo que borra empieza por mailhub-pruebas).
+cambiar("const PROYECTO = `mailhub-prueba-11-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;",
+  "const PROYECTO = `mailhub-pruebas-qa11-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;\n"
+  + "const QA = { E: require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js')), db: null, n8n: null };", 'PROYECTO');
+
+cambiarBloque('async function sql(texto, usuario = \'prueba\') {', 'async function valor(texto, usuario) {',
+  "async function sql(texto, usuario = 'prueba') {\n  return QA.db.sql(texto, usuario === 'prueba' ? undefined : usuario);\n}\n", 'sql()');
+
+cambiarBloque('const pasos = {', 'const falso = {', `const pasos = {
+  async preparar() {
+    log('\\n# Prueba del workflow 11 (#77) con el Ollama falso en el entorno compartido (#396): ' + PROYECTO);
+    C.imagen = QA.E.IMAGEN_N8N;
+  },
+  async levantar() {
+    log('\\n## Base propia en el Postgres compartido (mailhub-pruebas)');
+    QA.db = await QA.E.crearBase('qa-11', { migraciones: 'todas', log });
+    ok(true, 'base ' + QA.db.base + ' creada en mailhub-pruebas-postgres-1');
+  },
+  async migrar() {
+    const v = await valor("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations;");
+    ok(v.includes('002-extracciones') && v.includes('005-modo-estricto-reenvios'), 'migraciones aplicadas: ' + v);
+    await valor(\`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '\${CUENTA}', 'personal'),
+      ('gmail', 'fake.gmail@example.test', 'personal'), ('outlook', 'fake.outlook@example.test', 'personal'), ('outlook', 'fake.m365@example.test', 'm365')
+      ON CONFLICT DO NOTHING;\`);
+  },
+  async prepararN8n() {
+    log('\\n## n8n de prueba (turno) con las credenciales de la base y el workflow 11');
+    QA.n8n = await QA.E.arrancarN8n({ base: QA.db, workflows: [], log, agente: 'qa-mailhub' });
+    C.n8n = QA.n8n.contenedor;
+    let r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--separate', '--input=/import/workflows']);
+    const lista = (await docker(['exec', C.n8n, 'n8n', 'list:workflow'])).out;
+    ok(r.status === 0 && lista.includes('mhExtraerConte10') && !lista.includes(ID11),
+      'la importación de bootstrap.ps1 (import:workflow --separate --input=/import/workflows) no trae 11, que está en workflows/pendientes', r.err);
+    const wf = JSON.parse(fs.readFileSync(ARCHIVO, 'utf8'));
+    const cfg = wf.nodes.find((n) => n.name === 'Config');
+    const antes = cfg.parameters.jsCode;
+    cfg.parameters.jsCode = antes.split('http://ollama:11434').join('http://' + C.falso + ':11434');
+    ok(cfg.parameters.jsCode !== antes, 'copia de 11 con la URL de Ollama apuntando al Ollama falso de esta prueba (único cambio)');
+    await QA.n8n.importarWorkflow(wf);
+    ok(true, 'workflow ' + ID11 + ' importado del repo (sin publicar)');
+  },
+};
+
+`, 'pasos');
+
+cambiar("const r = await docker(['run', '-d', '--name', C.falso, '--network', `${PROYECTO}_default`, '--network-alias', 'ollama',",
+  "const r = await docker(['run', '-d', '--name', C.falso, '--network', QA.E.RED, '--label', 'mailhub.pruebas=qa11-ollama-falso',", 'ollamaFalso');
+
+cambiarBloque('async function limpiar() {', '// Un solo proyecto efímero', `async function limpiar() {
+  log('\\n## Limpieza');
+  await docker(['rm', '-f', '-v', C.falso]);
+  const n8nOk = QA.n8n ? await QA.n8n.parar() : true;
+  const base = QA.db ? await QA.E.borrarBase(QA.db) : null;
+  const quedan = (await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', 'name=' + PROYECTO])).out.split('\\n').filter(Boolean);
+  ok(n8nOk && quedan.length === 0, 'sin contenedores de ' + PROYECTO + ' y n8n de prueba borrado (turno liberado)', quedan.join(', '));
+  if (base) ok(!(await valor.call(null, "SELECT 1").catch(() => null)), 'base ' + base + ' borrada');
+  fs.rmSync(TMP, { recursive: true, force: true });
+}
+
+`, 'limpiar');
+
+const m = new Module(ARCH, module);
+m.filename = ARCH;
+m.paths = Module._nodeModulePaths(path.dirname(ARCH));
+m._compile(src, ARCH);

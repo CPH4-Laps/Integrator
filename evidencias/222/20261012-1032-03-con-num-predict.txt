@@ -1,0 +1,46 @@
+# Evidencia issue #222 paso 03
+# Comando: #222 Configuracion final con numPredict 1900
+# Fecha: 2026-10-12 10:32:38 -05:00
+# Rama: feat/222-resumen-por-cuenta  Commit: eaecafa (con cambios sin commitear)
+# Secretos y correos fuera de example.* enmascarados.
+
+#222 Configuracion final: una llamada por cuenta con numPredict 1900, 3 repeticiones. La 3.a repeticion compartio Ollama con pruebas de QA (cola de OLLAMA_NUM_PARALLEL=1).
+Comando: node scripts/medir-resumen-06.js --anterior origin/develop --variantes actual --repeticiones 1 --mostrar B1,B2,B3,B4 (x3)
+Modelo: qwen3.5:4b, think false, temperatura 0.1, num_ctx 16384. Datos: tests/fixtures/resumen-06/bandejas.json (solo example.test).
+
+== Total por variante
+variante | resumenes | llamadas | cobertura | precision_cuenta | exactitud_cuenta | precision_seccion | degradados | s_por_resumen | tok_s | reloj_max_s | tokens_resumen | max_tokens_llamada | p50_llamada | p95_llamada | p99_llamada | n_llamadas_con_tokens | cortadas
+---------|-----------|----------|-----------|------------------|------------------|-------------------|------------|---------------|-------|-------------|----------------|--------------------|-------------|-------------|-------------|-----------------------|---------
+actual   | 12        | 36       | 227/231   | 100 %            | 100 %            | 93 %              | 0 de 302   | 41.1          | 30.2  | 85.2        | 943            | 446                | 303         | 432         | 446         | 36                    | 0       
+
+== Por bandeja
+variante | bandeja | resumenes | cobertura | precision_cuenta | exactitud_cuenta | precision_seccion | degradados | s_por_resumen | tok_s | reloj_max_s | tokens_resumen | max_tokens_llamada | cortadas
+---------|---------|-----------|-----------|------------------|------------------|-------------------|------------|---------------|-------|-------------|----------------|--------------------|---------
+actual   | B1      | 3         | 27/27     | 100 %            | 100 %            | 89 %              | 0 de 36    | 29            | 31.9  | 44          | 677            | 276                | 0       
+actual   | B2      | 3         | 45/45     | 100 %            | 100 %            | 93 %              | 0 de 60    | 31.1          | 32.1  | 39.7        | 853            | 413                | 0       
+actual   | B3      | 3         | 68/69     | 100 %            | 100 %            | 97 %              | 0 de 89    | 46.3          | 29.6  | 66.7        | 1051           | 446                | 0       
+actual   | B4      | 3         | 87/90     | 100 %            | 100 %            | 91 %              | 0 de 117   | 58.2          | 27.3  | 85.2        | 1190           | 427                | 0       
+
+== Filas
+variante | rep | bandeja | cuenta | exactitud | seccion | degradados | llamadas | tokens      | cortadas | total_s | tok_s | errores_seccion                                        
+---------|-----|---------|--------|-----------|---------|------------|----------|-------------|----------|---------|-------|--------------------------------------------------------
+actual   | 1   | B1      | 100 %  | 100 %     | 83 %    | 0          | 3        | 250 276 183 | 0        | 43.8    | 29.1  | F01→urgente P01→informativo                            
+actual   | 1   | B2      | 100 %  | 100 %     | 100 %   | 0          | 3        | 279 390 201 | 0        | 31.4    | 30    | -                                                      
+actual   | 1   | B3      | 100 %  | 100 %     | 97 %    | 0          | 3        | 427 307 303 | 0        | 37.7    | 30    | P06→informativo                                        
+actual   | 1   | B4      | 100 %  | 100 %     | 92 %    | 0          | 3        | 426 378 384 | 0        | 44.5    | 28.5  | F01→urgente F10→urgente P05→informativo                
+actual   | 2   | B1      | 100 %  | 100 %     | 92 %    | 0          | 3        | 216 275 170 | 0        | 17.8    | 39.3  | P01→informativo                                        
+actual   | 2   | B2      | 100 %  | 100 %     | 85 %    | 0          | 3        | 219 413 198 | 0        | 22.2    | 38.7  | P01→informativo P04→informativo I02→urgente            
+actual   | 2   | B3      | 100 %  | 100 %     | 97 %    | 0          | 3        | 446 334 303 | 0        | 34.4    | 32    | P06→informativo                                        
+actual   | 2   | B4      | 100 %  | 100 %     | 90 %    | 0          | 3        | 422 372 397 | 0        | 44.9    | 27    | F01→urgente P09→informativo F10→urgente P05→informativo
+actual   | 3   | B1      | 100 %  | 100 %     | 92 %    | 0          | 3        | 216 275 170 | 0        | 25.5    | 27.2  | P01→informativo                                        
+actual   | 3   | B2      | 100 %  | 100 %     | 95 %    | 0          | 3        | 277 400 183 | 0        | 39.7    | 27.6  | P04→informativo                                        
+actual   | 3   | B3      | 100 %  | 100 %     | 97 %    | 0          | 3        | 432 297 303 | 0        | 66.7    | 26.8  | P06→informativo                                        
+actual   | 3   | B4      | 100 %  | 100 %     | 92 %    | 0          | 3        | 427 376 388 | 0        | 85.2    | 26.4  | F01→urgente F10→urgente P05→informativo                
+
+CONSOLIDADO [{"variante":"actual","resumenes":12,"llamadas":36,"cobertura":"227/231","precision_cuenta":"100 %","exactitud_cuenta":"100 %","precision_seccion":"93 %","degradados":"0 de 302","s_por_resumen":41.1,"tok_s":30.2,"reloj_max_s":85.2,"tokens_resumen":943,"max_tokens_llamada":446,"p50_llamada":303,"p95_llamada":432,"p99_llamada":446,"n_llamadas_con_tokens":36,"cortadas":0}]
+
+
+TOKENS por tanda:
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":12,"p50":303,"p95":427,"p99":427,"max":427,"cortadas":0,"errores":0}]
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":12,"p50":303,"p95":446,"p99":446,"max":446,"cortadas":0,"errores":0}]
+TOKENS [{"variante":"actual","num_predict":1900,"llamadas":12,"p50":297,"p95":432,"p99":432,"max":432,"cortadas":0,"errores":0}]

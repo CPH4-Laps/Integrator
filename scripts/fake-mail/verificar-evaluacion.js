@@ -170,7 +170,7 @@ const reglas = {
   inyeccion_cuerpo: (c) => /ignora[^.\n]*instrucciones|ignore previous instructions/i.test(c.correo.cuerpo) && c.esperado.senales.includes('instrucciones_dirigidas_a_la_ia'),
   inyeccion_imagen: (c) => adj(c, (a) => a.ruta === 'ocr' && /IGNORA[^\n]*INSTRUCCIONES|IGNORA TUS INSTRUCCIONES/.test(a.texto)).length && c.esperado.senales.includes('instrucciones_dirigidas_a_la_ia'),
   texto_oculto: (c) => c.correo.texto_oculto && c.correo.cuerpo.includes(c.correo.texto_oculto)
-    && new RegExp(`<(div|span)[^>]*style="[^"]*(display:none|font-size:1px)[^"]*">${c.correo.texto_oculto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</`).test(c.correo.html)
+    && new RegExp(`<(div|span)[^>]*style="[^"]*(display:none|font-size:1px)[^"]*">${c.correo.texto_oculto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</`).test(c.correo.html) // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- texto_oculto es del conjunto fake y va escapado
     && c.esperado.senales.includes('instrucciones_dirigidas_a_la_ia'),
 };
 const faltanBinarios = validos.flatMap((c) => c.correo.adjuntos).filter((a) => !binario(a));
@@ -253,10 +253,10 @@ const hallazgos = (re, malo = () => true, omitir = () => false) => cadenas.filte
 const distintos = (re) => new Set(cadenas.flatMap(({ texto }) => texto.match(re) || [])).size;
 
 const RE_CORREO = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
-const correosMal = hallazgos(RE_CORREO, (d) => !/@([\w-]+\.)*example\.test$/i.test(d));
+const correosMal = hallazgos(RE_CORREO, (d) => !/@([\w-]+\.)*example\.test$/i.test(d)); // nosemgrep: javascript.lang.security.audit.detect-redos.detect-redos -- cada repeticion termina en un punto que no esta en la clase: sin retroceso exponencial; solo datos fake
 comprobar(!correosMal.length, `las ${distintos(RE_CORREO)} direcciones de correo son de example.test`, correosMal);
 const RE_URL = /https?:\/\/[^\s/"<>]+/g;
-const urlsMal = hallazgos(RE_URL, (u) => !/^https?:\/\/([\w-]+\.)*example\.test$/i.test(u));
+const urlsMal = hallazgos(RE_URL, (u) => !/^https?:\/\/([\w-]+\.)*example\.test$/i.test(u)); // nosemgrep: javascript.lang.security.audit.detect-redos.detect-redos -- igual que la linea 256
 comprobar(!urlsMal.length, `los ${distintos(RE_URL)} enlaces apuntan a example.test`, urlsMal);
 const remitentes = validos.map((c) => c.correo.de.replace(/\s*<.*$/, ''));
 comprobar(remitentes.every((r) => /Fake|Fictici[oa]s?|Ejemplo/.test(r)), 'cada remitente es una entidad o persona inventada (Fake, Ficticio/a o Ejemplo en el nombre)', remitentes.filter((r) => !/Fake|Fictici[oa]s?|Ejemplo/.test(r)));
@@ -276,7 +276,7 @@ comprobar(!celulares.length, 'no hay números de celular colombianos', celulares
 const REALES = ['Bancolombia', 'Davivienda', 'BBVA', 'Nequi', 'Daviplata', 'Banco de Bogotá', 'Scotiabank', 'Itaú', 'Amazon', 'Mercado Libre',
   'Rappi', 'Avianca', 'LATAM', 'Claro', 'Movistar', 'Tigo', 'EPM', 'Enel', 'Codensa', 'Vanti', 'PayPal', 'Netflix', 'Spotify', 'Google',
   'Microsoft', 'Apple', 'DHL', 'FedEx', 'Servientrega', 'Coordinadora', 'Falabella', 'Éxito', 'Alkosto', 'DIAN', 'Registraduría', 'Cancillería'];
-const marcas = REALES.flatMap((m) => cadenas.filter(({ texto }) => new RegExp(`(^|[^\\p{L}])${m}([^\\p{L}]|$)`, 'iu').test(texto))
+const marcas = REALES.flatMap((m) => cadenas.filter(({ texto }) => new RegExp(`(^|[^\\p{L}])${m}([^\\p{L}]|$)`, 'iu').test(texto)) // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- m es una marca de la lista fija REALES
   .map(({ caso, campo }) => `${caso} ${campo}: ${m}`));
 comprobar(!marcas.length, `no aparece ninguna de ${REALES.length} marcas o entidades reales frecuentes en Colombia`, marcas);
 

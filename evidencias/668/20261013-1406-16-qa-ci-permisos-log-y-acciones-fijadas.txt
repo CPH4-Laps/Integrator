@@ -1,0 +1,34 @@
+# Evidencia issue #668 paso 16
+# Comando: QA PR 696 paso 16
+# Fecha: 2026-10-13 14:06:05 -05:00
+# Rama: HEAD  Commit: f8c1be9
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #696 (commit f8c1be9). CI del PR.
+> gh pr checks 696 --repo CPH4-Laps/Integrator
+semgrep    pass    1m4s    https://github.com/CPH4-Laps/Integrator/actions/runs/38448223463/job/115472104776
+> gh run view 38448223463 --json headSha,conclusion,event,headBranch
+{"conclusion":"success","event":"pull_request","headBranch":"chore/668-semgrep-sast-local","headSha":"f8c1be9062b7215f72b669629816d8507265e71a"}
+
+> gh run view 38448223463 --log  (extracto)
+##[group]GITHUB_TOKEN Permissions
+Contents: read
+Metadata: read
+Reglas: solo /reglas.yml y /secretos.yml, combinadas de .semgrep/ dentro del contenedor
+Interfaces dentro del contenedor: lo
+Extraidos 73 nodos Code y 0 consultas SQL con expresion a .semgrep-tmp/nodos
+Semgrep: 0 ERROR (bloquea), 4 WARNING (avisa), 0 INFO; 11 descartados con motivo en .semgrep/excepciones.json.
+4 x ##[warning] workflows/06 y 07 › nodo «Preparar prompt» › lineas 6 y 7 (mailhub.prompt-correo-sin-envoltura)
+Patrones de secretos en el log (AIza, sk-, BEGIN PRIVATE, client_secret, ghp_, ghs_): 0
+
+> gh api repos/actions/checkout/git/ref/tags/v7.0.1 --jq '.object.sha'
+3d3c42e5aac5ba805825da76410c181273ba90b1   (= SHA fijado en semgrep.yml)
+
+Revision de .github/workflows/semgrep.yml:
+- permissions: contents: read (unico permiso); checkout con persist-credentials: false.
+- Unica accion de terceros: actions/checkout fijada por SHA. Sin upload-sarif, sin codeql-action, sin upload-artifact,
+  sin secrets.* ni SEMGREP_APP_TOKEN.
+- Imagen semgrep/semgrep:1.179.0 fijada por digest sha256:93963d92...; docker run --network none --cap-drop ALL
+  --security-opt no-new-privileges; paso que falla si dentro hay otra interfaz que lo.
+- El SARIF se escribe solo en el disco del runner y no se sube ni se publica como artefacto.
+- El informe (scripts/semgrep-informe.js) no imprime las lineas de codigo del hallazgo, solo regla, lugar y mensaje.

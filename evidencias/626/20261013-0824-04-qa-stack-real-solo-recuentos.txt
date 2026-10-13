@@ -1,0 +1,53 @@
+# QA de #626 (PR #647): UNICA ejecucion de solo lectura en el stack real (MVP), autorizada por el coordinador
+# Commit b492fd0. Comando: powershell -File scripts\diagnostico.ps1 -Plano -Container mailhub-postgres-1
+# La salida bruta se guardo fuera del repo, se resumio y se BORRO. Aqui solo hay recuentos y nombres de comprobacion
+# (sin valores). No se ha consultado ninguna tabla de correo del stack real fuera del propio script.
+
+codigo de salida: 0 (sin FALLO)
+duracion: 1486 ms
+stderr: vacio
+filas: 27 -> OK=22, INFO=4, AVISO=1, FALLO=0, NO INSTALADO=0
+rol efectivo: mail_reader (fila Esquema: "objetos que usa el diagnostico (rol mail_reader)")
+esquema: init.sql, 001, 005, 009, 010 y 012 detectados -> ninguna fila NO INSTALADO
+direcciones completas en la salida (regex [A-Za-z0-9._%+-]@[A-Za-z0-9-]): 0
+n8n del stack real: en marcha (no se ha tocado; el script no lo usa: solo docker exec en postgres)
+
+Por seccion:
+Esquema: INFO=1
+Ingesta: AVISO=1 (comprobacion "cuentas": aun no hay ninguna cuenta), OK=2
+Reglas: INFO=1
+Acciones: INFO=1, OK=3
+Reenvios: OK=9
+Adjuntos: OK=2
+Alertas: OK=1
+Lotes: OK=5
+Ajustes: INFO=1
+
+Comprobaciones (seccion|comprobacion|estado, sin valores):
+Esquema|objetos que usa el diagnostico (rol mail_reader)|INFO
+Ingesta|cuentas|AVISO
+Ingesta|duplicados por proveedor, cuenta y message_id|OK
+Ingesta|duplicados por cuenta e internet_message_id|OK
+Reglas|correos ingeridos en 24 h y etiquetas puestas por 03|INFO
+Acciones|hechas en 24 h|INFO
+Acciones|pendientes de mas de 15 min (sin reenvios)|OK
+Acciones|en curso (running) desde hace mas de 15 min|OK
+Acciones|con error (sin reenvios)|OK
+Reenvios|pendientes de mas de 60 min (retenidos)|OK
+Reenvios|bloqueados: antivirus|OK
+Reenvios|bloqueados: adjuntos sin procesar (modo estricto)|OK
+Reenvios|bloqueados: imagenes inline sin escanear|OK
+Reenvios|bloqueados: imagenes inline sin obtener de Outlook|OK
+Reenvios|bloqueados: politica M365 (cancelados)|OK
+Reenvios|bloqueados: otro error de 04|OK
+Reenvios|de cuentas m365 pendientes, en curso o hechos (nunca deben existir)|OK
+Reenvios|hechos con adjuntos sin veredicto limpio (nunca deben existir)|OK
+Adjuntos|registrados|OK
+Adjuntos|pending o scanning desde hace mas de 30 min|OK
+Alertas|en 24 h|OK
+Lotes|ultimo lote de 13|OK
+Lotes|fase 09|OK
+Lotes|fase 10|OK
+Lotes|fase 10b|OK
+Lotes|fase 10c|OK
+Ajustes|modo estricto de reenvio|INFO
