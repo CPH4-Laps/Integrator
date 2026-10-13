@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prueba del workflow 13 (orquestador de lotes, #65) en un proyecto efímero (mailhub-prueba-13-<hex>) levantado desde
+// Prueba del workflow 13 (orquestador de lotes, #65; last_stats leído con mail_reader, #366) en un proyecto efímero (mailhub-prueba-13-<hex>) levantado desde
 // el docker-compose.yml real con perfiles av y tika y sin puertos publicados: Postgres con las migraciones aplicadas por
 // scripts/migrate.ps1, n8n con 09, 10 y 13 del repo, ClamAV y Tika. Los adjuntos son textos y RTF fake generados dentro
 // del contenedor de n8n. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
@@ -321,6 +321,23 @@ const pasos = {
     ok(f10?.motivo === 'tika_no_disponible' && f10.pendientes === 230 && await alertasTika() === 1 && despues === antes,
       'Tika parado otra vez: 10 no gasta intentos de los 200 clean anteriores y no repite la alerta (una cada 24 h)',
       `${JSON.stringify(f10)} alertas ${await alertasTika()} intentos ${antes} -> ${despues}`);
+
+    // #366: la consulta de last_stats del README, con mail_reader, sobre este lote real.
+    const consulta = (/psql -U mail_reader -d n8n -c "(SELECT last_started, last_finished, last_stats FROM mail\.batch_runs WHERE name = 'orquestador_lotes';)"/
+      .exec(fs.readFileSync(path.join(RAIZ, 'README.md'), 'utf8')) || [])[1];
+    const lector = consulta ? await sql(`SELECT coalesce(json_agg(x), '[]') FROM (${consulta.replace(/;$/, '')}) x;`, 'mail_reader')
+      : { ok: false, err: 'el README no da la consulta con mail_reader' };
+    const vista = lector.ok ? JSON.parse(lector.out)[0] : null;
+    ok(vista?.last_started && vista.last_finished && vista.last_stats?.fases?.['09']?.motivo === 'sin_trabajo',
+      'mail_reader ejecuta la consulta de last_stats del README sobre este lote (migracion 012, #366)', lector.err || JSON.stringify(vista));
+    const texto = JSON.stringify(vista?.last_stats ?? null);
+    const sensibles = (await filas(`SELECT DISTINCT v FROM (SELECT subject AS v FROM mail.emails UNION SELECT from_addr FROM mail.emails
+      UNION SELECT account FROM mail.emails UNION SELECT body_text FROM mail.emails UNION SELECT filename FROM mail.attachments) s
+      WHERE coalesce(v, '') <> ''`)).map((s) => s.v);
+    const fugas = sensibles.filter((v) => texto.includes(v));
+    ok(vista && !texto.includes('@') && fugas.length === 0 && sensibles.length > 0,
+      `last_stats solo tiene tiempos, contadores, motivos y veredictos: ninguna de las ${sensibles.length} direcciones, asuntos, textos o nombres de archivo`,
+      fugas.join(', ') || texto);
   },
 
   async presupuesto() {

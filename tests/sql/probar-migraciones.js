@@ -241,7 +241,6 @@ async function main() {
   esperaError('mail_reader no puede SELECT *', 'SELECT * FROM mail.attachments;', 'mail_reader', /permission denied/);
   ok(valor("SELECT count(*) FROM (SELECT id, email_id, filename, detected_mime, size_bytes, is_inline, status, status_reason, av_signature, pages, extraction_method, created_at FROM mail.attachments) t;", 'mail_reader') === '7',
     'mail_reader sí lee los metadatos (7 adjuntos)');
-  esperaError('mail_reader no lee mail.batch_runs', 'SELECT * FROM mail.batch_runs;', 'mail_reader', /permission denied/);
   esperaError('mail_reader no ejecuta finish_attachment', `SELECT mail.finish_attachment('{"id": 1, "status": "clean"}');`, 'mail_reader', /permission denied for function/);
   esperaError('mail_app no lee mail.schema_migrations', 'SELECT * FROM mail.schema_migrations;', 'mail_app', /permission denied/);
   ok(valor(`SELECT bool_or(has_function_privilege('public', f, 'EXECUTE')) FROM unnest(ARRAY['mail.try_lease(text,int)',
@@ -250,6 +249,38 @@ async function main() {
       'mail.attachment_neutralized(bigint)', 'mail.av_outage_alert()', 'mail.av_wait_state()', 'mail.av_report(jsonb)',
       'mail.finish_scan(jsonb)']) f;`) === 'f', 'PUBLIC no puede ejecutar ninguna función nueva (001 y 004)');
   esperaError('mail_reader no lee mail.av_service', 'SELECT * FROM mail.av_service;', 'mail_reader', /permission denied/);
+
+  console.log('\n## mail_reader lee mail.batch_runs (012, #366)');
+  // Lote de 13 terminado con datos fake, escrito como lo hace 13 con mail_app.
+  const STATS = { '08': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0 }, '09': { rondas: 1, pedidos: 3, parada: 'sin_pendientes', pendientes: 0, clean: 2, infected: 1 } };
+  ok(valor("SELECT mail.try_lease('orquestador_lotes', 20);", 'mail_app') === 't', 'mail_app toma el lease de orquestador_lotes');
+  valor(`UPDATE mail.batch_runs SET last_finished = now(), last_stats = '${JSON.stringify(STATS)}'::jsonb, lease_until = now()
+         WHERE name = 'orquestador_lotes';`, 'mail_app');
+  const README = fs.readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
+  const consulta = (/psql -U mail_reader -d n8n -c "(SELECT last_started, last_finished, last_stats FROM mail\.batch_runs WHERE name = 'orquestador_lotes';)"/.exec(README) || [])[1];
+  ok(Boolean(consulta), 'el README da la consulta de last_stats con el rol mail_reader');
+  const lote = psql(`SELECT json_agg(x) FROM (${(consulta || 'SELECT 1').replace(/;$/, '')}) x;`, 'mail_reader');
+  const fila = lote.status === 0 ? (JSON.parse(lote.out) || [])[0] : null;
+  const canonico = (v) => (v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${k}:${canonico(v[k])}`).join(',')}}` : JSON.stringify(v));
+  ok(fila && fila.last_started && fila.last_finished && canonico(fila.last_stats) === canonico(STATS),
+    'mail_reader ejecuta la consulta del README: last_started, last_finished y last_stats del lote', lote.err || lote.out);
+  const LEASE = "SELECT lease_until::text || ' ' || coalesce(last_finished::text, '') FROM mail.batch_runs WHERE name = 'orquestador_lotes';";
+  const leaseAntes = valor(LEASE);
+  esperaError('mail_reader no inserta en mail.batch_runs', "INSERT INTO mail.batch_runs (name) VALUES ('intruso');", 'mail_reader', /permission denied/);
+  esperaError('mail_reader no modifica mail.batch_runs', "UPDATE mail.batch_runs SET lease_until = now() + interval '1 day';", 'mail_reader', /permission denied/);
+  esperaError('mail_reader no borra de mail.batch_runs', 'DELETE FROM mail.batch_runs;', 'mail_reader', /permission denied/);
+  esperaError('mail_reader no toma el lease (try_lease)', "SELECT mail.try_lease('orquestador_lotes', 20);", 'mail_reader', /permission denied/);
+  ok(valor(LEASE) === leaseAntes && valor("SELECT count(*) FROM mail.batch_runs WHERE name = 'intruso';") === '0',
+    'el lease y last_finished no cambian y no hay filas nuevas', `${leaseAntes} -> ${valor(LEASE)}`);
+  const PERMISOS = `SELECT string_agg(grantee || ':' || privilege_type, ',' ORDER BY grantee, privilege_type)
+    FROM information_schema.role_table_grants WHERE table_schema = 'mail' AND table_name = 'batch_runs' AND grantee IN ('mail_app', 'mail_reader');`;
+  const permisos = valor(PERMISOS);
+  ok(permisos === 'mail_app:INSERT,mail_app:SELECT,mail_app:UPDATE,mail_reader:SELECT', `permisos sobre mail.batch_runs: ${permisos}`);
+  valor("DELETE FROM mail.schema_migrations WHERE version = '012-lector-batch-runs';");
+  r = migrate('-NoBackup');
+  ok(r.status === 0 && /Aplicada 012-lector-batch-runs/.test(r.out), 'la 012 aplicada por segunda vez con migrate.ps1 no falla', r.out);
+  ok(valor(PERMISOS) === permisos && valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '012-lector-batch-runs';") === '1',
+    'y los permisos son los mismos (idempotente), con una sola fila en mail.schema_migrations');
 
   console.log('\n## Regresión de lo existente');
   valor(`SELECT mail.upsert_email('{"provider":"gmail","account":"demo.gmail@example.test","message_id":"mig-6","subject":"Demo","from_addr":"demo@proveedor.example.test","received_at":"2026-10-01T15:00:00Z"}');
