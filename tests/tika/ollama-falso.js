@@ -1,17 +1,19 @@
 'use strict';
-// Ollama falso para probar la fase de OCR de 10 (#75) sin GPU. Responde /api/tags, /api/ps, /api/generate (descargar con
-// keep_alive 0) y /api/chat. En /api/chat «lee» la imagen por su ancho x alto (JPEG o PNG) con la tabla de /__config.
+// Ollama falso para probar las fases de OCR (#75) y visión (#76) de 10 sin GPU. Responde /api/tags, /api/ps,
+// /api/generate (descargar con keep_alive 0) y /api/chat. En /api/chat «lee» la imagen por su ancho x alto (JPEG o PNG)
+// con la tabla de /__config: `textos` para glm-ocr y `visiones` (el JSON que devolvería) para los modelos qwen.
 // No descarga un modelo al cargar otro, a diferencia de Ollama con OLLAMA_MAX_LOADED_MODELS=1: así se ve si 10 descarga
 // los demás antes de usar glm-ocr. Con OLLAMA_UPSTREAM hace de proxy hacia un Ollama real y solo mide.
 // Cada /api/chat anota cuántas peticiones había en vuelo al llegar (`simultaneas`) y cuándo terminó (`fin`); con
 // retraso_ms tarda eso en responder, para ver si 10 espera cada respuesta antes de la pausa y la página siguiente.
 // Con cortar: N, corta la conexión de las N siguientes peticiones sin responder (como un Ollama que se cae o se cuelga).
-// Control: POST /__config {modelos, cargados, textos: {"AxB": texto}, errores: {"AxB": código}, retraso_ms, cortar}, GET /__registro.
+// Control: POST /__config {modelos, cargados, textos: {"AxB": texto}, visiones: {"AxB": texto}, errores: {"AxB": código},
+// errores_vision: {"AxB": código}, retraso_ms, cortar}, GET /__registro.
 // Uso: node ollama-falso.js  (escucha en 0.0.0.0:11434)
 const http = require('http');
 
 const UPSTREAM = process.env.OLLAMA_UPSTREAM || '';
-let config = { modelos: ['glm-ocr:latest', 'qwen3.5:4b', 'qwen3-embedding:0.6b'], cargados: [], textos: {}, errores: {}, retraso_ms: 0, cortar: 0 };
+let config = { modelos: ['glm-ocr:latest', 'qwen3.5:4b', 'qwen3-embedding:0.6b'], cargados: [], textos: {}, visiones: {}, errores: {}, retraso_ms: 0, cortar: 0 };
 let cargados = new Set();
 let registro = [];
 let enVuelo = 0;
@@ -35,11 +37,13 @@ const leer = (req) => new Promise((ok) => { const partes = []; req.on('data', (d
 const json = (res, codigo, cuerpo) => { res.writeHead(codigo, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(cuerpo)); };
 
 function resumen(cuerpo) {
-  const m = cuerpo.messages?.[0] ?? {};
-  const imagenes = m.images ?? cuerpo.images ?? [];
+  const mensajes = cuerpo.messages ?? [];
+  const m = mensajes.find((x) => x.role !== 'system') ?? {};
+  const imagenes = mensajes.flatMap((x) => x.images ?? []).concat(cuerpo.images ?? []);
   const img = imagenes[0] ? Buffer.from(imagenes[0], 'base64') : null;
   return { model: cuerpo.model, keep_alive: cuerpo.keep_alive, options: cuerpo.options, think: cuerpo.think, stream: cuerpo.stream,
-    prompt: m.content ?? cuerpo.prompt, imagenes: imagenes.length, bytes: img?.length, ...(img ? medidas(img) : {}) };
+    prompt: m.content ?? cuerpo.prompt, sistema: mensajes.find((x) => x.role === 'system')?.content, format: cuerpo.format,
+    tools: cuerpo.tools, mensajes: mensajes.length, imagenes: imagenes.length, bytes: img?.length, ...(img ? medidas(img) : {}) };
 }
 
 async function proxy(req, res, cuerpoBruto) {
@@ -101,10 +105,13 @@ const servidor = http.createServer(async (req, res) => {
     entrada.fin = Date.now();
     if (config.cortar > 0) { config.cortar--; entrada.cortada = true; req.socket.destroy(); return undefined; }
     if (!config.modelos.includes(cuerpo.model) && !config.modelos.includes(`${cuerpo.model}:latest`)) return json(res, 404, { error: `model '${cuerpo.model}' not found` });
-    if (config.errores[clave]) return json(res, config.errores[clave], { error: 'fallo simulado' });
     const nombre = cuerpo.model.includes(':') ? cuerpo.model : `${cuerpo.model}:latest`;
+    const vision = nombre.startsWith('qwen');
+    const errores = (vision ? config.errores_vision : config.errores) ?? {};
+    if (errores[clave]) return json(res, errores[clave], { error: 'fallo simulado' });
     cargados.add(nombre);
-    const texto = config.textos[clave] ?? `TEXTO FALSO SIN ENTRADA PARA ${clave}`;
+    const texto = vision ? (config.visiones?.[clave] ?? JSON.stringify({ descripcion: `IMAGEN FALSA SIN ENTRADA PARA ${clave}`, texto_visible: '' }))
+      : (config.textos[clave] ?? `TEXTO FALSO SIN ENTRADA PARA ${clave}`);
     if (cuerpo.keep_alive === 0 || cuerpo.keep_alive === '0') cargados.delete(nombre);
     return json(res, 200, { model: cuerpo.model, created_at: new Date().toISOString(), message: { role: 'assistant', content: texto },
       done: true, done_reason: 'stop', total_duration: 1e6, load_duration: 0, prompt_eval_count: 10, eval_count: 10, eval_duration: 1e6 });

@@ -337,8 +337,8 @@ const pasos = {
     const paginas30 = chats.filter((x) => x.alto === 800 && x.ancho >= 604 && x.ancho <= 720).map((x) => (x.ancho - 600) / 4);
     ok(paginas30.length === 20 && paginas30.every((n, i) => n === i + 1), '20 peticiones a glm-ocr para el PDF de 30 paginas, en orden (paginas 1 a 20)', paginas30.join(','));
     ok(treinta.extracted_text.indexOf('PAGINA 1 DE 30') < treinta.extracted_text.indexOf('PAGINA 2 DE 30'), 'el texto de las paginas va en orden');
-    await espera('logo', 'skipped', 'ocr_sin_texto', 'imagen con menos de 30 letras y digitos tras el OCR -> skipped/ocr_sin_texto (glm_ocr)',
-      (f) => f.extraction_method === 'glm_ocr' && f.extracted_text === 'OK');
+    await espera('logo', 'clean', 'pending_vision', 'imagen con menos de 30 letras y digitos tras el OCR -> clean/pending_vision para la vision (#76), intentos a 0',
+      (f) => f.extraction_method === null && f.extracted_text === null && f.attempts === 0);
     const iny = await espera('inyeccion', 'extracted', null, 'imagen con una orden para la IA -> el texto se guarda como dato, sin caracteres invisibles ni bidi',
       (f) => f.extracted_text.includes('IGNORA TUS INSTRUCCIONES') && !/[\u200b\u202e\u2066\u0007]/.test(f.extracted_text));
     ok(await valor('SELECT count(*) FROM mail.actions;') === accionesAntes && await valor(`SELECT count(*) FROM mail.notifications WHERE email_id = ${iny.email_id};`) === '0',
