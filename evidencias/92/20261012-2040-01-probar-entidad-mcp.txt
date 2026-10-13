@@ -1,7 +1,8 @@
 # node tests/sql/probar-entidad-mcp.js
-# Rama feat/92-consultas-entidad-mcp, Postgres efímero postgres:17-alpine --network none, datos fake example.test.
+# Rama feat/92-consultas-entidad-mcp rebasada sobre develop, Postgres efímero postgres:17-alpine --network none, datos fake example.test.
 
-Postgres efímero postgres:17-alpine (mailhub-prueba-entmcp-42ac0db6, --network none) con sql/init.sql y 30000 correos fake del spike #90
+### node tests/sql/probar-entidad-mcp.js
+Postgres efímero postgres:17-alpine (mailhub-prueba-entmcp-fe541d4a, --network none) con sql/init.sql y 30000 correos fake del spike #90
 
 ## Migración 015 con scripts/migrate.ps1
 ok    aplica 015-consultas-entidad junto con las anteriores
@@ -14,8 +15,8 @@ ok    la función no lee body_text, snippet, cita, raw ni raw_output
 ok    índice trigram entities_clave_trgm_idx para nombres parecidos y referencias por valor
 
 ## Datos fake y derivación (mail.derive_entities por lotes de 5000)
-      carga: 30054 correos, 30055 extracciones en 7306 ms
-      derivación: 6 lotes en 29760 ms; 25117 entidades, 98937 menciones, 209382 aristas
+      carga: 30054 correos, 30055 extracciones en 5754 ms
+      derivación: 6 lotes en 26398 ms; 25117 entidades, 98937 menciones, 209382 aristas
 ok    no quedan correos pendientes de derivar
 
 ## Criterio: montos por mes de un proveedor, por el extraction_id de la mención
@@ -72,12 +73,14 @@ ok    la consulta del nodo con $1 (\bind, como hace n8n) devuelve lo mismo que l
 ok      y tampoco contiene datos del cuerpo
 
 ## Rendimiento (EXPLAIN ANALYZE con mail_reader, tras calentar caché; objetivo < 500 ms)
-ok    proveedor («Proveedor Ficticio S.A.S.», encontrada: true): 57.0 ms
-ok    entidad media («EMPRESA FAKE 00043 SAS», encontrada: true): 67.9 ms
-ok    hub («Empresa Fake 00001 S.A.S.», encontrada: true): 100.0 ms
-ok    referencia («FE-PF-5», encontrada: true): 72.2 ms
-ok    remitente («facturacion@proveedor-ficticio.example.test», encontrada: true): 68.7 ms
-ok    sin coincidencia («Proveedr Ficticio», encontrada: false): 9.1 ms
+ok    proveedor («Proveedor Ficticio S.A.S.», encontrada: true): 22.1 ms
+ok    entidad media («EMPRESA FAKE 00043 SAS», encontrada: true): 38.6 ms
+ok    hub («Empresa Fake 00001 S.A.S.», encontrada: true): 81.5 ms
+ok    referencia («FE-PF-5», encontrada: true): 23.8 ms
+ok    remitente («facturacion@proveedor-ficticio.example.test», encontrada: true): 22.0 ms
+ok    sin coincidencia («Proveedr Ficticio», encontrada: false): 12.3 ms
 ok    sin contenedor ni volúmenes de la prueba (1 volumen anónimo borrado)
 
 Resultado: ok
+exit=0
+
