@@ -1,0 +1,17 @@
+# #554 (PR #566): regresión del workflow 90 Prueba sin cuentas (n8n 2.42.6 de prueba)
+# Árbol: develop 81c349d + PR #566 @ dd45ff9 mezclados en local (merge sin subir).
+# Entorno compartido mailhub-pruebas (Postgres, ClamAV y Tika compartidos; bases t_* propias borradas al terminar), turno con tests/lib/turnos.js, Ollama falso en un contenedor propio, datos fake example.test. Sin Ollama real y sin tocar el stack real.
+# Comando: node tests/lib/turnos.js ejecutar --agente qa-mailhub-566 -- node <tmp>/qa586/qa586-90.js (QA_RAIZ en el árbol develop+566; script en evidencias/368/*-09-qa-script-90.js.txt)
+
+turno: slot-1.txt tras 0.0 s
+      base t_qa586_90_1ce8da9f creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 18 migraciones en 3.9 s
+ok    base t_qa586_90_1ce8da9f con 18 migraciones (021 incluida)
+      n8n de prueba mailhub-pruebas-n8n-25102862 listo en 46.5 s, respondio en 10.1 s (slot-1.txt heredado)
+ok    90 Prueba sin cuentas termina sin error (6.9 s, nodos: Ejecutar prueba, Correos de ejemplo, Normalizar y guardar, Desactivar cuentas demo); correos fake guardados: 0 -> 4
+ok    solo cuentas fake example.test, desactivadas al terminar: gmail/demo.gmail@example.test/personal, outlook/demo.m365@example.test/m365, outlook/demo.outlook@example.test/personal
+ok    claim_actions con las acciones de 90 envejecidas 2 h: 0 reclamadas (cuentas desactivadas), 0 inline_bloqueado (no hay inline sin obtener) y ningún forward m365
+      n8n de prueba parado: true
+      base t_qa586_90_1ce8da9f borrada con sus roles
+
+Resultado: ok (59.9 s)
+turno: slot-1.txt liberado (60.0 s)
