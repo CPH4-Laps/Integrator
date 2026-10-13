@@ -39,7 +39,7 @@ Fuente editable: [`img/arquitectura-adjuntos.svg`](img/arquitectura-adjuntos.svg
 | `freshclam` | misma imagen | `clam_egress` (con salida) | 1–1,5 GB RAM | Solo actualiza firmas (`CLAMAV_NO_CLAMD=true`) en el volumen compartido `clam_db`. |
 | `clamav-rest` | `benzino77/clamav-rest-api:1.6.16` **[V]** | `av_net` + `clamd_net` | 256 MB | Traduce HTTP multipart → protocolo clamd. n8n no habla TCP clamd. Único puente entre la red de n8n y la de `clamd`. |
 | `tika` | `apache/tika:3.3.x.x-full` **[V]** | `ai_net` (interna) | 2–2,5 GB | Texto de PDF digitales, Office, RTF; extrae imágenes de páginas escaneadas. |
-| Ollama con GPU | `ollama/ollama` (existente) + GPU | `default` | 6 GB VRAM | `glm-ocr`, `qwen3.5:4b` (texto y visión) y `qwen3-embedding:0.6b`, **un modelo cargado a la vez**. |
+| Ollama con GPU | `ollama/ollama:0.40.3@sha256:…` + GPU, sin root y en solo lectura (#334) | `ollama_net` (interna, solo con n8n; #81) | 6 GB VRAM, 6 GiB de RAM | `glm-ocr`, `qwen3.5:4b` (texto y visión) y `qwen3-embedding:0.6b`, **un modelo cargado a la vez**. |
 | pgvector (Fase 4) | imagen propia `postgres:17-alpine` + pgvector `v0.8.7` **[V]**, o `pgvector/pgvector:pg17` | `default` | — | Ver sección 3.4. |
 | Volumen `mail_files` | — | — | disco | Montado solo en n8n en `/home/node/.n8n-files`. |
 | Volumen `clam_db` | — | — | ~0,5 GB | Firmas; lo escribe `freshclam` y lo lee `clamd`. |
@@ -855,7 +855,7 @@ Solo con CPU, las fases de IA serían entre 5 y 10 veces más lentas (2–4 h po
 - Redes `internal: true` sin salida a Internet; **sin puertos publicados** (ni siquiera en 127.0.0.1). Solo n8n llega a ellos.
 - Reciben bytes por HTTP; **no montan** el volumen de adjuntos ni otras rutas del host.
 - `read_only: true` con `tmpfs` para temporales, `cap_drop: [ALL]`, `no-new-privileges`, `mem_limit`/`cpus`/`pids_limit`. Usuario sin root: Tika ya usa el UID 35002 en su imagen **[V]**; `clamd` con `/init-unprivileged` **[V]**.
-- Única salida nueva: `freshclam` → `database.clamav.net` (descargas). Ollama conserva la salida actual solo para descargar modelos; se puede mover a una red interna después (decisión D14).
+- Única salida nueva: `freshclam` → `database.clamav.net` (descargas). Ollama está en la red interna `ollama_net`, compartida solo con n8n (D14, aplicada en #81): no tiene salida y `scripts/descargar-modelo.ps1` se la da solo mientras descarga modelos.
 - Versiones fijadas (opcionalmente por digest) y revisión mensual; seguimiento de CVE de Tika y ClamAV.
 
 ### 9.3 Retención y borrado de binarios

@@ -1,0 +1,34 @@
+# Servicio ollama (#334, #81) en un proyecto efimero mailhub-prueba-ollama-2e0d8f (ollama + postgres, .env fake), con GPU
+
+info    [antes] GPU 18:20:03 vram=193 MiB (0.19 GiB) de 6141 MiB temp=71 C potencia=2.66 W uso=4 % limites=0x0000000000000001
+ok      imagen fijada por version y digest, sin latest: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+info    qwen3-embedding:0.6b copiado de mailhub_ollama_data (solo lectura) al volumen efimero como root: find: '/dst/models/manifests-v2': No such file or directory find: '/dst/models/manifests-v2': No such file or directory 610M /dst/models
+info    propietario antes (id_ed25519, models): 0 0
+ok      ollama responde (ollama list) en 33 s
+ok      ollama-permisos termino: exited 0
+ok      propietario despues (id_ed25519, models): 1000 1000
+ok      user=1000:1000, read_only=true, CapDrop=[ALL], SecurityOpt=[no-new-privileges:true], PidsLimit=256, Memory=6442450944, puertos={}
+FALLO    dentro: sh: 1: Syntax error: "(" unexpected
+ok      redes de ollama: mailhub-prueba-ollama-2e0d8f_ollama_net; mailhub-prueba-ollama-2e0d8f_ollama_net internal=true
+ok      servicios en ollama_net segun el compose: n8n,ollama (n8n: ai_net,av_net,default,ollama_net)
+ok      otro contenedor en ollama_net (como n8n) llega a http://ollama:11434/api/version: {"version":"0.40.3"}
+ok      ollama no llega a postgres: tcp postgres:5432 falla (bash: line 1: postgres: Temporary failure in name resolution bash: line 1: /dev/tcp/postgres/5432: Invalid argument)
+ok      ollama no llega a postgres: tcp 172.28.0.2:5432 falla (bash: connect: Network is unreachable bash: line 1: /dev/tcp/172.28.0.2/5432: Network is unreachable)
+ok      sin salida a Internet desde ollama: tcp ollama.com:443 falla (bash: line 1: ollama.com: Temporary failure in name resolution bash: line 1: /dev/tcp/ollama.com/443: Invalid argument)
+ok      sin salida a Internet desde ollama: tcp 1.1.1.1:80 falla (bash: connect: Network is unreachable bash: line 1: /dev/tcp/1.1.1.1/80: Network is unreachable)
+ok      ollama pull sin salida falla por red: Error: pull model manifest: Get "https://registry.ollama.ai/v2/library/mailhub-no-existe-334/manifests/latest": dial tcp: lookup registry.ollama.ai on 127.0.0.11:53: server misbehaving
+FALLO    descargar-modelo.ps1 con salida temporal llega al registro (el modelo no existe): template parsing error: template: :1: function "com" not defined /     + FullyQualifiedErrorId : No encuentro el contenedor mailhub-prueba-ollama-2e0d8f-ollama-1
+ok      tras la descarga: redes de ollama mailhub-prueba-ollama-2e0d8f_ollama_net; red temporal borrada=True
+ok      sin salida a Internet tras cerrar la salida temporal: tcp ollama.com:443 falla (bash: line 1: ollama.com: Temporary failure in name resolution bash: line 1: /dev/tcp/ollama.com/443: Invalid argument)
+ok      sin salida a Internet tras cerrar la salida temporal: tcp 1.1.1.1:80 falla (bash: connect: Network is unreachable bash: line 1: /dev/tcp/1.1.1.1/80: Network is unreachable)
+ok      nvidia-smi dentro de ollama (UID 1000): NVIDIA GeForce RTX 4050 Laptop GPU, 6141 MiB
+ok      ollama detecta la GPU sin root: id=0 filter_id=0 library=CUDA compute=8.9 name=CUDA0 description="NVIDIA GeForce RTX 4050 Laptop GPU" libdirs=ollama,cuda_v13 driver=13.3 pci_id=0000:01:00.0 type=discrete total="6.0 GiB" available="5.0 GiB"
+ok      UNA peticion /api/embed con qwen3-embedding:0.6b desde ollama_net: {"dims":1024,"total_ms":69117,"load_ms":48039}
+ok      ollama ps: qwen3-embedding:0.6b d84267e5df12 2.2 GB 100% GPU 4096 llamacpp 14 seconds from now
+info    con el modelo cargado: mem=876MiB / 6GiB pids=45
+info    [con el modelo] GPU 18:22:35 vram=2332 MiB (2.28 GiB) de 6141 MiB temp=63 C potencia=2.40 W uso=9 % limites=0x0000000000000001
+ok      el modelo se descarga de la VRAM tras keep_alive (15 s): 13 s
+ok      limpieza: sin contenedores, redes ni volumenes de mailhub-prueba-ollama-2e0d8f
+info    [despues] GPU 18:22:52 vram=189 MiB (0.18 GiB) de 6141 MiB temp=63 C potencia=2.29 W uso=4 % limites=0x0000000000000001
+
+Resultado: 2 fallos

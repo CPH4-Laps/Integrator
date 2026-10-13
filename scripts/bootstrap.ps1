@@ -115,7 +115,8 @@ if (-not $SkipWorkflows) {
 
 if ($WithAI) {
     $model = if ($cfg['OLLAMA_MODEL']) { $cfg['OLLAMA_MODEL'] } else { 'qwen3.5:4b' }
-    Invoke-Docker compose exec -T ollama ollama pull $model
+    # ollama no tiene salida a Internet (#81): el script se la da solo durante la descarga.
+    & (Join-Path $PSScriptRoot 'descargar-modelo.ps1') -Modelo $model
 }
 
 Write-Host ''

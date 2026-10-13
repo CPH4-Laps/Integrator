@@ -238,6 +238,23 @@ Los dos nodos `Ollama` usan `qwen3.5:4b` con *Enable Thinking* desactivado (`thi
 
 Sin GPU, el contenedor `ollama` no arranca, pero Postgres y n8n no dependen de él: usa `docker compose up -d` sin `--profile ai`. Para usar Ollama en CPU, anula la reserva en un `docker-compose.override.yml` local (`services: { ollama: { deploy: !reset null } }`), o instala Ollama nativo en Windows y apunta la credencial `mailhubOllama001` a `http://host.docker.internal:11434`.
 
+**Aislamiento (#334, #81).** Ollama procesa texto de correos de terceros, así que corre endurecido como Tika y el antivirus:
+
+- **Imagen fijada** por versión y digest (`ollama/ollama:0.40.3@sha256:adca95a1…`): un `docker compose pull` no trae una versión sin revisar.
+- **Sin root** (UID 1000, el usuario `ubuntu` de la imagen), sin capacidades (`cap_drop: [ALL]`), con `no-new-privileges`, el sistema de archivos en solo lectura, `/tmp` en memoria (128 MB), 6 GiB de RAM sin swap y 256 procesos. La GPU funciona igual sin root. El volumen `ollama_data` se monta en `/home/ubuntu/.ollama` y guarda los modelos, la clave de Ollama y la caché JIT de CUDA (`CUDA_CACHE_PATH`; sin ella cada carga de modelo recompila los kernels). Los volúmenes creados cuando Ollama corría como root los pasa a UID 1000 el servicio `ollama-permisos`, que se ejecuta y termina antes de cada arranque del perfil `ai` (solo con la capacidad `CHOWN` y sin red).
+- **Red interna `ollama_net`**, compartida solo con n8n: Ollama no tiene salida a Internet, no publica puertos y no llega a Postgres. n8n lo sigue llamando en `http://ollama:11434`. Al cambiar las redes, el siguiente `docker compose --profile ai up -d` **recrea los contenedores de n8n y de Ollama** (los datos están en volúmenes y se conservan) y la primera carga de cada modelo tarda algo más mientras CUDA rellena su caché.
+- **Prueba:** `.\tests\ia\probar-servicio-ollama.ps1` lo comprueba todo en un proyecto efímero (con `-Gpu`, una petición de embeddings pequeña). No lo lances si otro Ollama tiene un modelo cargado.
+
+**Descargar o actualizar modelos.** Como Ollama no tiene salida, `docker compose exec ollama ollama pull` falla. Usa el script, que conecta Ollama a una red puente temporal solo mientras dura la descarga, sin reiniciarlo, y la quita al terminar aunque falle:
+
+```powershell
+.\scripts\descargar-modelo.ps1 -Modelo qwen3.5:4b, glm-ocr, qwen3-embedding:0.6b
+```
+
+`bootstrap.ps1 -WithAI` ya lo usa. Con un modelo ya descargado, `pull` solo baja las capas que hayan cambiado.
+
+**Actualizar la imagen de Ollama.** Consulta el digest de la versión nueva con `docker buildx imagetools inspect ollama/ollama:<versión>` (línea `Digest`, la del índice multiplataforma). Sustituye `ollama/ollama:<versión>@sha256:<digest>` en los dos servicios `ollama-permisos` y `ollama` de `docker-compose.yml` y en `$IMG` de `tests/ia/probar-servicio-ollama.ps1`. Después, `docker compose --profile ai pull ollama` (unos 9 GB), `.\tests\ia\probar-servicio-ollama.ps1 -Gpu` y `docker compose --profile ai up -d`. Si cambia el usuario o las rutas de la imagen, revisa `user`, `HOME` y los montajes. Repite las mediciones de VRAM y latencia de [docs/mediciones/gpu-ollama.md](docs/mediciones/gpu-ollama.md), que dependen de la versión.
+
 ## Antivirus local (ClamAV, perfil `av`)
 
 Fase 2 (adjuntos): ningún adjunto pasa a un parser sin un veredicto limpio de ClamAV. Están los servicios, el workflow que guarda los adjuntos (`08 Guardar adjuntos`) y el que los escanea (`09 Antivirus de adjuntos`). `02` ya llama a 08 con cada correo nuevo (#56) y `13 Orquestador de lotes` llama a 09 y después a 10 cada 15 minutos (#65). `bootstrap.ps1` publica 13 solo si `clamav-rest` responde y 10 solo si Tika responde; si no, avisa de que quedan sin publicar. Mientras no esté publicado, 09 se ejecuta a mano y los reenvíos de correos con adjuntos esperan su veredicto.
