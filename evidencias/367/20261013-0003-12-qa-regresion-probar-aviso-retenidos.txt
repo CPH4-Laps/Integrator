@@ -1,0 +1,18 @@
+# Evidencia issue #367 paso 12
+# Comando: PR #451 f513766: la comprobacion de tests/sql/probar-aviso-retenidos.js:322-323 sobre bootstrap.ps1
+# Fecha: 2026-10-13 00:03:57 -05:00
+# Rama: qa/464-367-evidencias  Commit: b240d66
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA #451 (f513766): regresion en tests/sql/probar-aviso-retenidos.js tras mover las reglas a publicar-workflows.ps1
+
+Comprobacion copiada tal cual de tests/sql/probar-aviso-retenidos.js:322-323 (entro con #361, 7b152b0; #451 no la modifica):
+  const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
+  ok(/\$autoPublishIds = [^\n]*\n?[^\n]*'mhRetencionAdj14'/.test(boot), 'bootstrap.ps1 lo incluye en $autoPublishIds');
+develop b240d66, scripts/bootstrap.ps1: ok
+PR #451 f513766, scripts/bootstrap.ps1: FALLO
+
+rg autoPublishIds scripts/bootstrap.ps1 (PR #451): (ninguna linea)
+rg 'autoPublishIds = ' scripts/publicar-workflows.ps1 (PR #451): 43:$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14'
+
+Conclusion: al fusionar #451, tests/sql/probar-aviso-retenidos.js falla en 'bootstrap.ps1 lo incluye en $autoPublishIds'. Hay que apuntar la comprobacion a scripts/publicar-workflows.ps1 (como ya hace #451 en tests/av/probar-13.js:244 y :463). #495 tambien modifica ese archivo (linea 300 en su version): quien se fusione segundo rebasa.

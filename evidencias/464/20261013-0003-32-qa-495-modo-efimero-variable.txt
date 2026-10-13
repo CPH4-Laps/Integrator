@@ -1,0 +1,17 @@
+# Evidencia issue #464 paso 32
+# Comando: Modo de tests/sql/base-prueba.js (PR #495 1dda0bc) con --efimero, MAILHUB_PRUEBAS_EFIMERAS=1 y MAILHUB_PRUEBAS_MODO=efimero
+# Fecha: 2026-10-13 00:03:29 -05:00
+# Rama: qa/464-367-evidencias  Commit: b240d66
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA #495 (1dda0bc): modo efimero de tests/sql/base-prueba.js segun el criterio 2 de #464
+# Criterio 2: 'cuando se ejecuta con --efimero (o MAILHUB_PRUEBAS_EFIMERAS=1), entonces levanta su proyecto efimero como antes'
+# Solo se carga el modulo y se lee MODO: no arranca contenedores.
+
+sin opciones                                                                     -> MODO = compartido
+--efimero                                                                        -> MODO = efimero
+MAILHUB_PRUEBAS_EFIMERAS=1 (criterio 2 y tests/lib/stack-prueba.js de #474)      -> MODO = compartido
+MAILHUB_PRUEBAS_MODO=efimero (variable propia de #495)                           -> MODO = efimero
+
+tests/sql/base-prueba.js:25: const MODO = process.argv.includes('--efimero') || process.env.MAILHUB_PRUEBAS_MODO === 'efimero' ? 'efimero' : 'compartido';
+tests/lib/stack-prueba.js:35 (#474): const efimero = () => process.argv.includes('--efimero') || process.env.MAILHUB_PRUEBAS_EFIMERAS === '1';

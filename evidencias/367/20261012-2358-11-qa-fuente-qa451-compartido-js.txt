@@ -1,0 +1,332 @@
+# Evidencia issue #367 paso 11
+# Comando: Fuente del arnes de QA de #451 en el entorno compartido (adaptado de tests/n8n/probar-importar-workflow.js del PR)
+# Fecha: 2026-10-12 23:58:08 -05:00
+# Rama: qa/464-367-evidencias  Commit: b240d66
+# Secretos y correos fuera de example.* enmascarados.
+
+#!/usr/bin/env node
+// QA de #451 (#367) en el entorno de pruebas único mailhub-pruebas: mismo recorrido que
+// tests/n8n/probar-importar-workflow.js del PR, pero con una base t_<id> en el Postgres compartido, un n8n propio con
+// turno y proxies parables de tika y clamav-rest (tests/lib/stack-prueba.js de #474), sin levantar Postgres, ClamAV ni
+// Tika propios. Añade casos de QA (rutas, -Ids con varios ids, id desconocido). No toca el stack real mailhub.
+// Uso: node qa451-compartido.js --raiz <worktree> [--semilla <volumen>] [--salida <archivo.txt>]
+'use strict';
+
+const { execFile } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
+const RAIZ = path.resolve(argumento('--raiz'));
+const SEMILLA = argumento('--semilla');
+const SALIDA = argumento('--salida');
+const { stackPrueba } = require(path.join(RAIZ, 'tests', 'lib', 'stack-prueba.js'));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'qa451-'));
+const ID = { w01: 'mhIngestaCorreo1', w02: 'mhNormalizarGua2', w03: 'mhReglasCorreo03', w04: 'mhEjecutorAcc004', w05: 'mhServidorMcp005',
+  w06: 'mhResumenOllama6', w07: 'mhAsistGemini007', w08: 'mhAdjGuardar0008', w09: 'mhAntivirusAdj09', w10: 'mhExtraerConte10',
+  w13: 'mhOrquestaLote13', w14: 'mhRetencionAdj14', w90: 'mhPruebaSinCta90' };
+const BOOT = [ID.w02, ID.w03, ID.w05, ID.w08, ID.w09, ID.w10, ID.w13, ID.w14].sort();
+
+let fallos = 0;
+const lineas = [];
+function log(texto = '') {
+  const limpio = String(texto).split(TMP).join('<tmp>').split(RAIZ).join('<repo>');
+  lineas.push(limpio);
+  console.log(limpio);
+}
+function ok(condicion, texto, detalle) {
+  if (!condicion) fallos++;
+  log(`${condicion ? 'ok   ' : 'FALLO'} ${texto}${detalle !== undefined && detalle !== '' ? `: ${String(detalle).trim().replace(/\n/g, '\n      ')}` : ''}`);
+}
+const segundos = (t) => ((Date.now() - t) / 1000).toFixed(1);
+function ejecutar(cmd, args, { entrada, tiempo = 0, cwd } = {}) {
+  return new Promise((resolver) => {
+    const hijo = execFile(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: tiempo, windowsHide: true, cwd },
+      (error, stdout, stderr) => resolver({ status: error ? (typeof error.code === 'number' ? error.code : 1) : 0, out: stdout || '', err: stderr || '' }));
+    if (entrada !== undefined) hijo.stdin.end(entrada);
+  });
+}
+const docker = (args, o) => ejecutar('docker', args, o);
+
+let S = null;
+let C = {};
+let DB = null;
+async function valor(texto) {
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', DB], { entrada: texto });
+  if (r.status !== 0) throw new Error(`SQL: ${r.err}\n${texto}`);
+  return r.out.trim();
+}
+async function publicados() {
+  const out = await valor(`SELECT string_agg(id, ',' ORDER BY id) FROM public.workflow_entity
+    WHERE active AND "activeVersionId" IS NOT NULL AND NOT "isArchived";`);
+  return out ? out.split(',') : [];
+}
+const publicado = async (id) => (await publicados()).includes(id);
+const huella = (id) => valor(`SELECT name || ' | ' || md5(nodes::text) || ' | ' || md5(connections::text) || ' | ' || (active AND "activeVersionId" IS NOT NULL)
+  FROM public.workflow_entity WHERE id = '${id}';`);
+const estricto = () => valor("SELECT coalesce((SELECT value FROM mail.settings WHERE key = 'attachments_pipeline'), 'off');");
+const arranque = async () => (await docker(['inspect', '-f', '{{.State.StartedAt}}', C.n8n])).out.trim();
+async function sano(contenedor, intentos = 90) {
+  let s = '';
+  for (let i = 0; i < intentos && s !== 'healthy'; i++) {
+    s = (await docker(['inspect', '-f', '{{.State.Health.Status}}', contenedor])).out.trim();
+    if (s !== 'healthy') await new Promise((res) => setTimeout(res, 2000));
+  }
+  return s;
+}
+async function ps(script, args, { cwd } = {}) {
+  const t = Date.now();
+  const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', script), ...args,
+    '-Container', C.n8n, '-PostgresContainer', C.pg, '-EsperaSeg', '15'], { tiempo: 600000, cwd });
+  return { status: r.status, texto: `${r.out}${r.err}`.replace(/\s+/g, ' ').trim(), s: segundos(t) };
+}
+const importar = (archivo, ...extra) => ps('importar-workflow.ps1', [archivo, ...extra]);
+const mensaje = (texto) => texto.split(' En ')[0];
+async function importarCli(archivo, cambiar) {
+  const wf = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', archivo), 'utf8'));
+  if (cambiar) cambiar(wf);
+  const copia = path.join(TMP, archivo);
+  fs.writeFileSync(copia, JSON.stringify(wf));
+  await docker(['cp', copia, `${C.n8n}:/tmp/cli.json`]);
+  const r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/tmp/cli.json']);
+  if (r.status !== 0) throw new Error(`import:workflow de ${archivo}: ${r.err}`);
+}
+const nombreRepo = (archivo) => JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', archivo), 'utf8')).name;
+const E = {};
+
+const pasos = {
+  async estructura() {
+    log('# QA de #451 (#367): importar-workflow.ps1 y publicar-workflows.ps1 en el entorno compartido mailhub-pruebas');
+    log('\n## Criterio 6: reglas de publicacion en un solo sitio (estatico)');
+    const leer = (n) => fs.readFileSync(path.join(RAIZ, 'scripts', n), 'utf8');
+    const [boot, reglas, imp] = [leer('bootstrap.ps1'), leer('publicar-workflows.ps1'), leer('importar-workflow.ps1')];
+    ok(/^\$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09', 'mhRetencionAdj14'$/m.test(reglas)
+      && /'publicar-extraccion\.ps1'/.test(reglas) && /'publicar-orquestador\.ps1'/.test(reglas) && /'modo-estricto\.ps1'\) -Activar -SiProcede/.test(reglas),
+    'publicar-workflows.ps1 tiene la lista automatica (02, 03, 05, 08, 09, 14) y llama a modo-estricto, publicar-extraccion y publicar-orquestador');
+    const fuera = (t) => ['$autoPublishIds', 'publish:workflow', "'publicar-extraccion.ps1'", "'publicar-orquestador.ps1'", "'modo-estricto.ps1'", 'mhAdjGuardar0008', 'mhRetencionAdj14']
+      .filter((x) => t.includes(x));
+    ok(/& \(Join-Path \$PSScriptRoot 'publicar-workflows\.ps1'\)/.test(boot) && fuera(boot).length === 0
+      && boot.indexOf('publicar-workflows.ps1') < boot.lastIndexOf('compose restart n8n'),
+    'bootstrap.ps1 solo llama a publicar-workflows.ps1 antes de reiniciar n8n, sin listas ni publicaciones propias', fuera(boot).join(', '));
+    ok(/& \(Join-Path \$PSScriptRoot 'publicar-workflows\.ps1'\) @pub/.test(imp) && fuera(imp).length === 0,
+      'importar-workflow.ps1 publica con publicar-workflows.ps1, sin reglas propias', fuera(imp).join(', '));
+    const otros = fs.readdirSync(path.join(RAIZ, 'scripts')).filter((n) => /\.ps1$/.test(n) && !['publicar-workflows.ps1'].includes(n))
+      .filter((n) => /\$autoPublishIds\s*=/.test(leer(n)));
+    ok(otros.length === 0, 'ningun otro script de scripts/ define $autoPublishIds', otros.join(', '));
+    log('\n## Criterio 7: documentacion (estatico)');
+    const readme = fs.readFileSync(path.join(RAIZ, 'README.md'), 'utf8');
+    const gemini = fs.readFileSync(path.join(RAIZ, 'docs', 'gemini.md'), 'utf8');
+    const fila = readme.split(/\r?\n/).find((l) => l.startsWith('| Reimportar workflows |')) || '';
+    ok(/importar-workflow\.ps1/.test(fila) && /import:workflow` a secas despublica/.test(fila) && /02, 03, 05, 08, 09 y 14/.test(fila),
+      'README: reimportar con importar-workflow.ps1, reglas (02, 03, 05, 08, 09 y 14; 10 y 13) y aviso de que import:workflow a secas despublica', fila.slice(0, 160));
+    ok(/importar-workflow\.ps1 workflows\\07-asistente-gemini\.json/.test(gemini) && /despublica/.test(gemini), 'docs/gemini.md: reimportar 07 con el script y la advertencia');
+  },
+
+  async levantar() {
+    log('\n## Entorno compartido: base y n8n propios; proxies parables de tika y clamav-rest');
+    const t = Date.now();
+    S = await stackPrueba({ nombre: 'qa-451', servicios: ['clamav', 'tika'], parables: ['tika', 'clamav-rest'], semilla: SEMILLA,
+      agente: 'qa-mailhub-451', log: (x) => log(`   ${x}`) });
+    C = S.C;
+    DB = S.base;
+    ok(true, `stack de la prueba listo en ${segundos(t)} s (base ${DB})`);
+    const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
+      '-Container', C.pg, '-NoBackup'], { tiempo: 300000 });
+    ok(r.status === 0 && /005-modo-estricto-reenvios/.test(r.out), 'migraciones aplicadas con migrate.ps1 -Container (pasarela)', r.status ? r.out + r.err : '');
+  },
+
+  async comoBootstrap() {
+    log('\n## Como bootstrap.ps1: credenciales (fake), import:workflow --separate y publicar-workflows.ps1 sin -Ids');
+    const creds = path.join(TMP, 'creds.json');
+    const pg = (id, name, c) => ({ id, name, type: 'postgres', data: { host: 'postgres', port: 5432, database: DB, ...c, ssl: 'disable' } });
+    fs.writeFileSync(creds, JSON.stringify([
+      pg('mailhubPgApp0001', 'Postgres mailhub (escritura)', S.credencial('mail_app')),
+      pg('mailhubPgRead001', 'Postgres mailhub (solo lectura)', S.credencial('mail_reader')),
+      { id: 'mailhubMcpBearer', name: 'MCP mailhub (Bearer)', type: 'httpBearerAuth', data: { token: '[SECRETO-OCULTO]' } },
+      { id: 'mailhubOllama001', name: 'Ollama local', type: 'ollamaApi', data: { baseUrl: 'http://ollama:11434' } },
+    ]));
+    await docker(['cp', creds, `${C.n8n}:/tmp/creds-qa451.json`]);
+    fs.rmSync(creds, { force: true });
+    let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-qa451.json']);
+    await docker(['exec', '-u', 'root', C.n8n, 'rm', '-f', '/tmp/creds-qa451.json']);
+    ok(r.status === 0, 'credenciales del bootstrap importadas (valores fake; Postgres con los roles de la base)', r.err);
+    r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--separate', '--input=/import/workflows']);
+    ok(r.status === 0 && (await publicados()).length === 0, 'todos los workflows del repo importados y ninguno publicado', r.err);
+    const p = await ps('publicar-workflows.ps1', []);
+    const pub = await publicados();
+    ok(p.status === 0 && JSON.stringify(pub) === JSON.stringify(BOOT),
+      'publicar-workflows.ps1 sin -Ids: 02, 03, 05, 08, 09, 14, 10 (tika responde) y 13 (clamav-rest responde); 01, 04, 06, 07 y 90-92 no', `${pub.join(', ')} | ${p.texto}`);
+    ok(await estricto() === 'on' && /Modo estricto de reenvio: on/.test(p.texto) && !/SIN PUBLICAR/.test(p.texto),
+      'modo estricto activado (pipeline completo) y sin avisos de workflows sin publicar', p.texto);
+  },
+
+  async criterio1() {
+    log('\n## Criterio 1: 08 publicado, cambiado en la UI y reimportado con el script');
+    await importarCli('08-guardar-adjuntos.json', (wf) => { wf.name = 'zz 08 cambiado en la UI'; });
+    ok(!(await publicado(ID.w08)) && (await huella(ID.w08)).startsWith('zz 08 cambiado en la UI'),
+      'n8n import:workflow a secas lo DESPUBLICA (el problema de #367)', await huella(ID.w08));
+    const r = await importar('workflows\\08-guardar-adjuntos.json', '-SinReiniciar');
+    const h = await huella(ID.w08);
+    ok(r.status === 0 && h.startsWith(`${nombreRepo('08-guardar-adjuntos.json')} | `) && await publicado(ID.w08),
+      'el script importa la version del repo y 08 queda publicado al terminar', `${h} | ${r.texto}`);
+    ok(/importado desde workflows\\08-guardar-adjuntos\.json/.test(r.texto) && /mhAdjGuardar0008 publicado/.test(r.texto)
+      && /Modo estricto de reenvio: on/.test(r.texto) && /sin reiniciar \(-SinReiniciar\)/.test(r.texto),
+    'dice que lo importa, lo publica, revisa el modo estricto y avisa de que no reinicia', r.texto);
+    E.huella08 = h;
+  },
+
+  async criterio5() {
+    log('\n## Criterio 5: idempotente, archivo inexistente y JSON que no es un workflow');
+    const r = await importar('workflows\\08-guardar-adjuntos.json', '-SinReiniciar');
+    ok(r.status === 0 && await huella(ID.w08) === E.huella08 && await estricto() === 'on',
+      'reimportar 08 otra vez: sale con 0 y el resultado es el mismo (nombre, nodos, conexiones y publicado)', `${await huella(ID.w08)} | ${r.texto}`);
+    const foto = async () => [await arranque(), await valor('SELECT max("updatedAt")::text || \' / \' || count(*) FROM public.workflow_entity;'), JSON.stringify(await publicados())];
+    const antes = await foto();
+    const r2 = await importar('workflows\\no-existe.json');
+    ok(r2.status !== 0 && /No existe el archivo workflows\\no-existe\.json\. No se ha tocado n8n\./.test(r2.texto)
+      && JSON.stringify(antes) === JSON.stringify(await foto()),
+    'archivo inexistente: sale con error y no toca n8n (ni workflows, ni publicados, ni reinicio)', mensaje(r2.texto));
+    const malo = path.join(TMP, 'no-es-workflow.json');
+    fs.writeFileSync(malo, JSON.stringify({ nombre: 'no es un workflow (example.test)' }));
+    const r3 = await importar(malo);
+    ok(r3.status !== 0 && /no es un workflow de n8n con id de 16 caracteres\. No se ha tocado n8n\./.test(r3.texto)
+      && JSON.stringify(antes) === JSON.stringify(await foto()), 'JSON que no es un workflow: sale con error y no toca n8n', mensaje(r3.texto));
+    const roto = path.join(TMP, 'roto.json');
+    fs.writeFileSync(roto, '{ "id": "mhAdjGuardar0008", ');
+    const r4 = await importar(roto);
+    ok(r4.status !== 0 && /no es un JSON valido/.test(r4.texto) && JSON.stringify(antes) === JSON.stringify(await foto()),
+      'QA: JSON roto: sale con error y no toca n8n', mensaje(r4.texto));
+    const idCorto = path.join(TMP, 'id-corto.json');
+    const wf = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '03-reglas.json'), 'utf8'));
+    fs.writeFileSync(idCorto, JSON.stringify({ ...wf, id: 'corto03' }));
+    const r5 = await importar(idCorto);
+    ok(r5.status !== 0 && /id de 16 caracteres/.test(r5.texto) && JSON.stringify(antes) === JSON.stringify(await foto()),
+      'QA: workflow con id de 7 caracteres: sale con error y no toca n8n', mensaje(r5.texto));
+  },
+
+  async criterio2() {
+    log('\n## Criterio 2: 10 con y sin Tika, 13 con y sin clamav-rest (se paran los proxies de la prueba, no los compartidos)');
+    let parar = await docker(['stop', '-t', '5', C.tika]);
+    let r = await importar('workflows\\10-extraer-contenido.json', '-SinReiniciar');
+    ok(parar.status === 0 && r.status === 0 && !(await publicado(ID.w10)) && /queda SIN PUBLICAR: tika no responde/.test(r.texto)
+      && /--profile tika up -d/.test(r.texto), 'tika parado: 10 queda sin publicar y avisa como publicar-extraccion.ps1', r.texto);
+    ok(!/Modo estricto/.test(r.texto), '10 no toca el modo estricto');
+    let arranca = await docker(['start', C.tika]);
+    ok(arranca.status === 0 && await sano(C.tika) === 'healthy', 'tika (proxy) arrancado y healthy');
+    r = await importar('workflows\\10-extraer-contenido.json', '-SinReiniciar');
+    ok(r.status === 0 && await publicado(ID.w10) && /publicado: tika responde \(Apache Tika /.test(r.texto), 'con Tika respondiendo: 10 queda publicado', r.texto);
+
+    parar = await docker(['stop', '-t', '5', C.rest]);
+    r = await importar('workflows\\13-orquestador-lotes.json', '-SinReiniciar');
+    ok(parar.status === 0 && r.status === 0 && !(await publicado(ID.w13)) && /queda SIN PUBLICAR: clamav-rest no responde/.test(r.texto)
+      && /--profile av up -d/.test(r.texto), 'clamav-rest parado: 13 queda sin publicar y avisa como publicar-orquestador.ps1', r.texto);
+    arranca = await docker(['start', C.rest]);
+    ok(arranca.status === 0 && await sano(C.rest) === 'healthy', 'clamav-rest (proxy) arrancado y healthy');
+    r = await importar('workflows\\13-orquestador-lotes.json', '-SinReiniciar');
+    ok(r.status === 0 && await publicado(ID.w13) && /publicado: clamav-rest responde \(ClamAV /.test(r.texto), 'con clamav-rest respondiendo: 13 queda publicado', r.texto);
+  },
+
+  async criterio3() {
+    log('\n## Criterio 3: workflows que el bootstrap no publica (01, 04, 06 y 07)');
+    for (const [archivo, id] of [['01-ingesta-correo.json', ID.w01], ['04-ejecutor-acciones.json', ID.w04], ['06-asistente-local-ollama.json', ID.w06],
+      ['07-asistente-gemini.json', ID.w07]]) {
+      const r = await importar(`workflows\\${archivo}`, '-SinReiniciar');
+      ok(r.status === 0 && !(await publicado(id)) && new RegExp(`${id} queda SIN PUBLICAR: bootstrap\\.ps1 no lo publica`).test(r.texto)
+        && /pulsa Publish/.test(r.texto) && !/publish:workflow/.test(r.texto),
+      `${archivo}: queda sin publicar, avisa y explica como publicarlo desde la UI (no lo publica)`, r.texto);
+      E[id] = r.texto;
+    }
+  },
+
+  async criterio4() {
+    log('\n## Criterio 4: modo estricto con 01, 02, 08 o 09 y nunca se desactiva');
+    ok(/Modo estricto de reenvio: on/.test(E[ID.w01]) && !/Modo estricto/.test(E[ID.w04]) && !/Modo estricto/.test(E[ID.w06]) && !/Modo estricto/.test(E[ID.w07]),
+      '01 ejecuta modo-estricto.ps1 -Activar -SiProcede; 04, 06 y 07 no');
+    let r = await importar('workflows\\02-normalizar-y-guardar.json', '-SinReiniciar');
+    ok(r.status === 0 && await publicado(ID.w02) && /Modo estricto de reenvio: on/.test(r.texto), '02: publicado y modo estricto revisado (sigue on)', r.texto);
+    await importarCli('09-antivirus-adjuntos.json');
+    ok(!(await publicado(ID.w09)) && await estricto() === 'on', '09 despublicado con import:workflow a secas y el modo estricto sigue on');
+    r = await importar('workflows\\08-guardar-adjuntos.json', '-SinReiniciar');
+    ok(r.status === 0 && await estricto() === 'on' && /Falta: mhAntivirusAdj09 no esta publicado en n8n/.test(r.texto) && /ya estaba activo/.test(r.texto),
+      'con 09 sin publicar, reimportar 08 avisa de lo que falta pero NO desactiva el modo estricto', r.texto);
+    r = await importar('workflows\\09-antivirus-adjuntos.json', '-SinReiniciar');
+    ok(r.status === 0 && await publicado(ID.w09) && await estricto() === 'on' && /Modo estricto de reenvio: on/.test(r.texto),
+      '09 reimportado con el script: publicado y modo estricto on', r.texto);
+  },
+
+  async casosQa() {
+    log('\n## Casos adicionales de QA');
+    let r = await ps('importar-workflow.ps1', ['workflows\\03-reglas.json', '-SinReiniciar'], { cwd: TMP });
+    ok(r.status === 0 && await publicado(ID.w03) && /mhReglasCorreo03 publicado/.test(r.texto),
+      'QA-1 ruta relativa al repo ejecutando desde otra carpeta: 03 importado y publicado', r.texto);
+    const abs = path.join(TMP, 'copia 05 con espacios.json');
+    fs.copyFileSync(path.join(RAIZ, 'workflows', '05-servidor-mcp.json'), abs);
+    r = await importar(abs, '-SinReiniciar');
+    ok(r.status === 0 && await publicado(ID.w05) && /mhServidorMcp005 publicado/.test(r.texto) && !/Modo estricto/.test(r.texto),
+      'QA-2 ruta absoluta con espacios: 05 importado y publicado, sin revisar el modo estricto', r.texto);
+    const nuevo = path.join(TMP, 'qa-desconocido.json');
+    const wf = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '03-reglas.json'), 'utf8'));
+    fs.writeFileSync(nuevo, JSON.stringify({ ...wf, id: 'qaDesconocido451', name: 'QA 451 desconocido (example.test)' }));
+    r = await importar(nuevo, '-SinReiniciar');
+    ok(r.status === 0 && !(await publicado('qaDesconocido451')) && /qaDesconocido451 queda SIN PUBLICAR/.test(r.texto),
+      'QA-3 workflow con id que no esta en las reglas: importado, sin publicar y con el aviso de la UI', r.texto);
+    await valor("DELETE FROM public.workflow_entity WHERE id = 'qaDesconocido451';").catch(() => {});
+    await importarCli('02-normalizar-y-guardar.json');
+    await importarCli('07-asistente-gemini.json');
+    r = await ps('publicar-workflows.ps1', ['-Ids', `${ID.w02},${ID.w07}`]);
+    ok(r.status === 0 && await publicado(ID.w02) && !(await publicado(ID.w07)) && /mhNormalizarGua2 publicado/.test(r.texto)
+      && /mhAsistGemini007 queda SIN PUBLICAR/.test(r.texto) && /Modo estricto de reenvio: on/.test(r.texto),
+    'QA-4 publicar-workflows.ps1 -Ids "02,07": publica 02, revisa el modo estricto y avisa de 07 sin publicarlo', r.texto);
+  },
+
+  async reinicio() {
+    log('\n## Reinicio de n8n, como bootstrap.ps1 (sin -SinReiniciar)');
+    const antes = await arranque();
+    const r = await importar('workflows\\08-guardar-adjuntos.json');
+    ok(r.status === 0 && await arranque() !== antes && /Reiniciando n8n/.test(r.texto) && /n8n reiniciado y respondiendo/.test(r.texto),
+      `reinicia n8n, lo dice y espera a que responda (${r.s} s)`, r.texto);
+    const pub = await publicados();
+    ok(JSON.stringify(pub) === JSON.stringify(BOOT) && await estricto() === 'on',
+      'tras el reinicio siguen publicados los mismos que con el bootstrap y el modo estricto sigue on', pub.join(', '));
+  },
+
+  async regresion90() {
+    log('\n## Definicion de hecho: 90 Prueba sin cuentas tras usar el script');
+    const correos = () => valor('SELECT count(*) FROM mail.emails;');
+    const errores = () => valor(`SELECT count(*) FROM public.execution_entity WHERE status IN ('error', 'crashed');`);
+    const antes = [await correos(), await errores()];
+    const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', `--id=${ID.w90}`, '--rawOutput'], { tiempo: 600000 });
+    const i = r.out.indexOf('{');
+    let datos = null;
+    try { datos = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { datos = null; }
+    const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-800));
+    const despues = [await correos(), await errores()];
+    const dominios = await valor("SELECT string_agg(DISTINCT lower(split_part(from_addr, '@', 2)), ',') FROM mail.emails;").catch((e) => `error ${e.message}`);
+    ok(r.status === 0 && !error && Number(despues[0]) > Number(antes[0]) && despues[1] === antes[1],
+      `90 sin errores: ${Number(despues[0]) - Number(antes[0])} correos de ejemplo guardados por 02 (publicado por el script) y ninguna ejecucion fallida`, error || '');
+    ok(/^[a-z0-9.,-]*example\.test[a-z0-9.,-]*$/.test(dominios) && dominios.split(',').every((d) => d.endsWith('example.test')),
+      'QA: los correos de 90 son solo de dominios example.test', dominios);
+  },
+};
+
+async function main() {
+  const t = Date.now();
+  try {
+    for (const [nombre, paso] of Object.entries(pasos)) {
+      try { await paso(); } catch (error) {
+        ok(false, `paso ${nombre}`, error.stack || error);
+        if (['levantar', 'comoBootstrap'].includes(nombre)) break;
+      }
+    }
+  } finally {
+    log('\n## Limpieza');
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores, red, base ni roles de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+  }
+  log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${segundos(t)} s)`);
+  if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
+  process.exit(fallos === 0 ? 0 : 1);
+}
+main();

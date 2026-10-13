@@ -1,0 +1,45 @@
+# Evidencia issue #464 paso 28
+# Comando: Revision estatica del PR #474 (f471d47 + develop 7d0cc05): --efimero, proxies, ordenes destructivas, Ollama, datos fake y EICAR
+# Fecha: 2026-10-12 23:58:33 -05:00
+# Rama: qa/464-367-evidencias  Commit: b240d66
+# Secretos y correos fuera de example.* enmascarados.
+
+# Revision estatica de #474 (HEAD bb488d1, diff contra 7d0cc05)
+
+Archivos del PR revisados: README.md, tests/av/probar-09.js, tests/av/probar-91.js, tests/av/probar-antivirus.js, tests/av/probar-verificar.js, tests/lib/entorno-compartido.js, tests/lib/proxy-tcp.js, tests/lib/stack-prueba.js, tests/tika/probar-10.js
+
+## Criterio 2: --efimero / MAILHUB_PRUEBAS_EFIMERAS=1 conserva el proyecto efimero
+ok    tests/lib/stack-prueba.js decide el modo con --efimero o MAILHUB_PRUEBAS_EFIMERAS: 34: /** --efimero en la línea de órdenes (o MAILHUB_PRUEBAS_EFIMERAS=1): la prueba levanta su stack completo como antes. */ | 35: const efimero = () => process.argv.includes('--efimero') || process.env.MAILHUB_PRUEBAS_EFIMERAS === '1'; | 197: module.exports = { stackPrueba, efimero, SERVICIOS };
+ok    tests/av/probar-09.js usa stack-prueba.js (compartido por defecto)
+ok    tests/av/probar-09.js conserva la rama efimera
+ok    tests/av/probar-91.js usa stack-prueba.js (compartido por defecto)
+ok    tests/av/probar-91.js conserva la rama efimera
+ok    tests/av/probar-antivirus.js usa stack-prueba.js (compartido por defecto)
+ok    tests/av/probar-antivirus.js conserva la rama efimera
+ok    tests/av/probar-verificar.js usa stack-prueba.js (compartido por defecto)
+ok    tests/av/probar-verificar.js conserva la rama efimera
+ok    tests/tika/probar-10.js usa stack-prueba.js (compartido por defecto)
+ok    tests/tika/probar-10.js conserva la rama efimera
+
+## Criterio 3: caidas simuladas solo en la red de la prueba (proxies parables)
+ok    tests/lib/stack-prueba.js para proxies propios, no servicios compartidos: 3: // cada servicio que la prueba usa, un proxy TCP en su red privada con el nombre del servicio. Las pruebas sig | 11: //     por su proxy. Para inspeccionar el servicio real (límites, memoria) usa S.real. | 14: //   const S = await stackPrueba({ nombre: '10', servicios: ['clamav', 'tika'], parables: ['tika'], log }); | 23: const PROXY = path.join(__dirname, 'proxy-tcp.js'); | 26: // Servicio -> puerto, contenedor compartido al que apunta su proxy y red en la que está, y healthcheck del pr | 51: *   parables   servicios que la prueba para o pausa: 'tika', 'clamav-rest', 'clamd' (los demás también van por
+ok    ningun archivo para, reinicia o borra un contenedor compartido mailhub-pruebas-*-1
+
+## Criterio 4 y 6: ordenes destructivas y stack real
+ok    el diff no anade down -v, volume rm ni prune
+ok    los volume rm que ya existian solo se ejecutan en la rama --efimero, tras el return del modo compartido, sobre volumenes del proyecto efimero propio: tests/av/probar-09.js:643, tests/av/probar-91.js:395, tests/av/probar-antivirus.js:338, tests/av/probar-verificar.js:333, tests/tika/probar-10.js:421
+ok    ningun archivo del PR nombra contenedores ni el proyecto del stack real mailhub
+
+## Criterio 5: Ollama unico con candado y modo suave (README)
+ok    README documenta el unico Ollama, el candado y el modo suave: README.md:238: **GPU NVIDIA.** El servicio `ollama` reserva la GPU (`deploy.resources.reservations.devices` con `driver: nvidia`) y fija un modelo cargado  | README.md:403: - Antes toman el candado `C:\Code\Davi\ollama-en-uso.txt` y lo liberan al terminar. | README.md:404: - Van en modo suave: una petición a la vez, pausas, `keep_alive` corto y nunca glm-ocr y qwen cargados a la vez (ver [Estabilidad de la GPU]
+ok    ninguna prueba del PR levanta un contenedor de Ollama
+
+## Criterio 6: datos fake y EICAR
+ok    las lineas anadidas solo usan direcciones example.test
+ok    EICAR no se escribe en el disco de Windows (solo dentro de contenedores)
+
+## Bug #500 (APP_MAX_FILE_SIZE)
+      tests/lib/stack-prueba.js:148: '-e', 'APP_MAX_FILE_SIZE=26214401', '-e', 'APP_MAX_FILES_NUMBER=1', '-e', 'CLAMD_IP=clamd', '-e', 'CLAMD_PORT=3310',
+      docker-compose.pruebas.yml:112: APP_MAX_FILE_SIZE: "26214400" (fuera del alcance de #474; #500 sigue abierto para el clamav-rest compartido)
+
+Resultado: ok
