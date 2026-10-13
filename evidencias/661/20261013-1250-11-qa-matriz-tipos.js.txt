@@ -1,0 +1,32 @@
+// Matriz de casos limite sobre las funciones de tipo de los nodos de 10 (extraidas del JSON del workflow, sin n8n).
+const path=require('path');const W=require(path.join(process.cwd(),'workflows','10-extraer-contenido.json'));
+const code=(n)=>W.nodes.find(x=>x.name===n).parameters.jsCode;
+const fn=(n)=>{const c=code(n);const s=c.indexOf('function tipo(b)');let d=0,i=c.indexOf('{',s);for(;i<c.length;i++){if(c[i]==='{')d++;else if(c[i]==='}'&&--d===0)break}return new Function(c.slice(s,i+1)+';return tipo;')()};
+const vision=fn('Clasificar imagen'), escaneo=fn('Clasificar escaneo');
+const lp=code('Leer páginas');const fl=lp.slice(lp.indexOf('const formato ='),lp.indexOf(';',lp.indexOf("'png' : null)"))+1);const formato=new Function(fl+';return formato;')();
+const GM_VISION=['jpeg','png','gif','webp','bmp'];
+const B=(...a)=>Buffer.concat(a.map(x=>Buffer.isBuffer(x)?x:Buffer.from(x)));
+const png=B([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a],Buffer.alloc(32));
+const casos=[
+ ['TIFF little endian II*',B([0x49,0x49,0x2a,0],Buffer.alloc(16))],
+ ['TIFF big endian MM*',B([0x4d,0x4d,0,0x2a],Buffer.alloc(16))],
+ ['BigTIFF II+',B([0x49,0x49,0x2b,0],Buffer.alloc(16))],
+ ['BigTIFF MM+',B([0x4d,0x4d,0,0x2b],Buffer.alloc(16))],
+ ['TIFF disfrazado de PNG (nombre .png, bytes II*)',B([0x49,0x49,0x2a,0],Buffer.alloc(16))],
+ ['TIFF disfrazado de JPEG (bytes MM*)',B([0x4d,0x4d,0,0x2a],Buffer.alloc(16))],
+ ['vacio',Buffer.alloc(0)],
+ ['truncado II* (3 bytes)',B([0x49,0x49,0x2a])],
+ ['firma PNG incompleta (4 bytes)',B([0x89,0x50,0x4e,0x47])],
+ ['firma PNG con byte 8 alterado',B([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x00],Buffer.alloc(8))],
+ ['PNG valido de control',png],
+ ['JPEG valido de control',B([0xff,0xd8,0xff,0xe0],Buffer.alloc(16))],
+];
+let malos=0;
+for(const [n,b] of casos){const v=vision(b),e=escaneo(b),f=formato(b);
+ const esTiff=/TIFF|II\*|MM/.test(n)&&!/control/.test(n);
+ const aGmVision=GM_VISION.includes(v), aGmOcr=(e==='jpeg'||e==='png')&&!!f;
+ const ok=esTiff? (!aGmVision&&!aGmOcr&&(b.length<4||v==='tiff')) : true;
+ if(!ok)malos++;
+ console.log(`${ok?'ok   ':'FALLA'} ${n.padEnd(48)} vision=${v.padEnd(5)} gmVision=${aGmVision?'si':'no'} | escaneo=${e.padEnd(6)} paginaPDF=${f||'-'} gmOcr=${aGmOcr?'si':'no'}`);}
+console.log(malos?`RESULTADO: ${malos} fallos`:'RESULTADO ok: ningun TIFF/BigTIFF (ni disfrazado, vacio o truncado) llega a GraphicsMagick; PNG y JPEG de control si');
+process.exit(malos?1:0);
