@@ -1,0 +1,35 @@
+QA del PR #578 (#556), cuarta ronda: experimento con el intervalo del reconciliador a 1 s
+Resultado: INTERRUMPIDA POR ORDEN DEL USUARIO (no es un fallo; no hay veredicto de esta ejecucion)
+
+Contexto: punto 3 de 20261013-1645-qa-28-resumen-ronda-4-criterio-2.txt (arreglo propuesto para el criterio 2).
+Base: head del PR #578 a34eeb2, con un cambio temporal SIN commit en tests/lib/entorno-compartido.js (solo el n8n de
+prueba, nunca el stack real):
+
+--- a/tests/lib/entorno-compartido.js
++++ b/tests/lib/entorno-compartido.js
+@@ -665,7 +665,7 @@ async function arrancarN8n(opciones = {}) {
+-      EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'none', EXECUTIONS_DATA_PRUNE: 'true', EXECUTIONS_DATA_MAX_AGE: '168', ...(opciones.env || {}),
++      EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'none', EXECUTIONS_DATA_PRUNE: 'true', EXECUTIONS_DATA_MAX_AGE: '168', N8N_WORKFLOW_PUBLICATION_RECONCILE_INTERVAL_SECONDS: '1', ...(opciones.env || {}),
+
+Comando (en serie, con turno):
+  scripts/turno-prueba.ps1 -Agente qa-mailhub-578 -- node tests/lib/medir-entorno-compartido.js --modo compartido
+  y despues, con el mismo cambio, node tests/ia/probar-02-texto-oculto.js (no llego a ejecutarse).
+
+Intentos (2026-10-13, hora de Colombia):
+  1. 16:18 (turno slot-1): cortado a mitad por la orden del usuario de parar todas las pruebas.
+  2. 16:21 (turno slot-3): cortado a mitad por la misma orden, antes de medir "importar credenciales y workflows y publicarlos".
+El cambio temporal se restauro (git checkout del archivo) y el worktree de QA quedo limpio. Los restos de los dos intentos
+(n8n de prueba, bases t_* con sus roles y los turnos) se limpiaron a mano despues de comprobar que sus procesos estaban muertos.
+
+Salida parcial del intento 2, hasta el corte:
+# Medicion del entorno compartido (#396) con probar-10
+   2026-10-13T21:21:02.659Z; maquina: 16 CPU, 32 GiB; contenedores en marcha: 16
+
+## Modo compartido: base t_<id> y n8n propios; ClamAV y Tika compartidos
+   entorno compartido: ya estaba sano en 0.1 s
+ok    ejecucion 1: mismos veredictos que probar-10 (extracted, pending_ocr, infected, skipped): pdf=extracted/- docx=extracted/- xlsx=extracted/- ics=extracted/- escaneado=clean/pending_ocr eicar=infected/firma zip=skipped/archive
+ok    duplicado reutiliza el texto sin Tika (dedupe_sha256)
+ok    orden de compra truncada a 300 caracteres
+(corte: sin linea de medicion ni "Resultado")
+
+Pendiente: repetir el experimento cuando el usuario vuelva a permitir pruebas.
