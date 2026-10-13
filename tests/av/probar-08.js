@@ -230,7 +230,8 @@ const pasos = {
       const p = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
       ok(r.status === 0 && p.status === 0, `${id} importado del repo y publicado (sub-workflow)`, r.err + p.err);
     }
-    await esperarPublicacion((q) => valor(q), [ID08, ID09]);
+    const publicacion = await esperarPublicacion((q) => valor(q), [ID08, ID09]).then(() => '', (e) => e.message);
+    ok(!publicacion, `${ID08} y ${ID09} publicados para el nodo Execute Workflow (#656)`, publicacion);
     await docker(['exec', C.n8n, 'mkdir', '-p', '/tmp/t/tests/av', '/tmp/t/scripts/fake-mail']);
     for (const f of ['tests/av/archivos-08.js', 'scripts/fake-mail/binarios.js', 'scripts/fake-mail/eicar.js']) {
       await docker(['cp', path.join(RAIZ, f), `${C.n8n}:/tmp/t/${f}`]);

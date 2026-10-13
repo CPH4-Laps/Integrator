@@ -248,7 +248,8 @@ const pasos = {
       r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
       ok(r.status === 0, `${id} publicado como en bootstrap.ps1`, r.status ? r.err || r.out : '');
     }
-    await esperarPublicacion((q) => valor(q), [ID09, ID10]);
+    const publicacion = await esperarPublicacion((q) => valor(q), [ID09, ID10]).then(() => '', (e) => e.message);
+    ok(!publicacion, `${ID09} y ${ID10} publicados para el nodo Execute Workflow (#656)`, publicacion);
 
     await docker(['exec', C.n8n, 'mkdir', '-p', `${BASE}/prueba-10`]);
     r = await docker(['cp', `${FIXTURES}${path.sep}.`, `${C.n8n}:${BASE}/prueba-10/`]);

@@ -254,7 +254,8 @@ const pasos = {
     ok(r.status !== 0 && /Falta: mhAntivirusAdj09 no esta publicado en n8n\./.test(r.texto) && !/01 no|02 no/.test(r.texto),
       '01 y 02 del repo ya cumplen (descarga, marca y llamada a 08): solo falta publicar 09', r.texto);
     await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w09}`]);
-    await esperarPublicacion((q) => valor(q), [ID.w09]);
+    const publicacion = await esperarPublicacion((q) => valor(q), [ID.w09]).then(() => '', (e) => e.message);
+    ok(!publicacion, `${ID.w09} publicado para el nodo Execute Workflow (#656)`, publicacion);
     r = await script(['-Activar']);
     ok(r.status === 0 && /reenvio: on/.test(r.texto), 'con 09 publicado, -Activar lo activa', r.texto);
   },
