@@ -35,10 +35,10 @@ SELECT json_build_object(
   'correos', (SELECT coalesce(json_agg(x ORDER BY x.id), '[]') FROM (
     SELECT e.id, e.account, e.message_id, e.subject, e.from_addr, e.has_attachments, e.is_read, e.tags,
            length(e.body_text) AS body_len,
-           (SELECT coalesce(json_agg(n.message ORDER BY n.id), '[]') FROM mail.notifications n
-             WHERE n.email_id = e.id AND n.rule NOT IN ('antivirus', 'adjuntos_sin_procesar')) AS notificaciones,
            (SELECT coalesce(json_agg(json_build_object('rule', n.rule, 'message', n.message) ORDER BY n.id), '[]') FROM mail.notifications n
-             WHERE n.email_id = e.id AND n.rule IN ('antivirus', 'adjuntos_sin_procesar')) AS alertas,
+             WHERE n.email_id = e.id AND n.rule NOT IN ('antivirus', 'adjuntos_sin_procesar', 'inline_sin_obtener')) AS notificaciones,
+           (SELECT coalesce(json_agg(json_build_object('rule', n.rule, 'message', n.message) ORDER BY n.id), '[]') FROM mail.notifications n
+             WHERE n.email_id = e.id AND n.rule IN ('antivirus', 'adjuntos_sin_procesar', 'inline_sin_obtener')) AS alertas,
            (SELECT coalesce(json_agg(json_build_object('action', a.action, 'payload', a.payload, 'status', a.status) ORDER BY a.id), '[]')
               FROM mail.actions a WHERE a.email_id = e.id) AS acciones,
            (SELECT coalesce(json_agg(json_build_object('id', a.id, 'filename', a.filename, 'size_bytes', a.size_bytes,
@@ -66,6 +66,9 @@ function leerBandeja(contenedor) {
 const ordenar = (lista) => [...lista].sort();
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const accionComparable = (a) => ({ action: a.action, payload: a.payload || {} });
+// La salida solo lleva identificadores: ni asuntos, ni remitentes, ni textos de notificación, ni payloads.
+const reglas = (lista) => [...new Set(lista.map((n) => n.rule))].join(', ') || 'ninguna';
+const tipos = (lista) => `[${lista.map((a) => a.action).join(', ')}]`;
 
 // Estado de un adjunto tras la fase indicada. El manifiesto guarda el estado final, con el OCR de la Fase 3:
 // - 08 decide blocked y los topes (unscannable por too_large o limits_exceeded); el resto queda pending. Las inline
@@ -125,8 +128,9 @@ function compararAdjuntos(filas, esperados, hasta) {
 }
 
 // Las alertas de adjuntos (rule = 'antivirus') no son de las reglas de 03: las crean 08 y 09, una por cada adjunto
-// blocked, unscannable o infected (001). Las de 08 llevan el motivo; las de 09, la firma o el motivo. Un correo fake
-// nunca debe tener alertas de reenvío retenido (adjuntos_sin_procesar).
+// blocked, unscannable o infected (001). Las de 08 llevan el motivo; las de 09, la firma o el motivo. Las demás
+// alertas del pipeline (inline_sin_obtener, de 02: #127) se comparan solo por su regla con esperado.alertas, porque
+// su texto lleva el asunto. Un correo fake nunca debe tener alertas de reenvío retenido (adjuntos_sin_procesar).
 function alertaEsperada(a, hasta) {
   const { status } = esperadoTras(a, hasta);
   const nombre = (a.nombre ?? '(sin nombre)').slice(0, 100);
@@ -137,13 +141,18 @@ function alertaEsperada(a, hasta) {
   return { texto: `Adjunto ${tipo}: ${nombre} (${de08 ? `${a.motivo})` : ''}`, exacta: de08 };
 }
 
-function compararAlertas(alertas, esperados, hasta) {
+function compararAlertas(alertas, esperados, hasta, reglas = []) {
   const libres = [...alertas];
   const problemas = [];
   for (const e of esperados.map((a) => alertaEsperada(a, hasta)).filter(Boolean)) {
     const i = libres.findIndex((x) => x.rule === 'antivirus' && (e.exacta ? x.message === e.texto : x.message.startsWith(e.texto)));
     if (i >= 0) libres.splice(i, 1);
     else problemas.push(`falta la alerta "${e.texto}${e.exacta ? '' : '...)'}"`);
+  }
+  for (const regla of reglas) {
+    const i = libres.findIndex((x) => x.rule === regla);
+    if (i >= 0) libres.splice(i, 1);
+    else problemas.push(`falta la alerta (${regla})`);
   }
   for (const x of libres) problemas.push(x.rule === 'antivirus' ? `alerta de más: "${x.message}"` : `alerta de más (${x.rule})`);
   return problemas;
@@ -170,14 +179,17 @@ function main() {
     if (filas.length !== esperado.filas) problemas.push(`filas ${filas.length}, se esperaba ${esperado.filas}`);
     const c = filas[0];
     if (c) {
-      if (c.subject !== e.asunto) problemas.push(`asunto ${JSON.stringify(c.subject)}, se esperaba ${JSON.stringify(e.asunto)}`);
-      if (c.from_addr !== e.remitente.toLowerCase()) problemas.push(`from_addr ${c.from_addr}`);
+      if (c.subject !== e.asunto) problemas.push('asunto distinto del manifiesto');
+      if (c.from_addr !== e.remitente.toLowerCase()) problemas.push('from_addr distinto del manifiesto');
       if (c.has_attachments !== esperado.has_attachments) problemas.push(`has_attachments ${c.has_attachments}`);
       if (c.is_read !== esperado.is_read) problemas.push(`is_read ${c.is_read}`);
       if (!igual(ordenar(c.tags), ordenar(esperado.tags))) problemas.push(`tags ${JSON.stringify(c.tags)}`);
-      if (!igual(c.notificaciones, esperado.notificaciones)) problemas.push(`notificaciones ${JSON.stringify(c.notificaciones)}`);
+      if (!igual(c.notificaciones.map((n) => n.message), esperado.notificaciones)) {
+        problemas.push(`notificaciones de reglas: ${c.notificaciones.length} (${reglas(c.notificaciones)}), se esperaban ${esperado.notificaciones.length}`
+          + `${c.notificaciones.length === esperado.notificaciones.length ? ' con otro texto' : ''}`);
+      }
       if (!igual(c.acciones.map(accionComparable), esperado.acciones.map(accionComparable))) {
-        problemas.push(`acciones ${JSON.stringify(c.acciones.map(accionComparable))}`);
+        problemas.push(`acciones ${tipos(c.acciones)}, se esperaban ${tipos(esperado.acciones)}`);
       }
       if (c.acciones.some((a) => a.status === 'done')) problemas.push('hay acciones en estado done');
       if (esperado.body_text_longitud != null && c.body_len !== esperado.body_text_longitud) {
@@ -188,7 +200,7 @@ function main() {
         avisos.push(`${e.id}: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments`);
       } else {
         problemas.push(...compararAdjuntos(c.adjuntos, descargados, opciones.hasta));
-        problemas.push(...compararAlertas(c.alertas, descargados, opciones.hasta));
+        problemas.push(...compararAlertas(c.alertas, descargados, opciones.hasta, esperado.alertas ?? []));
         adjuntosRevisados += c.adjuntos.length;
       }
     }
