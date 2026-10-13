@@ -385,7 +385,7 @@ En la misma base de datos viven `mail.*` **y** las tablas internas de n8n (crede
 | `mhExtraccLlm0011` | 11 Extracción estructurada (IA local) | Llamado desde 13 | Prompt con contenido delimitado, `format` = JSON Schema, validación determinista, `mail.extractions`, `apply_ai_result`. | 3 |
 | `mhEmbeddings0012` | 12 Embeddings | Llamado desde 13 | Troceo, `/api/embed`, `mail.chunks`. | 4 |
 | `mhOrquestaLote13` | 13 Orquestador de lotes IA | Schedule cada 15 min | `try_lease`; ejecuta 09 → 10 → 11 → 12 con límites por fase y presupuesto total de 12 min. | 2 |
-| `mhRetencionAdj14` | 14 Retención de adjuntos | Schedule diario 03:00 | Neutraliza binarios vencidos y avisa de reenvíos retenidos más de 1 h. | 2 |
+| `mhRetencionAdj14` | 14 Retención de adjuntos | Schedule diario 03:00 y otro cada hora | A las 03:00 neutraliza binarios vencidos (#68). Cada hora avisa de reenvíos retenidos más de 1 h (#335, migración 010: `mail.alert_held_forwards`). | 2 |
 | `mhMcpSemantico15` | 15 Servidor MCP semántico | MCP Server Trigger (`/mcp/mailhub-ia`) | Herramientas `busqueda_semantica`, `leer_adjunto` (solo texto `extracted`) y `extraccion_correo`; rol `mail_reader` y credencial Bearer existente `mailhubMcpBearer`. | 4 |
 | `mhPruebaAdjunt91` | 91 Prueba de adjuntos | Manual | Inyecta casos de prueba (PDF limpio, EICAR, zip cifrado, píxel 1x1, archivo demasiado grande) sin cuentas reales. | 2 |
 

@@ -19,7 +19,8 @@ param([switch]$WithAI, [switch]$SkipWorkflows)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 # Workflows que solo usan credenciales creadas por este script, así que pueden publicarse ya.
-$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09'
+$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09',
+                  'mhRetencionAdj14'
 Set-Location $root
 
 if (-not (Test-Path '.env')) { throw "Falta .env. Ejecuta primero: .\scripts\new-env.ps1" }
