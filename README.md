@@ -74,6 +74,7 @@ Puedes ejecutar SQL con `docker compose exec postgres psql -U n8n -d n8n` o con 
 
 Para una batería más completa, `92 Cargar correos fake` carga 35 escenarios deterministas en las cuentas `fake.*@example.test`:
 - texto, facturas HTML con tablas, texto oculto, duplicado, boletines, M365 con regla de reenvío, prompt injection y cuerpo largo;
+- las reglas de la fase A (#677): destacados, suplantación de bancos, banco legítimo, seguridad, redes, apps y promociones;
 - 23 con adjuntos: PDF con texto y escaneado, imágenes inline, píxel, logo repetido, iconos, recibo JPEG, ICS, DOCX, XLSX, ZIP, `MZ` disfrazado y 21 adjuntos.
 
 Esas cuentas se crean desactivadas, así que el ejecutor nunca toca sus acciones. El catálogo, la verdad esperada de cada escenario y el generador están en [`tests/fixtures/README.md`](tests/fixtures/README.md):
@@ -163,7 +164,9 @@ El Switch `Clasificar` tiene una salida por regla y **gana la primera que coinci
 
 Para obtener el ID de una etiqueta propia de Gmail, añade temporalmente un nodo *Gmail > Label > Get Many* con la credencial de la cuenta y ejecútalo.
 
-Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: se marcan como leídos y se archivan) y `reenvio-ejemplo` (remitentes `@banco.example.test`: etiqueta `reenviado` y alerta, **sin reenvío**, con `forward_to` vacío; es un dominio reservado que nunca envía correo: cámbialo o borra la regla).
+Las reglas de ejemplo son `facturas` (asunto con "factura", "invoice" o "cuenta de cobro"), `boletines` (remitentes newsletter o noreply: solo la etiqueta `boletin`) y `reenvio-ejemplo` (remitentes `@banco.example.test`: etiqueta `reenviado` y alerta, **sin reenvío**, con `forward_to` vacío; es un dominio reservado que nunca envía correo: cámbialo o borra la regla).
+
+Además, las reglas de la fase A (#677) **solo etiquetan**: ignoran los correos destacados (Gmail) o con bandera (Outlook); marcan `banco` el correo de un dominio exacto de los bancos protegidos y `sospechoso-banco` (con alerta) el que los imita; alertan de los avisos de seguridad; y marcan como `candidato-papelera` las promociones y las notificaciones de redes sociales y apps sin adjuntos (con `Mailhub-revisar` en el buzón para redes y apps). Las listas de bancos, redes y apps están en `config/reglas-correo.json`: tras editarlo, ejecuta `node scripts/reglas-config.js`. Tabla completa y pasos para aplicarlo a mano en [docs/guia-prueba-real.md](docs/guia-prueba-real.md) (sección 4.2).
 
 ### Reenvíos automáticos (D35)
 

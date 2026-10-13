@@ -14,7 +14,7 @@ Ruta corta para conectar **una** cuenta real a un stack ya desplegado con `devel
 
 1. **Copia de seguridad:** `.\scripts\backup.ps1` y una copia de `.env` fuera del equipo (sección 1.4).
 2. **Credencial OAuth en n8n:** la app de Google o Microsoft según [docs/setup-oauth.md](setup-oauth.md) (sección 1.2) y la credencial en *Credentials > Add credential* (sección 3.1, paso 2).
-3. **La cuenta en `01` y `04`:** en `01 Ingesta de correo`, la credencial en el trigger y, en el nodo `Cuenta: ...`, la dirección en minúsculas en `_account` y `_account_kind` = `personal` o `m365`. En `04 Ejecutor de acciones`, su salida en el Switch `Por cuenta` con un nodo `HTTP: ...` del mismo proveedor (sección 3.1, pasos 3 y 4). Los reenvíos automáticos están **desactivados por defecto** (D35, migración 023): ninguna regla reenvía, así que no hace falta quitarlos de `03`; compruébalo con `.\scripts\reenvios.ps1` (sin parámetros solo consulta). Para empezar sin tocar el buzón, quita además el `mark_read`/`archive` de `boletines` (secciones 3.3 y 4.2).
+3. **La cuenta en `01` y `04`:** en `01 Ingesta de correo`, la credencial en el trigger y, en el nodo `Cuenta: ...`, la dirección en minúsculas en `_account` y `_account_kind` = `personal` o `m365`. En `04 Ejecutor de acciones`, su salida en el Switch `Por cuenta` con un nodo `HTTP: ...` del mismo proveedor (sección 3.1, pasos 3 y 4). Los reenvíos automáticos están **desactivados por defecto** (D35, migración 023): ninguna regla reenvía, así que no hace falta quitarlos de `03`; compruébalo con `.\scripts\reenvios.ps1` (sin parámetros solo consulta). `boletines` ya solo etiqueta (#677).
 4. **Alta en `mail.accounts`:** no se hace a mano. `mail.upsert_email` crea la fila con el primer correo que entra, con el `kind` de `_account_kind`, y después no lo cambia (sección 3.3).
 5. **Activar la ingesta:** publica `04` y después `01` (sección 3.1, paso 5). Solo entra el correo que llegue a partir de ese momento, no el histórico.
 6. **Comprobar el primer correo:** envíate un correo inocuo y, a los 2–3 minutos, ejecuta como `mail_reader` (sección 2.4) I-1 (la cuenta, con su `provider`, el `kind` correcto y `enabled = true`) e I-3 (el correo). Si el `kind` está mal, corrígelo como explica la sección 3.3 antes de seguir.
@@ -222,7 +222,7 @@ SELECT e.account, left(e.subject, 40) AS asunto, e.tags,
 | account | asunto | tags | acciones |
 | --- | --- | --- | --- |
 | `demo.gmail@example.test` | Factura #123 de octubre | `{factura}` | `add_labels:pending` |
-| `demo.outlook@example.test` | Novedades de la semana | `{boletin}` | `mark_read:pending, archive:pending` |
+| `demo.outlook@example.test` | Novedades de la semana | `{boletin}` | *(ninguna: `boletines` solo etiqueta)* |
 | `demo.m365@example.test` | Extracto disponible | `{reenviado}` | *(ninguna: M365 no reenvía)* |
 | `demo.gmail@example.test` | Extracto disponible | `{reenviado}` | *(ninguna: `reenvio-ejemplo` ya no reenvía y los reenvíos están desactivados, D35)* |
 
@@ -261,7 +261,7 @@ SELECT e.account, left(e.subject, 40) AS asunto, e.tags,
 - Los correos tardan hasta 2 minutos en aparecer y las acciones (etiquetas, leído, archivado y borradores) hasta 1 minuto más, porque `04` se ejecuta cada minuto.
 - **Ningún correo se reenvía** (D35): con los reenvíos desactivados, que es el valor por defecto, las reglas con `forward_to` etiquetan y avisan, pero no encolan ningún `forward`. Si un `03` antiguo, o una regla editada a mano, encola uno, `04` no lo envía: queda en `error: bloqueado: reenvíos desactivados (D35)` con una alerta `reenvios_desactivados` (sección 4.3).
 - Outlook no ve lo que tus reglas de Outlook muevan fuera de la Bandeja de entrada.
-- Los boletines y remitentes `noreply` reales coinciden con la regla `boletines`, que **marca como leído y archiva en el buzón real**. Si no lo quieres durante la prueba, quita esas acciones en `03` antes de publicar `01` (sección 4.2).
+- Las reglas de `03` **solo etiquetan** (fase A, #677): no marcan como leído, no archivan, no mueven ni borran. En el buzón real solo ponen `IMPORTANT`/`Facturas` (`facturas`) y `Mailhub-revisar` (redes y apps; en Gmail, solo si configuras su ID). Los destacados (Gmail) y los marcados con bandera (Outlook) no se tocan nunca.
 
 **Correos de prueba sugeridos.** Envíalos desde otra cuenta tuya, con contenido inocuo:
 
@@ -309,14 +309,26 @@ Las reglas de ejemplo de `03 Reglas`, por orden (gana la primera que coincide):
 
 | Regla | Condición | Acciones |
 | --- | --- | --- |
+| `marcados-por-usuario` | Destacado en Gmail (`STARRED`) o con bandera en Outlook | **Ninguna**: el resto de reglas no lo ve |
+| `banco-sospechoso` | No es de un dominio de la lista de bancos, pero lo imita: la marca en el dominio o en el nombre visible, 1–2 letras de diferencia o punycode | Etiqueta `sospechoso-banco` y alerta (nunca `banco`) |
+| `seguridad-cuentas` | Códigos de verificación, inicios de sesión, cambios de contraseña, 2FA | Etiqueta `seguridad` y alerta |
+| `banco` | Dominio o subdominio **exacto** de un banco de `config/reglas-correo.json` | Etiqueta `banco` (sin archivar hasta verificar la autenticación del remitente) |
 | `facturas` | Asunto con «factura», «invoice» o «cuenta de cobro» | Etiqueta local `factura`, alerta, `IMPORTANT` en Gmail y categoría `Facturas` en Outlook |
-| `boletines` | Remitente con `newsletter`, `noreply` o `no-reply` | Etiqueta `boletin`, **marcar como leído y archivar** |
 | `reenvio-ejemplo` | Remitente `@banco.example.test` | Etiqueta `reenviado` y alerta. **No reenvía**: `forward_to` está vacío (D35) |
+| `banco-posible` | Remitente con aspecto bancario (banco, bank, cooperativa, tarjeta…) y asunto de extracto, pago o transferencia, fuera de la lista | Etiqueta `banco-posible` y alerta para que añadas el dominio |
+| `redes-sociales` | Dominio de una red social de la lista o categoría social de Gmail, **sin adjuntos** | Etiquetas `candidato-papelera` y `redes`; `Mailhub-revisar` en el buzón |
+| `apps-notificaciones` | Dominio de una app de la lista, o `notifications@`/`alertas@`… con `List-Unsubscribe`, **sin adjuntos** | Etiquetas `candidato-papelera` y `apps`; `Mailhub-revisar` en el buzón |
+| `promociones` | Categoría de promociones de Gmail, `Precedence: bulk` o `List-Unsubscribe` con asunto comercial, **sin adjuntos** | Etiquetas `candidato-papelera` y `promocion` |
+| `boletines` | Remitente con `newsletter`, `noreply` o `no-reply` | Etiqueta `boletin` (no marca leído ni archiva) |
+
+`Mailhub-revisar` es una categoría en Outlook. En Gmail hace falta el **ID** de la etiqueta: créala en Gmail y pon su `Label_...` en `gmail_etiqueta_revisar` (sección 4.2.1); mientras esté vacío, en Gmail solo queda la etiqueta local. Los correos del histórico (#651) solo reciben etiquetas locales, nunca alertas ni acciones.
 
 | Paso | Resultado esperado | Dónde mirarlo |
 | --- | --- | --- |
 | Recibir un correo con «factura» en el asunto | `tags = {factura}`, alerta `facturas` y acción `add_labels` → `done` | R-1, R-2, R-3, y en el buzón: marcador de importante en Gmail o categoría `Facturas` en Outlook |
-| Recibir un boletín | `tags = {boletin}`, `mark_read` y `archive` → `done` | R-3; en el buzón, el correo leído y fuera de la bandeja de entrada |
+| Recibir un boletín | `tags = {boletin}`, sin acciones: sigue sin leer en la bandeja de entrada | R-1, R-3 |
+| Destacar (Gmail) o marcar con bandera (Outlook) antes de que entre una promoción | Sin etiquetas ni acciones | R-1, R-3 |
+| Recibir una notificación de una red social | `tags = {candidato-papelera,redes}` y `add_labels` (`Mailhub-revisar`) → `done` | R-1, R-3 |
 | Una acción falla | `status = error` con `last_error`; se reintenta hasta 3 veces, cada 5 minutos | R-4 |
 | Alertas desde Cursor | `alertas_recientes` muestra las mismas alertas que R-2 | MCP (sección 4.7) |
 
@@ -335,7 +347,21 @@ SELECT id, account, action, rule, source, status, attempts, left(last_error, 60)
 SELECT id, account, action, attempts, last_error, updated_at FROM mail.actions WHERE status = 'error' ORDER BY id DESC;
 ```
 
-Para editar una regla, cambia el Switch `Clasificar` y su nodo `Acciones: ...` en `03` y vuelve a publicar. `forward_to`, `add_labels_gmail` y `add_labels_outlook` son listas; `mark_read` y `archive`, booleanos.
+Para editar una regla, cambia el Switch `Clasificar` y su nodo `Acciones: ...` en `03` y vuelve a publicar. `forward_to`, `add_labels_gmail` y `add_labels_outlook` son listas; `mark_read` y `archive`, booleanos. Las listas de bancos, redes y apps están en `config/reglas-correo.json`: tras editarlo, `node scripts/reglas-config.js` las copia en el nodo `Preparar datos` (y `validate-workflows.js` avisa si no coinciden).
+
+#### 4.2.1 Aplicar la fase A en tu `03` publicado (a mano, sin reimportar)
+
+Si tu `03` es anterior a #677, aplícalo desde la interfaz de n8n (<http://localhost:5678>):
+
+1. **Copia de seguridad:** abre `03 Reglas` y, en el menú `⋯`, *Download*. Guarda el archivo fuera del repo.
+2. **Cambio inmediato en `boletines`** (vale aunque no hagas el resto): abre el nodo `Acciones: boletines` y pon `mark_read` y `archive` en **false**. Guarda y pulsa *Publish*. Desde ese momento los boletines solo se etiquetan.
+3. **Reglas nuevas:** en el canvas de `03`, selecciona todo (`Ctrl+A`) y bórralo (`Supr`). Abre `workflows/03-reglas.json` del repo (de `develop`, ya fusionado), copia **todo** su contenido y pégalo en el canvas (`Ctrl+V`). Las credenciales Postgres tienen id fijo y se enlazan solas.
+4. **Repite tus cambios propios** sobre lo pegado: si tenías reenvíos en `reenvio-ejemplo` o reglas tuyas, vuelve a ponerlos.
+5. **Etiqueta de Gmail (opcional):** crea en Gmail la etiqueta `Mailhub-revisar`, busca su ID (`Label_...`; por ejemplo con un nodo Gmail *Label > Get Many* en un workflow de prueba) y escríbelo en el nodo `Preparar datos`, en `"gmail_etiqueta_revisar": ""`. Anótalo también en `config/reglas-correo.json` si quieres conservarlo en tu copia del repo.
+6. **Publica** `03` (*Publish*). No hace falta tocar `01`, `02` ni `04`.
+7. **Comprueba** con los correos que vayan llegando: R-1 (etiquetas `banco`, `promocion`, `candidato-papelera`…), R-2 (alertas `banco-sospechoso`, `seguridad-cuentas`, `banco-posible`) y R-3 (solo `add_labels`; ningún `mark_read`, `archive` ni `forward` de las reglas nuevas).
+
+Para volver atrás, importa en la interfaz el archivo del paso 1 o repite el paso 3 con él.
 
 ### 4.3 Reenvíos (desactivados por defecto; M365 nunca reenvía)
 

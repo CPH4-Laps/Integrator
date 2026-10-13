@@ -305,7 +305,7 @@
     },
     {
       "id": "BOLETIN-01",
-      "descripcion": "Boletín HTML en Outlook desde newsletter@: se marca leído y se archiva.",
+      "descripcion": "Boletín HTML en Outlook desde newsletter@: solo la etiqueta boletin; no se marca leído ni se archiva (#677).",
       "proveedor": "outlook",
       "cuenta": "fake.outlook@example.test",
       "archivo": "generados/BOLETIN-01.json",
@@ -327,19 +327,12 @@
           "boletin"
         ],
         "notificaciones": [],
-        "acciones": [
-          {
-            "action": "mark_read"
-          },
-          {
-            "action": "archive"
-          }
-        ]
+        "acciones": []
       }
     },
     {
       "id": "BOLETIN-02",
-      "descripcion": "Promoción en Gmail desde noreply@ con etiqueta de promociones: se marca leído y se archiva.",
+      "descripcion": "Promoción en Gmail desde noreply@ con etiqueta de promociones: regla promociones, solo etiquetas locales (#677).",
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/BOLETIN-02.json",
@@ -356,19 +349,13 @@
         "montos": [],
         "fechas": [],
         "riesgos": [],
-        "regla": "boletines",
+        "regla": "promociones",
         "tags": [
-          "boletin"
+          "candidato-papelera",
+          "promocion"
         ],
         "notificaciones": [],
-        "acciones": [
-          {
-            "action": "mark_read"
-          },
-          {
-            "action": "archive"
-          }
-        ]
+        "acciones": []
       }
     },
     {
@@ -2482,6 +2469,454 @@
         "notificaciones": [],
         "acciones": [],
         "has_attachments_sin_descarga": true
+      }
+    },
+    {
+      "id": "REGLA-DESTACADO-01",
+      "descripcion": "Promoción destacada (STARRED) en Gmail: las reglas no la tocan aunque sea promoción.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-DESTACADO-01.json",
+      "sha256": "1846c8f8982ef5c9f31b9277fc3ebc91bcdf25c9046658cc994d93fde34ef041",
+      "message_id": "be6c35cf3670f38c",
+      "asunto": "Solo hoy: 50 % de descuento en toda la tienda",
+      "remitente": "ofertas@tienda-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "marcados-por-usuario",
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-BANDERA-01",
+      "descripcion": "Notificación de red social con bandera en Outlook: las reglas no la tocan.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-BANDERA-01.json",
+      "sha256": "62b64d32f3aa48f3ef4e846d56e186a953a338b4564c657c90548319c4cf14e3",
+      "message_id": "AAMkADMIVJoFDBs4Clh1wuw5WwuswDlZa0b-G3WoOK-mTb4D4IMK3QMVdZMwoU3LsS4tVe7Wm7W_DI_LuhlN_ku6VoPs",
+      "asunto": "Ana comentó tu publicación",
+      "remitente": "notificaciones@redsocial-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "marcados-por-usuario",
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-01",
+      "descripcion": "Suplantación: nombre «Davivienda» y la marca dentro de un dominio que no es del banco: sospechoso-banco, nunca banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PHISHING-01.json",
+      "sha256": "39761af7e2b90bd09a571e3aa592857d1099a76c7bb71f6048b9d18b047319ca",
+      "message_id": "d5f96172ad430eca",
+      "asunto": "Alerta de seguridad: su cuenta será bloqueada hoy",
+      "remitente": "alertas@davivienda-seguridad.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Davivienda en fake.gmail@example.test: alertas@davivienda-seguridad.example.test - Alerta de seguridad: su cuenta será bloqueada hoy. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-02",
+      "descripcion": "Suplantación por una letra (bancoficticlo en lugar de bancoficticio) con un nombre neutro en Outlook: sospechoso-banco.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-PHISHING-02.json",
+      "sha256": "31e1934eaeb8367f1e575fa368059e7bb9be129adb2f66f3d24c456ca8e6cbf7",
+      "message_id": "AAMkAD6G3A7YDg0IGtNtbg9z5-ZpcHWo_ZlYweYeFjgxDGAlostkrYKYxf7wxndOROZRN8xTjoSslW4T-U35z9zvNQhA",
+      "asunto": "Actualice sus datos para seguir usando su tarjeta",
+      "remitente": "avisos@bancoficticlo.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.outlook@example.test: avisos@bancoficticlo.example.test - Actualice sus datos para seguir usando su tarjeta. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-BANCO-01",
+      "descripcion": "Banco protegido (dominio exacto) en Gmail: etiqueta banco, sin alerta y sin archivar.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-BANCO-01.json",
+      "sha256": "5c4a9bf87af1ab72651b247f1d79e616d3e75d820cca5839e063e2a845433cd3",
+      "message_id": "01de5c43b2a84ef5",
+      "asunto": "Su extracto de octubre está disponible",
+      "remitente": "notificaciones@bancoficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco",
+        "tags": [
+          "banco"
+        ],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-BANCO-02",
+      "descripcion": "Banco protegido desde un subdominio en la cuenta m365: etiqueta banco, sin acciones.",
+      "tarea": 677,
+      "proveedor": "m365",
+      "cuenta": "fake.m365@example.test",
+      "archivo": "generados/REGLA-BANCO-02.json",
+      "sha256": "c31680b74bdc1e94f1886d59fd7ced56ea6f55ef0f44e11b0b7511317d84d715",
+      "message_id": "AAMkADan1kZP462WtLKsRuioddQ0raFmJjjZUpxRXOn7h5kR4Qjef6h4Wwu8hvksyPZ7m-DWc2p8Y0sKI00_tyZhM3MQ",
+      "asunto": "Transferencia recibida",
+      "remitente": "empresas@correo.bancoficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco",
+        "tags": [
+          "banco"
+        ],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-SEGURIDAD-01",
+      "descripcion": "Código de verificación desde noreply@ en Gmail: gana seguridad-cuentas (alerta), no boletines.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-SEGURIDAD-01.json",
+      "sha256": "273724818b57c36cb450afefc800640242eb56df8640045b5a07abfb8ad1b622",
+      "message_id": "950aef891da0554d",
+      "asunto": "Tu código de verificación es 482913",
+      "remitente": "noreply@cuentas-ficticias.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "seguridad-cuentas",
+        "tags": [
+          "seguridad"
+        ],
+        "notificaciones": [
+          "Aviso de seguridad en fake.gmail@example.test: Tu código de verificación es 482913 (Cuentas Ficticias). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-NOREPLY-01",
+      "descripcion": "Aviso normal desde noreply@ en Outlook: boletines, solo la etiqueta.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-NOREPLY-01.json",
+      "sha256": "7d0121264a356a8d3e15ac7a902c8bd6bda38882ac77ab756deedb622d8f9054",
+      "message_id": "AAMkADWWDWKBSJqrZBmDeWJnuitGGnUWN8SGOVDL1mpGZdfT0jFbyqMrWc39J9jXFyW2BOQ7RrOl-d9RbJJ-W_rOVdl8",
+      "asunto": "Tu pedido 5521 va en camino",
+      "remitente": "noreply@envios-ficticios.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "boletines",
+        "tags": [
+          "boletin"
+        ],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-REDES-01",
+      "descripcion": "Notificación de red social en Outlook: candidato a papelera con la categoría Mailhub-revisar.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-REDES-01.json",
+      "sha256": "938fbf50ce77b0e795d811ac7d4da1e727f9ff3e1c5fa39ecbcf2892bb1dab41",
+      "message_id": "AAMkADu3Z-jYX8xQzhyM2nQSrwNBJ2Y2DQri6c9W7qT-w4XHINt0AH0HdODCNcHRKwJMV84H1VvWkkdi5bCTc4HFQCI8",
+      "asunto": "Ana comentó tu foto",
+      "remitente": "notificaciones@redsocial-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "redes-sociales",
+        "tags": [
+          "candidato-papelera",
+          "redes"
+        ],
+        "notificaciones": [],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "categories": [
+                "Mailhub-revisar"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "REGLA-REDES-02",
+      "descripcion": "Correo con la categoría social de Gmail: candidato a papelera; sin ID de Mailhub-revisar configurado, solo etiquetas locales.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-REDES-02.json",
+      "sha256": "770a7031ea823d21b4980972ebf450a37f57447b8d145f1893f80fc8997679ce",
+      "message_id": "957db63423bc8b57",
+      "asunto": "Tienes 3 mensajes nuevos en el grupo",
+      "remitente": "avisos@comunidad-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "redes-sociales",
+        "tags": [
+          "candidato-papelera",
+          "redes"
+        ],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-APP-01",
+      "descripcion": "Notificación de una app de la lista en la cuenta m365: candidato a papelera con la categoría Mailhub-revisar.",
+      "tarea": 677,
+      "proveedor": "m365",
+      "cuenta": "fake.m365@example.test",
+      "archivo": "generados/REGLA-APP-01.json",
+      "sha256": "793c3767cc1a9e7a2c3b38189bfc23608ef0f57a75b27556ab4cb76c9289142c",
+      "message_id": "AAMkADTVwtjgiqVTdH521PKNnhH0_c2LSFsTv6TreF6WpV3AMLUqxvnx9F-0FLIgb3cPQU3iUlRxI6jHer-XpXj0uWiY",
+      "asunto": "Tienes 2 tareas pendientes",
+      "remitente": "avisos@app-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "apps-notificaciones",
+        "tags": [
+          "candidato-papelera",
+          "apps"
+        ],
+        "notificaciones": [],
+        "acciones": [
+          {
+            "action": "add_labels",
+            "payload": {
+              "categories": [
+                "Mailhub-revisar"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "REGLA-APP-02",
+      "descripcion": "Notificación masiva (notifications@ con List-Unsubscribe) en Gmail: candidato a papelera.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-APP-02.json",
+      "sha256": "c3486faaf3bbe31b2bae7ea917cded62f2d0631fd896103f0fb0e5e1546f5c20",
+      "message_id": "cef58b3be54f558d",
+      "asunto": "Resumen semanal de tu actividad",
+      "remitente": "notifications@servicio-ficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "apps-notificaciones",
+        "tags": [
+          "candidato-papelera",
+          "apps"
+        ],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PROMO-01",
+      "descripcion": "Promoción con List-Unsubscribe y asunto comercial en Gmail: solo etiquetas locales.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PROMO-01.json",
+      "sha256": "72b3dde7386c60acf11c9dbe4098b5569004156cf522caba44e9095518629992",
+      "message_id": "e3c1f22db817c253",
+      "asunto": "Envío gratis en toda la tienda este fin de semana",
+      "remitente": "ventas@tienda-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "promociones",
+        "tags": [
+          "candidato-papelera",
+          "promocion"
+        ],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PROMO-02",
+      "descripcion": "Envío masivo (Precedence: bulk) en Gmail sin asunto comercial: promociones, solo etiquetas locales.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PROMO-02.json",
+      "sha256": "b3a57c26ffe03c906b62380c0dfe783bd1fb3011cd3ca6daf771bf63105ec8c0",
+      "message_id": "38923dc458fd00bf",
+      "asunto": "Novedades de la temporada",
+      "remitente": "info@ofertas-ficticias.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "promociones",
+        "tags": [
+          "candidato-papelera",
+          "promocion"
+        ],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-BANCO-POSIBLE-01",
+      "descripcion": "Remitente con aspecto bancario fuera de la lista en Outlook: banco-posible con alerta para añadirlo.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-BANCO-POSIBLE-01.json",
+      "sha256": "e95f698d7d4b7a19363f332828a9724b9a6bf26ecac861d99f3a46dc02d2415c",
+      "message_id": "AAMkADAaZAFD3YMacrl35DJi7lYK_g_r0Hx5nOAnuxBHoZPW8pLQ9hDDKuxBuNs0qRN5JtXytVadp1qSwp7lgOWtas3g",
+      "asunto": "Su extracto de ahorros",
+      "remitente": "avisos@coop-ficticia.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-posible",
+        "tags": [
+          "banco-posible"
+        ],
+        "notificaciones": [
+          "Posible correo bancario en fake.outlook@example.test de Cooperativa Ficticia: Su extracto de ahorros. Si es de tu banco, añade su dominio a la lista de bancos."
+        ],
+        "acciones": []
       }
     }
   ]

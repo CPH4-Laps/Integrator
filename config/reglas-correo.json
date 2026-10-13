@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "nota": "Listas de 03 Reglas. Tras editar este archivo ejecuta: node scripts/reglas-config.js (copia las listas en el nodo «Preparar datos» de workflows/03-reglas.json). Solo dominios, nunca direcciones. Un dominio incluye sus subdominios; la coincidencia es exacta, nunca por parecido. estado «probable»: confirmar con el usuario al conectar la cuenta real. gmail_etiqueta_revisar: ID (Label_...) de la etiqueta Mailhub-revisar de Gmail; vacío = en Gmail solo la etiqueta local.",
+  "bancos": [
+    {
+      "nombre": "Davivienda",
+      "marcas": ["davivienda"],
+      "dominios": [{ "dominio": "davivienda.com", "estado": "confirmado" }]
+    },
+    {
+      "nombre": "DaviPlata",
+      "marcas": ["daviplata"],
+      "dominios": [{ "dominio": "daviplata.com", "estado": "confirmado" }]
+    },
+    {
+      "nombre": "DAVIbank (antes Scotiabank Colpatria)",
+      "marcas": ["davibank", "scotiabank", "colpatria"],
+      "dominios": [
+        { "dominio": "davibank.com", "estado": "confirmado" },
+        { "dominio": "scotiabankcolpatria.com", "estado": "confirmado" },
+        { "dominio": "colpatria.com", "estado": "probable" }
+      ]
+    },
+    {
+      "nombre": "Banco Caja Social",
+      "marcas": ["cajasocial", "bancocajasocial"],
+      "dominios": [
+        { "dominio": "bancocajasocial.co", "estado": "confirmado" },
+        { "dominio": "bancocajasocial.com", "estado": "confirmado" },
+        { "dominio": "fundaciongruposocial.co", "estado": "probable" }
+      ]
+    },
+    {
+      "nombre": "Nequi",
+      "marcas": ["nequi"],
+      "dominios": [
+        { "dominio": "nequi.com.co", "estado": "confirmado" },
+        { "dominio": "nequi.com", "estado": "probable" }
+      ]
+    },
+    {
+      "nombre": "MOVii",
+      "marcas": ["movii"],
+      "dominios": [{ "dominio": "movii.com.co", "estado": "confirmado" }]
+    },
+    {
+      "nombre": "Lulo Bank",
+      "marcas": ["lulobank", "luloempresas"],
+      "dominios": [
+        { "dominio": "lulobank.com", "estado": "confirmado" },
+        { "dominio": "luloempresas.com", "estado": "confirmado" }
+      ]
+    }
+  ],
+  "redes_sociales": [
+    "facebookmail.com",
+    "facebook.com",
+    "instagram.com",
+    "linkedin.com",
+    "x.com",
+    "twitter.com",
+    "tiktok.com",
+    "pinterest.com",
+    "redditmail.com",
+    "youtube.com"
+  ],
+  "apps_notificaciones": [],
+  "gmail_etiqueta_revisar": "",
+  "solo_pruebas": {
+    "nota": "Dominios .example.test para los correos fake (tests/fixtures). Nunca existen en un buzón real.",
+    "bancos": [
+      {
+        "nombre": "Banco Ficticio",
+        "marcas": ["bancoficticio"],
+        "dominios": [{ "dominio": "bancoficticio.example.test", "estado": "confirmado" }]
+      }
+    ],
+    "redes_sociales": ["redsocial-ficticia.example.test"],
+    "apps_notificaciones": ["app-ficticia.example.test"]
+  }
+}
