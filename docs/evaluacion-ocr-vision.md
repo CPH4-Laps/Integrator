@@ -7,7 +7,7 @@ Sin datos reales: todo sale de `scripts/fake-mail/evaluacion.js` (#74) y de `tes
 
 ## Montaje
 
-- Workflow 10 del repo (rama `feat/555-eval-ocr-vision`, commit 2d39413) publicado en un n8n de prueba del entorno compartido `mailhub-pruebas` (base `t_*` propia, Tika compartido).
+- Workflow 10 del repo (rama `feat/555-eval-ocr-vision`, commit 357a2be (medido como 2d39413, antes de los rebases sobre develop; mismo 10 y mismo prompt que develop a6c540a y 4da0950)) publicado en un n8n de prueba del entorno compartido `mailhub-pruebas` (base `t_*` propia, Tika compartido).
   Se recorre el camino real: fase `tika` (los escaneos y las imágenes quedan en `pending_ocr`), `{modo: 'ocr', lote: 5, pausa_ms: 6000}` por lotes
   y `{modo: 'vision', lote: 5, pausa_ms: 6000}` con lo que el OCR deja en `pending_vision`.
 - Modelos: glm-ocr y qwen3.5:4b del Ollama del stack (`ollama version is 0.40.3`), a través de un proxy que mide cada petición. Prompt de visión `vision-v1`
@@ -80,7 +80,7 @@ Todas pasan antes por el OCR, como en producción: solo llegan a qwen3.5:4b las 
 
 ### Visión directa (sin pasar por el OCR)
 
-Las mismas 10 imágenes, registradas directamente en `pending_vision` (`node tests/eval-ocr/evaluar.js --solo-vision`, 2026-10-13, commit 2d39413),
+Las mismas 10 imágenes, registradas directamente en `pending_vision` (`node tests/eval-ocr/evaluar.js --solo-vision`, 2026-10-13, commit 357a2be (medido como 2d39413, antes de los rebases sobre develop; mismo 10 y mismo prompt que develop a6c540a y 4da0950)),
 para medir qwen3.5:4b también con las que glm-ocr se queda. Resultados: `evidencias/555/resultados-vision-directa-2026-10-13.json`.
 
 - JSON válido: 100.0 % de 10 peticiones.

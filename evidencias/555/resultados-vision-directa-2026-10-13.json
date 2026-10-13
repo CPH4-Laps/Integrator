@@ -4,7 +4,7 @@
     "falso": false,
     "version_conjunto": 1,
     "rama": "feat/555-eval-ocr-vision",
-    "commit": "2d39413",
+    "commit": "357a2be (medido como 2d39413, antes de los rebases sobre develop; mismo 10 y mismo prompt que develop a6c540a y 4da0950)",
     "ollama": "ollama version is 0.40.3",
     "config": "`lado_max_ocr` 1600, `lado_max_vision` 1024, `min_caracteres_ocr` 30, `max_paginas_ocr` 20, `max_intentos` 5",
     "gpu": "límites 5632 MiB y 85 °C, `nvidia-smi` y `ollama ps` cada 2 s",
