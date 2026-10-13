@@ -1,0 +1,76 @@
+'use strict';
+// #656: mide la carrera entre "n8n publish:workflow" (CLI) y el n8n en marcha. En un solo n8n de prueba del entorno
+// compartido (base propia y turno), cada vuelta importa copias de 02, 03 y 90 con ids nuevos (90 -> 02 -> 03), de modo
+// que cada vuelta es una primera publicacion como la de tests/sql/probar-aviso-retenidos.js; publica las copias de 02 y
+// 03 con la CLI, anota si ya tienen fila en workflow_published_version y ejecuta la copia de 90 con "n8n execute".
+// Antes borra los correos demo para que 02 llame siempre a 03. Solo cuentas demo.*@example.test.
+// Uso (desde la raiz del repo): node <este> [vueltas] [--esperar]
+//   --esperar: entre publicar y ejecutar llama a esperarPublicacion (tests/lib/publicacion-n8n.js).
+const path = require('path');
+const crypto = require('crypto');
+const fs = require('fs');
+const E = require(path.resolve('tests/lib/entorno-compartido.js'));
+const N = Number(process.argv[2] || 10);
+const ESPERAR = process.argv.includes('--esperar');
+const leer = (f) => JSON.parse(fs.readFileSync(path.resolve('workflows', f), 'utf8').replace(/^\uFEFF/, ''));
+const W = { w02: leer('02-normalizar-y-guardar.json'), w03: leer('03-reglas.json'), w90: leer('90-prueba-sin-cuentas.json') };
+const log = (m) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${m}`);
+const nuevoId = (p) => `${p}${crypto.randomBytes(8).toString('hex')}`.slice(0, 16);
+
+function copia(wf, id, sufijo, cambiar = {}) {
+  const c = JSON.parse(JSON.stringify(wf));
+  c.id = id;
+  c.name = `${wf.name} ${sufijo}`;
+  delete c.versionId;
+  for (const n of c.nodes) {
+    const destino = n.parameters?.workflowId?.value;
+    if (destino && cambiar[destino]) n.parameters.workflowId.value = cambiar[destino];
+  }
+  return c;
+}
+
+(async () => {
+  let db = null; let n8n = null; let fallos = 0;
+  const filas = [];
+  try {
+    db = await E.crearBase('dev-656-carrera', { migraciones: 'todas', log });
+    n8n = await E.arrancarN8n({ base: db, agente: 'desarrollador-mailhub #656', log });
+    const consultar = (sql) => db.valor(sql);
+    const { esperarPublicacion } = ESPERAR ? require(path.resolve('tests/lib/publicacion-n8n.js')) : {};
+    for (let i = 1; i <= N; i++) {
+      const id = { w02: nuevoId('m656N'), w03: nuevoId('m656R'), w90: nuevoId('m656P') };
+      await db.valor(`DELETE FROM mail.actions WHERE account LIKE 'demo.%@example.test';
+        DELETE FROM mail.notifications WHERE email_id IN (SELECT id FROM mail.emails WHERE account LIKE 'demo.%@example.test');
+        DELETE FROM mail.emails WHERE account LIKE 'demo.%@example.test';`);
+      await n8n.importarWorkflow(copia(W.w03, id.w03, `#656-${i}`));
+      await n8n.importarWorkflow(copia(W.w02, id.w02, `#656-${i}`, { mhReglasCorreo03: id.w03 }));
+      await n8n.importarWorkflow(copia(W.w90, id.w90, `#656-${i}`, { mhNormalizarGua2: id.w02 }));
+      const tPub = Date.now();
+      for (const x of [id.w02, id.w03]) {
+        const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${x}`], { tiempo: 120000 });
+        if (r.status !== 0) throw new Error(`publish ${x}: ${r.err || r.out}`);
+      }
+      let espera = null;
+      if (ESPERAR) espera = (await esperarPublicacion(consultar, [id.w02, id.w03])).ms;
+      const filasPv = await db.valor(`SELECT count(*) FROM workflow_published_version pv JOIN workflow_entity w ON w.id = pv."workflowId"
+        AND w."activeVersionId" = pv."publishedVersionId" WHERE pv."workflowId" IN ('${id.w02}', '${id.w03}');`);
+      const r = await n8n.ejecutarWorkflow(id.w90, { tiempo: 300000 });
+      const demo = Number(await db.valor("SELECT count(*) FROM mail.emails WHERE account LIKE 'demo.%@example.test';"));
+      const fila = { vuelta: i, publicados_con_fila_antes_de_ejecutar: `${filasPv}/2`, espera_s: espera === null ? null : (espera / 1000).toFixed(1),
+        s_desde_publicar: ((Date.now() - tPub) / 1000).toFixed(1), error: r.error ? (/Workflow is not active[^\n]*/.exec(r.error)?.[0] || String(r.error).trim().split('\n')[0]).slice(0, 160) : null, demo };
+      filas.push(fila);
+      console.log(JSON.stringify(fila));
+    }
+    const malas = filas.filter((f) => f.error || f.demo === 0);
+    console.log(`\n${ESPERAR ? 'Con' : 'Sin'} esperarPublicacion: ${N} vueltas, ${malas.length} con error`
+      + ` (${filas.filter((f) => f.publicados_con_fila_antes_de_ejecutar !== '2/2').length} con 02 o 03 aun sin fila al ejecutar 90)`);
+    if (ESPERAR && malas.length) fallos += 1;
+  } catch (e) {
+    fallos += 1; console.log(`FALLO  ${e.stack || e.message}`);
+  } finally {
+    if (n8n) log(`n8n de prueba parado: ${await n8n.parar()}`);
+    if (db) log(`base borrada: ${await E.borrarBase(db).then(() => true, (e) => e.message)}`);
+  }
+  console.log(`\nResultado: ${fallos ? `${fallos} fallo(s)` : 'ok'}`);
+  process.exit(fallos ? 1 : 0);
+})();

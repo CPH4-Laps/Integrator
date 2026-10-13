@@ -15,6 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -241,6 +242,7 @@ const pasos = {
     }
     r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.w09}`]);
     if (r.status !== 0) errores.push(`publish ${ID.w09}: ${r.err}`);
+    if (!errores.length) await esperarPublicacion((q) => valor(q), [ID.w09]).catch((e) => errores.push(e.message));
     ok(errores.length === 0, '09, 10 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (10 lo publica publicar-extraccion.ps1; 13 se ejecuta sin publicar)',
       errores.join('\n'));
 
@@ -379,7 +381,8 @@ const pasos = {
       connections: { 'Llamado desde 13': { main: [[{ node: 'Nada', type: 'main', index: 0 }]] } },
     });
     const pub = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID.fase10}`]);
-    ok(pub.status === 0, `fase 10 de prueba (${ID.fase10}) publicada: no reserva nada`, pub.err);
+    const lista = pub.status === 0 ? await esperarPublicacion((q) => valor(q), [ID.fase10]).then(() => '', (e) => e.message) : '';
+    ok(pub.status === 0 && !lista, `fase 10 de prueba (${ID.fase10}) publicada: no reserva nada`, pub.err || lista);
     // Tras la primera ronda, 3,5 s de espera para pasar del presupuesto de 3 s sin depender de lo que tarde 09.
     await importar('13-presupuesto', copia13(ID.presupuesto, (n) => {
       n('Config').parameters.jsCode = n('Config').parameters.jsCode.replace('presupuesto_min: 12,', 'presupuesto_min: 0.05,')

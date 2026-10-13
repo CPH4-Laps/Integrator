@@ -20,6 +20,7 @@ const path = require('path');
 const { stackPrueba, efimero } = require('../lib/stack-prueba');
 // Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
 const REENVIOS = require('../lib/reenvios');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -356,6 +357,8 @@ const pasos = {
     ok(r.status === 0, `workflow ${ID09} importado del repo`, r.status ? r.err : '');
     r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID09}`]);
     ok(r.status === 0, `${ID09} publicado como en bootstrap.ps1 (sub-workflow de 13)`, r.status ? r.err || r.out : '');
+    const publicacion = await esperarPublicacion((q) => valor(q), [ID09]).then(() => '', (e) => e.message);
+    ok(!publicacion, `${ID09} publicado para el nodo Execute Workflow (#656)`, publicacion);
 
     await docker(['exec', C.n8n, 'mkdir', '-p', '/tmp/t/tests/av', '/tmp/t/scripts/fake-mail']);
     for (const [local, remoto] of [['tests/av/macros.js', 'tests/av/macros.js'], ['tests/av/archivos-09.js', 'tests/av/archivos-09.js'],

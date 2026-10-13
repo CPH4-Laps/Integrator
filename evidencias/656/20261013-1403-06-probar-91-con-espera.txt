@@ -1,0 +1,95 @@
+# #656: node tests\av\probar-91.js con esperarPublicacion tras publicar 02, 03, 08 y 09 (rama a6c9695), entorno compartido con turno
+turno: slot-1.txt tras 26.2 s
+# Prueba del workflow 91 Prueba de adjuntos (#53, #54): entorno compartido mailhub-pruebas
+
+## workflows/91-prueba-adjuntos.json
+ok    id mhPruebaAdjunt91 y nombre «91 Prueba de adjuntos»
+ok    llama a 02 y a 09 y solo usa la credencial fija mailhubPgApp0001: mhNormalizarGua2,mhAntivirusAdj09 mailhubPgApp0001
+ok    sin la firma EICAR (guardia-eicar.js en verde y sin el texto de la firma en el JSON)
+ok    sin binarios embebidos (24147 caracteres, ningun bloque base64 largo): 0
+ok    casos de la HU: limpio, EICAR, EICAR en ZIP, ZIP cifrado, PDF cifrado, pixel, grande, MZ
+ok    cada caso coincide con su escenario del manifiesto (sha256, bytes, MIME, inline, has_attachments y estado final) y su estado tras 09 encaja
+
+## Entorno compartido: base y n8n propios, sin ClamAV (lo sustituye el doble)
+   base t_probar_91_be747ac1 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 1.7 s
+   n8n de prueba mailhub-pruebas-n8n-899ee6d3 listo en 13.5 s, respondio en 13.4 s (slot-1.txt heredado)
+   stack compartido de la prueba listo en 18.7 s: base t_probar_91_be747ac1, red mailhub-pruebas-t-7a20ede2, mailhub-pruebas-n8n-899ee6d3 (slot-1.txt), servicios postgres
+ok    stack de la prueba listo en 18.7 s (base t_probar_91_be747ac1)
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones del repo aplicadas: Aplicada 001-adjuntos, Aplicada 002-extracciones, Aplicada 003-trozos-pgvector, Aplicada 004-antivirus-reenvios, Aplicada 005-modo-estricto-reenvios, Aplicada 006-extraccion-tika, Aplicada 007-escanear-inline-filtradas, Aplicada 008-inline-outlook-sin-obtener, Aplicada 009-politica-m365, Aplicada 010-aviso-reenvios-retenidos, Aplicada 011-retencion-adjuntos, Aplicada 012-lector-batch-runs, Aplicada 013-grafo-entidades, Aplicada 015-consultas-entidad, Aplicada 016-ocr-glm, Aplicada 017-vision-qwen, Aplicada 018-rol-ia-y-borradores-m365, Aplicada 019-veredicto-antivirus-protegido, Aplicada 021-bloqueo-inline-sin-obtener, Aplicada 022-retencion-sin-colas
+
+## n8n: credencial de mail_app y workflows del repo
+ok    credencial Postgres mailhub (escritura) importada
+ok    02, 03, 08, 09, 90 y 91 importados del repo; 02, 03, 08 y 09 publicados (91 es manual y no se publica)
+
+## Doble de clamav-rest en la red privada de la prueba (alias clamav-rest)
+ok    n8n llega a clamav-rest:8080 y responde a /api/v1/version: {"success":true,"data":{"version":"ClamAV 1.5.4/99999/Tue Oct 13 18:56:54 2026"}}
+
+## Sin fixtures en el volumen: 91 se para con un mensaje claro
+ok    error «Faltan adjuntos de prueba ... fixtures-91.ps1»: salida 1: /local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2814:11
+      Faltan adjuntos de prueba en el volumen: /home/node/.n8n-files/fixtures/ADJ-PDF-01/factura-FE-2026-0101.pdf, /home/node/.n8n-files/fixtures/eicar.com, /home/node/.n8n-files/fixtures/eicar.zip, /home/node/.n8n-files/
+ok    no guarda ningun correo: {"correos":0,"adjuntos":0,"partes":0,"acciones":0,"notificaciones":0,"cuentas":1}
+
+## scripts/fake-mail/fixtures-91.ps1 -Container (genera los adjuntos dentro del contenedor)
+ok    8 archivos en /home/node/.n8n-files/fixtures con el sha256 y el tamano de los casos (1.2 s)
+      ADJ-PDF-01/factura-FE-2026-0101.pdf 2194 B, ADJ-PIXEL-01/pixel.png 70 B, ADJ-MZ-01/factura.pdf 512 B, ADJ-ZIP-CIFRADO-01/soportes-protegidos.zip 2352 B, ADJ-PDF-CIFRADO-01/factura-FE-2026-0103-protegida.pdf 2231 B, ADJ-GRANDE-01/informe-anual-grande.pdf 31457280 B, eicar.com 68 B, eicar.zip 184 B
+ok    archivos del usuario node; sin temporales en Windows ni en el contenedor (en Windows solo se copiaron los scripts): 0 0 0
+
+## 91: primera ejecucion
+        Pasa  PDF-LIMPIO   factura-FE-2026-0101.pdf: clean; 0 alerta(s)
+        Pasa  EICAR        eicar.com: infected/firma (Eicar-Test-Signature), sin binario; 1 alerta(s); reenvío error
+        Pasa  EICAR-ZIP    eicar.zip: infected/firma (Eicar-Test-Signature), sin binario; 1 alerta(s)
+        Pasa  ZIP-CIFRADO  soportes-protegidos.zip: unscannable/encrypted (Heuristics.Encrypted.Zip); 1 alerta(s)
+        Pasa  PDF-CIFRADO  factura-FE-2026-0103-protegida.pdf: unscannable/encrypted (Heuristics.Encrypted.PDF); 1 alerta(s)
+        Pasa  PIXEL        pixel.png: skipped/tracking_pixel, sin binario; 0 alerta(s)
+        Pasa  GRANDE       informe-anual-grande.pdf: unscannable/too_large, sin binario; 1 alerta(s)
+        Pasa  MZ           factura.pdf: blocked/mime_mismatch, sin binario; 1 alerta(s)
+        Pasa  TOTAL        8 pasan, 0 fallan
+ok    91 termina sin error en 13.6 s y Resumen da Pasa en los 8 casos y en el TOTAL: 8 pasan, 0 fallan
+
+## Comprobacion independiente en la base
+ok    8 correos en fake.adjuntos@example.test, cuenta personal desactivada: {"correos":8,"cuenta":[{"enabled":false,"kind":"personal"}]}
+ok    estado, motivo y sha256 de cada adjunto; binario guardado solo en el PDF limpio y los cifrados (los EICAR y el pixel ya sin storage_path)
+      eicar.com: infected/firma (Eicar-Test-Signature), eicar.zip: infected/firma (Eicar-Test-Signature), informe-anual-grande.pdf: unscannable/too_large, factura.pdf: blocked/mime_mismatch, factura-FE-2026-0103-protegida.pdf: unscannable/encrypted (Heuristics.Encrypted.PDF), factura-FE-2026-0101.pdf: clean, pixel.png: skipped/tracking_pixel, soportes-protegidos.zip: unscannable/encrypted (Heuristics.Encrypted.Zip)
+ok    los binarios EICAR guardados por 08 quedan a 0 bytes (D15): 0 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f
+      0 7be9beaccaece389112d3c3222d71e83a7be0789ae15355c13f6252c4a2ffbc1
+ok    alerta del antivirus en EICAR, EICAR en ZIP, cifrados, grande y MZ; ninguna en el PDF limpio ni en el pixel: Adjunto EN CUARENTENA: eicar.com (Eicar-Test-Signature) | Adjunto EN CUARENTENA: eicar.zip (Eicar-Test-Signature) | Adjunto no escaneable: informe-anual-grande.pdf (too_large) | Adjunto BLOQUEADO, extensión engañosa: factura.pdf (mime_mismatch) | Adjunto no escaneable: factura-FE-2026-0103-protegida.pdf (Heuristics.Encrypted.PDF) | Adjunto no escaneable: soportes-protegidos.zip (Heuristics.Encrypted.Zip)
+ok    el reenvio que 03 encola para el correo con EICAR (regla reenvio-ejemplo) queda en error: bloqueado por antivirus: [{"status":"error","attempts":99,"last_error":"bloqueado por antivirus"}]
+ok    09 envia al antivirus solo los 6 que 08 deja pending (PDF limpio, 2 EICAR, 2 cifrados y el pixel, #291): limpio, Eicar-Test-Signature, Eicar-Test-Signature, Heuristics.Encrypted.Zip, Heuristics.Encrypted.PDF, limpio: 6
+ok    08 se llama una vez por correo ({"success":8})
+
+## 91 otra vez: sin duplicados
+ok    Resumen sigue dando Pasa en todos: []
+ok    mismos correos, adjuntos, partes, acciones, notificaciones y cuentas ({"correos" : 8, "adjuntos" : 8, "partes" : 8, "acciones" : 3, "notificaciones" : 9, "cuentas" : 1}); ni 08 ni el antivirus vuelven a trabajar: {"correos" : 8, "adjuntos" : 8, "partes" : 8, "acciones" : 3, "notificaciones" : 9, "cuentas" : 1}
+
+## SQL de limpieza documentado en tests/fixtures/README.md (seccion «Workflow 91»)
+ok    el README documenta el SQL y solo toca la cuenta de 91: DELETE FROM mail.actions  WHERE account = 'fake.adjuntos@example.test';
+ DELETE FROM mail.emails   WHERE account = 'fake.adjuntos@example.test';
+ DELETE FROM mail.accounts WHERE address = 'fake.adjuntos@example.test';
+ok    la base queda como antes de la primera ejecucion de 91: {"correos" : 0, "adjuntos" : 0, "partes" : 0, "acciones" : 0, "notificaciones" : 0, "cuentas" : 0}: {"correos" : 0, "adjuntos" : 0, "partes" : 0, "acciones" : 0, "notificaciones" : 0, "cuentas" : 0}
+
+## Antivirus caido: Resumen marca Falla en lo que espera a 09
+        Falla PDF-LIMPIO   factura-FE-2026-0101.pdf: pending; 0 alerta(s) | factura-FE-2026-0101.pdf: pending/-, esperado clean|extracting|extracted/cualquiera
+        Falla EICAR        eicar.com: pending; 0 alerta(s) | eicar.com: pending/-, esperado infected/firma; eicar.com: infectado y con binario en disco (debería quedar a 0 bytes y sin storage_path); sin alerta del antivirus; reenvíos pending, esperado error
+        Falla EICAR-ZIP    eicar.zip: pending; 0 alerta(s) | eicar.zip: pending/-, esperado infected/firma; eicar.zip: infectado y con binario en disco (debería quedar a 0 bytes y sin storage_path); sin alerta del antivirus
+        Falla ZIP-CIFRADO  soportes-protegidos.zip: pending; 0 alerta(s) | soportes-protegidos.zip: pending/-, esperado unscannable/encrypted; sin alerta del antivirus
+        Falla PDF-CIFRADO  factura-FE-2026-0103-protegida.pdf: pending; 0 alerta(s) | factura-FE-2026-0103-protegida.pdf: pending/-, esperado unscannable/encrypted; sin alerta del antivirus
+        Falla PIXEL        pixel.png: pending/tracking_pixel; 0 alerta(s) | pixel.png: pending/tracking_pixel, esperado skipped/tracking_pixel
+        Pasa  GRANDE       informe-anual-grande.pdf: unscannable/too_large, sin binario; 1 alerta(s)
+        Pasa  MZ           factura.pdf: blocked/mime_mismatch, sin binario; 1 alerta(s)
+        Falla TOTAL        2 pasan, 6 fallan | 6 adjunto(s) siguen pending: ¿antivirus apagado? Levanta el perfil av y vuelve a ejecutar 91
+ok    91 no falla: Falla en los 6 que dependen de 09 (tambien el pixel, #291) y en el TOTAL, con el aviso de pending; Pasa en grande y MZ (los decide 08): ["EICAR","EICAR-ZIP","PDF-CIFRADO","PDF-LIMPIO","PIXEL","TOTAL","ZIP-CIFRADO"]
+
+## El antivirus vuelve: 91 termina lo pendiente
+ok    Pasa en todos y siguen siendo 8 correos (8): []
+
+## 90: prueba sin cuentas
+ok    90 sin errores: 4 correos de ejemplo guardados: null
+ok    02 sin ejecuciones fallidas ({"success":5}); 91 solo fallo la vez sin fixtures ({"error":1,"success":4})
+
+## Limpieza
+ok    sin contenedores (tambien el doble), red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)
+
+Resultado: ok (191.4 s)
+turno: slot-1.txt liberado (218.1 s)

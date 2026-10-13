@@ -1,0 +1,64 @@
+# QA #656 (PR #703): revision estatica y conflictos con develop
+Head evaluado: 1e22c61 (fix/656-carrera-publicar-03-90). develop: 3dc4e28 (2026-10-13 14:09). Base del PR: develop.
+Merge base: 18256d6 (develop ha avanzado 29+ commits desde entonces).
+
+## 1. Estado de fusion
+gh pr view 703: mergeable CONFLICTING, mergeStateStatus DIRTY.
+git merge-tree --write-tree --name-only origin/develop 1e22c61:
+  CONFLICT (content): Merge conflict in tests/av/probar-02-08.js
+  CONFLICT (content): Merge conflict in tests/av/probar-08.js
+  CONFLICT (content): Merge conflict in tests/av/probar-09.js
+  CONFLICT (content): Merge conflict in tests/av/probar-91.js
+  CONFLICT (content): Merge conflict in tests/av/probar-inline-outlook.js
+  CONFLICT (content): Merge conflict in tests/sql/probar-aviso-retenidos.js
+  CONFLICT (content): Merge conflict in tests/tika/probar-10.js
+  (README.md, tests/lib/entorno-compartido.js y tests/sql/base-prueba.js se mezclan solos.)
+
+Origen en develop:
+- 3c41802 (#688, D35, #659): en tests/av/* y tests/tika/probar-10.js activa los reenvios (tests/lib/reenvios.js) y,
+  en probar-91, importa 03 desde una copia con reenvio-ejemplo; toca las mismas lineas que la espera del PR, junto al
+  bucle de publish:workflow. Conflicto textual: hay que conservar las dos cosas.
+- 363087f (#495, #396/#464): ya paso tests/sql/probar-aviso-retenidos.js al entorno compartido con tests/sql/base-prueba.js
+  (P.prepararBase / P.arrancarN8n / n8n.ejecutarWorkflow, con --efimero). El PR hace la misma migracion con otro
+  patron (tests/lib/stack-prueba.js, #611). Conflicto de fondo: al rebasar hay que quedarse con la version de develop
+  y anadir solo la espera, que alli es una linea: sustituir el bucle de publish:workflow de regresion90 por
+  await n8n.publicar(['mhNormalizarGua2', 'mhReglasCorreo03']) (base-prueba.js del PR ya ofrece publicar() en los dos modos).
+  La linea del README sobre probar-aviso-retenidos en el compartido tambien queda redundante con #495.
+
+## 2. tests/lib/publicacion-n8n.js (nuevo)
+- Solo lectura: SQL_TABLA (to_regclass) y sqlEstado (una SELECT con LEFT JOIN a workflow_entity,
+  workflow_published_version y LATERAL a workflow_publication_outbox). Ningun INSERT/UPDATE/DELETE/DDL.
+  Comprobado con SQL real en sesion READ ONLY (qa-03, B2) y con un control de escritura que si falla (B3).
+- Inyeccion: los ids se validan con /^[A-Za-z0-9]{1,36}$/ antes de interpolarlos (publicacion-n8n.js:45); qa-02 A1.
+- Sin sleep fijo: sondeo cada 500 ms (pausaMs) hasta que publishedVersionId = activeVersionId (publicacion-n8n.js:49-59).
+- Tope: 120000 ms por defecto (publicacion-n8n.js:16); qa-02 A10 falla a los 120,3 s con el estado de cada id.
+- Falla enseguida si un id no existe o no esta publicado (publicacion-n8n.js:53); qa-02 A3/A4 y qa-03 B2 (388 ms).
+- Sin la tabla (servicio de publicacion desactivado) no espera (publicacion-n8n.js:48); qa-02 A2.
+- Detalle menor: el tope se comprueba despues de cada consulta, asi que puede pasarse en lo que tarde una consulta
+  mas (0,3 s observados). Aceptable.
+
+## 3. Puntos de uso
+- tests/lib/entorno-compartido.js:576-582 publicar(ids) = CLI + espera; arrancarN8n({publicar}) la usa (631).
+  La consulta usa valor(base, sql) como superusuario de la base de la prueba, que contiene las tablas de n8n.
+- tests/sql/base-prueba.js:287-293 lo mismo en modo --efimero (pg.valor).
+- tests/av/probar-02-08.js:246 y 254, probar-08.js:230, probar-09.js:357, probar-13.js:245 y 384, probar-91.js:209,
+  probar-inline-outlook.js:289, probar-verificar.js:181, tests/tika/probar-10.js:248: una llamada despues de
+  publish:workflow, con valor(q) como superusuario de la base de la prueba (psql -At, salida recortada).
+  En probar-02-08:254, probar-08:230, probar-09:357 y probar-10:248 la llamada no tiene .catch: si vence el tope,
+  la prueba aborta con el mensaje del helper en vez de anotar un FALLO. Menor.
+- probar-10b-ocr y probar-10c-vision no se tocan (ya tenian su bucle); probar-estricto no llama sub-workflows.
+
+## 4. Comprobaciones
+- node --check de los 12 .js tocados: exit 0 en todos.
+- node scripts/validate-workflows.js: exit 0 (no se tocan workflows).
+- git diff --check 18256d6 1e22c61: sin avisos.
+- Busqueda de secretos y direcciones reales en el diff (AIza, sk-, BEGIN PRIVATE, client_secret, gmail/outlook/hotmail): nada.
+- Alcance: solo tests/, README.md y evidencias/656/. Sin workflows, SQL de produccion, scripts ni compose.
+
+## 5. Lo que NO se ha ejecutado y por que
+probar-aviso-retenidos x5, probar-02-08, probar-08, probar-inline-outlook, probar-09, probar-13, probar-verificar y
+tika/probar-10: no se ejecutan sobre 1e22c61 porque los 7 archivos en conflicto son justo esas pruebas y el resultado
+no representaria lo que llegaria a develop (con #688 y #495); habria que repetirlas tras el rebase en una maquina
+ya cargada. Se ejecutaran sobre el head rebasado. ClamAV y Tika del entorno compartido estan sanos (docker ps 14:05).
+Tampoco consta el criterio de cierre de #656 "arnes de QA con --alternar y 20 vueltas": el PR aporta un arnes propio
+con 10 vueltas (evidencias 02 y 05).
