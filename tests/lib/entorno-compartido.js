@@ -31,7 +31,9 @@ const IMAGEN_CLAMAV = 'clamav/clamav:1.5.4_base';
 const IMAGEN_N8N = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
 // Superusuario del servidor (contraseña fija en docker-compose.pruebas.yml): solo lo usa esta librería, con docker exec,
 // para preparar y borrar bases y roles (y las pruebas, para inspeccionar). Los n8n de prueba y sus credenciales no lo usan.
+// La clave solo la usa la pasarela psql de tests/lib/stack-prueba.js, que entra por TCP y no por docker exec.
 const SUPERUSUARIO = 'prueba';
+const CLAVE_SUPERUSUARIO = 'prueba-no-secreta';
 // Cada base tiene sus propios roles de login, con contraseña aleatoria y CONNECT solo en ella:
 //   <base>_app    miembro de mail_app (hereda los GRANT de init.sql y las migraciones)
 //   <base>_reader miembro de mail_reader
@@ -348,13 +350,20 @@ async function limpiarHuerfanas({ edadMinMs = 10 * 60000, log = () => {} } = {})
   for (const r of huerfanos.ok ? huerfanos.out.split('\n').filter(Boolean) : []) {
     if ((await psql('postgres', `DROP ROLE IF EXISTS ${r};`)).ok) borradas.push(r);
   }
-  const n8n = await docker(['ps', '-a', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}}|{{.Label "mailhub.pruebas.pid"}}|{{.Label "mailhub.pruebas.creado"}}']);
-  for (const l of n8n.out.split('\n').filter(Boolean)) {
-    const [nombre, pid, creado] = l.trim().split('|');
-    if (!turnos.pidVivo(Number(pid)) && Date.now() - Number(creado || 0) > edadMinMs) {
-      await docker(['rm', '-f', '-v', protegido(nombre)]);
-      borradas.push(nombre);
+  const muerto = (pid, creado) => !turnos.pidVivo(Number(pid)) && Date.now() - Number(creado || 0) > edadMinMs;
+  for (const etiqueta of ['n8n', 'prueba']) {
+    const r = await docker(['ps', '-a', '--filter', `label=mailhub.pruebas=${etiqueta}`, '--format',
+      '{{.Names}}|{{.Label "mailhub.pruebas.pid"}}|{{.Label "mailhub.pruebas.creado"}}']);
+    for (const l of r.out.split('\n').filter(Boolean)) {
+      const [nombre, pid, creado] = l.trim().split('|');
+      if (muerto(pid, creado)) { await docker(['rm', '-f', '-v', protegido(nombre)]); borradas.push(nombre); }
     }
+  }
+  const redes = await docker(['network', 'ls', '--filter', 'label=mailhub.pruebas=prueba', '--format', '{{.Name}}']);
+  for (const nombre of redes.out.split('\n').map((x) => x.trim()).filter(Boolean)) {
+    const r = await docker(['network', 'inspect', '-f', '{{index .Labels "mailhub.pruebas.pid"}}|{{index .Labels "mailhub.pruebas.creado"}}', nombre]);
+    const [pid, creado] = r.out.trim().split('|');
+    if (r.status === 0 && muerto(pid, creado) && (await docker(['network', 'rm', protegido(nombre)])).status === 0) borradas.push(nombre);
   }
   if (borradas.length) log(`restos de pruebas muertas eliminados: ${borradas.join(', ')}`);
   return borradas;
@@ -368,11 +377,12 @@ const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').the
 
 /**
  * Arranca un n8n para una base de prueba, tras esperar turno (máximo 3 en la máquina). Unido a mailhub-pruebas-net
- * (llega a postgres, clamav-rest y tika por esos nombres), sin puertos publicados, con workflows/ de la rama actual en
- * /import/workflows. n8n guarda lo suyo con <base>_n8n (dueño de la base, sin superusuario) y las credenciales fijas
+ * (llega a postgres, clamav-rest y tika por esos nombres) o a la red indicada en "red" (la privada de
+ * tests/lib/stack-prueba.js), sin puertos publicados, con workflows/ de la rama actual en /import/workflows.
+ * n8n guarda lo suyo con <base>_n8n (dueño de la base, sin superusuario) y las credenciales fijas
  * mailhubPgApp0001 y mailhubPgRead001 usan <base>_app y <base>_reader (miembros de mail_app y mail_reader).
  * opciones: base (obligatoria: el objeto de crearBase), workflows (archivos a importar), publicar (ids), servicios (por defecto ['postgres']),
- * credenciales (true), env (variables extra), memoria ('1536m'), agente, log.
+ * credenciales (true), env (variables extra), memoria ('1536m'), red, agente, log.
  * Devuelve { contenedor, base, exec(), copiar(), importarWorkflow(), ejecutarWorkflow(), parar() }. Llama a parar() en
  * un finally: borra el contenedor con docker rm -f -v (también sus volúmenes anónimos) y libera el turno.
  */
@@ -426,12 +436,13 @@ async function arrancarN8n(opciones = {}) {
     const env = {
       DB_TYPE: 'postgresdb', DB_POSTGRESDB_HOST: 'postgres', DB_POSTGRESDB_PORT: '5432', DB_POSTGRESDB_DATABASE: base,
       DB_POSTGRESDB_USER: roles.n8n.usuario, DB_POSTGRESDB_PASSWORD: roles.n8n.clave, N8N_ENCRYPTION_KEY: '0'.repeat(32),
-      GENERIC_TIMEZONE: 'America/Bogota', TZ: 'America/Bogota', N8N_DIAGNOSTICS_ENABLED: 'false',
+      N8N_HOST: 'localhost', N8N_PORT: '5678', N8N_PROTOCOL: 'http', WEBHOOK_URL: 'http://localhost:5678/',
+      N8N_EDITOR_BASE_URL: 'http://localhost:5678/', GENERIC_TIMEZONE: 'America/Bogota', TZ: 'America/Bogota', N8N_DIAGNOSTICS_ENABLED: 'false',
       N8N_VERSION_NOTIFICATIONS_ENABLED: 'false', N8N_PERSONALIZATION_ENABLED: 'false', N8N_HIRING_BANNER_ENABLED: 'false',
-      EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'none', EXECUTIONS_DATA_PRUNE: 'true', ...(opciones.env || {}),
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'none', EXECUTIONS_DATA_PRUNE: 'true', EXECUTIONS_DATA_MAX_AGE: '168', ...(opciones.env || {}),
     };
     const memoria = opciones.memoria || '1536m';
-    const run = await docker(['run', '-d', '--name', nombre, '--network', RED,
+    const run = await docker(['run', '-d', '--name', nombre, '--network', opciones.red || RED,
       '--label', 'mailhub.pruebas=n8n', '--label', `mailhub.pruebas.pid=${process.pid}`, '--label', `mailhub.pruebas.creado=${Date.now()}`,
       '--label', `mailhub.pruebas.base=${base}`, '--label', `mailhub.pruebas.turno=${path.basename(turno.archivo)}`,
       '--memory', memoria, '--memory-swap', memoria, '--cpus', '2',
@@ -537,8 +548,8 @@ async function cli([orden, ...resto]) {
 }
 
 module.exports = {
-  asegurarEntorno, crearBase, borrarBase, arrancarN8n, limpiarHuerfanas, imagenPostgres, estadoContenedores, usuariosActivos,
-  PROYECTO, RED, contenedor, DIR_ENTORNO, VOLUMEN_FIRMAS,
+  asegurarEntorno, crearBase, borrarBase, arrancarN8n, limpiarHuerfanas, imagenPostgres, estadoContenedores, usuariosActivos, protegido,
+  PROYECTO, RED, contenedor, DIR_ENTORNO, VOLUMEN_FIRMAS, IMAGEN_N8N, SUPERUSUARIO, CLAVE_SUPERUSUARIO,
 };
 
 if (require.main === module) cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e.message || e); process.exit(1); });

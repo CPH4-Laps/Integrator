@@ -6,7 +6,10 @@
 // (tests/fixtures/generados, se generan si faltan) más los de tests/av/archivos-09.js, que se generan dentro del
 // contenedor de n8n (EICAR incluido; nunca en el disco de Windows). Primero pasa 09 y después 10, como en 13.
 // Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
-// Uso (Windows, Docker Desktop): node tests/tika/probar-10.js [--semilla <volumen de firmas>] [--salida <archivo.txt>]
+// Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia en el Postgres
+// compartido, n8n propio con turno y el ClamAV y el Tika compartidos; "tika parado" para el proxy de tika de la prueba.
+// Con --efimero levanta el proyecto efímero completo como antes.
+// Uso (Windows, Docker Desktop): node tests/tika/probar-10.js [--efimero] [--semilla <volumen de firmas>] [--salida <archivo.txt>]
 'use strict';
 
 const { execFile, spawnSync } = require('child_process');
@@ -14,6 +17,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -25,6 +29,11 @@ const CORRUPTOS = path.join(TMP, 'corruptos');
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
 const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, tika: `${PROYECTO}-tika-1` };
+const COMPARTIDO = !efimero();
+let S = null;
+let DB = 'prueba';
+// Contenedor real de tika (límites y memoria); en modo compartido C.tika es el proxy que la prueba para.
+const tikaReal = () => (S ? S.real.tika : C.tika);
 const ID09 = 'mhAntivirusAdj09';
 const ID10 = 'mhExtraerConte10';
 const BASE = '/home/node/.n8n-files';
@@ -74,7 +83,7 @@ async function esperarSalud(contenedor, maxMs = 180000) {
 }
 
 async function sql(texto, usuario = 'prueba') {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', S ? S.usuario(usuario) : usuario, '-d', DB], { entrada: texto });
   return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
 }
 async function valor(texto, usuario) {
@@ -138,7 +147,7 @@ let M = {};
 
 const pasos = {
   async preparar() {
-    log(`# Prueba del workflow 10 y la migracion 006 (#60): proyecto ${PROYECTO}`);
+    log(`# Prueba del workflow 10 y la migracion 006 (#60): ${COMPARTIDO ? 'entorno compartido mailhub-pruebas' : `proyecto ${PROYECTO}`}`);
     if (!fs.existsSync(path.join(FIXTURES, 'ADJ-PDF-01'))) {
       const g = spawnSync('node', [path.join(RAIZ, 'scripts', 'fake-mail', 'generar.js')], { cwd: RAIZ, encoding: 'utf8' });
       ok(g.status === 0, 'fixtures generados con scripts/fake-mail/generar.js', g.stderr);
@@ -167,6 +176,7 @@ const pasos = {
       F[clave] = { filename: nombre, bytes: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex'), storage_path: `prueba-10/corruptos/${nombre}` };
     }
     ok(F.corrupto.bytes > 0 && F.sinPaginas.bytes > F.corrupto.bytes, `PDF corrupto (${F.corrupto.bytes} bytes) y sin paginas (${F.sinPaginas.bytes} bytes) generados de ADJ-PDF-01`);
+    if (COMPARTIDO) return;
     fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
       'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
       `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, ''].join('\n'));
@@ -184,6 +194,17 @@ const pasos = {
   },
 
   async levantar() {
+    if (COMPARTIDO) {
+      log('\n## Entorno compartido: base y n8n propios; ClamAV y Tika de mailhub-pruebas (proxy de tika parable)');
+      const t = Date.now();
+      S = await stackPrueba({ nombre: 'probar-10', servicios: ['clamav', 'tika'], parables: ['tika'], semilla: SEMILLA, log: (x) => log(`   ${x}`) });
+      DB = S.base;
+      Object.assign(C, S.C);
+      ok(true, `stack de la prueba listo en ${segundos(t)} s (base ${DB})`);
+      const lim = (await docker(['inspect', '-f', '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}', tikaReal()])).out.trim();
+      ok(lim === '2684354560 2684354560', 'tika compartido limitado a 2,5 GiB de memoria sin swap', lim);
+      return;
+    }
     log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest, tika)');
     const t = Date.now();
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
@@ -212,7 +233,7 @@ const pasos = {
     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', BASE]);
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+      data: { host: 'postgres', port: 5432, database: DB, ...(S ? S.credencial('mail_app') : { user: 'mail_app', password: 'prueba-no-secreta-app' }), ssl: 'disable' } }]));
     await docker(['cp', creds, `${C.n8n}:/tmp/creds-10.json`]);
     let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-10.json']);
     ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
@@ -300,7 +321,7 @@ const pasos = {
     ok(await valor("SELECT count(*) FROM mail.attachments WHERE status = 'extracting';") === '0', 'ningun adjunto queda en extracting');
     ok(items(r, 'Extraer con Tika') === 6, '6 peticiones a Tika (PDF, PDF escaneado, DOCX, XLSX y los dos PDF corruptos); el ICS se lee en n8n', String(items(r, 'Extraer con Tika')));
 
-    const mem = (await docker(['stats', '--no-stream', '--format', '{{.MemUsage}}', C.tika])).out.trim();
+    const mem = (await docker(['stats', '--no-stream', '--format', '{{.MemUsage}}', tikaReal()])).out.trim();
     const usado = /^([\d.]+)\s*(KiB|MiB|GiB)/.exec(mem);
     const mib = usado ? Number(usado[1]) * { KiB: 1 / 1024, MiB: 1, GiB: 1024 }[usado[2]] : NaN;
     ok(mib < 2560, `memoria de tika tras extraer: ${mem}`);
@@ -389,6 +410,12 @@ const pasos = {
 
 async function limpiar() {
   log('\n## Limpieza');
+  if (COMPARTIDO) {
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores, red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
   const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
   for (const v of vols) await docker(['volume', 'rm', v]);

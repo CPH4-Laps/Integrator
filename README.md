@@ -358,6 +358,34 @@ try {
 
 No uses `docker compose down -v`, `docker volume rm` ni `docker system prune` para «limpiar»: no hace falta, y con el nombre equivocado borrarías los volúmenes del stack real (`mailhub_*`).
 
+### Suites en modo compartido
+
+`tests/av/probar-09.js`, `probar-91.js`, `probar-antivirus.js`, `probar-verificar.js` y `tests/tika/probar-10.js` usan el entorno compartido por defecto. Con `--efimero` (o `MAILHUB_PRUEBAS_EFIMERAS=1`) levantan su proyecto efímero completo como antes; ese modo se mantiene mientras haya PR abiertos que lo usen. `probar-02-08`, `probar-08`, `probar-estricto` y `probar-13` se migran cuando se fusionen los PR abiertos que los tocan.
+
+Estas suites usan `tests/lib/stack-prueba.js`, que sustituye al `docker compose up` de cada prueba sin cambiar los nombres de contenedor que ya usaban:
+
+- Base `t_<id>` en el Postgres compartido, con sus roles propios, y red privada interna `mailhub-pruebas-t-<id>` con su n8n (con turno, conectado como `<base>_n8n`).
+- `C.pg` es una pasarela con `psql` (sin servidor) cuyo `PGHOST` es el Postgres compartido y cuyo `POSTGRES_DB` es la base de la prueba. `docker exec C.pg psql ...`, `migrate.ps1 -Container`, `modo-estricto.ps1 -Container`, `fixtures-91.ps1 -Container` y `verificar.js --contenedor` funcionan sin cambios. La pasarela entra como el superusuario `prueba` (solo el arnés de la prueba, nunca su n8n) o como los roles de la base.
+- `mail_app` y `mail_reader` no tienen login en el entorno compartido. Para entrar con ellos, la prueba usa `S.usuario('mail_app')` en `psql -U` (da `<base>_app`) y `S.credencial('mail_app')` (`{ user, password }`) en las credenciales que importe en su n8n. `SET ROLE mail_reader` desde el superusuario sigue funcionando.
+- En la red privada, `postgres`, `clamav-rest`, `tika` y `clamd` son proxies TCP (`tests/lib/proxy-tcp.js`) hacia el servicio compartido. Parar o pausar `C.tika`, `C.rest` o `C.clamd` simula la caída para el n8n de esa prueba (el nombre deja de resolverse, como con un contenedor parado) sin tocar el compartido. Si la prueba para `clamd`, tiene además su propio `clamav-rest`, con la misma imagen y configuración que el perfil `av`. Los límites y la memoria del servicio real se leen en `S.real`.
+- `S.registrar(nombre)` añade a la limpieza los dobles propios de la prueba (como el `clamav-falso` de `probar-91`). `S.limpiar()` borra contenedores, red, base y roles y devuelve `{ ok, quedan }`.
+
+```js
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
+const S = await stackPrueba({ nombre: 'probar-10', servicios: ['clamav', 'tika'], parables: ['tika'],
+  n8nEnv: { EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'all' } });   // n8n: false si la prueba solo necesita la base
+try { /* S.C.pg, S.C.n8n, S.C.tika, S.base, S.usuario('mail_app') */ } finally { await S.limpiar(); }
+```
+
+### Ollama en las pruebas
+
+Solo hay un Ollama: el del stack real `mailhub`, con la única GPU de la máquina. Ninguna prueba levanta el suyo, ni en modo compartido ni en efímero, y el entorno `mailhub-pruebas` no lo incluye. Las pruebas y los medidores que necesitan un modelo real usan ese Ollama:
+
+- Antes toman el candado `C:\Code\Davi\ollama-en-uso.txt` y lo liberan al terminar.
+- Van en modo suave: una petición a la vez, pausas, `keep_alive` corto y nunca glm-ocr y qwen cargados a la vez (ver [Estabilidad de la GPU](docs/mediciones/gpu-ollama.md#estabilidad-de-la-gpu-257)).
+
+Las pruebas que no evalúan el modelo usarán un doble de Ollama, que llega con las pruebas de `tests/ia` (#405).
+
 ## Operación
 
 | Tarea | Cómo |
