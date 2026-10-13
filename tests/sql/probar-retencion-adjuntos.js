@@ -4,7 +4,8 @@
 // puertos publicados. Escribe archivos fake en el volumen de n8n, siembra adjuntos con fechas simuladas y ejecuta 14
 // con la CLI de n8n. Comprueba: extracted de 31 días y unscannable de 8 a 0 bytes con el texto extraído intacto; un
 // archivo compartido no se toca hasta que vencen todos sus adjuntos; los adjuntos sin binario se ignoran, un fallo de
-// escritura no para el lote y repetir 14 no cambia nada; y que lo que está en plazo o en otro estado no se toca.
+// escritura no para el lote y repetir 14 no cambia nada; y que lo que está en plazo o en otro estado no se toca, ni un
+// clean de 40 días, que espera extracción (022, #599).
 // Al terminar elimina contenedores, redes y volúmenes del proyecto.
 // Uso (Windows, Docker Desktop): node tests/sql/probar-retencion-adjuntos.js [--salida <archivo.txt>]
 'use strict';
@@ -230,14 +231,15 @@ const pasos = {
       // [clave, estado, días, ruta, motivo]
       ['extracted31', 'extracted', 31, 'retencion/extracted31.bin'],
       ['unscannable8', 'unscannable', 8, 'retencion/unscannable8.bin', 'encrypted'],
-      ['compViejo', 'clean', 31, 'retencion/compartido.bin'],
-      ['compNuevo', 'clean', 5, 'retencion/compartido.bin'],
+      ['compViejo', 'extracted', 31, 'retencion/compartido.bin'],
+      ['compNuevo', 'extracted', 5, 'retencion/compartido.bin'],
       ['skipped31', 'skipped', 31, 'retencion/skipped31.bin', 'archive'],
       ['sinBinBlocked', 'blocked', 40, null, 'mime_mismatch'],
       ['sinBinGrande', 'unscannable', 40, null, 'too_large'],
       ['sinBinLimites', 'unscannable', 40, null, 'limits_exceeded'],
-      ['noEscribible', 'clean', 35, 'retencion/no-escribible.bin'],
+      ['noEscribible', 'extracted', 35, 'retencion/no-escribible.bin'],
       ['clean29', 'clean', 29, 'retencion/clean29.bin'],
+      ['clean40', 'clean', 40, 'retencion/clean40.bin'],
       ['extracted10', 'extracted', 10, 'retencion/extracted10.bin'],
       ['unscannable6', 'unscannable', 6, 'retencion/unscannable6.bin', 'encrypted'],
       ['pending40', 'pending', 40, 'retencion/pending40.bin'],
@@ -281,7 +283,7 @@ const pasos = {
     const viejo = await fila(E.id.compViejo);
     const nuevo = await fila(E.id.compNuevo);
     ok(E.despues['retencion/compartido.bin'] === BYTES && viejo.storage_path && nuevo.storage_path && !viejo.purgado,
-      'criterio 3: el archivo compartido por un clean de 31 días y otro de 5 no se toca', `${E.despues['retencion/compartido.bin']} B`);
+      'criterio 3: el archivo compartido por un extracted de 31 días y otro de 5 no se toca', `${E.despues['retencion/compartido.bin']} B`);
     const skp = await fila(E.id.skipped31);
     ok(E.despues['retencion/skipped31.bin'] === 0 && skp.storage_path === null && skp.status === 'skipped',
       'skipped de 31 días con archivo (p. ej. archive de 10) también a 0 bytes: es un estado limpio con archivo');
@@ -292,7 +294,7 @@ const pasos = {
     const ro = await fila(E.id.noEscribible);
     ok(E.despues['retencion/no-escribible.bin'] === BYTES && ro.storage_path === 'retencion/no-escribible.bin' && !ro.purgado,
       'criterio 4: el archivo que no se puede escribir conserva su storage_path y se reintentará; el resto del lote siguió');
-    const enPlazo = ['clean29', 'extracted10', 'unscannable6', 'pending40', 'scanning40', 'extracting40', 'error40'];
+    const enPlazo = ['clean29', 'clean40', 'extracted10', 'unscannable6', 'pending40', 'scanning40', 'extracting40', 'error40'];
     const tocados = [];
     for (const k of enPlazo) {
       const f = await fila(E.id[k]);
