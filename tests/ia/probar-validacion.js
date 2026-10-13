@@ -61,7 +61,7 @@ ok(r.data.montos.length === 1 && r.data.montos[0].origen_adjunto_id === 501 && i
 r = correr({ fechas: [fecha('2026-10-30', 'Vence: 2026-10-30', 'adjunto', null)] });
 ok(reglas(r)[0] === 'adjunto_ajeno@fechas[0]', 'origen adjunto sin origen_adjunto_id -> descartado');
 
-log('\n## Criterio 3: el valor coincide al céntimo con una cifra de la cita (es-CO, en y sin separadores)');
+log('\n## Criterio 3: el valor coincide al céntimo con una cifra de la cita (es-CO, en y sin separadores; #682: miles de 3 cifras, decimal de 1 o 2)');
 ok(igual(v.cifras(v.normalizar('$ 1.234.567,89')).includes(1234567.89), true) && v.cifras('usd 1,234,567.89').includes(1234567.89)
   && v.cifras('total 245300').includes(245300) && v.cifras('1 234 567,89 cop').includes(1234567.89) && v.cifras('$ 245.300').includes(245300)
   && !v.cifras('1.234.567').includes(1234.567), 'lee 1.234.567,89 (es-CO), 1,234,567.89 (en), 245300, 1 234 567,89 y 245.300; 1.234.567 no es 1234,567');
@@ -70,6 +70,22 @@ ok(r.data.montos.length === 2 && igual(reglas(r).filter((x) => x.startsWith('mon
   'es-CO y en aceptados; 1.234.567,80 y 1.234.568 no coinciden al céntimo -> descartados', JSON.stringify(reglas(r)));
 r = correr({ montos: [monto(119000, 'COP', 'IVA 19 %: 19.000,00 COP', 'adjunto', 501)] });
 ok(reglas(r)[0] === 'monto_sin_cifra@montos[0]', 'un monto que no está en su cita (aunque esté en otra parte del adjunto) -> descartado');
+// #682: un separador seguido de 3 cifras es de miles (es-CO y en); el decimal solo lleva 1 o 2 cifras.
+const separadores = { ...ctx, cuerpo: 'Valor a pagar: $ 98.450\nCuota: 1,500 USD\nCargo: 98.45 USD\nSaldo: 1.234.567,89 COP\nTotal due: USD 1,234.56\nRef 10.000.00\nTarifa: 1.2345 USD\nAhorro: 1\'234.567 COP' };
+const unMonto = (valor, moneda, cita) => v.validarExtraccion({ ...base, montos: [monto(valor, moneda, cita)] }, separadores);
+const pasa = (valor, moneda, cita) => unMonto(valor, moneda, cita).data.montos.length === 1;
+const sinCifra = (valor, moneda, cita) => reglas(unMonto(valor, moneda, cita))[0] === 'monto_sin_cifra@montos[0]';
+ok(pasa(98450, 'COP', 'Valor a pagar: $ 98.450') && sinCifra(98.45, 'COP', 'Valor a pagar: $ 98.450'), '«$ 98.450»: 98450 sí; 98.45 (1000 veces menor) -> monto_sin_cifra');
+ok(pasa(1500, 'USD', 'Cuota: 1,500 USD') && sinCifra(1.5, 'USD', 'Cuota: 1,500 USD'), '«1,500 USD»: 1500 sí; 1.5 -> monto_sin_cifra');
+ok(pasa(98.45, 'USD', 'Cargo: 98.45 USD') && sinCifra(9845, 'USD', 'Cargo: 98.45 USD'), '«98.45 USD»: 98.45 sí; 9845 (sin el separador) -> monto_sin_cifra');
+ok(pasa(1234567.89, 'COP', 'Saldo: 1.234.567,89 COP') && sinCifra(123456789, 'COP', 'Saldo: 1.234.567,89 COP') && sinCifra(1234.56789, 'COP', 'Saldo: 1.234.567,89 COP'),
+  '«1.234.567,89 COP»: 1234567.89 sí; 123456789 y 1234.56789 no');
+ok(pasa(1234.56, 'USD', 'Total due: USD 1,234.56') && sinCifra(123456, 'USD', 'Total due: USD 1,234.56'), '«USD 1,234.56» (en): 1234.56 sí; 123456 no');
+ok(sinCifra(10000, 'COP', 'Ref 10.000.00') && sinCifra(1000000, 'COP', 'Ref 10.000.00') && sinCifra(1.2345, 'USD', 'Tarifa: 1.2345 USD') && sinCifra(12345, 'USD', 'Tarifa: 1.2345 USD'),
+  'cifras mal formadas (10.000.00, 1.2345): ninguna lectura -> monto_sin_cifra');
+ok(pasa(1234567, 'COP', 'Ahorro: 1\'234.567 COP'), '«1\'234.567» (apóstrofo de millones): 1234567');
+ok(igual(v.cifras('$ 98.450'), [98450]) && igual(v.cifras('245.300'), [245300]) && igual(v.cifras('$ 1.500'), [1500]) && igual(v.cifras('98.45 usd'), [98.45])
+  && igual(v.cifras('0,50'), [0.5]) && igual(v.cifras('10.000.00'), []), 'cifras(): una sola lectura por cifra bien escrita y ninguna para la mal formada');
 
 log('\n## Criterio 4: moneda sustentada por la cita (sección 6.2, paso 5)');
 r = correr({ montos: [monto(1234.5, 'COP', 'USD 1,234.50')] });
