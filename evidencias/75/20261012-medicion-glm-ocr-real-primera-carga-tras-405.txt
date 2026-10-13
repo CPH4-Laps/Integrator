@@ -1,0 +1,54 @@
+# Prueba de la fase de OCR de 10 y la migracion 016 (#75): proyecto mailhub-prueba-10b-0dd1d4 (medicion con glm-ocr real)
+ok    8 adjuntos fake de archivos-ocr.js: recibo-grande.jpg (153673 B), escaneo-30-paginas.pdf (353213 B), logo.png (3025 B), falla-500.png (3729 B), inyeccion.png (7056 B), danada.jpg (424 B), recibo.tif (378122 B), ccitt-origen.png (27550 B)
+ok    proyecto con tika, sin ollama real y sin puertos publicados
+
+## Arranque (postgres, n8n, tika) y Ollama falso con el alias "ollama"
+ok    stack efimero healthy en 7.7 s
+ok    Ollama proxy hacia mailhub-ollama-1 arrancado (mailhub-prueba-10b-0dd1d4-ollama-falso)
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 016-ocr-glm: Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 016-ocr-glm
+      Aplicada 001-adjuntos
+      Aplicada 002-extracciones
+      Aplicada 004-antivirus-reenvios
+      Aplicada 005-modo-estricto-reenvios
+      Aplicada 006-extraccion-tika
+      Aplicada 010-aviso-reenvios-retenidos
+      Aplicada 012-lector-batch-runs
+      Aplicada 016-ocr-glm
+ok    016 crea claim_ocr, finish_ocr y ocr_outage_alert: 3
+ok    mail_reader no puede ejecutar mail.claim_ocr: ERROR:  permission denied for function claim_ocr
+ok    mail_reader no puede ejecutar mail.finish_ocr: ERROR:  permission denied for function finish_ocr
+ok    mail_reader no puede ejecutar mail.ocr_outage_alert: ERROR:  permission denied for function ocr_outage_alert
+
+## n8n: credencial de mail_app, workflow 10 publicado y adjuntos fake
+ok    credencial Postgres mailhub (escritura) importada
+ok    mhExtraerConte10 importado del repo y publicado (como en bootstrap.ps1)
+ok    PDF CCITT (Group4) generado con ImageMagick: 3448 bytes
+ok    adjuntos fake copiados a /home/node/.n8n-files/prueba-10b
+
+## Medicion con glm-ocr real (modo suave: 3 escaneos fake, una peticion a la vez, pausa 6 s, keep_alive 30 s y 0 al final)
+      candado tomado: C:\Code\Davi\ollama-en-uso.txt
+      ollama ps antes: (ninguno)
+ok    10 (modo ocr) termina sin error en 163.1 s
+      500x700 jpeg 53 KiB: 123954 ms (carga 50597 ms), entrada 466 tokens, salida 186 tokens a 69.6 tokens/s, keep_alive "30s", stop
+      400x260 jpeg 15 KiB: 2351 ms (carga 4 ms), entrada 142 tokens, salida 152 tokens a 75.3 tokens/s, keep_alive "30s", stop
+      1200x1600 jpeg 83 KiB: 6282 ms (carga 9 ms), entrada 2467 tokens, salida 185 tokens a 68.8 tokens/s, keep_alive 0, stop
+ok    glm-ocr real, PDF escaneado: total 1.190.000: {"status":"extracted","reason":null,"metodo":"glm_ocr","paginas":1,"intentos":3,"error":null,"texto":"SUMINISTROS FICTICIOS SAS\nNIT 900.000.001-0\n\nFACTURA FE-2026-0102\nFECHA: 16/10/2026\nVENCE: 15/11/2026\n\nSERVICIO DE ASEO "}
+      texto: SUMINISTROS FICTICIOS SAS | NIT 900.000.001-0 |  | FACTURA FE-2026-0102 | FECHA: 16/10/2026 | VENCE: 15/11/2026 |  | SERVICIO DE ASEO OCTUBRE | SUBTOTAL: 1.000.000,00 | IVA 19%: 190.000,00 | TOTAL: $ 1.190.000,00 |  | DOCUMENTO FICTICIO
+ok    glm-ocr real, recibo 400x260: total 45.900: {"status":"extracted","reason":null,"metodo":"glm_ocr","paginas":null,"intentos":3,"error":null,"texto":"TIENDA LA 14 FICTICIA\nRECIBO DE CAJA NO. 0815\nFECHA: 15/10/2026 18:42\n\nCAFE 500 G $ 21.900\nPAN TAJADO $ 8.500\nLECHE 1 L "}
+      texto: TIENDA LA 14 FICTICIA | RECIBO DE CAJA NO. 0815 | FECHA: 15/10/2026 18:42 |  | CAFE 500 G $ 21.900 | PAN TAJADO $ 8.500 | LECHE 1 L $ 15.500 |  | TOTAL $ 45.900
+ok    glm-ocr real, recibo 1800x2400 (a 1200x1600): total 32.400: {"status":"extracted","reason":null,"metodo":"glm_ocr","paginas":null,"intentos":3,"error":null,"texto":"MINIMERCADO EJEMPLO\nRECIBO NO. 5120\nFECHA: 11/10/2026 09:15\n\nARROZ 1 KG ¥ 4.900\nCAFE 500 G ¥ 21.900\nAZUCAR 1 KG ¥ 5.600\n"}
+      texto: MINIMERCADO EJEMPLO | RECIBO NO. 5120 | FECHA: 11/10/2026 09:15 |  | ARROZ 1 KG ¥ 4.900 | CAFE 500 G ¥ 21.900 | AZUCAR 1 KG ¥ 5.600 |  | TOTAL ¥ 32.400 | GRACIAS POR SU COMPRA
+      paginas 3; 132.6 s de OCR (44.2 s por pagina) y 163.1 s con pausas y el arranque de n8n execute
+ok    una peticion a la vez y 6103 ms como minimo entre el fin de una pagina y la siguiente (pausa 6 s)
+ok    lo que habia cargado antes (nada) se descarga antes de la primera pagina: []
+ok    ollama ps cada 2 s: nunca dos modelos cargados a la vez (vistos: glm-ocr:latest)
+ok    glm-ocr descargado al terminar (keep_alive 0 en la ultima pagina): NAME    ID    SIZE    PROCESSOR    CONTEXT    RUNNER    UNTIL
+ok    GPU: maximo 3091 MiB y 63 C en 71 muestras (limites 5632 MiB y 85 C)
+      candado soltado
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-10b-0dd1d4 (3 volumenes borrados)
+
+Resultado: ok (219.6 s)

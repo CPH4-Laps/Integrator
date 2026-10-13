@@ -246,7 +246,12 @@ const pasos = {
     if (REAL) crear.push('-e', `OLLAMA_UPSTREAM=http://${OLLAMA_REAL}:11434`);
     let r = await docker([...crear, imagenN8n, '/tmp/ollama-falso.js']);
     if (r.status === 0) r = await docker(['cp', path.join(__dirname, 'ollama-falso.js'), `${C.falso}:/tmp/ollama-falso.js`]);
-    if (r.status === 0 && REAL) r = await docker(['network', 'connect', 'mailhub_default', C.falso]);
+    if (r.status === 0 && REAL) {
+      // Ollama solo está en su red interna mailhub_ollama_net; en stacks anteriores a #405, en mailhub_default.
+      const redes = await docker(['inspect', OLLAMA_REAL, '--format', '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}']);
+      const red = redes.out.trim().split(/\s+/).find((n) => /ollama_net$/.test(n)) || 'mailhub_default';
+      r = redes.status === 0 ? await docker(['network', 'connect', red, C.falso]) : redes;
+    }
     if (r.status === 0) r = await docker(['start', C.falso]);
     ok(r.status === 0, `Ollama ${REAL ? 'proxy hacia mailhub-ollama-1' : 'falso'} arrancado (${C.falso})`, r.err);
     for (let i = 0; i < 30; i++) { try { await falso('/__registro'); break; } catch { await dormir(500); } }
