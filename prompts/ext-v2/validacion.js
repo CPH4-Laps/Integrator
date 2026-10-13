@@ -20,18 +20,33 @@ function normalizar(texto) {
     .trim();
 }
 
-// Paso 4: cifras de una cita normalizada, leídas como es-CO (1.234.567,89), en (1,234,567.89), con espacios de miles
-// (1 234 567,89) y sin separadores. El último separador solo cuenta como decimal si no aparece antes en la cifra.
-function cifras(cita) {
-  const fichas = [...(cita.match(/\d+(?:[.,]\d+)*/g) || []), ...(cita.match(/\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?/g) || [])];
+// Paso 4: cifras de una cita normalizada (#682). Cada cifra se lee con dos sistemas: es-CO (miles «.», decimal «,»:
+// 1.234.567,89) y en (miles «,», decimal «.»: 1,234,567.89); el apóstrofo y el espacio valen como separador de miles
+// en los dos (1'234.567, 1 234 567,89). Reglas: tras un primer grupo de 1 a 3 cifras, los de miles tienen exactamente 3;
+// el decimal es el último separador, aparece una sola vez y lo siguen 1 o 2 cifras. Por eso un solo separador seguido de
+// 3 cifras es de miles en los dos sistemas («$ 98.450» = 98450, nunca 98,45; «1,500» = 1500), y con 1 o 2 es decimal
+// («98.45», «1.234,5»). Una cifra bien escrita tiene una sola lectura; la que no encaja en ningún sistema (1.2345,
+// 10.000.00) no da ningún valor y el monto que dependa de ella se descarta.
+const SISTEMAS = [{ miles: /^[.' ]$/, decimal: ',' }, { miles: /^[,' ]$/, decimal: '.' }];
+
+function lecturas(ficha) {
   const valores = new Set();
-  for (const ficha of fichas) {
-    const f = ficha.replace(/ /g, '');
-    valores.add(Number(f.replace(/[.,]/g, '')));
-    const ultimo = Math.max(f.lastIndexOf('.'), f.lastIndexOf(','));
-    if (ultimo > 0 && !f.slice(0, ultimo).includes(f[ultimo])) valores.add(Number(`${f.slice(0, ultimo).replace(/[.,]/g, '')}.${f.slice(ultimo + 1)}`));
+  for (const { miles, decimal } of SISTEMAS) {
+    const d = ficha.lastIndexOf(decimal);
+    const entero = d >= 0 ? ficha.slice(0, d) : ficha;
+    const fraccion = d >= 0 ? ficha.slice(d + 1) : '';
+    if (d >= 0 && !/^\d{1,2}$/.test(fraccion)) continue;
+    if (![...entero.replace(/\d/g, '')].every((c) => miles.test(c))) continue;
+    const grupos = entero.split(/\D/);
+    if (grupos.length > 1 && !(/^[1-9]\d{0,2}$/.test(grupos[0]) && grupos.slice(1).every((g) => /^\d{3}$/.test(g)))) continue;
+    valores.add(Number(`${grupos.join('')}${fraccion ? `.${fraccion}` : ''}`));
   }
-  return [...valores].filter(Number.isFinite);
+  return [...valores];
+}
+
+function cifras(cita) {
+  const fichas = [...(cita.match(/\d+(?:[.,']\d+)*/g) || []), ...(cita.match(/(?<!\d)\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?(?!\d)/g) || [])];
+  return [...new Set(fichas.flatMap(lecturas))].filter(Number.isFinite);
 }
 
 // Paso 5: monedas que sustenta una cita normalizada. Un «$» solo no sustenta ninguna.
