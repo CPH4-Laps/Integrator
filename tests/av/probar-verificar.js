@@ -5,7 +5,10 @@
 // 08 (--hasta 08), tras 09 (--hasta 09) y tras 10 (por defecto). Después cambia filas de mail.attachments (estado
 // distinto, una fila de más en ADJ-20-ADJUNTOS-01 y una de menos) y usa una copia del manifiesto sin estados de
 // adjunto. Al terminar elimina contenedores, redes y volúmenes del proyecto.
-// Uso (Windows, Docker Desktop): node tests/av/probar-verificar.js [--semilla <volumen con firmas>] [--salida <archivo.txt>]
+// Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia en el Postgres
+// compartido (verificar.js entra por la pasarela C.pg), n8n propio con turno y el ClamAV y el Tika compartidos.
+// Con --efimero levanta el proyecto efímero completo como antes.
+// Uso (Windows, Docker Desktop): node tests/av/probar-verificar.js [--efimero] [--semilla <volumen con firmas>] [--salida <archivo.txt>]
 'use strict';
 
 const { execFile, spawnSync } = require('child_process');
@@ -13,6 +16,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -22,6 +26,9 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-ver-'));
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
 const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1` };
+const COMPARTIDO = !efimero();
+let S = null;
+let DB = 'prueba';
 const ID = { w02: 'mhNormalizarGua2', w03: 'mhReglasCorreo03', w08: 'mhAdjGuardar0008', w09: 'mhAntivirusAdj09',
   w10: 'mhExtraerConte10', w92: 'mhCargaFake00092' };
 const MANIFIESTO = JSON.parse(fs.readFileSync(path.join(RAIZ, 'tests', 'fixtures', 'manifiesto.json'), 'utf8'));
@@ -55,7 +62,7 @@ const compose = (args, opciones) => docker(['compose', '--project-directory', RA
   '--env-file', ENV, '-p', PROYECTO, '--profile', 'av', '--profile', 'tika', ...args], opciones);
 
 async function valor(texto) {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', 'prueba'], { entrada: texto });
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', DB], { entrada: texto });
   if (r.status !== 0) throw new Error(`SQL: ${r.err.trim()}\n${texto}`);
   return r.out.trim();
 }
@@ -95,7 +102,7 @@ const fila = (escenario) => `(SELECT a.id FROM mail.attachments a JOIN mail.emai
 
 const pasos = {
   async estructura() {
-    log(`# Prueba de scripts/fake-mail/verificar.js con estados de adjunto (#338): proyecto ${PROYECTO}`);
+    log(`# Prueba de scripts/fake-mail/verificar.js con estados de adjunto (#338): ${COMPARTIDO ? 'entorno compartido mailhub-pruebas' : `proyecto ${PROYECTO}`}`);
     log('\n## verificar.js en el repo');
     const src = fs.readFileSync(VERIFICAR, 'utf8');
     const sql = src.slice(src.indexOf('const SQL = `'), src.indexOf('`;', src.indexOf('const SQL = `')));
@@ -107,6 +114,7 @@ const pasos = {
   },
 
   async preparar() {
+    if (COMPARTIDO) return;
     fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
       'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
       `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, 'EXECUTIONS_DATA_SAVE_ON_SUCCESS=all', ''].join('\n'));
@@ -124,6 +132,16 @@ const pasos = {
   },
 
   async levantar() {
+    if (COMPARTIDO) {
+      log('\n## Entorno compartido: base y n8n propios; ClamAV y Tika de mailhub-pruebas');
+      const t = Date.now();
+      S = await stackPrueba({ nombre: 'probar-verificar', servicios: ['clamav', 'tika'], semilla: SEMILLA,
+        n8nEnv: { EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'all' }, log: (x) => log(`   ${x}`) });
+      DB = S.base;
+      Object.assign(C, S.C);
+      ok(true, `stack de la prueba listo en ${segundos(t)} s (base ${DB})`);
+      return;
+    }
     log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest, tika)');
     const t = Date.now();
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
@@ -143,7 +161,7 @@ const pasos = {
     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+      data: { host: 'postgres', port: 5432, database: DB, ...(S ? S.credencial('mail_app') : { user: 'mail_app', password: 'prueba-no-secreta-app' }), ssl: 'disable' } }]));
     await docker(['cp', creds, `${C.n8n}:/tmp/creds-ver.json`]);
     let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-ver.json']);
     ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
@@ -304,6 +322,12 @@ const E = {};
 
 async function limpiar() {
   log('\n## Limpieza');
+  if (COMPARTIDO) {
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores, red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
   const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
   for (const v of vols) await docker(['volume', 'rm', v]);

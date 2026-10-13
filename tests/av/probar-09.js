@@ -6,7 +6,10 @@
 // Postgres con las migraciones aplicadas por scripts/migrate.ps1, n8n con 09 importado y ClamAV con su propio
 // volumen de firmas. Al terminar elimina contenedores, redes y volúmenes del proyecto. No toca el stack.
 // Los adjuntos (EICAR incluido) se generan dentro del contenedor de n8n; nunca en el disco de Windows.
-// Uso (Windows, Docker Desktop): node tests/av/probar-09.js [--semilla <volumen de firmas>] [--salida <archivo.txt>]
+// Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia en el Postgres
+// compartido, n8n propio con turno, clamd compartido y un clamav-rest propio; "clamd parado" para el proxy de clamd de
+// la prueba. Con --efimero levanta el proyecto efímero completo como antes.
+// Uso (Windows, Docker Desktop): node tests/av/probar-09.js [--efimero] [--semilla <volumen de firmas>] [--salida <archivo.txt>]
 'use strict';
 
 const { execFile, spawnSync } = require('child_process');
@@ -14,6 +17,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -26,6 +30,9 @@ const C = {
   pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, clamd: `${PROYECTO}-clamd-1`,
   rest: `${PROYECTO}-clamav-rest-1`, freshclam: `${PROYECTO}-freshclam-1`,
 };
+const COMPARTIDO = !efimero();
+let S = null;
+let DB = 'prueba';
 const ID09 = 'mhAntivirusAdj09';
 const DIR = '/home/node/.n8n-files/prueba-09';
 const CUENTA = 'prueba.av@example.test';
@@ -77,7 +84,7 @@ async function esperarSalud(contenedores, maxMs = 180000) {
 
 // SQL con psql dentro del contenedor (socket local). Usuario: superusuario de la prueba o mail_app / mail_reader.
 async function sql(texto, usuario = 'prueba') {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', S ? S.usuario(usuario) : usuario, '-d', DB], { entrada: texto });
   return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
 }
 async function valor(texto, usuario) {
@@ -144,7 +151,8 @@ let edadFirmasDias = null;
 
 const pasos = {
   async preparar() {
-    log(`# Prueba del workflow 09 y la migracion 004 (#48): proyecto ${PROYECTO}`);
+    log(`# Prueba del workflow 09 y la migracion 004 (#48): ${COMPARTIDO ? 'entorno compartido mailhub-pruebas' : `proyecto ${PROYECTO}`}`);
+    if (COMPARTIDO) return;
     fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
       'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
       `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, ''].join('\n'));
@@ -163,6 +171,16 @@ const pasos = {
   },
 
   async levantar() {
+    if (COMPARTIDO) {
+      log('\n## Entorno compartido: base y n8n propios; clamd de mailhub-pruebas con clamav-rest propio (proxy de clamd parable)');
+      const t = Date.now();
+      S = await stackPrueba({ nombre: 'probar-09', servicios: ['clamav'], parables: ['clamd', 'clamav-rest'], semilla: SEMILLA, log: (x) => log(`   ${x}`) });
+      DB = S.base;
+      Object.assign(C, S.C);
+      ok(true, `stack de la prueba listo en ${segundos(t)} s (base ${DB})`);
+      ok(await valor('SELECT 1;') === '1', 'postgres responde');
+      return;
+    }
     log('\n## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)');
     const t = Date.now();
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '1200'], { tiempo: 1300000 });
@@ -325,7 +343,7 @@ const pasos = {
     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+      data: { host: 'postgres', port: 5432, database: DB, ...(S ? S.credencial('mail_app') : { user: 'mail_app', password: 'prueba-no-secreta-app' }), ssl: 'disable' } }]));
     await docker(['cp', creds, `${C.n8n}:/tmp/creds-09.json`]);
     let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-09.json']);
     ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
@@ -614,6 +632,12 @@ const pasos = {
 
 async function limpiar() {
   log('\n## Limpieza');
+  if (COMPARTIDO) {
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores, red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
   const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
   for (const v of vols) await docker(['volume', 'rm', v]);

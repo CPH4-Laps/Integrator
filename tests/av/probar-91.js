@@ -8,7 +8,9 @@
 // deja cada adjunto en su estado (Resumen Pasa en todos) y lo confirma en la base; que repetirlo no duplica nada; que el
 // SQL de limpieza del README deja la base como estaba; que con el antivirus caído Resumen marca Falla y que, al volver,
 // 91 termina lo pendiente; y que 90 no cambia. Al terminar elimina contenedores, redes y volúmenes del proyecto.
-// Uso (Windows, Docker Desktop): node tests/av/probar-91.js [--salida <archivo.txt>]
+// Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia en el Postgres
+// compartido, n8n propio con turno y el doble en su red privada; con --efimero levanta el proyecto efímero como antes.
+// Uso (Windows, Docker Desktop): node tests/av/probar-91.js [--efimero] [--salida <archivo.txt>]
 'use strict';
 
 const { execFile, spawnSync } = require('child_process');
@@ -16,6 +18,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -24,6 +27,9 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-91-'));
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
 const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, av: `${PROYECTO}-clamav-falso` };
+const COMPARTIDO = !efimero();
+let S = null;
+let DB = 'prueba';
 const ID = { w02: 'mhNormalizarGua2', w03: 'mhReglasCorreo03', w08: 'mhAdjGuardar0008', w09: 'mhAntivirusAdj09',
   w90: 'mhPruebaSinCta90', w91: 'mhPruebaAdjunt91' };
 const CUENTA = 'fake.adjuntos@example.test';
@@ -62,7 +68,7 @@ const compose = (args, opciones) => docker(['compose', '--project-directory', RA
   '--env-file', ENV, '-p', PROYECTO, ...args], opciones);
 
 async function valor(texto, rol) {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', 'prueba'],
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', DB],
     { entrada: (rol ? `SET ROLE ${rol};\n` : '') + texto });
   if (r.status !== 0) throw new Error(`SQL (${rol || 'prueba'}): ${r.err}\n${texto}`);
   return r.out.trim();
@@ -75,7 +81,7 @@ async function nExecute(id) {
   const i = r.out.indexOf('{');
   let datos = null;
   try { datos = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { datos = null; }
-  const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-800));
+  const error = datos?.data?.resultData?.error?.message ?? (datos ? null : `salida ${r.status}: ${(r.err || r.out).trim().slice(-800)}`);
   const runData = datos?.data?.resultData?.runData ?? {};
   const salida = (nodo) => (runData[nodo]?.[0]?.data?.main?.[0] ?? []).map((x) => x.json);
   return { ms: Date.now() - t, error, salida };
@@ -96,7 +102,8 @@ function mostrarResumen(resumen) {
 const E = {};
 const pasos = {
   async preparar() {
-    log(`# Prueba del workflow 91 Prueba de adjuntos (#53, #54): proyecto ${PROYECTO}`);
+    log(`# Prueba del workflow 91 Prueba de adjuntos (#53, #54): ${COMPARTIDO ? 'entorno compartido mailhub-pruebas' : `proyecto ${PROYECTO}`}`);
+    if (COMPARTIDO) return;
     fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
       'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
       `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, 'EXECUTIONS_DATA_SAVE_ON_SUCCESS=all', ''].join('\n'));
@@ -153,6 +160,17 @@ const pasos = {
   },
 
   async levantar() {
+    if (COMPARTIDO) {
+      log('\n## Entorno compartido: base y n8n propios, sin ClamAV (lo sustituye el doble)');
+      const t = Date.now();
+      // 3 GiB: "n8n execute" con el adjunto de 30 MiB comparte el contenedor con el servidor n8n.
+      S = await stackPrueba({ nombre: 'probar-91', servicios: [], n8nEnv: { EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'all' }, n8nMemoria: '3g',
+        log: (x) => log(`   ${x}`) });
+      DB = S.base;
+      Object.assign(C, S.C, { av: `${S.prefijo}-clamav-falso` });
+      ok(true, `stack de la prueba listo en ${segundos(t)} s (base ${DB})`);
+      return;
+    }
     log('\n## Arranque (postgres y n8n, sin el perfil av)');
     const t = Date.now();
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '300', 'postgres', 'n8n'], { tiempo: 400000 });
@@ -172,7 +190,7 @@ const pasos = {
     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', '/home/node/.n8n-files']);
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+      data: { host: 'postgres', port: 5432, database: DB, ...(S ? S.credencial('mail_app') : { user: 'mail_app', password: 'prueba-no-secreta-app' }), ssl: 'disable' } }]));
     await docker(['cp', creds, `${C.n8n}:/tmp/creds-91.json`]);
     let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-91.json']);
     ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
@@ -191,12 +209,13 @@ const pasos = {
   },
 
   async antivirusFalso() {
-    log('\n## Doble de clamav-rest en la red av_net del proyecto (alias clamav-rest)');
-    const red = `${PROYECTO}_av_net`;
+    log(`\n## Doble de clamav-rest en la red ${COMPARTIDO ? 'privada de la prueba' : 'av_net del proyecto'} (alias clamav-rest)`);
+    const red = COMPARTIDO ? S.red : `${PROYECTO}_av_net`;
     const imagen = (await docker(['inspect', '-f', '{{.Config.Image}}', C.n8n])).out.trim();
-    let r = await docker(['create', '--name', C.av, '--network', red, '--network-alias', 'clamav-rest', '--memory', '128m',
-      '--entrypoint', 'node', imagen, '/tmp/clamav-falso.js', '8080']);
+    let r = await docker(['create', '--name', C.av, ...(COMPARTIDO ? S.etiquetas : []), '--network', red, '--network-alias', 'clamav-rest',
+      '--memory', '128m', '--entrypoint', 'node', imagen, '/tmp/clamav-falso.js', '8080']);
     if (r.status !== 0) throw new Error(`docker create: ${r.err}`);
+    if (COMPARTIDO) S.registrar(C.av);
     r = await docker(['cp', path.join(__dirname, 'clamav-falso.js'), `${C.av}:/tmp/clamav-falso.js`]);
     if (r.status !== 0) throw new Error(`docker cp: ${r.err}`);
     await docker(['start', C.av]);
@@ -357,6 +376,12 @@ const pasos = {
 
 async function limpiar() {
   log('\n## Limpieza');
+  if (COMPARTIDO) {
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores (tambien el doble), red ni base de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   const contenedores = (await docker(['ps', '-aq', '--filter', `name=${PROYECTO}`])).out.split('\n').filter(Boolean);
   const montados = new Set();
   for (const c of contenedores) {
