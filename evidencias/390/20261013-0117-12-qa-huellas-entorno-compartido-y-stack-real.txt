@@ -1,0 +1,186 @@
+# Evidencia issue #390 paso 12
+# Comando: Huellas (estado.js) antes y despues: compartidos y stack real sin reiniciar, sin restos propios
+# Fecha: 2026-10-13 01:17:44 -05:00
+# Rama: qa/evidencias-390-qa  Commit: e4f8de0
+# Secretos y correos fuera de example.* enmascarados.
+
+# Huellas (estado.js) antes y despues de cada ejecucion: contenedores compartidos y stack real (solo metadatos)
+# Las bases t_* y los contenedores mailhub-pruebas-t-* que cambian son de otros agentes que probaban a la vez.
+
+﻿# estado 2026-10-13T05:56:35.302Z (antes de qa528-pr)
+## mailhub-pruebas (compartido)
+mailhub-pruebas-clamav-rest-1 running healthy started=2026-10-13T03:59:48.676874691Z restarts=0
+mailhub-pruebas-clamd-1 running healthy started=2026-10-12T23:46:40.699237666Z restarts=0
+mailhub-pruebas-freshclam-1 running healthy started=2026-10-12T23:46:33.394967602Z restarts=0
+mailhub-pruebas-postgres-1 running healthy started=2026-10-13T03:59:47.767267565Z restarts=0
+mailhub-pruebas-tika-1 running healthy started=2026-10-13T03:14:36.886533039Z restarts=0
+## mailhub (stack real, solo metadatos)
+mailhub-clamav-rest-1 running healthy started=2026-10-13T03:56:17.338773563Z restarts=0
+mailhub-clamd-1 running healthy started=2026-10-13T03:55:51.273739737Z restarts=0
+mailhub-freshclam-1 running healthy started=2026-10-13T03:55:44.832080635Z restarts=0
+mailhub-n8n-1 running  started=2026-10-13T04:06:05.891395457Z restarts=0
+mailhub-ollama-1 running  started=2026-10-13T02:48:37.827226009Z restarts=0
+mailhub-ollama-permisos-1 exited  started=2026-10-13T02:48:30.999347124Z restarts=0
+mailhub-postgres-1 running healthy started=2026-10-13T03:55:15.09717276Z restarts=0
+mailhub-tika-1 running healthy started=2026-10-12T22:18:28.205363778Z restarts=0
+## restos de pruebas: contenedores mailhub-pruebas-t-*
+mailhub-pruebas-t-597d8124-clamav-rest 24272
+mailhub-pruebas-t-597d8124-tika 24272
+mailhub-pruebas-t-597d8124-postgres 24272
+mailhub-pruebas-t-597d8124-pg 24272
+## redes mailhub-pruebas-t-*
+mailhub-pruebas-t-597d8124
+## bases t_* y roles t_* del Postgres compartido
+base t_backup_7e7fd1ad
+base t_eval_555_051e13cd
+base t_medir_10_112dcf27
+base t_probar_020_2e84a17b
+base t_probar_13_68e25970
+rol t_eval_555_051e13cd_app
+rol t_eval_555_051e13cd_n8n
+rol t_eval_555_051e13cd_reader
+rol t_medir_10_112dcf27_app
+rol t_medir_10_112dcf27_n8n
+rol t_medir_10_112dcf27_reader
+rol t_probar_020_2e84a17b_app
+rol t_probar_020_2e84a17b_n8n
+rol t_probar_020_2e84a17b_reader
+rol t_probar_13_68e25970_app
+rol t_probar_13_68e25970_n8n
+rol t_probar_13_68e25970_reader
+## turnos
+ENTORNO-UNICO-ACTIVO.txt
+slot-1.txt
+slot-2.txt
+slot-3.txt
+
+﻿# estado 2026-10-13T06:01:28.274Z (despues de qa528-pr)
+## mailhub-pruebas (compartido)
+mailhub-pruebas-clamav-rest-1 running healthy started=2026-10-13T03:59:48.676874691Z restarts=0
+mailhub-pruebas-clamd-1 running healthy started=2026-10-12T23:46:40.699237666Z restarts=0
+mailhub-pruebas-freshclam-1 running healthy started=2026-10-12T23:46:33.394967602Z restarts=0
+mailhub-pruebas-postgres-1 running healthy started=2026-10-13T03:59:47.767267565Z restarts=0
+mailhub-pruebas-tika-1 running healthy started=2026-10-13T03:14:36.886533039Z restarts=0
+## mailhub (stack real, solo metadatos)
+mailhub-clamav-rest-1 running healthy started=2026-10-13T03:56:17.338773563Z restarts=0
+mailhub-clamd-1 running healthy started=2026-10-13T03:55:51.273739737Z restarts=0
+mailhub-freshclam-1 running healthy started=2026-10-13T03:55:44.832080635Z restarts=0
+mailhub-n8n-1 running  started=2026-10-13T04:06:05.891395457Z restarts=0
+mailhub-ollama-1 running  started=2026-10-13T02:48:37.827226009Z restarts=0
+mailhub-ollama-permisos-1 exited  started=2026-10-13T02:48:30.999347124Z restarts=0
+mailhub-postgres-1 running healthy started=2026-10-13T03:55:15.09717276Z restarts=0
+mailhub-tika-1 running healthy started=2026-10-12T22:18:28.205363778Z restarts=0
+## restos de pruebas: contenedores mailhub-pruebas-t-*
+mailhub-pruebas-t-01a32584-clamav-rest 13820
+mailhub-pruebas-t-01a32584-tika 13820
+mailhub-pruebas-t-01a32584-postgres 13820
+mailhub-pruebas-t-01a32584-pg 13820
+## redes mailhub-pruebas-t-*
+mailhub-pruebas-t-01a32584
+## bases t_* y roles t_* del Postgres compartido
+base t_backup_7e7fd1ad
+base t_eval_555_051e13cd
+base t_probar_020_2e84a17b
+base t_probar_verificar_39fe3c78
+rol t_eval_555_051e13cd_app
+rol t_eval_555_051e13cd_n8n
+rol t_eval_555_051e13cd_reader
+rol t_probar_020_2e84a17b_app
+rol t_probar_020_2e84a17b_n8n
+rol t_probar_020_2e84a17b_reader
+rol t_probar_verificar_39fe3c78_app
+rol t_probar_verificar_39fe3c78_n8n
+rol t_probar_verificar_39fe3c78_reader
+## turnos
+ENTORNO-UNICO-ACTIVO.txt
+slot-1.txt
+slot-2.txt
+slot-3.txt
+
+﻿# estado 2026-10-13T06:01:30.143Z (antes de pr-test-develop)
+## mailhub-pruebas (compartido)
+mailhub-pruebas-clamav-rest-1 running healthy started=2026-10-13T03:59:48.676874691Z restarts=0
+mailhub-pruebas-clamd-1 running healthy started=2026-10-12T23:46:40.699237666Z restarts=0
+mailhub-pruebas-freshclam-1 running healthy started=2026-10-12T23:46:33.394967602Z restarts=0
+mailhub-pruebas-postgres-1 running healthy started=2026-10-13T03:59:47.767267565Z restarts=0
+mailhub-pruebas-tika-1 running healthy started=2026-10-13T03:14:36.886533039Z restarts=0
+## mailhub (stack real, solo metadatos)
+mailhub-clamav-rest-1 running healthy started=2026-10-13T03:56:17.338773563Z restarts=0
+mailhub-clamd-1 running healthy started=2026-10-13T03:55:51.273739737Z restarts=0
+mailhub-freshclam-1 running healthy started=2026-10-13T03:55:44.832080635Z restarts=0
+mailhub-n8n-1 running  started=2026-10-13T04:06:05.891395457Z restarts=0
+mailhub-ollama-1 running  started=2026-10-13T02:48:37.827226009Z restarts=0
+mailhub-ollama-permisos-1 exited  started=2026-10-13T02:48:30.999347124Z restarts=0
+mailhub-postgres-1 running healthy started=2026-10-13T03:55:15.09717276Z restarts=0
+mailhub-tika-1 running healthy started=2026-10-12T22:18:28.205363778Z restarts=0
+## restos de pruebas: contenedores mailhub-pruebas-t-*
+mailhub-pruebas-t-94c82044-pg 11340
+mailhub-pruebas-t-01a32584-clamav-rest 13820
+mailhub-pruebas-t-01a32584-tika 13820
+mailhub-pruebas-t-01a32584-postgres 13820
+mailhub-pruebas-t-01a32584-pg 13820
+## redes mailhub-pruebas-t-*
+mailhub-pruebas-t-01a32584
+mailhub-pruebas-t-94c82044
+## bases t_* y roles t_* del Postgres compartido
+base t_backup_7e7fd1ad
+base t_eval_555_051e13cd
+base t_probar_020_2e84a17b
+base t_probar_13_a886e877
+base t_probar_verificar_39fe3c78
+rol t_eval_555_051e13cd_app
+rol t_eval_555_051e13cd_n8n
+rol t_eval_555_051e13cd_reader
+rol t_probar_020_2e84a17b_app
+rol t_probar_020_2e84a17b_n8n
+rol t_probar_020_2e84a17b_reader
+rol t_probar_13_a886e877_app
+rol t_probar_13_a886e877_n8n
+rol t_probar_13_a886e877_reader
+rol t_probar_verificar_39fe3c78_app
+rol t_probar_verificar_39fe3c78_n8n
+rol t_probar_verificar_39fe3c78_reader
+## turnos
+ENTORNO-UNICO-ACTIVO.txt
+slot-1.txt
+slot-2.txt
+slot-3.txt
+
+﻿# estado 2026-10-13T06:14:30.792Z (despues de pr-test-develop)
+## mailhub-pruebas (compartido)
+mailhub-pruebas-clamav-rest-1 running healthy started=2026-10-13T03:59:48.676874691Z restarts=0
+mailhub-pruebas-clamd-1 running healthy started=2026-10-12T23:46:40.699237666Z restarts=0
+mailhub-pruebas-freshclam-1 running healthy started=2026-10-12T23:46:33.394967602Z restarts=0
+mailhub-pruebas-postgres-1 running healthy started=2026-10-13T03:59:47.767267565Z restarts=0
+mailhub-pruebas-tika-1 running healthy started=2026-10-13T03:14:36.886533039Z restarts=0
+## mailhub (stack real, solo metadatos)
+mailhub-clamav-rest-1 running healthy started=2026-10-13T03:56:17.338773563Z restarts=0
+mailhub-clamd-1 running healthy started=2026-10-13T03:55:51.273739737Z restarts=0
+mailhub-freshclam-1 running healthy started=2026-10-13T03:55:44.832080635Z restarts=0
+mailhub-n8n-1 running  started=2026-10-13T04:06:05.891395457Z restarts=0
+mailhub-ollama-1 running  started=2026-10-13T02:48:37.827226009Z restarts=0
+mailhub-ollama-permisos-1 exited  started=2026-10-13T02:48:30.999347124Z restarts=0
+mailhub-postgres-1 running healthy started=2026-10-13T03:55:15.09717276Z restarts=0
+mailhub-tika-1 running healthy started=2026-10-12T22:18:28.205363778Z restarts=0
+## restos de pruebas: contenedores mailhub-pruebas-t-*
+(ninguno)
+## redes mailhub-pruebas-t-*
+(ninguna)
+## bases t_* y roles t_* del Postgres compartido
+base t_binarios_143_4b04fae7
+base t_eval_555_051e13cd
+base t_qa376_extra_82d428c6
+rol t_binarios_143_4b04fae7_app
+rol t_binarios_143_4b04fae7_n8n
+rol t_binarios_143_4b04fae7_reader
+rol t_eval_555_051e13cd_app
+rol t_eval_555_051e13cd_n8n
+rol t_eval_555_051e13cd_reader
+rol t_qa376_extra_82d428c6_app
+rol t_qa376_extra_82d428c6_n8n
+rol t_qa376_extra_82d428c6_reader
+## turnos
+ENTORNO-UNICO-ACTIVO.txt
+slot-1.txt
+slot-2.txt
+slot-3.txt
