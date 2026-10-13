@@ -1,0 +1,98 @@
+# Prueba del entorno de pruebas compartido (#396)
+
+## Turnos: 6 procesos a la vez con 3 turnos (carpeta temporal)
+ok    los 6 terminan con codigo 0 en 7.3 s: 0,0,0,0,0,0
+ok    nunca mas de 3 dentro a la vez (maximo observado: 3)
+ok    con 6 esperando, entran 3 en paralelo (el semaforo no serializa de mas): 3
+ok    cada candado guarda el agente, el PID y la hora: agente: proceso-1 | pid: 20088 | hora: 2026-10-13T04:12:06.131Z
+ok    al terminar, los 3 turnos quedan libres
+
+## Candados huerfanos: PID muerto y mas de 45 minutos se reclaman; vivo y reciente, no
+ok    PID 15892 de un proceso ya terminado
+ok    reclama el del PID muerto y el de mas de 45 min: slot-1.txt <- muerto (pid muerto), slot-2.txt <- viejo (mas de 45 min)
+ok    el cuarto espera: el candado vivo y reciente no se reclama (sin turno tras 4.0 s): SIN_TURNO
+ok    slot-3 (vivo) intacto
+ok    liberar borra solo los candados propios
+ok    escrito a mano en texto libre "<agente> PID <n> desde <hora local>" de mas de 45 min: se reclama por antiguedad: slot-3.txt mas de 45 min (candado escrito a mano)
+ok    escritos a mano y recientes (texto libre o clave: valor) con el PID muerto: no se reclaman: SIN_TURNO
+
+## scripts/turno-prueba.ps1: espera turno, ejecuta, libera aunque falle y devuelve el codigo
+ok    devuelve el codigo de salida del comando (7): 7 turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.1 s)
+ok    una prueba envuelta que pide turno reutiliza el del envoltorio (no pide un segundo): heredado=true slot-1.txt
+ok    informa del turno tomado y liberado: turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.1 s)
+ok    turno liberado aunque el comando fallara
+ok    con 2>&1 en la misma sesion: ejecuta el comando, devuelve su codigo (7) y libera el turno: codigo 7; heredado=true slot-1.txt |  | turno: slot-1.txt tras 0.0 s | turno: slot-1.txt liberado (0.1 s) | turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.1 s)
+ok    con *> en la misma sesion: ejecuta el comando, devuelve su codigo (7) y libera el turno: codigo 7; ��node.exe : turno: slot-1.txt tras 0.0 s | En <repo>\scripts\turno-prueba.ps1: 62 Car�cter: 5 | +     & node @nodeArgs | +     ~~~~~~~~~~~~~~~~
+
+## Entorno mailhub-pruebas separado del stack real
+   stack real: 8 contenedores, 5 volumenes, 6 redes
+ok    postgres, ClamAV (freshclam, clamd, clamav-rest) y tika sanos en 0.1 s (ya estaba)
+ok    5 contenedores, todos mailhub-pruebas-*: mailhub-pruebas-postgres-1, mailhub-pruebas-clamav-rest-1, mailhub-pruebas-tika-1, mailhub-pruebas-clamd-1, mailhub-pruebas-freshclam-1
+ok    ninguno publica puertos fuera de 127.0.0.1
+ok    todos con limite de memoria y healthcheck: postgres-1=1024MiB, clamav-rest-1=256MiB, tika-1=2560MiB, clamd-1=2560MiB, freshclam-1=1536MiB
+ok    sin Ollama (la GPU es del stack real)
+ok    volumenes con nombre propio: mailhub-pruebas-postgres, mailhub-pruebas-firmas-clamav
+ok    mailhub-pruebas-net es interna (sin salida a Internet)
+
+## Tope del clamav-rest compartido igual que el del stack (#500)
+ok    mismo APP_MAX_FILE_SIZE en el stack y en las pruebas: docker-compose.yml=26214401 docker-compose.pruebas.yml=26214401
+ok    mailhub-pruebas-clamav-rest-1 arrancado con APP_MAX_FILE_SIZE=26214401 (si no, aplicalo con "entorno-compartido.js recrear"): APP_MAX_FILE_SIZE=26214401
+ok    26214400 bytes -> 200 y 26214401 bytes -> 413: 26214400=200, 26214401=413
+
+## Arranque idempotente y concurrente
+   (omitido: el entorno lo estan usando mailhub-pruebas-n8n-7f3e0114 2744, mailhub-pruebas-n8n-4d54d1e3 27396, t_probar_verificar_707d2007, t_probar_12_e841ff2a; no se para postgres)
+ok    con todo sano no llama a docker compose (118 ms)
+ok    ningun contenedor recreado ni reiniciado
+
+## Dos procesos crean bases a la vez
+ok    las dos crearBase terminan sin error en 4.0 s: |
+ok    bases distintas: t_concurrente_a_f6de7571 y t_concurrente_b_2f76b6a4
+ok    init.sql y las 8 migraciones en cada una (3.4 s y 3.4 s)
+ok    devuelve la cadena de conexion con el rol de la base (postgresql://t_concurrente_a_f6de7571_app:***@postgres:5432/t_concurrente_a_f6de7571)
+ok    cada una ve solo sus datos: cuenta-a@example.test / cuenta-b@example.test
+ok    mail_app y mail_reader existen una sola vez (roles de grupo globales)
+ok    roles propios de la base: _app (miembro de mail_app), _reader (de mail_reader) y _n8n, ninguno superusuario: t_concurrente_a_f6de7571_app:false:true:mail_app t_concurrente_a_f6de7571_n8n:false:true:- t_concurrente_a_f6de7571_reader:false:true:mail_reader
+ok    GRANT por base: dueño <base>_n8n y CONNECT/TEMP solo para <base>_app y <base>_reader (ni PUBLIC ni mail_app ni mail_reader): t_concurrente_a_f6de7571 t_concurrente_a_f6de7571_n8n {t_concurrente_a_f6de7571_n8n=CTc/t_concurrente_a_f6de7571_n8n,t_concurrente_a_f6de7571_app=Tc/t_concurrente_a_f6de7571_n8n,t_concurrente_a_f6de7571_reader=Tc/t_concurrente_a_f6de7571_n8n}
+      t_concurrente_b_2f76b6a4 t_concurrente_b_2f76b6a4_n8n {t_concurrente_b_2f76b6a4_n8n=CTc/t_concurrente_b_2f76b6a4_n8n,t_concurrente_b_2f76b6a4_app=Tc/t_concurrente_b_2f76b6a4_n8n,t_concurrente_b_2f76b6a4_reader=Tc/t_concurrente_b_2f76b6a4_n8n}
+ok    en cada base: mail_app escribe y mail_reader solo lee (permisos de init.sql)
+      A_app en A: t_concurrente_a_f6de7571_app/cuenta-a@example.test
+      B_app en A: FATAL:  permission denied for database "t_concurrente_a_f6de7571"
+      B_reader en A: FATAL:  permission denied for database "t_concurrente_a_f6de7571"
+      B_n8n en A: FATAL:  permission denied for database "t_concurrente_a_f6de7571"
+      A_app con clave de B: FATAL:  password authentication failed for user "t_concurrente_a_f6de7571_app"
+      mail_app en A: FATAL:  password authentication failed for user "mail_app"
+      mail_reader en A: FATAL:  password authentication failed for user "mail_reader"
+ok    control: el rol de A entra en A por TCP y lee sus datos: t_concurrente_a_f6de7571_app/cuenta-a@example.test
+ok    con las credenciales de B (app, reader y n8n) no se entra en la base de A: permission denied for database
+ok    las contraseñas se comprueban por TCP (la de B no sirve para el rol de A)
+ok    mail_app y mail_reader (globales) no entran en la base de A
+ok    borrarBase(A) borra solo A; B sigue con sus datos: t_concurrente_b_2f76b6a4
+ok    los roles de grupo siguen tras borrar una base
+ok    borrarBase(A) borra los 3 roles de A y ninguno de B
+ok    borrarBase se niega con una base que no es t_<id>: negado: postgres no es una base de prueba (t_<id>)
+
+## Recuperacion: postgres matado y tika borrado
+   (omitido: el entorno lo estan usando mailhub-pruebas-n8n-7f3e0114 2744, mailhub-pruebas-n8n-4d54d1e3 27396, t_probar_verificar_707d2007, t_probar_12_e841ff2a)
+
+## n8n por prueba con el ClamAV y el Tika compartidos
+   n8n de prueba mailhub-pruebas-n8n-ad47eced listo en 36.6 s (slot-2.txt heredado)
+ok    base y n8n listos en 39.3 s (mailhub-pruebas-n8n-ad47eced, slot-2.txt)
+ok    unido solo a mailhub-pruebas-net: mailhub-pruebas-net
+ok    sin puertos publicados: {}
+ok    monta workflows/ de la rama actual en /import/workflows: volume=0023b12499097f91be89707d6da44f1e9c8c0f21cf54472694e7749729de9ae5/var/lib/docker/volumes/0023b12499097f91be89707d6da44f1e9c8c0f21cf54472694e7749729de9ae5/_data>/home/node/.n8n-files;bind=<repo>\workflows>/import/workflows;
+ok    el 09 montado es el de esta rama (mismo sha256)
+ok    credenciales fijas mailhubPgApp0001 y mailhubPgRead001 importadas en su base
+ok    llega al tika compartido: Apache Tika 3.3.1
+ok    09 escanea con el ClamAV compartido en 8.6 s: clean (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026)
+ok    n8n usa t_n8n_09_a403863c_n8n (dueño de su base, sin superusuario); ninguna conexion de la prueba es de superusuario: t_n8n_09_a403863c_n8n:false
+ok    las credenciales fijas usan los roles de la base (_app y _reader): mailhubPgApp0001=t_n8n_09_a403863c_app,mailhubPgRead001=t_n8n_09_a403863c_reader
+ok    ocupa un turno real de la maquina: slot-2.txt (desarrollador-6, pid 25948)
+ok    parar(): docker rm -f -v sin dejar contenedor ni sus 1 volumenes anonimos
+
+## Stack real intacto
+ok    contenedores (mismo id, estado y arranque), volumenes y redes de mailhub sin cambios (8/5/6): /mailhub-clamav-rest-1 running, /mailhub-clamd-1 running, /mailhub-freshclam-1 running, /mailhub-n8n-1 running, /mailhub-ollama-1 running, /mailhub-ollama-permisos-1 exited, /mailhub-postgres-1 running, /mailhub-tika-1 running
+
+Resultado: ok (89.6 s)
