@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prueba del workflow 10 (extracción de contenido con Tika, #60, #62 y #63) y de la migración 006 en un proyecto
+// Prueba del workflow 10 (extracción de contenido con Tika, #60, #62, #63 y #341) y de la migración 006 en un proyecto
 // efímero (mailhub-prueba-10-<hex>) levantado desde el docker-compose.yml real con los perfiles av y tika y sin
 // puertos publicados: Postgres con las migraciones aplicadas por scripts/migrate.ps1, n8n con 09 y 10 publicados,
 // ClamAV con su propio volumen de firmas y Tika en ai_net. Los adjuntos son los del manifiesto de fixtures
@@ -21,6 +21,7 @@ const WORKFLOW = path.join(RAIZ, 'workflows', '10-extraer-contenido.json');
 const FIXTURES = path.join(RAIZ, 'tests', 'fixtures', 'generados', 'adjuntos');
 const PROYECTO = `mailhub-prueba-10-${crypto.randomBytes(3).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-10-'));
+const CORRUPTOS = path.join(TMP, 'corruptos');
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
 const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, tika: `${PROYECTO}-tika-1` };
@@ -156,6 +157,16 @@ const pasos = {
       dup: fixture('ADJ-DUP-01/factura-FE-2026-0101.pdf'),
     });
     ok(F.dup.sha256 === F.pdf.sha256 && F.orden.sha256 !== F.pdf.sha256, 'ADJ-DUP-01 tiene el mismo sha256 que ADJ-PDF-01; la orden de compra no');
+    // PDF fake corrupto (#341): cabecera %PDF y cuerpo truncado dentro del arbol de paginas (Tika no lo abre) y otro
+    // cortado antes de su unica pagina (Tika lo abre con 0 paginas). Salen de ADJ-PDF-01.
+    const valido = fs.readFileSync(path.join(FIXTURES, 'ADJ-PDF-01/factura-FE-2026-0101.pdf'));
+    fs.mkdirSync(CORRUPTOS);
+    for (const [clave, nombre, corte] of [['corrupto', 'factura-corrupta.pdf', '/Count'], ['sinPaginas', 'factura-sin-paginas.pdf', '3 0 obj']]) {
+      const b = valido.subarray(0, valido.indexOf(corte));
+      fs.writeFileSync(path.join(CORRUPTOS, nombre), b);
+      F[clave] = { filename: nombre, bytes: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex'), storage_path: `prueba-10/corruptos/${nombre}` };
+    }
+    ok(F.corrupto.bytes > 0 && F.sinPaginas.bytes > F.corrupto.bytes, `PDF corrupto (${F.corrupto.bytes} bytes) y sin paginas (${F.sinPaginas.bytes} bytes) generados de ADJ-PDF-01`);
     fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
       'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
       `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, ''].join('\n'));
@@ -215,7 +226,10 @@ const pasos = {
 
     await docker(['exec', C.n8n, 'mkdir', '-p', `${BASE}/prueba-10`]);
     r = await docker(['cp', `${FIXTURES}${path.sep}.`, `${C.n8n}:${BASE}/prueba-10/`]);
+    const rc = await docker(['cp', CORRUPTOS, `${C.n8n}:${BASE}/prueba-10/corruptos`]);
     await docker(['exec', '-u', 'root', C.n8n, 'chown', '-R', 'node:node', `${BASE}/prueba-10`]);
+    const tc = (await docker(['exec', C.n8n, 'stat', '-c', '%s', `${BASE}/${F.corrupto.storage_path}`])).out.trim();
+    ok(rc.status === 0 && Number(tc) === F.corrupto.bytes, `PDF corrupto y sin paginas copiados a ${BASE}/prueba-10/corruptos`, rc.err);
     const t = (await docker(['exec', C.n8n, 'stat', '-c', '%s', `${BASE}/${F.pdf.storage_path}`])).out.trim();
     ok(r.status === 0 && Number(t) === F.pdf.bytes, `fixtures del manifiesto copiados a ${BASE}/prueba-10`, r.err);
 
@@ -230,7 +244,7 @@ const pasos = {
 
   async primeraEjecucion() {
     log('\n## Ejecucion 1: 09 y despues 10 sobre los tipos del manifiesto');
-    for (const k of ['pdf', 'escaneado', 'docx', 'xlsx', 'ics', 'zip', 'txt', 'jpg', 'png']) await registrar(k, F[k]);
+    for (const k of ['pdf', 'escaneado', 'docx', 'xlsx', 'ics', 'zip', 'txt', 'jpg', 'png', 'corrupto', 'sinPaginas']) await registrar(k, F[k]);
     await registrar('eicar', { ...M['eicar.com'], filename: 'eicar.com' });
     await registrar('vacio', { ...M['vacio.txt'], filename: 'vacio.txt' });
     const r09 = await ejecutarWf(ID09);
@@ -264,6 +278,18 @@ const pasos = {
       (f) => f.extraction_method === 'ics' && f.extracted_text.includes('Inicio: 2026-10-20T10:00:00-05:00 (20261020T150000Z)'));
     log(`      texto del ICS:\n      ${ics.extracted_text.split('\n').join('\n      ')}`);
     await espera('escaneado', 'clean', 'pending_ocr', 'PDF escaneado -> clean/pending_ocr (para el OCR de la Fase 3), sin texto', (f) => f.pages === 1 && !f.extracted_text);
+    await espera('corrupto', 'skipped', 'no_extraible', 'PDF corrupto (cabecera %PDF y cuerpo truncado) -> skipped/no_extraible con la excepcion de Tika, sin texto ni pending_ocr (#341)',
+      (f) => f.extraction_method === 'tika' && !f.extracted_text && /Page tree root must be a dictionary/.test(f.last_error || ''));
+    await espera('sinPaginas', 'skipped', 'no_extraible', 'PDF sin paginas -> skipped/no_extraible, sin texto ni pending_ocr (#341)',
+      (f) => f.extraction_method === 'tika' && !f.extracted_text && f.last_error === 'el PDF no tiene páginas');
+    const corruptos = `(SELECT email_id FROM mail.attachments WHERE id IN (${E.corrupto}, ${E.sinPaginas}))`;
+    ok(await valor(`SELECT count(*) FROM mail.notifications WHERE email_id IN ${corruptos};`) === '0', 'los PDF corruptos no crean ninguna alerta (#341)');
+    await valor(`SELECT mail.apply_rule_result(jsonb_build_object('email_id', e.id, 'actions',
+      '[{"action":"forward","payload":{"to":["contabilidad@example.test"]},"rule":"prueba-341"}]'::jsonb)) FROM mail.emails e WHERE e.id IN ${corruptos};`, 'mail_app');
+    const reclamados = await filas(`SELECT c.id FROM mail.claim_actions(100) c JOIN mail.actions a ON a.id = c.id
+      WHERE a.email_id IN ${corruptos} AND a.action = 'forward'`, 'mail_app');
+    ok(reclamados.length === 2, 'su correo no queda bloqueado: claim_actions entrega el reenvio de los dos (skipped es terminal) (#341)', JSON.stringify(reclamados));
+    for (const { id } of reclamados) await valor(`SELECT mail.finish_action('{"id": ${id}, "ok": true}'::jsonb);`, 'mail_app');
     await espera('jpg', 'clean', 'pending_ocr', 'imagen JPEG -> clean/pending_ocr');
     await espera('png', 'clean', 'pending_ocr', 'imagen PNG -> clean/pending_ocr');
     await espera('zip', 'skipped', 'archive', 'ZIP -> skipped/archive');
@@ -272,7 +298,7 @@ const pasos = {
     await espera('eicar', 'infected', undefined, 'infected: 10 no lo toca', (f) => !f.extraction_method && f.attempts === 1);
     await espera('pendiente', 'pending', undefined, 'pending (sin veredicto de 09): 10 no lo toca', (f) => f.attempts === 0 && !f.extraction_method);
     ok(await valor("SELECT count(*) FROM mail.attachments WHERE status = 'extracting';") === '0', 'ningun adjunto queda en extracting');
-    ok(items(r, 'Extraer con Tika') === 4, '4 peticiones a Tika (PDF, PDF escaneado, DOCX y XLSX); el ICS se lee en n8n', String(items(r, 'Extraer con Tika')));
+    ok(items(r, 'Extraer con Tika') === 6, '6 peticiones a Tika (PDF, PDF escaneado, DOCX, XLSX y los dos PDF corruptos); el ICS se lee en n8n', String(items(r, 'Extraer con Tika')));
 
     const mem = (await docker(['stats', '--no-stream', '--format', '{{.MemUsage}}', C.tika])).out.trim();
     const usado = /^([\d.]+)\s*(KiB|MiB|GiB)/.exec(mem);
@@ -286,7 +312,7 @@ const pasos = {
     const r = await ejecutarWf(ID10);
     ok(!r.error, `10 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
     const despues = await filas('SELECT id, status, status_reason, attempts, updated_at FROM mail.attachments ORDER BY id');
-    ok(JSON.stringify(antes) === JSON.stringify(despues), 'ningun adjunto cambia (escaneado e imagenes siguen clean/pending_ocr con los mismos intentos)');
+    ok(JSON.stringify(antes) === JSON.stringify(despues), 'ningun adjunto cambia (escaneado e imagenes siguen clean/pending_ocr y los PDF corruptos skipped, con los mismos intentos)');
     ok(items(r, 'Reservar adjuntos') === 0 && items(r, 'Extraer con Tika') === 0, 'no reserva nada ni llama a Tika',
       `reservados ${items(r, 'Reservar adjuntos')}, tika ${items(r, 'Extraer con Tika')}`);
   },
