@@ -15,6 +15,7 @@ const os = require('os');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
+const IMAGEN = require('./imagen-postgres')();
 const RED = `mailhub-prueba-m365-${crypto.randomBytes(3).toString('hex')}`;
 const C = { pg: `${RED}-postgres`, n8n: `${RED}-n8n` };
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-m365-'));
@@ -112,7 +113,7 @@ function arrancarPostgres() {
   r = docker(['run', '-d', '--name', C.pg, '--network', RED, '--network-alias', 'postgres',
     '-e', 'POSTGRES_USER=prueba', '-e', 'POSTGRES_PASSWORD=prueba-no-secreta', '-e', 'POSTGRES_DB=prueba',
     '-e', 'MAIL_APP_PASSWORD=prueba-no-secreta-app', '-e', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
-    '-v', `${path.join(RAIZ, 'sql', 'init.sql')}:/docker-entrypoint-initdb.d/10-init.sql:ro`, 'postgres:17-alpine']);
+    '-v', `${path.join(RAIZ, 'sql', 'init.sql')}:/docker-entrypoint-initdb.d/10-init.sql:ro`, IMAGEN]);
   if (r.status !== 0) throw new Error(`docker run postgres: ${r.err}`);
   const limite = Date.now() + 120000;
   while (Date.now() < limite) {
@@ -234,7 +235,7 @@ const pasos = {
   arrancar() {
     log(`# Prueba de la politica M365 (#333): red interna ${RED}`);
     arrancarPostgres();
-    ok(true, 'Postgres 17 efimero con sql/init.sql, en red interna y sin puertos publicados');
+    ok(true, `Postgres efimero ${IMAGEN} con sql/init.sql, en red interna y sin puertos publicados`);
   },
 
   semilla() {
