@@ -561,7 +561,7 @@ Probado en `tests/av/probar-08.js`.
 
 **Aplicado en la Fase 3 (#75, workflow 10 en modo `ocr` y migración 016).** Diferencias con la tabla:
 
-- 10 tiene dos fases. `tika` es la de la Fase 2 y la que corre «Ejecutar ahora». `ocr` la pide quien llama a 10 con `{modo: 'ocr'}` (13, cuando la añada a su lista `fases`; mientras tanto, a mano o desde `tests/tika/probar-10b-ocr.js`).
+- 10 tiene dos fases. `tika` es la de la Fase 2 y la que corre «Ejecutar ahora». `ocr` la pide quien llama a 10 con `{modo: 'ocr'}` (13 en su fase `10b`, #554; también a mano o desde `tests/tika/probar-10b-ocr.js`).
 - La fase `ocr` reserva la cola `clean` / `pending_ocr` con `mail.claim_ocr`: hasta 5 adjuntos y 40 páginas por ejecución, en orden de llegada. Un PDF cuenta como mucho 20 páginas y el primero entra aunque pase del tope. Solo corre una ejecución de OCR a la vez: si hay un adjunto en `extracting` / `ocr_en_curso` desde hace menos de 30 min, no reserva nada. Los atascados más de 30 min se recuperan; si ya gastaron los 5 intentos, pasan a `error` / `ocr_fallido`. `mail.claim_extraction` no toma ni la cola ni los atascados.
 - Antes de reservar pregunta a Ollama por `/api/tags`. Si no responde o no tiene `glm-ocr`, no reserva nada, no descarga el modelo y crea la alerta `ocr_no_disponible` como mucho una vez cada 24 h. Antes de la primera página descarga cualquier otro modelo cargado (`/api/ps` y `keep_alive: 0`), así que `glm-ocr` nunca está cargado a la vez que `qwen3.5:4b`.
 - Cada página va sola a `/api/chat` con el prompt fijo `Text Recognition:`, `temperature 0` y `keep_alive: 30s` (`0` en la última página de la ejecución). El bucle «Página a página» espera la respuesta de cada página y después la pausa (`pausa_ms`, 5 s por defecto) antes de la siguiente; el *batching* del nodo HTTP no sirve para esto porque no espera la respuesta. Las imágenes se reescalan a 1600 px de lado mayor con el nodo Edit Image (GraphicsMagick) y se mandan en JPEG; las pequeñas no se amplían.
@@ -574,7 +574,7 @@ Probado en `tests/av/probar-08.js`.
 **Aplicado en la Fase 3 (#76, workflow 10 en modo `vision` y migración 017).**
 
 - Una imagen (no un PDF) que tras el OCR, de `glm-ocr` o de Tesseract, tiene menos de 30 letras y dígitos pasa a `clean` / `pending_vision` con los intentos a cero (`mail.finish_ocr` con el cierre `vision`). Las inline de 200 px o menos de lado mayor (iconos y logos de firma) no pasan: quedan `skipped` / `ocr_sin_texto`.
-- La fase `vision` la pide quien llama a 10 con `{modo: 'vision'}`, después de la de OCR (13, cuando la añada; mientras tanto, a mano o desde `tests/tika/probar-10c-vision.js`). `mail.claim_vision` reserva hasta 5 imágenes por ejecución (`extracting` / `vision_en_curso`):
+- La fase `vision` la pide quien llama a 10 con `{modo: 'vision'}`, después de la de OCR (13 en su fase `10c`, #554; también a mano o desde `tests/tika/probar-10c-vision.js`). `mail.claim_vision` reserva hasta 5 imágenes por ejecución (`extracting` / `vision_en_curso`):
   - Solo toma imágenes de correos que ya no tienen adjuntos en el antivirus, en Tika o en el OCR, porque hasta entonces no se sabe cuáles de sus imágenes irán a visión.
   - De cada correo pasan por visión las 5 primeras por `part_index` (contando las ya descritas); las demás quedan `skipped` / `limite_vision`, anotadas en `last_error` y sin error.
   - OCR y visión comparten la GPU: ninguna de las dos reserva nada si la otra tiene adjuntos en curso desde hace menos de 30 min. Los atascados se recuperan como en el OCR, y al quinto intento quedan `error` / `vision_fallida`.
@@ -809,9 +809,18 @@ Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo 
 **Implementación (`13-orquestador-lotes.json`, #65) [V].** El orquestador no necesita migración nueva: usa `mail.try_lease` y `mail.batch_runs` de la 001, con `mail_app`. Funciona así:
 
 - **Lease.** Toma el lease `orquestador_lotes` durante 20 min. Si no lo consigue, termina sin hacer nada.
-- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, desde, hacia, excluir_motivo, lote, max}`). Tiene `09`, con rondas de 50 y un máximo de 200 por lote, y después `10` (10a Tika), con 50 documentos por lote; `11` y `12` se añaden ahí. En cada ronda:
-  1. cuenta lo que reservaría el claim de la fase (`claim_attachments(desde, hacia)` o, en 10, `claim_extraction`, que no toma los `clean` con `excluir_motivo = pending_ocr`), incluido lo atascado más de 30 min;
-  2. llama al workflow con `{lote}` y espera a que termine;
+- **Fases.** Recorre en orden la lista `fases` de su nodo `Config` (`{fase, workflow, modo, desde, hacia, excluir_motivo, solo_motivo, requiere, gpu, correo_listo, sin_servicio, lote, max}`). Tiene:
+  - `09`, con rondas de 50 y un máximo de 200 por lote;
+  - `10` (10a Tika), con 50 documentos por lote;
+  - las fases de GPU de 10, en serie y nunca a la vez (#554): `10b` (OCR, `modo: 'ocr'`) y `10c` (visión, `modo: 'vision'`), cada una con rondas de 5 y un máximo de 15 por lote. Una imagen que el OCR deja en `pending_vision` se describe en el mismo lote.
+
+  `11` y `12` se añaden ahí. En cada ronda:
+  1. cuenta lo que reservaría el claim de la fase, incluido lo atascado más de 30 min:
+     - en 09, `claim_attachments(desde, hacia)`;
+     - en 10, `claim_extraction`, que no toma `pending_ocr`, `pending_vision`, `ocr_en_curso` ni `vision_en_curso` (`excluir_motivo`, que se aplica también a los atascados);
+     - en `10b`, `claim_ocr` (`solo_motivo`: `pending_ocr` y `ocr_en_curso`);
+     - en `10c`, `claim_vision` (`pending_vision` y `vision_en_curso`), solo de correos sin adjuntos por delante (`correo_listo`, el criterio de `mail.vision_espera_correo`);
+  2. llama al workflow con `{lote}` (y `{modo}` en `10b` y `10c`) y espera a que termine;
   3. vuelve a contar.
 - **Paradas de cada fase.**
   - `sin_trabajo`: no queda nada pendiente.
@@ -819,11 +828,14 @@ Presupuesto total de 12 min por ejecución; cada fase se corta al agotarlo y lo 
   - `sin_avance`: la ronda no redujo lo pendiente; por ejemplo, todos los archivos fallaron y volvieron a `pending`.
   - `antivirus_en_espera`: lo mismo, pero con `mail.av_service` en espera.
   - `tika_no_disponible`: lo mismo en 10, cuando Tika no responde. 10 termina en «Avisar sin Tika» sin reservar nada (alerta `tika_no_disponible` como mucho una cada 24 h) y 13 lo reconoce por su salida (`{alertado}`). Tika caído no para el lote: 13 cierra como siempre, y si Tika cae a mitad de una ronda, 10 cierra el adjunto como `deferred` (vuelve a `clean` sin gastar el intento).
+  - `ocr_no_disponible` / `vision_no_disponible`: lo mismo en `10b` y `10c`, cuando Ollama no responde o no tiene el modelo (10 termina en «Avisar sin OCR» o «Avisar sin visión» y devuelve `{alertado}`). El motivo sale del `sin_servicio` de la fase.
+  - `gpu_ocupada`: en `10b` y `10c`, otra ejecución tiene adjuntos en OCR o visión desde hace menos de 30 min. `claim_ocr` y `claim_vision` no reservarían nada, así que no se llama a 10.
+  - `no_instalado`: falta la función del claim de la fase (`requiere`: `claim_ocr` de la 016 o `claim_vision` de la 017). 09 y 10 siguen como siempre.
   - `presupuesto`: pasados los 12 min no empieza ninguna ronda más, tampoco de las fases siguientes. La ronda en curso termina, y el lease de 20 min la cubre.
 - **El antivirus caído es cosa de 09.** 13 no lo comprueba antes de llamarlo, así que 09 sigue gestionando la espera creciente y la alerta horaria.
 - **Cierre.** Escribe `last_finished` y `last_stats` y suelta el lease, pero solo si `last_started` sigue siendo el de esta ejecución: si el lease caducó y lo tomó otra, no la pisa. `last_stats` contiene `inicio`, `duracion_s` y, por fase, `rondas`, `pedidos`, `pendientes_al_empezar`, `motivo`, `pendientes` y, en 09, los `veredictos` de este lote.
 - **Publicación.** `bootstrap.ps1` llama a `scripts/publicar-orquestador.ps1`, que publica 13 solo si `clamav-rest` responde a `GET /api/v1/version` desde el contenedor de n8n, con reintentos durante 60 s si está arrancando. Si no responde, lo deja sin publicar y avisa. Con el perfil `av` parado, cada 15 min 09 anotaría la caída y avisaría cada hora. Antes llama a `scripts/publicar-extraccion.ps1`, que publica 10 solo si Tika responde a `GET /version` (mismos reintentos y avisos). Si 10 no está publicado, la llamada de 13 falla, se anota en `last_stats` y el lote sigue.
-- **Prueba.** `tests/av/probar-13.js`, con ClamAV y Tika en el stack efímero.
+- **Prueba.** `tests/av/probar-13.js`, con ClamAV y Tika en el stack efímero. Las fases `10b` y `10c`, con `tests/tika/probar-13-ocr-vision.js` en el entorno compartido y con un Ollama falso.
 
 Qué correos pasan por el LLM (decisión D9). Propuesta: correos nuevos de los últimos 30 días que no tengan etiqueta `newsletter`/`promo` de `03`, más todos los que traigan adjuntos.
 
