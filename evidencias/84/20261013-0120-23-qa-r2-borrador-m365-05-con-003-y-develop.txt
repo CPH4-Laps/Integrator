@@ -1,0 +1,104 @@
+QA 4 (qa-mailhub) - PR #406 (#84 migracion 003 + bug #475), segunda pasada tras el rebase
+Head validado: 91e99c3846e344bcaecf9580ee8d11d35b13a3cd (base del autor: develop 070feaa)
+Arbol integrado: develop 541142e + #406 (merge local sin push); develop puro para comparar: e4f8de0
+Entorno: ENTORNO-UNICO activo; Postgres compartido mailhub-pruebas (mailhub-postgres:17-pgvector0.8.7), bases t_* propias,
+turnos con scripts/turno-prueba.ps1 -Agente qa-mailhub-406. Datos fake example.test. Stack real mailhub: no tocado.
+
+probar-borrador-m365-05.js versionado arranca su propio Postgres; con ENTORNO-UNICO se ejecuta una copia sin versionar
+(tests/sql/_qa-borrador-m365-05-compartido.js, generada desde el archivo versionado) que solo cambia el arranque por
+tests/sql/base-prueba.js (Postgres compartido con pgvector) y la limpieza. El cuerpo de la prueba es el versionado.
+
+## A) develop 541142e + #406: migrate.ps1 aplica todas, 003 incluida (lo que pedia #475); 1 FALLO ajeno a #406
+==== node tests/sql/_qa-borrador-m365-05-compartido.js
+
+QA (copia adaptada sin versionar): base t_borrador_m365_05_1188a66d (roles t_borrador_m365_05_1188a66d_app, t_borrador_m365_05_1188a66d_reader, t_borrador_m365_05_1188a66d_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-0e63edb0
+ok    migraciones aplicadas con migrate.ps1: 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 016-ocr-glm, 018-rol-ia-y-borradores-m365
+
+Consulta de crear_borrador_nuevo en el workflow 05:
+      SELECT CASE
+               WHEN EXISTS (
+                 SELECT 1
+                   FROM mail.accounts a
+                   CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof($1::jsonb->'to') = 'array' THEN $1::jsonb->'to' ELSE '[]'::jsonb END) AS t(destinatario)
+                  WHERE a.address = lower($1::jsonb->>'account') AND a.kind = 'm365'
+                    AND lower(split_part(t.destinatario, '@', 2)) <> split_part(a.address, '@', 2))
+               THEN jsonb_build_object('error', 'Rechazado: las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@' || split_part(lower($1::jsonb->>'account'), '@', 2) || '). Para escribir fuera, usa crear_borrador_respuesta sobre un correo recibido o redacta el correo en Outlook.', 'account', lower($1::jsonb->>'account'), 'to', $1::jsonb->'to')
+               ELSE mail.request_draft($1::jsonb) || jsonb_build_object('to', $1::jsonb->'to', 'subject', coalesce($1::jsonb->>'subject', ''))
+             END AS resultado
+
+## m365 con destinatarios de otro dominio: se rechaza sin encolar nada
+ok    un destinatario externo: error claro y sin action_id
+ok    un destinatario externo: repite la cuenta y los destinatarios
+ok    un destinatario externo: no se encola ninguna accion en mail.actions
+ok    uno interno y otro externo: error claro y sin action_id
+ok    uno interno y otro externo: repite la cuenta y los destinatarios
+ok    uno interno y otro externo: no se encola ninguna accion en mail.actions
+ok    subdominio de la cuenta: error claro y sin action_id
+ok    subdominio de la cuenta: repite la cuenta y los destinatarios
+ok    subdominio de la cuenta: no se encola ninguna accion en mail.actions
+ok    cuenta en mayusculas: error claro y sin action_id
+ok    cuenta en mayusculas: repite la cuenta y los destinatarios
+ok    cuenta en mayusculas: no se encola ninguna accion en mail.actions
+      mensaje: Rechazado: las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test). Para escribir fuera, usa crear_borrador_respuesta sobre un correo recibido o redacta el correo en Outlook.
+FALLO con la consulta anterior (solo request_draft) se encolaba el borrador externo desde m365: reproduce el hallazgo
+      {"error":"psql:<stdin>:3: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook\nCONTEXT:  PL/pgSQL function request_draft(jsonb) line 39 at RAISE"}
+
+## Lo que sigue funcionando
+ok    m365 con destinatarios de su dominio (sin distinguir mayusculas): encola el borrador
+ok    el resultado repite cuenta, destinatarios y asunto para confirmarlos
+ok    cuenta personal con destinatario externo: encola el borrador como antes
+ok    crear_borrador_respuesta en m365 a un remitente externo: encola draft_reply
+      mail.actions: draft_new:fake.m365@example.test draft_new:fake.gmail@example.test draft_reply:fake.m365@example.test
+ok    to que no es una lista: sigue fallando la validacion de request_draft
+ok    cuenta inexistente: sigue fallando la validacion de request_draft
+ok    base, roles y cliente de la prueba retirados del Postgres compartido
+
+Resultado: 1 fallos
+
+## B) develop e4f8de0 SIN #406 (sin la 003): el mismo FALLO
+QA (copia adaptada sin versionar): base t_borrador_m365_05_c6c9484c (roles t_borrador_m365_05_c6c9484c_app, t_borrador_m365_05_c6c9484c_reader, t_borrador_m365_05_c6c9484c_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-390a65e0
+ok    migraciones aplicadas con migrate.ps1: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 018-rol-ia-y-borradores-m365
+
+Consulta de crear_borrador_nuevo en el workflow 05:
+      SELECT CASE
+               WHEN EXISTS (
+                 SELECT 1
+                   FROM mail.accounts a
+                   CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof($1::jsonb->'to') = 'array' THEN $1::jsonb->'to' ELSE '[]'::jsonb END) AS t(destinatario)
+                  WHERE a.address = lower($1::jsonb->>'account') AND a.kind = 'm365'
+                    AND lower(split_part(t.destinatario, '@', 2)) <> split_part(a.address, '@', 2))
+               THEN jsonb_build_object('error', 'Rechazado: las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@' || split_part(lower($1::jsonb->>'account'), '@', 2) || '). Para escribir fuera, usa crear_borrador_respuesta sobre un correo recibido o redacta el correo en Outlook.', 'account', lower($1::jsonb->>'account'), 'to', $1::jsonb->'to')
+               ELSE mail.request_draft($1::jsonb) || jsonb_build_object('to', $1::jsonb->'to', 'subject', coalesce($1::jsonb->>'subject', ''))
+             END AS resultado
+
+## m365 con destinatarios de otro dominio: se rechaza sin encolar nada
+ok    un destinatario externo: error claro y sin action_id
+ok    un destinatario externo: repite la cuenta y los destinatarios
+ok    un destinatario externo: no se encola ninguna accion en mail.actions
+ok    uno interno y otro externo: error claro y sin action_id
+ok    uno interno y otro externo: repite la cuenta y los destinatarios
+ok    uno interno y otro externo: no se encola ninguna accion en mail.actions
+ok    subdominio de la cuenta: error claro y sin action_id
+ok    subdominio de la cuenta: repite la cuenta y los destinatarios
+ok    subdominio de la cuenta: no se encola ninguna accion en mail.actions
+ok    cuenta en mayusculas: error claro y sin action_id
+ok    cuenta en mayusculas: repite la cuenta y los destinatarios
+ok    cuenta en mayusculas: no se encola ninguna accion en mail.actions
+      mensaje: Rechazado: las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test). Para escribir fuera, usa crear_borrador_respuesta sobre un correo recibido o redacta el correo en Outlook.
+FALLO con la consulta anterior (solo request_draft) se encolaba el borrador externo desde m365: reproduce el hallazgo
+      {"error":"psql:<stdin>:3: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook\nCONTEXT:  PL/pgSQL function request_draft(jsonb) line 39 at RAISE"}
+
+## Lo que sigue funcionando
+ok    m365 con destinatarios de su dominio (sin distinguir mayusculas): encola el borrador
+ok    el resultado repite cuenta, destinatarios y asunto para confirmarlos
+ok    cuenta personal con destinatario externo: encola el borrador como antes
+ok    crear_borrador_respuesta en m365 a un remitente externo: encola draft_reply
+      mail.actions: draft_new:fake.m365@example.test draft_new:fake.gmail@example.test draft_reply:fake.m365@example.test
+ok    to que no es una lista: sigue fallando la validacion de request_draft
+ok    cuenta inexistente: sigue fallando la validacion de request_draft
+ok    base, roles y cliente de la prueba retirados del Postgres compartido
+
+Resultado: 1 fallos
+
+Causa del FALLO: la migracion 018 (f078a33, #337) mete la regla m365 en mail.request_draft, asi que "la consulta anterior
+(solo request_draft)" ya no encola el borrador externo: el assert que reproduce el hallazgo quedo obsoleto en develop.
