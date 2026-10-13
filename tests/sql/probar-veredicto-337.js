@@ -90,6 +90,15 @@ async function main(db, antes) {
      AND (has_table_privilege('mail_av', c.oid, 'SELECT') OR has_table_privilege('mail_av', c.oid, 'INSERT') OR has_table_privilege('mail_av', c.oid, 'UPDATE')
           OR has_table_privilege('mail_av', c.oid, 'DELETE'));`);
   ok(tablas === 'actions:S/U, attachments:S/U, notifications:I', `tablas de mail con permisos de mail_av: ${tablas}`);
+  const columnas = await db.valor(`SELECT string_agg(c.relname || '.' || a.attname, ',' ORDER BY c.relname, a.attname) FROM pg_class c
+      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+     WHERE c.relnamespace = 'mail'::regnamespace AND c.relkind IN ('r', 'v', 'p') AND NOT has_table_privilege('mail_av', c.oid, 'SELECT')
+       AND has_column_privilege('mail_av', c.oid, a.attname, 'SELECT');`);
+  ok(columnas === 'accounts.address,accounts.kind,accounts.provider,emails.account,emails.id,emails.provider,notifications.message,notifications.rule',
+    `columnas que lee mail_av por los triggers de la 009 (sin cuerpo, asunto ni remitente): ${columnas}`);
+  const m365 = await db.valor(`SELECT string_agg(p.proname || ':' || has_function_privilege('mail_av', p.oid, 'EXECUTE'), ',' ORDER BY p.proname) FROM pg_proc p
+     WHERE p.pronamespace = 'mail'::regnamespace AND p.proname IN ('m365_forward_reason', 'alert_m365_forward', 'cancel_m365_forwards');`);
+  ok(m365 === 'alert_m365_forward:true,cancel_m365_forwards:false,m365_forward_reason:true', `funciones M365 que ejecuta mail_av: ${m365}`);
   const trig = await db.valor(`SELECT string_agg(a.attname, ',' ORDER BY a.attname) FROM pg_trigger t
     JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = ANY (t.tgattr) WHERE t.tgname = 'attachments_guard';`);
   ok(trig === 'av_engine,av_scanned_at,av_signature,email_id,part_index,sha256,size_bytes,status,storage_path', `attachments_guard salta con INSERT y con UPDATE de ${trig}`);
@@ -195,6 +204,41 @@ async function main(db, antes) {
   f = await fila(c0);
   ok(f.status === 'skipped' && f.apto && f.veredicto, `  el skipped por límite de visión conserva el veredicto y sigue apto (${JSON.stringify(f)})`);
   await intento('error -> clean a mano', `UPDATE mail.attachments SET status = 'clean' WHERE id = ${c1};`, c1);
+
+  console.log('\n## 09 cierra infected y unscannable con un forward pendiente (triggers de la política M365, 009)');
+  const forwardDe = (email) => db.valor(`SELECT status || ' ' || attempts || ' ' || last_error FROM mail.actions WHERE email_id = ${email} AND action = 'forward';`);
+  const alertas = (email, regla) => db.valor(`SELECT count(*) FROM mail.notifications WHERE email_id = ${email} AND rule = '${regla}';`).then(Number);
+  const conForward = async (email, n) => {
+    await ejecutar(Q.registrar, { email_id: email, parts: 1, attachments: [adjunto(0, n)] });
+    const id = await idDe(email, 0);
+    await app(`UPDATE mail.attachments SET status = 'scanning' WHERE id = ${id};`);
+    return id;
+  };
+  const eU = await correo('v337-u', 'Adjunto cifrado con reenvío');
+  const u0 = await conForward(eU, 30);
+  await db.valor(`INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule) VALUES ('gmail', '${CUENTA}', ${eU}, 'forward', '{"to":["contabilidad@empresa.example.test"]}', 'rule', 'fake-337');`);
+  r = await app(`${conParam(Q.cerrar09, { id: u0, status: 'unscannable', reason: 'encrypted' })};`);
+  f = await fila(u0);
+  const fwdU = await forwardDe(eU);
+  ok(r.ok && f.status === 'unscannable' && f.veredicto && /^error 99 bloqueado por antivirus$/.test(fwdU) && (await alertas(eU, 'antivirus')) === 1,
+    `cuenta personal, unscannable: cierra con veredicto, alerta antivirus y forward bloqueado (${fwdU})`, r.err || JSON.stringify(f));
+  const M365 = 'fake.m365-337@example.test';
+  await db.valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('outlook', '${M365}', 'm365');`);
+  const eM = Number(await db.valor(`SELECT email_id FROM mail.upsert_email(${lit({ provider: 'outlook', account: M365, account_kind: 'm365', message_id: 'v337-m',
+    subject: 'EICAR en m365', from_addr: 'envios@proveedor.example.test', has_attachments: true, received_at: new Date().toISOString() })}::jsonb);`, 'mail_app'));
+  const m0 = await conForward(eM, 31);
+  // Un forward m365 pendiente de antes de la 009: hoy el trigger ya no deja insertarlo.
+  await db.valor(`SET session_replication_role = replica;
+INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule) VALUES ('outlook', '${M365}', ${eM}, 'forward', '{"to":["externo@otra.example.test"]}', 'rule', 'fake-337');
+RESET session_replication_role;`);
+  r = await app(`${conParam(Q.cerrar09, { id: m0, status: 'infected', av_engine: MOTOR, av_signature: 'Eicar-Test-Signature' })};`);
+  f = await fila(m0);
+  const fwdM = await forwardDe(eM);
+  ok(r.ok && f.status === 'infected' && f.av_signature === 'Eicar-Test-Signature' && /^error 99 bloqueado: política M365/.test(fwdM)
+    && (await alertas(eM, 'antivirus')) === 1 && (await alertas(eM, 'politica_m365')) === 1,
+  `cuenta m365, infected: cierra con firma, alerta antivirus, forward cerrado por la política M365 y su alerta (${fwdM})`, r.err || JSON.stringify(f));
+  const porNeutralizar2 = (await filas(Q.neutralizar09)).map((x) => x.id);
+  ok(porNeutralizar2.includes(m0), `09 "Por neutralizar" incluye el infectado de m365 (${porNeutralizar2.join(', ')})`);
 
   console.log('\n## El superusuario (migraciones y restauraciones) y mail_reader');
   r = await sql(`UPDATE mail.attachments SET status = 'scanning' WHERE id = ${a3}; UPDATE mail.attachments SET status = 'clean', av_engine = '${MOTOR}', av_scanned_at = now() WHERE id = ${a3};`);

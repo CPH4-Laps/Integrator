@@ -39,6 +39,12 @@ GRANT INSERT ON mail.notifications TO mail_av;
 GRANT USAGE ON SEQUENCE mail.notifications_id_seq TO mail_av;
 GRANT SELECT, UPDATE ON mail.actions TO mail_av;
 GRANT EXECUTE ON FUNCTION mail.inline_filter_reason(text), mail.attachment_forwardable(text, timestamptz) TO mail_av;
+-- Ese UPDATE de mail.actions dispara actions_m365_guard (009), que corre como mail_av: mira si la cuenta de la
+-- acción o la del correo es m365 y, si lo es, deja la alerta de alert_m365_forward. Solo las columnas que leen.
+GRANT SELECT (provider, address, kind) ON mail.accounts TO mail_av;
+GRANT SELECT (id, provider, account) ON mail.emails TO mail_av;
+GRANT SELECT (rule, message) ON mail.notifications TO mail_av;
+GRANT EXECUTE ON FUNCTION mail.m365_forward_reason(), mail.alert_m365_forward(bigint, text, text, bigint) TO mail_av;
 
 ALTER FUNCTION mail.finish_attachment(jsonb) OWNER TO mail_av;
 ALTER FUNCTION mail.finish_attachment(jsonb) SECURITY DEFINER SET search_path = mail, pg_temp;
