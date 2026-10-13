@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// /api/embed para tests/ia/probar-12.js. Corre como el servicio «ollama» de la red del proyecto efímero, así que n8n le
-// habla con la URL de Config de 12 sin cambiarla. No es un Ollama: no carga modelos ni usa la GPU.
+// /api/embed para las pruebas de IA (tests/ia/probar-12.js, tests/sql/probar-busqueda-hibrida-018.js). Corre en
+// mailhub-pruebas-net con un nombre propio por prueba (probar-12 importa 12 con esa URL en lugar de
+// http://ollama:11434). No es un Ollama: no carga modelos ni usa la GPU.
 //   falso       vectores deterministas de 1024 dimensiones a partir del sha256 de cada texto (sin modelo)
 //   caido       503 a todo, como un Ollama parado
 //   dimensiones vectores de 512 dimensiones, como un modelo equivocado

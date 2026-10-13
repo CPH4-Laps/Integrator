@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Prueba del workflow 12 (embeddings con qwen3-embedding:0.6b, #85), de la migración 014 y de la fase 12 del
-// orquestador 13, en un proyecto efímero (mailhub-prueba-12-<hex>) levantado desde el docker-compose.yml real sin
-// perfiles ni puertos publicados: Postgres con pgvector y las migraciones de scripts/migrate.ps1, y n8n con 12 y 13 del
-// repo (09 y 10 son workflows de relleno que no reservan nada). El servicio «ollama» del proyecto es
-// tests/ia/puente-embed.js: vectores deterministas sin modelo, o con --modelo reenvía al Ollama único del stack
+// orquestador 13 en el entorno de pruebas compartido (tests/lib/entorno-compartido.js): una base t_probar_12_<hex> en
+// el Postgres con pgvector de mailhub-pruebas, con init.sql y todas las migraciones de la rama, y un n8n de prueba (con
+// turno) con 12 y 13 del repo (09 y 10 son workflows de relleno que no reservan nada). Ollama es tests/ia/puente-embed.js
+// en mailhub-pruebas-net con un nombre propio (12 se importa con esa URL en lugar de http://ollama:11434, para no chocar
+// con otros puentes de la red): vectores deterministas sin modelo, o con --modelo reenvía al Ollama único del stack
 // (mailhub-ollama-1), con el candado c:\Code\Davi\ollama-en-uso.txt, una petición a la vez y sin cargar otro modelo
-// encima de uno ajeno. Ninguna prueba levanta un Ollama propio. Solo datos fake (example.test).
-// Al terminar elimina los contenedores, redes y volúmenes del proyecto y el puente. No toca el stack.
+// encima de uno ajeno. Ninguna prueba levanta un Postgres, un n8n de compose ni un Ollama propios. Solo datos fake
+// (example.test). Al terminar borra la base y sus roles, el n8n de prueba (y su turno) y el puente. No toca el stack.
 // Uso (Windows, Docker Desktop): node tests/ia/probar-12.js [--modelo] [--salida <archivo.txt>]
 'use strict';
 
@@ -15,14 +16,15 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const EC = require('../lib/entorno-compartido');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
-const PROYECTO = `mailhub-prueba-12-${crypto.randomBytes(3).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-12-'));
-const ENV = path.join(TMP, 'prueba.env');
-const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
-const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, puente: `${PROYECTO}-puente` };
+const C = { puente: `mailhub-pruebas-puente12-${crypto.randomBytes(4).toString('hex')}` };
+const IMAGEN_N8N = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
+const URL_OLLAMA = 'http://ollama:11434';
+let db = null;
+let n8n = null;
 const ID = { w09: 'mhAntivirusAdj09', w10: 'mhExtraerConte10', w12: 'mhEmbeddings0012', w13: 'mhOrquestaLote13' };
 const MODELO = 'qwen3-embedding:0.6b';
 const CUENTA = 'prueba.embeddings@example.test';
@@ -55,18 +57,17 @@ function ejecutar(cmd, args, { entrada, tiempo = 0 } = {}) {
   });
 }
 const docker = (args, opciones) => ejecutar('docker', args, opciones);
-const compose = (args, opciones) => docker(['compose', '--project-directory', RAIZ, '-f', COMPOSE, '-f', OVERRIDE,
-  '--env-file', ENV, '-p', PROYECTO, ...args], opciones);
 
-async function sql(texto, usuario = 'prueba') {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
-  return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
-}
+// Sin usuario, el superusuario del entorno; 'mail_app' y 'mail_reader' son los roles de la base de la prueba.
+const sql = (texto, usuario) => db.sql(texto, usuario);
 async function valor(texto, usuario) {
   const r = await sql(texto, usuario);
-  if (!r.ok) throw new Error(`SQL (${usuario || 'prueba'}): ${r.err}\n${texto.slice(0, 600)}`);
+  if (!r.ok) throw new Error(`SQL (${usuario || 'superusuario'}): ${r.err}\n${texto.slice(0, 600)}`);
   return r.out;
 }
+// Como scripts/migrate.ps1: el archivo y su fila de schema_migrations en una transacción.
+const aplicarMigracion = (archivo) => sql(`BEGIN;\nINSERT INTO mail.schema_migrations (version) VALUES ('${archivo.replace(/\.sql$/, '')}');\n`
+  + `${fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', archivo), 'utf8').replace(/^\uFEFF/, '')}\n;COMMIT;\n`);
 const filas = async (texto, usuario) => JSON.parse(await valor(`SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, usuario));
 const q = (s) => (s === null || s === undefined ? 'NULL' : `$q$${s}$q$`);
 
@@ -85,15 +86,9 @@ const huecos = (reg) => reg.slice(1).map((x, i) => x.t0 - (reg[i].t0 + reg[i].ms
 
 // --- Ejecuciones de n8n ---
 async function ejecutarWf(id) {
-  const t = Date.now();
-  const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', `--id=${id}`, '--rawOutput'], { tiempo: 1200000 });
-  const i = r.out.indexOf('{');
-  let datos = null;
-  try { datos = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { datos = null; }
-  const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-800));
-  const runData = datos?.data?.resultData?.runData ?? {};
+  const { ms, error, runData } = await n8n.ejecutarWorkflow(id, { tiempo: 1200000 });
   const salidas = (nodo) => (runData[nodo] ?? []).map((run) => run?.data?.main?.[0]?.[0]?.json);
-  return { ms: Date.now() - t, error, runData, salidas };
+  return { ms, error, runData, salidas };
 }
 // Una ejecución de 13: las salidas de 12 (Resumen) que recibió «Ejecutar fase» y los contadores que guardó en batch_runs.
 async function lote13() {
@@ -101,13 +96,6 @@ async function lote13() {
   const de12 = r.salidas('Ejecutar fase').filter((x) => x && 'fuentes_leidas' in x);
   const stats = (await filas("SELECT last_stats FROM mail.batch_runs WHERE name = 'orquestador_lotes'"))[0]?.last_stats ?? {};
   return { ...r, de12, f12: stats.fases?.['12'] ?? {}, f09: stats.fases?.['09'] ?? {}, stats };
-}
-async function importar(nombre, wf) {
-  const archivo = path.join(TMP, `${nombre}.json`);
-  fs.writeFileSync(archivo, JSON.stringify(wf));
-  await docker(['cp', archivo, `${C.n8n}:/tmp/${nombre}.json`]);
-  const r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/tmp/${nombre}.json`]);
-  if (r.status !== 0) throw new Error(`import de ${nombre}: ${r.err}`);
 }
 const relleno = (id, nombre) => ({
   id, name: nombre, active: false, settings: { executionOrder: 'v1' },
@@ -191,37 +179,30 @@ const soltarCandado = () => {
 
 const pasos = {
   async preparar() {
-    log(`# Prueba del workflow 12, la migracion 014 y la fase 12 de 13 (#85): proyecto ${PROYECTO}${CON_MODELO ? ' (con --modelo)' : ''}`);
-    fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
-      'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
-      `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, ''].join('\n'));
-    fs.writeFileSync(OVERRIDE, 'services:\n  postgres:\n    ports: !reset []\n  n8n:\n    ports: !reset []\n');
-    const cfg = await compose(['config', '--format', 'json']);
-    const servicios = JSON.parse(cfg.out).services;
-    const publicados = Object.entries(servicios).filter(([, s]) => (s.ports || []).length).map(([n]) => n);
-    ok(cfg.status === 0 && publicados.length === 0 && Object.keys(servicios).sort().join(',') === 'n8n,postgres',
-      'proyecto solo con postgres y n8n (sin ollama, clamav ni tika propios) y sin puertos publicados',
-      `${Object.keys(servicios).join(', ')}${publicados.length ? `; publicados: ${publicados.join(', ')}` : ''}`);
-    pasos.imagenN8n = servicios.n8n.image;
+    log(`# Prueba del workflow 12, la migracion 014 y la fase 12 de 13 (#85), entorno compartido${CON_MODELO ? ' (con --modelo)' : ''}`);
     const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
     const lista = boot.match(/\$autoPublishIds = ((?:[^\n]*,[ \t]*\r?\n)*[^\n]*)/)?.[1] ?? '';
     ok(lista.includes("'mhEmbeddings0012'"), 'bootstrap.ps1 publica mhEmbeddings0012 (13 lo llama como subworkflow)', lista.replace(/\s+/g, ' '));
+    const wf12 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '12-embeddings.json'), 'utf8'));
+    const veces = JSON.stringify(wf12).split(URL_OLLAMA).length - 1;
+    ok(veces === 1, `12 llama a ${URL_OLLAMA} en un solo sitio (nodo Config); la prueba lo cambia por http://${C.puente}:11434`, `${veces} veces`);
+    for (const n of wf12.nodes) if (n.parameters?.jsCode) n.parameters.jsCode = n.parameters.jsCode.split(URL_OLLAMA).join(`http://${C.puente}:11434`);
+    pasos.wf12 = wf12;
   },
 
   async levantar() {
-    log('\n## Arranque (postgres con pgvector y n8n)');
+    log('\n## Base de prueba en el Postgres compartido (pgvector) con init.sql y todas las migraciones');
     const t = Date.now();
-    const up = await compose(['up', '-d', '--wait', '--wait-timeout', '600'], { tiempo: 700000 });
-    ok(up.status === 0, `proyecto efimero healthy en ${segundos(t)} s`, up.status === 0 ? '' : up.err.slice(-1500));
-    if (up.status !== 0) throw new Error('no arranco');
+    db = await EC.crearBase('probar-12', { log: (x) => log(`      ${x}`) });
+    const pg = (await EC.estadoContenedores([EC.contenedor('postgres')]))[0];
+    ok(/pgvector/.test(pg.imagen), `${db.base} en ${EC.contenedor('postgres')} (${pg.imagen}) en ${segundos(t)} s; sin Postgres propio`);
   },
 
   async migrar() {
-    log('\n## Migraciones con scripts/migrate.ps1 -Container');
-    const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
-      '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
-    ok(r.status === 0 && /Aplicada 003-trozos-pgvector/.test(r.out) && /Aplicada 014-embeddings-pendientes/.test(r.out)
-      && r.out.indexOf('003-trozos') < r.out.indexOf('014-embeddings'), 'aplica 003 y despues 014', r.out.trim());
+    log('\n## Migraciones de la rama en orden');
+    const v = (await filas('SELECT version FROM mail.schema_migrations ORDER BY version')).map((x) => x.version);
+    ok(v.includes('003-trozos-pgvector') && v.includes('014-embeddings-pendientes')
+      && v.indexOf('003-trozos-pgvector') < v.indexOf('014-embeddings-pendientes'), 'aplica 003 y despues 014', v.join(', '));
     const f = (await filas(`SELECT p.provolatile AS volatil, p.prosecdef AS definer,
         has_function_privilege('mail_app', p.oid, 'EXECUTE') AS app, has_function_privilege('mail_reader', p.oid, 'EXECUTE') AS lector,
         has_function_privilege('public', p.oid, 'EXECUTE') AS publico
@@ -234,35 +215,21 @@ const pasos = {
   },
 
   async prepararN8n() {
-    log('\n## n8n: credencial de mail_app, 12 y 13 del repo, 09 y 10 de relleno, puente /api/embed');
-    const creds = path.join(TMP, 'creds.json');
-    fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
-    await docker(['cp', creds, `${C.n8n}:/tmp/creds-12.json`]);
-    let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-12.json']);
-    ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
-    await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-12.json']);
-    const errores = [];
-    await importar('09-relleno', relleno(ID.w09, 'zz Prueba 12 relleno 09'));
-    await importar('10-relleno', relleno(ID.w10, 'zz Prueba 12 relleno 10'));
-    for (const archivo of ['12-embeddings.json', '13-orquestador-lotes.json']) {
-      r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${archivo}`]);
-      if (r.status !== 0) errores.push(`${archivo}: ${r.err}`);
-    }
-    for (const id of [ID.w09, ID.w10, ID.w12]) {
-      r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
-      if (r.status !== 0) errores.push(`publish ${id}: ${r.err}`);
-    }
-    ok(errores.length === 0, '12 y 13 importados del repo; 12 publicado como en bootstrap.ps1; 09 y 10 de relleno publicados', errores.join('\n'));
-
-    await docker(['rm', '-f', C.puente]);
-    r = await docker(['create', '--name', C.puente, '--network', `${PROYECTO}_default`, '--network-alias', 'ollama',
-      '-e', 'MODO=falso', '-e', `DESTINO=http://${OLLAMA_STACK}:11434`, '--entrypoint', 'node', pasos.imagenN8n, '/tmp/puente-embed.js']);
+    log('\n## n8n de prueba (con turno): credenciales de la base, 12 y 13 del repo, 09 y 10 de relleno, puente /api/embed');
+    let r = await docker(['create', '--name', C.puente, '--network', EC.RED, '--memory', '256m',
+      '-e', 'MODO=falso', '-e', `DESTINO=http://${OLLAMA_STACK}:11434`, '--entrypoint', 'node', IMAGEN_N8N, '/tmp/puente-embed.js']);
     if (r.status === 0) r = await docker(['cp', path.join(__dirname, 'puente-embed.js'), `${C.puente}:/tmp/puente-embed.js`]);
     if (r.status === 0) r = await docker(['start', C.puente]);
     let estado = null;
     for (let i = 0; i < 20 && !estado; i++) { await dormir(500); estado = await puente('/_registro').catch(() => null); }
-    ok(r.status === 0 && estado?.modo === 'falso', `puente /api/embed como «ollama» en ${PROYECTO}_default (modo falso, sin modelo ni GPU)`, r.err);
+    ok(r.status === 0 && estado?.modo === 'falso', `puente /api/embed ${C.puente} en ${EC.RED} (modo falso, sin modelo ni GPU)`, r.err);
+
+    const t = Date.now();
+    n8n = await EC.arrancarN8n({ base: db, agente: 'desarrollador-ia-2 probar-12', log: (x) => log(`      ${x}`),
+      workflows: [relleno(ID.w09, 'zz Prueba 12 relleno 09'), relleno(ID.w10, 'zz Prueba 12 relleno 10'), pasos.wf12, '13-orquestador-lotes.json'],
+      publicar: [ID.w09, ID.w10, ID.w12] });
+    ok(true, `n8n ${n8n.contenedor} (${n8n.turno}) en ${segundos(t)} s: 12 (con la URL del puente) y 13 del repo; 12 publicado como en `
+      + 'bootstrap.ps1; 09 y 10 de relleno publicados');
   },
 
   async sinMigracion014() {
@@ -482,7 +449,7 @@ const pasos = {
     ok(lista.includes(MODELO), `${MODELO} ya esta descargado en el stack (sin ollama pull)`, lista.split('\n').find((l) => l.startsWith('qwen3-embedding')) || '');
     if (!lista.includes(MODELO)) return;
     const r0 = await docker(['network', 'connect', 'mailhub_default', C.puente]);
-    ok(r0.status === 0, 'puente conectado a mailhub_default solo para llegar a mailhub-ollama-1 (n8n del proyecto sigue sin ver el stack)', r0.err);
+    ok(r0.status === 0, 'puente conectado a mailhub_default solo para llegar a mailhub-ollama-1 (el n8n de prueba sigue sin ver el stack)', r0.err);
     const turno = await tomarCandado();
     log(`      candado tomado tras ${turno.esperaS} s; GPU antes: ${turno.gpu.usada} MiB de ${turno.gpu.total}, ${turno.gpu.temp} °C`);
     const muestras = [];
@@ -540,15 +507,18 @@ const pasos = {
   },
 
   async deshacer() {
-    log('\n## Deshacer la 003 tambien quita la 014; migrate.ps1 las vuelve a aplicar');
+    log('\n## Deshacer la 003 tambien quita la 014 (y lo que dependa de mail.chunks); se vuelven a aplicar');
     const r = await sql(fs.readFileSync(path.join(RAIZ, 'sql', 'deshacer', '003-trozos-pgvector.sql'), 'utf8'));
     const queda = await valor("SELECT to_regprocedure('mail.embedding_pending(text)') IS NULL AND to_regclass('mail.chunks') IS NULL "
       + "AND NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version IN ('003-trozos-pgvector', '014-embeddings-pendientes'));");
     ok(r.ok && queda === 't', 'sql/deshacer/003 borra mail.chunks, mail.embedding_pending y las dos filas de schema_migrations', r.err);
-    const m = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
-      '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
-    ok(m.status === 0 && /Aplicada 003-trozos-pgvector/.test(m.out) && /Aplicada 014-embeddings-pendientes/.test(m.out),
-      'migrate.ps1 vuelve a aplicar 003 y 014', m.out.trim());
+    const errores = [];
+    for (const f of ['003-trozos-pgvector.sql', '014-embeddings-pendientes.sql']) {
+      const m = await aplicarMigracion(f);
+      if (!m.ok) errores.push(`${f}: ${m.err}`);
+    }
+    ok(!errores.length && (await valor("SELECT count(*) FROM mail.schema_migrations WHERE version IN ('003-trozos-pgvector', '014-embeddings-pendientes')")) === '2',
+      '003 y 014 se vuelven a aplicar (como migrate.ps1, con su fila en schema_migrations)', errores.join('\n'));
   },
 };
 
@@ -556,10 +526,14 @@ async function limpiar() {
   log('\n## Limpieza');
   soltarCandado();
   await docker(['rm', '-f', C.puente]);
-  const r = await compose(['down', '-v', '--remove-orphans'], { tiempo: 300000 });
-  const quedan = (await docker(['ps', '-a', '--filter', `name=${PROYECTO}`, '--format', '{{.Names}}'])).out.trim();
-  const vols = (await docker(['volume', 'ls', '--filter', `label=com.docker.compose.project=${PROYECTO}`, '--format', '{{.Name}}'])).out.trim();
-  ok(r.status === 0 && !quedan && !vols, `proyecto ${PROYECTO} y puente eliminados (contenedores, red y volumenes)`, `${quedan} ${vols} ${r.err}`.trim());
+  const n8nOk = n8n ? await n8n.parar() : true;
+  const base = db ? await EC.borrarBase(db).then(() => db.base, (e) => `error: ${e.message}`) : null;
+  const quedan = (await docker(['ps', '-a', '--filter', `name=${C.puente}`, '--filter', `name=${n8n?.contenedor || C.puente}`, '--format', '{{.Names}}'])).out.trim();
+  const sigue = db ? await docker(['exec', EC.contenedor('postgres'), 'psql', '-X', '-At', '-U', 'prueba', '-d', 'postgres', '-c',
+    `SELECT datname FROM pg_database WHERE datname = '${db.base}' UNION ALL SELECT rolname FROM pg_roles WHERE rolname LIKE '${db.base}\\_%'`]) : { out: '' };
+  sigue.out = sigue.out.trim();
+  ok(n8nOk && !quedan && !/^error/.test(base || '') && !sigue.out, `base ${base}, sus roles, el n8n de prueba (y su turno) y el puente eliminados`,
+    `${quedan} ${sigue.out}`.trim());
   fs.rmSync(TMP, { recursive: true, force: true });
 }
 
