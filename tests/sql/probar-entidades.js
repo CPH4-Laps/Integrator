@@ -13,7 +13,7 @@ const os = require('os');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
+const IMAGEN = require('./imagen-postgres')();
 const NOMBRE = `mailhub-prueba-ent-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-ent-'));
 let fallos = 0;
@@ -112,8 +112,13 @@ function main() {
       to_regclass('mail.entity_edges'), to_regclass('mail.entity_degree'), to_regprocedure('mail.derive_entities(int)'));`)
     === 'mail.entities, mail.entity_mentions, mail.entity_derivations, mail.entity_edges, mail.entity_degree, mail.derive_entities(integer)',
   'existen las tablas, las dos vistas materializadas y mail.derive_entities(int)');
-  ok(valor("SELECT string_agg(extname, ',' ORDER BY extname) FROM pg_extension;") === 'pg_trgm,plpgsql',
-    'sin extensiones nuevas: solo pg_trgm (init.sql) y plpgsql');
+  const extensionesDe = (f) => [...fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', f), 'utf8')
+    .matchAll(/CREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)/gi)].map((m) => m[1].toLowerCase());
+  const migraciones = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) => /^\d{3}-.*\.sql$/.test(f));
+  const esperadas = [...new Set(['pg_trgm', 'plpgsql', ...migraciones.filter((f) => !f.startsWith('013-')).flatMap(extensionesDe)])].sort().join(',');
+  const extensiones = valor("SELECT string_agg(extname, ',' ORDER BY extname) FROM pg_extension;");
+  ok(extensionesDe('013-grafo-entidades.sql').length === 0 && extensiones === esperadas,
+    `la 013 no añade extensiones: solo pg_trgm (init.sql), plpgsql y las de otras migraciones (${extensiones})`, `esperadas: ${esperadas}`);
 
   console.log('\n## Permisos');
   const priv = (rol, obj, p) => valor(`SELECT has_table_privilege('${rol}', '${obj}', '${p}');`);

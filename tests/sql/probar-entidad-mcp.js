@@ -12,7 +12,7 @@ const crypto = require('crypto');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = 'postgres:17-alpine';
+const IMAGEN = require('./imagen-postgres')();
 const NOMBRE = `mailhub-prueba-entmcp-${crypto.randomBytes(4).toString('hex')}`;
 const N = Math.max(1000, parseInt(process.argv[2] || '30000', 10));
 const MARCAS = ['MARCA-CUERPO-NO-SALE', 'MARCA-EXTRACTO-NO-SALE', 'MARCA-CITA-NO-SALE'];
