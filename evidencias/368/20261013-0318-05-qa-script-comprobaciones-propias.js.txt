@@ -1,0 +1,249 @@
+# #368 (PR #586): script de QA de la evidencia 04 (fuera del repo, no forma parte del PR)
+# Se ejecuta con QA_RAIZ apuntando al árbol develop+586 mezclado en local.
+
+#!/usr/bin/env node
+// QA de #586 (#368): comprobaciones propias de la 021 sobre develop + PR mezclados en local, en el entorno compartido
+// (bases t_* propias, borradas al terminar). Solo datos fake example.test y fechas simuladas.
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const RAIZ = process.env.QA_RAIZ || 'C:\\Code\\Davi\\Integrator-qa586m';
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido'));
+const SOLO = process.env.QA_SOLO || '';
+const M021 = '021-bloqueo-inline-sin-obtener';
+const OUT = 'fake.outlook.qa586@example.test';
+const OFF = 'fake.outlook.apagada.qa586@example.test';
+const CAMBIO1 = 'fake.cambio1.qa586@example.test';
+const CAMBIO2 = 'fake.cambio2.qa586@example.test';
+const CUERPO = 'CUERPO-QA586 texto del correo que nunca debe salir en una alerta';
+const BLOQ = 'bloqueado: imágenes inline sin obtener de Outlook';
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? `\n      ${String(d).trim().replace(/\n/g, '\n      ')}` : ''}`); };
+const info = (t) => console.log(`INFO  ${t}`);
+const lit = (o) => `$j$${typeof o === 'string' ? o : JSON.stringify(o)}$j$`;
+
+function psqlParalelo(db, texto, usuario) {
+  return new Promise((resolve) => {
+    const t = Date.now();
+    const p = spawn('docker', ['exec', '-i', '-e', 'PGCLIENTENCODING=UTF8', E.contenedor('postgres'), 'psql', '-X', '-q', '-At',
+      '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', db.base]);
+    let out = ''; let err = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('close', (status) => resolve({ ok: status === 0, out: out.trim(), err: err.trim(), ms: Date.now() - t }));
+    p.stdin.end(texto);
+  });
+}
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function util(db) {
+  const v = (q, rol) => db.valor(q, rol);
+  const n = async (q, rol) => Number(await v(q, rol));
+  const correo = async (mid, o = {}) => n(`SELECT email_id FROM mail.upsert_email(${lit({ provider: 'outlook', account: OUT, account_kind: 'personal',
+    message_id: mid, subject: `Asunto fake ${mid}`, from_addr: 'boletin@tienda.example.test', body_text: CUERPO, has_attachments: false,
+    received_at: new Date(Date.now() - 3 * 3600000).toISOString(), ...o })}::jsonb);`, 'mail_app');
+  const reenviar = (id, k = 1) => v(`SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${id}, 'actions', ${lit(Array.from({ length: k },
+    (_, i) => ({ action: 'forward', payload: { to: [`destino${i + 1}@example.test`] }, rule: `qa-reenvio-${i + 1}` })))}::jsonb));`, 'mail_app');
+  const anunciar = (id, faltan, partes = 0) => v(`SELECT mail.register_attachments(jsonb_build_object('email_id', ${id}, 'parts', ${partes},
+    'inline_missing', ${faltan}, 'attachments', '[]'::jsonb));`, 'mail_app');
+  const envejecer = (id, min) => v(`UPDATE mail.actions SET created_at = now() - make_interval(mins => ${min}) WHERE email_id = ${id} AND action = 'forward';`);
+  const estado = (id) => v(`SELECT string_agg(status || '/' || attempts || '/' || coalesce(last_error, '-'), ' | ' ORDER BY id) FROM mail.actions WHERE email_id = ${id} AND action = 'forward';`);
+  const alertas = (id, regla) => n(`SELECT count(*) FROM mail.notifications WHERE email_id = ${id} AND rule = '${regla}';`);
+  const reclamar = async () => (await v("SELECT coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM mail.claim_actions(500);", 'mail_app')).split(',').filter(Boolean).map(Number);
+  const forwards = async (id) => (await v(`SELECT coalesce(string_agg(id::text, ',' ORDER BY id), '') FROM mail.actions WHERE email_id = ${id} AND action = 'forward';`)).split(',').filter(Boolean).map(Number);
+  return { v, n, correo, reenviar, anunciar, envejecer, estado, alertas, reclamar, forwards };
+}
+
+// Huella del catálogo de mail sin claim_actions: funciones, triggers, permisos de tablas y funciones, columnas.
+const HUELLA = `SELECT md5(string_agg(x, E'\\n' ORDER BY x)) FROM (
+  SELECT 'f ' || p.oid::regprocedure::text || ' ' || md5(p.prosrc) || ' ' || coalesce(array_to_string(p.proacl, ','), '') || ' ' || coalesce(array_to_string(p.proconfig, ','), '') || p.prosecdef::text AS x
+    FROM pg_proc p WHERE p.pronamespace = 'mail'::regnamespace AND p.proname <> 'claim_actions'
+  UNION ALL SELECT 't ' || tgrelid::regclass::text || ' ' || tgname || ' ' || pg_get_triggerdef(oid) FROM pg_trigger WHERE NOT tgisinternal
+  UNION ALL SELECT 'c ' || c.oid::regclass::text || ' ' || coalesce(array_to_string(c.relacl, ','), '') FROM pg_class c WHERE c.relnamespace = 'mail'::regnamespace
+  UNION ALL SELECT 'a ' || attrelid::regclass::text || '.' || attname || ' ' || format_type(atttypid, atttypmod) || ' ' || coalesce(array_to_string(attacl, ','), '')
+    FROM pg_attribute WHERE attrelid IN (SELECT oid FROM pg_class WHERE relnamespace = 'mail'::regnamespace) AND attnum > 0 AND NOT attisdropped
+) y;`;
+// Los nombres de rol llevan el de la base: se normalizan para comparar dos bases.
+const huella = async (db) => {
+  const pref = db.base;
+  const crudo = await db.valor(HUELLA.replace("SELECT md5(string_agg(x, E'\\n' ORDER BY x))", "SELECT string_agg(x, E'\\n' ORDER BY x)"));
+  return require('crypto').createHash('md5').update(crudo.split(pref).join('<base>')).digest('hex');
+};
+
+async function main(db, sin) {
+  const u = util(db);
+  const { v, n } = u;
+  const migs = db.migraciones.map((m) => m.slice(0, 3)).join(', ');
+  ok(db.migraciones.some((m) => m.startsWith(M021)) && db.migraciones.includes('009-politica-m365.sql') && db.migraciones.includes('011-retencion-adjuntos.sql'),
+    `base con develop 10a0e46 + #586 mezclados en local: ${db.migraciones.length} migraciones (${migs})`);
+  ok(!sin.migraciones.some((m) => m.startsWith(M021)), `base de control con las mismas migraciones salvo la 021 (${sin.migraciones.length})`);
+
+  console.log('\n## A. La 021 parte de la versión vigente y no pierde nada (009 incluida)');
+  const src021 = await v("SELECT prosrc FROM pg_proc WHERE oid = 'mail.claim_actions(int)'::regprocedure;");
+  const srcSin = await sin.valor("SELECT prosrc FROM pg_proc WHERE oid = 'mail.claim_actions(int)'::regprocedure;");
+  const iBegin = srcSin.indexOf('BEGIN');
+  const restoSin = srcSin.slice(iBegin + 'BEGIN'.length);
+  ok(src021.endsWith(restoSin) && src021.startsWith(srcSin.slice(0, iBegin + 5)),
+    `claim_actions de la 021 = la vigente sin la 021 (la de la 008) con un bloque nuevo tras BEGIN; nada quitado (${srcSin.length} -> ${src021.length} caracteres)`);
+  const def = await v("SELECT pg_get_function_result('mail.claim_actions(int)'::regprocedure) || ' | ' || pg_get_function_arguments('mail.claim_actions(int)'::regprocedure) || ' | ' || p.prosecdef::text || ' | ' || coalesce(array_to_string(p.proconfig, ','), '-') || ' | ' || p.provolatile::text FROM pg_proc p WHERE oid = 'mail.claim_actions(int)'::regprocedure;");
+  const defSin = await sin.valor("SELECT pg_get_function_result('mail.claim_actions(int)'::regprocedure) || ' | ' || pg_get_function_arguments('mail.claim_actions(int)'::regprocedure) || ' | ' || p.prosecdef::text || ' | ' || coalesce(array_to_string(p.proconfig, ','), '-') || ' | ' || p.provolatile::text FROM pg_proc p WHERE oid = 'mail.claim_actions(int)'::regprocedure;");
+  ok(def === defSin, `misma firma, resultado, SECURITY y volatilidad (${def})`, defSin);
+  const [h1, h2] = [await huella(db), await huella(sin)];
+  ok(h1 === h2, `resto del catálogo de mail idéntico con y sin la 021 (funciones, triggers, permisos de tablas y columnas): ${h1}`, h2);
+  const trg = await v("SELECT string_agg(tgname, ',' ORDER BY tgname) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN ('actions_m365_guard','actions_m365_close','accounts_kind_guard','accounts_kind_changed');");
+  ok(trg === 'accounts_kind_changed,accounts_kind_guard,actions_m365_close,actions_m365_guard', `triggers de la política M365 (009) presentes: ${trg}`);
+  const priv = await v("SELECT has_function_privilege('mail_app','mail.claim_actions(int)','EXECUTE') || ' ' || has_function_privilege('mail_reader','mail.claim_actions(int)','EXECUTE') || ' ' || has_function_privilege('public','mail.claim_actions(int)','EXECUTE');");
+  ok(priv === 'true false false', `EXECUTE de claim_actions: mail_app sí, mail_reader y PUBLIC no (${priv})`);
+  const lector = await db.sql('SELECT count(*) FROM mail.claim_actions(1);', 'mail_reader');
+  ok(!lector.ok && /permission denied/.test(lector.err), `mail_reader no puede llamar a claim_actions: ${lector.err.split('\n')[0]}`);
+
+  console.log('\n## B. Reintentos y estados límite');
+  const r1 = await u.correo('qa586-error1'); await u.reenviar(r1); await u.anunciar(r1, 1); await u.envejecer(r1, 90);
+  await v(`UPDATE mail.actions SET status = 'error', attempts = 1, last_error = 'fallo fake de 04', updated_at = now() - interval '10 minutes' WHERE email_id = ${r1} AND action = 'forward';`);
+  const r2 = await u.correo('qa586-error3'); await u.reenviar(r2); await u.anunciar(r2, 1); await u.envejecer(r2, 90);
+  await v(`UPDATE mail.actions SET status = 'error', attempts = 3, last_error = 'fallo fake agotado', updated_at = now() - interval '10 minutes' WHERE email_id = ${r2} AND action = 'forward';`);
+  const r3 = await u.correo('qa586-hecho'); await u.reenviar(r3); await u.anunciar(r3, 1); await u.envejecer(r3, 90);
+  await v(`UPDATE mail.actions SET status = 'done', attempts = 1 WHERE email_id = ${r3} AND action = 'forward';`);
+  const r4 = await u.correo('qa586-running'); await u.reenviar(r4); await u.envejecer(r4, 90);
+  await v(`UPDATE mail.actions SET status = 'running', attempts = 1, updated_at = now() - interval '20 minutes' WHERE email_id = ${r4} AND action = 'forward';`);
+  await u.anunciar(r4, 1);
+  const r5 = await u.correo('qa586-pendiente-av', { has_attachments: true }); await u.reenviar(r5); await u.envejecer(r5, 90);
+  await v(`SELECT mail.register_attachments(jsonb_build_object('email_id', ${r5}, 'parts', 1, 'attachments', ${lit([{ part_index: 0, filename: 'factura-fake.pdf',
+    declared_mime: 'application/pdf', detected_mime: 'application/pdf', size_bytes: 1234, sha256: 'c'.repeat(64), storage_path: 'c'.repeat(64) }])}::jsonb));`, 'mail_app');
+  const r6 = await u.correo('qa586-marcar', {}); await v(`SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${r6}, 'actions', '[{"action":"mark_read","rule":"qa"},{"action":"forward","payload":{"to":["destino@example.test"]},"rule":"qa"}]'::jsonb));`, 'mail_app');
+  await u.anunciar(r6, 1); await v(`UPDATE mail.actions SET created_at = now() - interval '2 hours' WHERE email_id = ${r6};`);
+  const rec = await u.reclamar();
+  ok(new RegExp(`^error/99/${BLOQ}$`).test(await u.estado(r1)) && await u.alertas(r1, 'inline_bloqueado') === 1,
+    `forward en error con 1 intento (fallo de 04) y inline sin obtener, de hace 90 min: se bloquea con su alerta (${await u.estado(r1)})`);
+  ok((await u.estado(r2)) === 'error/3/fallo fake agotado' && await u.alertas(r2, 'inline_bloqueado') === 0,
+    `forward en error con los 3 intentos agotados: no se toca ni crea alerta (${await u.estado(r2)})`);
+  ok((await u.estado(r3)) === 'done/1/-' && await u.alertas(r3, 'inline_bloqueado') === 0, `forward ya hecho (done): no se toca (${await u.estado(r3)})`);
+  const e4 = await u.estado(r4);
+  info(`forward running desde hace 20 min (reclamado antes de que 08 anunciara el inline que falta): la 021 no lo bloquea y claim_actions no lo recupera (${e4}); igual que en la 008, fuera del alcance de #368`);
+  ok(/^pending\/0\/-$/.test(await u.estado(r5)) && await u.alertas(r5, 'inline_bloqueado') === 0 && !rec.includes((await u.forwards(r5))[0]),
+    `forward retenido por un adjunto aún sin escanear (004), sin inline sin obtener y modo estricto apagado: sigue pending, la 021 no lo bloquea (${await u.estado(r5)})`);
+  const mr = Number(await v(`SELECT id FROM mail.actions WHERE email_id = ${r6} AND action = 'mark_read';`));
+  ok(rec.includes(mr) && new RegExp(`^error/99/${BLOQ}$`).test(await u.estado(r6)),
+    `en el mismo correo con inline sin obtener, mark_read se reclama y solo el forward se bloquea (${await u.estado(r6)})`);
+
+  console.log('\n## C. Cuenta desactivada y cambios de tipo a m365 (009)');
+  await v(`INSERT INTO mail.accounts (provider, address, kind, enabled) VALUES ('outlook', '${OFF}', 'personal', false) ON CONFLICT (provider, address) DO UPDATE SET enabled = false;`);
+  const c1 = await u.correo('qa586-apagada', { account: OFF }); await u.reenviar(c1); await u.anunciar(c1, 1); await u.envejecer(c1, 61);
+  await u.reclamar();
+  info(`cuenta desactivada: su forward retenido por inline también se bloquea a los 60 min, como hace el modo estricto de la 005 (${await u.estado(c1)}; alertas ${await u.alertas(c1, 'inline_bloqueado')})`);
+  // Primero cambia el tipo, después corre claim_actions.
+  const k1 = await u.correo('qa586-cambio-antes', { account: CAMBIO1 }); await u.reenviar(k1); await u.anunciar(k1, 1); await u.envejecer(k1, 61);
+  const cambio1 = await db.sql(`UPDATE mail.accounts SET kind = 'm365' WHERE provider = 'outlook' AND address = '${CAMBIO1}';`);
+  await u.reclamar(); await u.reclamar();
+  const ek1 = await u.estado(k1);
+  ok(cambio1.ok && /^error\/(99|\d{3,})\/bloqueado: política M365/.test(ek1) && await u.alertas(k1, 'inline_bloqueado') === 0,
+    `cuenta pasada a m365 con un forward retenido por inline: la 009 lo cancela y la 021 ya no lo toca ni crea inline_bloqueado (${ek1})`, cambio1.err);
+  // Primero bloquea la 021, después cambia el tipo.
+  const k2 = await u.correo('qa586-cambio-despues', { account: CAMBIO2 }); await u.reenviar(k2); await u.anunciar(k2, 1); await u.envejecer(k2, 61);
+  await u.reclamar();
+  const antesK2 = await u.estado(k2);
+  const cambio2 = await db.sql(`UPDATE mail.accounts SET kind = 'm365' WHERE provider = 'outlook' AND address = '${CAMBIO2}';`);
+  await u.reclamar();
+  const ek2 = await u.estado(k2);
+  const fwdM365 = await n(`SELECT count(*) FROM mail.actions WHERE account IN ('${CAMBIO1}','${CAMBIO2}') AND action = 'forward' AND status IN ('pending','running');`);
+  ok(cambio2.ok && new RegExp(`^error/99/${BLOQ}$`).test(antesK2) && /^error\/99\//.test(ek2) && fwdM365 === 0 && await u.alertas(k2, 'inline_bloqueado') === 1,
+    `forward bloqueado por la 021 y después la cuenta pasa a m365: sigue en error sin reintentos, ninguno pending/running, una sola inline_bloqueado (${antesK2} -> ${ek2})`, cambio2.err);
+  const nuevoM365 = await db.sql(`SELECT mail.apply_rule_result(jsonb_build_object('email_id', ${k2}, 'actions', '[{"action":"forward","payload":{"to":["x@example.test"]},"rule":"qa"}]'::jsonb));`, 'mail_app');
+  ok(!nuevoM365.ok && /M365/.test(nuevoM365.err) && (await u.forwards(k2)).length === 1, `y un forward nuevo para esa cuenta m365 se rechaza: ${nuevoM365.err.split('\n')[0]}`);
+
+  console.log('\n## D. Asuntos raros: sin asunto, largo, con %s y comillas');
+  const s1 = await u.correo('qa586-sin-asunto', { subject: null }); await u.reenviar(s1); await u.anunciar(s1, 1); await u.envejecer(s1, 61);
+  const largo = `Asunto %s con "comillas" y 'simples' ${'x'.repeat(300)}`;
+  const s2 = await u.correo('qa586-largo', { subject: largo }); await u.reenviar(s2); await u.anunciar(s2, 1); await u.envejecer(s2, 61);
+  await u.reclamar();
+  const m1 = await v(`SELECT message FROM mail.notifications WHERE email_id = ${s1} AND rule = 'inline_bloqueado';`);
+  const m2 = await v(`SELECT message FROM mail.notifications WHERE email_id = ${s2} AND rule = 'inline_bloqueado';`);
+  ok(m1.includes('"(sin asunto)"'), `sin asunto: "(sin asunto)" (${m1.slice(0, 60)}...)`);
+  ok(m2.includes(`"${largo.slice(0, 100)}"`) && !m2.includes(largo.slice(0, 101)) && !m2.includes('CUERPO-QA586') && !m2.includes('destino'),
+    `asunto de 300+ caracteres con %s y comillas: recortado a 100, sin cuerpo ni destinatarios (${m2.length} caracteres)`);
+  const todas = await db.filas("SELECT n.message FROM mail.notifications n WHERE n.rule = 'inline_bloqueado'", 'mail_reader');
+  ok(todas.length > 0 && todas.every((x) => !x.message.includes('CUERPO-QA586') && !/destino\d?@example\.test/.test(x.message)),
+    `como mail_reader: ninguna de las ${todas.length} alertas inline_bloqueado lleva el cuerpo ni destinatarios`);
+
+  console.log('\n## E. Aviso de retenidos (010) con la 021');
+  const h1x = await u.correo('qa586-retenido-45'); await u.reenviar(h1x); await u.anunciar(h1x, 1); await u.envejecer(h1x, 45);
+  const avisoR = JSON.parse(await v('SELECT mail.alert_held_forwards(30, 24, 50);', 'mail_app'));
+  const retenidos = await db.filas(`SELECT a.email_id FROM mail.held_forward_alerts h JOIN mail.actions a ON a.id = h.action_id`);
+  const ids = retenidos.map((x) => Number(x.email_id));
+  ok(ids.includes(h1x) && !ids.includes(r1) && !ids.includes(s1) && !ids.includes(k2),
+    `alert_held_forwards(30 min): cuenta el retenido de 45 min y no los bloqueados por la 021 (${JSON.stringify(avisoR)})`, JSON.stringify(ids));
+
+  console.log('\n## F. Concurrencia: 6 claim_actions a la vez sobre 30 correos con 2 forward cada uno');
+  const lote = [];
+  for (let i = 0; i < 30; i++) {
+    const id = await u.correo(`qa586-conc-${i}`);
+    await u.reenviar(id, 2); await u.anunciar(id, 1 + (i % 3)); await u.envejecer(id, 61 + i);
+    lote.push(id);
+  }
+  const app = db.roles.mail_app.usuario;
+  const ses = [];
+  for (let i = 0; i < 6; i++) {
+    ses.push(psqlParalelo(db, `BEGIN;\nSELECT count(*) FROM mail.claim_actions(${i % 2 ? 5 : 100});\nSELECT pg_sleep(${(i % 3) * 0.5});\nCOMMIT;\n`, app));
+    await esperar(60);
+  }
+  const res = await Promise.all(ses);
+  await u.reclamar();
+  const lista = lote.join(',');
+  const porCorreo = await db.filas(`SELECT e.id, (SELECT count(*) FROM mail.notifications n WHERE n.email_id = e.id AND n.rule = 'inline_bloqueado') AS alertas,
+    (SELECT count(*) FROM mail.actions a WHERE a.email_id = e.id AND a.action = 'forward' AND a.status = 'error' AND a.attempts = 99 AND a.last_error = '${BLOQ}') AS bloq
+    FROM mail.emails e WHERE e.id IN (${lista})`);
+  ok(res.every((r) => r.ok) && porCorreo.length === 30 && porCorreo.every((x) => Number(x.alertas) === 1 && Number(x.bloq) === 2),
+    `las 6 sesiones terminan sin error ni deadlock, los 60 forward bloqueados y exactamente una alerta por correo (${porCorreo.filter((x) => Number(x.alertas) === 1).length}/30 con 1 alerta)`,
+    `${res.map((r) => r.err).filter(Boolean).join(' / ')} ${JSON.stringify(porCorreo.filter((x) => Number(x.alertas) !== 1 || Number(x.bloq) !== 2))}`);
+
+  console.log('\n## G. Concurrencia con register_attachments (08) sobre la misma fila de attachment_parts');
+  const g1 = await u.correo('qa586-reg-1'); await u.reenviar(g1); await u.anunciar(g1, 1); await u.envejecer(g1, 61);
+  const lento = psqlParalelo(db, 'BEGIN;\nSELECT count(*) FROM mail.claim_actions(100);\nSELECT pg_sleep(3);\nCOMMIT;\n', app);
+  await esperar(800);
+  const reg = await psqlParalelo(db, `SELECT mail.register_attachments(jsonb_build_object('email_id', ${g1}, 'parts', 0, 'inline_missing', 2, 'attachments', '[]'::jsonb));`, app);
+  const rl = await lento;
+  ok(rl.ok && reg.ok && reg.ms >= 1500 && new RegExp(`^error/99/${BLOQ}$`).test(await u.estado(g1)) && await u.alertas(g1, 'inline_bloqueado') === 1,
+    `register_attachments mientras claim_actions tiene la fila bloqueada: espera (${reg.ms} ms) y termina sin error ni deadlock; un bloqueo y una alerta`, `${rl.err} ${reg.err}`);
+  const g2 = await u.correo('qa586-reg-2'); await u.reenviar(g2); await u.anunciar(g2, 1); await u.envejecer(g2, 61);
+  const regLento = psqlParalelo(db, `BEGIN;\nSELECT mail.register_attachments(jsonb_build_object('email_id', ${g2}, 'parts', 0, 'inline_missing', 2, 'attachments', '[]'::jsonb));\nSELECT pg_sleep(3);\nCOMMIT;\n`, app);
+  await esperar(800);
+  const cl = await psqlParalelo(db, 'SELECT count(*) FROM mail.claim_actions(100);', app);
+  const rr = await regLento;
+  const eg2Durante = await u.estado(g2);
+  await u.reclamar();
+  ok(rr.ok && cl.ok && cl.ms < 2500,
+    `al revés (08 con la fila bloqueada): claim_actions no espera (${cl.ms} ms, SKIP LOCKED) y no falla; estado tras 08: ${eg2Durante}`, `${rr.err} ${cl.err}`);
+  ok(new RegExp(`^error/99/${BLOQ}$`).test(await u.estado(g2)) && await u.alertas(g2, 'inline_bloqueado') === 1,
+    `y en la llamada siguiente se bloquea con una sola alerta (${await u.estado(g2)})`);
+
+  console.log('\n## H. La 021 aplicada dos veces sobre la misma base');
+  const antesH = await v("SELECT count(*) FROM mail.notifications;");
+  const reap = await db.sql(`BEGIN;\n${fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', `${M021}.sql`), 'utf8')}\nCOMMIT;`);
+  await u.reclamar();
+  ok(reap.ok && (await v("SELECT count(*) FROM mail.notifications;")) === antesH && (await huella(db)) === h1,
+    `reaplicar el cuerpo de la 021 a mano: sin error, sin alertas nuevas (${antesH}) y el resto del catálogo igual`, reap.err);
+}
+
+(async () => {
+  const t = Date.now();
+  let db = null; let sin = null;
+  try {
+    db = await E.crearBase('qa586-con-021', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
+    sin = await E.crearBase('qa586-sin-021', { migraciones: db.migraciones.filter((m) => !m.startsWith(M021)), log: (x) => console.log(`      ${x}`) });
+    await main(db, sin);
+  } catch (e) {
+    fallos++;
+    console.log(`FALLO ${e.stack || e.message}`);
+  } finally {
+    for (const b of [db, sin]) {
+      if (!b) continue;
+      const nombre = await E.borrarBase(b).catch((e) => { fallos++; console.log(`FALLO borrar ${b.base}: ${e.message}`); return null; });
+      if (nombre) console.log(`      base ${nombre} borrada con sus roles`);
+    }
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();
