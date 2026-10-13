@@ -380,10 +380,12 @@ const pasos = {
     await valor(`UPDATE mail.actions SET created_at = now() - interval '61 minutes' WHERE id IN (${retenidos.map((id) => E.f[id]).join(',')});`);
     await reclamar();
     const vencidas = await filas(`SELECT a.email_id FROM mail.actions a WHERE a.id IN (${['inl-graph-falla', 'inl-graph-vacio', 'inl-una-de-dos'].map((id) => E.f[id]).join(',')})
-      AND a.status = 'pending'`);
+      AND a.status = 'error' AND a.attempts = 99 AND a.last_error = 'bloqueado: imágenes inline sin obtener de Outlook'`);
     const sinProcesar = Number(await valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'adjuntos_sin_procesar' AND email_id IN (${['inl-graph-falla', 'inl-graph-vacio', 'inl-una-de-dos'].map((id) => c[id].id).join(',')});`));
-    ok(vencidas.length === 3 && sinProcesar === 0,
-      'con el modo estricto y mas de 60 min, los forward a los que les faltan inline siguen retenidos sin una segunda alerta (adjuntos_sin_procesar)', `${vencidas.length} pendientes, ${sinProcesar} alertas`);
+    const bloqueo = Number(await valor(`SELECT count(*) FROM mail.notifications WHERE rule = 'inline_bloqueado' AND email_id IN (${['inl-graph-falla', 'inl-graph-vacio', 'inl-una-de-dos'].map((id) => c[id].id).join(',')});`));
+    ok(vencidas.length === 3 && sinProcesar === 0 && bloqueo === 3,
+      'con el modo estricto y mas de 60 min, los forward a los que les faltan inline quedan bloqueados (021, #368) con una alerta inline_bloqueado por correo y sin adjuntos_sin_procesar',
+      `${vencidas.length} bloqueados, ${bloqueo} inline_bloqueado, ${sinProcesar} adjuntos_sin_procesar`);
     await estricto(false);
 
     let r09;
