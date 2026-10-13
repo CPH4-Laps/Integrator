@@ -5,6 +5,8 @@
 //   [falso:truncado]  primera respuesta cortada por num_predict (done_reason length); la del reintento, válida
 //   [falso:500]       HTTP 500
 //   [falso:boletin]   válida, categoría newsletter y sin acción
+//   [falso:citas]     válida con dos montos: uno con su cita literal del cuerpo y otro de un adjunto de otro correo (#78)
+//   [falso:alucina]   válida con tres montos: uno con su cita literal y dos con citas inventadas (#78)
 //   (sin marca)       válida, categoría factura y con acción
 // Cada petición se anota en /tmp/peticiones.jsonl (sin los mensajes: solo su longitud, el hash y el texto del usuario).
 'use strict';
@@ -16,13 +18,21 @@ const fs = require('fs');
 const REGISTRO = '/tmp/peticiones.jsonl';
 const NS = 1500 * 1e6;
 
+// El cuerpo de los correos fake de probar-11.js termina en «Total $ 1.234.567,89.».
+const monto = (cita, valor, origen = 'cuerpo', adjunto = null) => ({ evidence_quote: cita, origen_tipo: origen, origen_adjunto_id: adjunto,
+  valor, moneda: 'COP', tipo: 'total', concepto: 'Total' });
+const MONTOS = {
+  citas: [monto('Total $ 1.234.567,89', 1234567.89), monto('Total 1.234.567,89 COP', 1234567.89, 'adjunto', 999999)],
+  alucina: [monto('Total $ 1.234.567,89', 1234567.89), monto('Total a pagar: $ 5.000.000,00', 5000000), monto('IVA: $ 950.000,00', 950000)],
+};
+
 const valida = (marca) => JSON.stringify({
   categoria: marca === 'boletin' ? 'newsletter' : 'factura',
   prioridad: marca === 'boletin' ? 'baja' : 'alta',
   requiere_accion: marca !== 'boletin',
   senales_riesgo: [],
   resumen: 'Resumen del Ollama falso.',
-  montos: [],
+  montos: MONTOS[marca] || [],
   fechas: [],
   compromisos: [],
   entidades: { organizaciones: ['Proveedor Fake SAS'], personas: [], referencias: [] },
