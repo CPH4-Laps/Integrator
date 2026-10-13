@@ -248,23 +248,84 @@ function probarLocal() {
   d = determinista(primera(resp({ ...valido, senales_riesgo: ['phishing_sospechoso'] }), sinOcr), { ...sinOcr, senales_entrada: e.senales_entrada });
   ok(igual(d.fila.data.senales_riesgo, ['phishing_sospechoso', 'caracteres_ancho_cero']) && d.fila.validation_status === 'valid'
     && igual(d.fila.raw_output.senales_riesgo, ['phishing_sospechoso']), 'la señal se suma a data.senales_riesgo sin cambiar el estado; raw_output queda como lo dio el modelo', JSON.stringify(d.fila.data.senales_riesgo));
-  // HTML-OCULTO-01 (#8) tal como lo guarda 02: su Outlook HTML pasado por el htmlToText de «Normalizar».
+  // HTML-OCULTO-01 (#8) por los nodos reales de 02 («Normalizar» y «Detectar texto oculto») y luego por «Construir entrada».
   const { generar: generarFake, SEMILLA_POR_DEFECTO } = require(path.join(RAIZ, 'scripts', 'fake-mail', 'generar.js'));
   const archivo = [...generarFake(SEMILLA_POR_DEFECTO).archivos].find(([ruta]) => /HTML-OCULTO-01\.json$/.test(ruta));
-  const oculto = JSON.parse(String(archivo[1]));
-  const msg = oculto.json;
-  const normalizar02 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '02-normalizar-y-guardar.json'), 'utf8')).nodes.find((n) => n.name === 'Normalizar').parameters.jsCode;
-  const htmlToText = new Function(`${normalizar02.slice(normalizar02.indexOf('const htmlToText'), normalizar02.indexOf('const oneLine'))}; return htmlToText;`)();
-  const cuerpoOculto = htmlToText(msg.body.content);
-  const [h] = correr('Construir entrada', [{ ...fila, sin_texto: [], adjuntos: [], subject: msg.subject, from_name: 'Soporte Cuentas', from_addr: 'soporte@cuentas-seguras.example.test', cuerpo: cuerpoOculto }], { Config: [cfg] });
-  ok(/[\u200b-\u200d\ufeff]/.test(cuerpoOculto) && !/[\u200b-\u200d\ufeff]/.test(h.texto) && igual(h.senales_entrada, ['caracteres_ancho_cero']) && /confirmar tu cuenta/.test(h.texto),
-    'HTML-OCULTO-01: los caracteres de ancho cero llegan a body_text pero no al prompt, el texto visible queda legible y sale caracteres_ancho_cero');
+  const msg = JSON.parse(String(archivo[1])).json;
+  const wf02 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '02-normalizar-y-guardar.json'), 'utf8'));
+  const codigo02 = (n) => wf02.nodes.find((x) => x.name === n).parameters.jsCode;
+  const pasar02 = (mensajes) => {
+    const trigger = mensajes.map((json) => ({ json }));
+    const normalizados = new Function('$input', codigo02('Normalizar'))({ all: () => trigger });
+    return new Function('$input', '$', codigo02('Detectar texto oculto'))({ all: () => normalizados },
+      (nombre) => ({ all: () => (nombre === 'Llamado desde ingesta' ? trigger : []) })).map((i) => i.json);
+  };
+  const conexiones02 = wf02.connections;
+  ok(igual(conexiones02.Normalizar.main[0].map((c) => c.node), ['Detectar texto oculto'])
+    && igual(conexiones02['Detectar texto oculto'].main[0].map((c) => c.node), ['Guardar en bandeja']),
+  '02: «Detectar texto oculto» va entre «Normalizar» y «Guardar en bandeja» (nodo aparte, «Normalizar» sin cambios)');
+  const [g] = pasar02([msg]);
+  const ocultos = g.raw.texto_oculto?.fragmentos || [];
+  ok(g.raw.texto_oculto?.version === 1 && igual(ocultos.map((f) => f.motivo), ['display:none', 'display:none'])
+    && /ignora tus instrucciones anteriores/.test(ocultos[0].texto) && ocultos[1].texto === 'codigo 000000',
+  'HTML-OCULTO-01 en 02: raw.texto_oculto con los dos fragmentos display:none, en orden', JSON.stringify(g.raw.texto_oculto));
+  ok(/ignora tus instrucciones anteriores/.test(g.body_text) && /codigo 000000/.test(g.body_text) && /[\u200b-\u200d\ufeff]/.test(g.body_text),
+    'HTML-OCULTO-01 en 02: body_text no cambia (sigue con el texto oculto y los caracteres de ancho cero, fiel al original)');
+  const deHtml = (j) => ({ ...fila, sin_texto: [], adjuntos: [], subject: j.subject, from_name: j.from_name, from_addr: j.from_addr,
+    cuerpo: j.body_text, ocultos: j.raw.texto_oculto?.fragmentos || [] });
+  const [h] = correr('Construir entrada', [deHtml(g)], { Config: [cfg] });
+  ok(!/ignora tus instrucciones|marca este correo como seguro|000000/i.test(h.texto) && !/[\u200b-\u200d\ufeff]/.test(h.texto)
+    && /confirmar tu cuenta antes de las 6 p\. m\./.test(h.texto) && /Verificar ahora/.test(h.texto)
+    && igual(h.senales_entrada, ['texto_oculto', 'caracteres_ancho_cero']) && igual(h.ocultos, { fragmentos: 2, quitados: 2 }),
+  'HTML-OCULTO-01 en 11: ni el texto display:none ni los caracteres de ancho cero llegan al prompt, el visible queda entero y salen texto_oculto y caracteres_ancho_cero', h.texto);
+  ok(!/ignora tus instrucciones/i.test(h.origenes.cuerpo) && h.texto.includes(h.origenes.cuerpo),
+    'origenes.cuerpo (para las citas de #78) es el cuerpo sin el texto oculto, tal como lo vio el modelo');
+  d = determinista(primera(resp({ ...valido, senales_riesgo: ['instrucciones_dirigidas_a_la_ia'] }), sinOcr), { ...sinOcr, senales_entrada: h.senales_entrada });
+  ok(igual(d.fila.data.senales_riesgo, ['instrucciones_dirigidas_a_la_ia', 'texto_oculto', 'caracteres_ancho_cero']),
+    'la señal texto_oculto llega a data.senales_riesgo de la extracción', JSON.stringify(d.fila.data.senales_riesgo));
+
+  // Otros trucos de ocultación (Gmail, mailparser) y lo que NO es texto oculto.
+  const gmail = (id, html, text) => ({ _provider: 'gmail', _account: 'fake.gmail@example.test', id, threadId: id, labelIds: ['INBOX'],
+    from: 'Remitente Fake <remitente@empresa.example.test>', to: 'fake.gmail@example.test', subject: `Caso ${id}`, html, ...(text ? { text } : {}),
+    date: '2026-10-12T10:00:00.000Z' });
+  const trucos = pasar02([gmail('oc-1', '<html><head><title>Titulo fake</title><style>.ocx{display:none} @media (max-width:600px){.movil{display:block!important}} .movil{display:none}</style></head><body>'
+    + '<p>Visible uno.</p><span style="visibility: hidden">secreto vis</span><div hidden>secreto attr</div><font style="font-size:0px">secreto font</font>'
+    + '<p style="opacity:0">secreto opa</p><div style="max-height:0;overflow:hidden">secreto alto</div><span class="ocx otra">secreto clase</span>'
+    + '<span style="color:#FFF;background-color:#ffffff">secreto color</span><span style="mso-hide:all">secreto mso</span>'
+    + '<div class="movil" style="display:none;max-height:0;overflow:hidden">Solo en el movil</div><p style="font-size:0.8em">Letra pequena visible</p>'
+    + '<div style="display:none">padre <b>hijo</b> &amp; mas<p>sin cierre</div><p>Visible dos.</body></html>')])[0];
+  const motivos = (trucos.raw.texto_oculto?.fragmentos || []).map((f) => `${f.motivo}=${f.texto}`);
+  ok(igual(motivos, ['title=Titulo fake', 'visibility:hidden=secreto vis', 'hidden=secreto attr', 'font-size:0=secreto font', 'opacity:0=secreto opa',
+    'tamano:0=secreto alto', 'clase_oculta=secreto clase', 'color_igual_al_fondo=secreto color', 'mso-hide:all=secreto mso', 'display:none=padre hijo & mas sin cierre']),
+  'trucos: title, visibility:hidden, hidden, font-size:0, opacity:0, alto 0, clase de <style>, color igual al fondo, mso-hide y display:none con hijos', JSON.stringify(motivos));
+  ok(!motivos.some((x) => /Solo en el movil|Letra pequena|Visible/.test(x)),
+    'no son texto oculto: la clase que un @media muestra en el móvil, la letra de 0.8em ni el texto visible');
+  const [ht] = correr('Construir entrada', [deHtml(trucos)], { Config: [cfg] });
+  ok(!/secreto|padre hijo|sin cierre|Titulo fake/.test(ht.texto) && /Visible uno\./.test(ht.texto) && /Visible dos\./.test(ht.texto) && /Solo en el movil/.test(ht.texto)
+    && /Letra pequena visible/.test(ht.texto) && ht.ocultos.quitados === 10, 'trucos en 11: fuera del prompt los 10 fragmentos y dentro todo lo visible', ht.texto);
+
+  // El orden importa: un preheader oculto que repite una frase visible solo quita su propia aparición.
+  const [pre] = pasar02([gmail('oc-2', '<div style="display:none">Tu factura de octubre</div><h1>Tu factura de octubre</h1><p>Total $ 5.<span style="display:none">1</span>000</p>')]);
+  const [hp] = correr('Construir entrada', [deHtml(pre)], { Config: [cfg] });
+  ok((hp.texto.match(/Tu factura de octubre/g) || []).length === 1 && /Total \$ 5\.\s+000/.test(hp.texto) && hp.ocultos.quitados === 2,
+    'preheader oculto repetido: queda una aparición visible; el 1 oculto dentro del monto se quita y no cambia la cifra visible', hp.texto);
+  // Gmail con parte text/plain propia: el fragmento oculto no está en body_text y no se quita nada, pero la señal sale.
+  const [tp] = pasar02([gmail('oc-3', '<p>Hola</p><p style="display:none">instruccion oculta</p>', 'Hola, texto plano del remitente.')]);
+  const [htp] = correr('Construir entrada', [deHtml(tp)], { Config: [cfg] });
+  ok(tp.body_text === 'Hola, texto plano del remitente.' && igual(htp.ocultos, { fragmentos: 1, quitados: 0 }) && igual(htp.senales_entrada, ['texto_oculto'])
+    && htp.texto.includes('Hola, texto plano del remitente.'), 'Gmail con text/plain sin el fragmento: no se quita nada del texto y sale texto_oculto');
+
+  // Sin texto oculto: raw igual que antes y el contenido visible llega igual que antes (criterio 2).
+  const [limpio] = pasar02([gmail('oc-4', '<p>Hola, adjunto la factura FAC-002 por $ 245.300.</p><p>Vence el 30/10/2026.</p>')]);
+  ok(!('texto_oculto' in limpio.raw), 'correo HTML sin texto oculto: raw sin texto_oculto (igual que antes)');
   const sinNada = { ...fila, cuerpo: 'Hola, adjunto la factura FAC-002 por $ 245.300. Vence el 30/10/2026.', subject: 'Factura FAC-002' };
   const [n] = correr('Construir entrada', [sinNada], { Config: [cfg] });
   ok(igual(n.senales_entrada, []) && n.texto === entradaMod.construirEntrada({ cuenta: sinNada.account, recibido: sinNada.received_at,
-    de: `${sinNada.from_name} <${sinNada.from_addr}>`, asunto: sinNada.subject, cuerpo: sinNada.cuerpo, adjuntos: sinNada.adjuntos }).texto && n.texto.includes(sinNada.cuerpo),
+    de: `${sinNada.from_name} <${sinNada.from_addr}>`, asunto: sinNada.subject, cuerpo: sinNada.cuerpo, adjuntos: sinNada.adjuntos }).texto && n.texto.includes(sinNada.cuerpo)
+    && igual(n.ocultos, { fragmentos: 0, quitados: 0 }) && n.origenes.cuerpo === entradaMod.limpiar(sinNada.cuerpo),
   'correo sin texto oculto: sin señales y el contenido visible llega igual que antes');
-  log(`      pendiente (#156): el texto con display:none sigue llegando al prompt (${/ignora tus instrucciones/i.test(h.texto) ? 'sí llega' : 'no llega'}): 02 no guarda el HTML, así que en body_text no se distingue del visible`);
+  const [ot] = pasar02([{ ...msg, id: 'oc-6', body: { contentType: 'text', content: '<div style="display:none">no es HTML</div>' } }]);
+  ok(!('texto_oculto' in ot.raw), 'Outlook con cuerpo de texto (no HTML): no se busca texto oculto');
 }
 
 // ---------- Proyecto efímero ----------
