@@ -273,7 +273,8 @@ const pasos = {
     ok(await valor(`SELECT mail.reuse_clean_scan(${a});`, 'mail_app') === 'f', 'reuse_clean_scan sobre un adjunto que no esta en scanning: false');
 
     const sinVeredicto = await sql(`UPDATE mail.attachments SET status = 'clean' WHERE id = ${c};`, 'mail_app');
-    ok(sinVeredicto.ok, 'scanning -> clean directo lo permite el trigger (es lo que hace 09 tras el veredicto)');
+    ok(!sinVeredicto.ok && /scanning -> clean no permitida sin veredicto/.test(sinVeredicto.err),
+      'scanning -> clean directo sin veredicto, rechazado por el trigger (019, #337): 09 cierra con finish_scan', sinVeredicto.err);
     const e2 = await correo('guarda-sql');
     await registrar(e2, [{ part_index: 0, filename: 'g.bin', size_bytes: 1, sha256: 'c'.repeat(64), storage_path: 'sql/g.bin' }]);
     const g = (await adjunto(e2)).id;
