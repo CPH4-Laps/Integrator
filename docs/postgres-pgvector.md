@@ -77,8 +77,9 @@ siquiera para hacer una copia. Hay dos caminos:
 
   [`sql/deshacer/003-trozos-pgvector.sql`](../sql/deshacer/003-trozos-pgvector.sql) borra, en una transacción,
   `mail.chunks`, su trigger, la configuración `mail.es_unaccent`, la extensión `vector` y la fila de la 003 en
-  `mail.schema_migrations`. También quita lo que depende de `mail.chunks`: las funciones y las filas de la 014
-  (`mail.embedding_pending`, #85) y de la 020 (`mail.search_hybrid`, #86). `migrate.ps1` no lo aplica nunca. Para volver a pgvector más tarde basta con
+  `mail.schema_migrations`. También quita lo que depende de `mail.chunks`: las funciones, la tabla y las filas de la 014
+  (`mail.embedding_pending`, `mail.has_visible_text`, `mail.save_chunks` y `mail.embedding_skips`, #85) y de la 020
+  (`mail.search_hybrid`, #86). `migrate.ps1` no lo aplica nunca. Para volver a pgvector más tarde basta con
   `.\scripts\pasar-a-pgvector.ps1` y `.\scripts\migrate.ps1`, que aplica otra vez la 003.
 
 ### Si el volumen quedara inservible
