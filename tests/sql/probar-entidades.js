@@ -8,11 +8,14 @@
 
 const { spawnSync } = require('child_process');
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const IMAGEN = 'postgres:17-alpine';
 const NOMBRE = `mailhub-prueba-ent-${crypto.randomBytes(4).toString('hex')}`;
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-ent-'));
 let fallos = 0;
 
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -42,11 +45,12 @@ function esperaError(texto, sql, rol, patron) {
   ok(r.status !== 0 && patron.test(r.err), texto, r.status === 0 ? `sin error; salida: ${r.out}` : r.err);
 }
 
-function migrate(...args) {
+function ps(script, ...args) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(RAIZ, 'scripts', 'migrate.ps1'), '-Container', NOMBRE, '-NoBackup', ...args], { encoding: 'utf8' });
+    path.join(RAIZ, 'scripts', script), '-Container', NOMBRE, ...args], { encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
+const migrate = (...args) => ps('migrate.ps1', '-NoBackup', ...args);
 
 // docker rm -f sin -v deja el volumen anónimo de /var/lib/postgresql/data (#307): se anotan los volúmenes del
 // contenedor, se borra con -v y se quita lo que quede.
@@ -253,6 +257,28 @@ function main() {
   ok(valor("SELECT correos FROM mail.entity_degree WHERE entity_id = (SELECT id FROM mail.entities WHERE clave = 'lote ficticio 0');") === '3',
     '«Lote Ficticio 0» aparece en 3 correos');
 
+  console.log('\n## Copia y restauración (scripts/backup.ps1 y restore.ps1) con las vistas materializadas');
+  const huella = () => valor(`SELECT md5(string_agg(t, '|' ORDER BY t)) FROM (
+      SELECT 'e' || id || tipo || clave || nombre AS t FROM mail.entities
+      UNION ALL SELECT 'm' || entity_id || '-' || email_id || '-' || extraction_id || origen || coalesce(cita, '') FROM mail.entity_mentions
+      UNION ALL SELECT 'a' || src || '-' || dst || '-' || peso FROM mail.entity_edges
+      UNION ALL SELECT 'g' || entity_id || '-' || correos FROM mail.entity_degree) x;`);
+  const antes = huella();
+  const copia = path.join(TMP, 'copia-grafo.sql');
+  r = ps('backup.ps1', '-Path', copia);
+  ok(r.status === 0 && fs.existsSync(copia), 'backup.ps1 guarda la copia', r.out);
+  valor(`DELETE FROM mail.emails WHERE id = ${id('ent-a')};`);
+  derivar();
+  ok(huella() !== antes, 'después de la copia se borra un correo y se rederiva: el grafo cambia');
+  r = ps('restore.ps1', '-Path', copia, '-Force');
+  ok(r.status === 0, 'restore.ps1 restaura', r.out);
+  ok(huella() === antes, `entidades, menciones, aristas y grados vuelven a ser idénticos (md5 ${antes.slice(0, 12)}...)`);
+  ok(valor(`SELECT count(*) FROM mail.entity_edges WHERE src = ${acme};`, 'mail_reader') !== '0', 'mail_reader sigue leyendo las aristas restauradas');
+  valor(extraccion('ent-b', { org: ['Acme SAS', 'Tras Restaurar Ficticia'], hash: '8', creada: '2030-01-02T00:00:00Z' }), 'mail_app');
+  d = derivar();
+  ok(d.correos === 1 && d.refrescado === true && valor("SELECT count(*) FROM mail.entity_degree WHERE entity_id = (SELECT id FROM mail.entities WHERE clave = 'tras restaurar ficticia');") === '1',
+    `tras restaurar, derive_entities sigue derivando y refrescando (dueño y permisos intactos): ${JSON.stringify(d)}`);
+
   console.log('\n## Regresión');
   ok(valor(`SELECT count(*) FROM mail.v_montos WHERE email_id = ${id('ent-d')};`, 'mail_reader') === '1'
     && valor(`SELECT valor FROM mail.v_montos WHERE email_id = ${id('ent-d')};`, 'mail_reader') === '2500000',
@@ -269,6 +295,7 @@ try {
   const r = retirar(NOMBRE);
   ok(r.quedan.length === 0 && r.vols.length === 1,
     `sin contenedor ni volúmenes de la prueba (${r.vols.length} volumen anónimo borrado)`, `quedan: ${r.quedan.join(', ')}; volúmenes: ${r.vols.join(', ')}`);
+  fs.rmSync(TMP, { recursive: true, force: true });
   console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
   process.exitCode = fallos ? 1 : 0;
 }
