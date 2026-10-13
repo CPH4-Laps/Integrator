@@ -248,6 +248,139 @@ function resolverMigraciones(seleccion = 'todas') {
   });
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Plantilla de n8n (#465): una base con init.sql y las migraciones de n8n ya aplicadas, de la que crearBase clona cada
+// base de prueba (CREATE DATABASE ... TEMPLATE) para que su n8n no tenga que migrar una base vacía (90-110 s).
+// Nombre: plantilla_n8n_<versión>_<huella>; la huella cubre la imagen de n8n y init.sql, así que un cambio de
+// cualquiera de los dos usa otra plantilla y nunca una vieja. Las tablas de n8n son de <plantilla>_n8n hasta que
+// crearBase las pasa a <base>_n8n (REASSIGN OWNED). Se genera una vez, con candado entre procesos y turno de n8n, y
+// queda con ALLOW_CONNECTIONS false: nadie se conecta a ella y el clonado no choca con sesiones abiertas.
+// limpiarHuerfanas no la toca; "limpiar" borra las de otra huella sin uso en 24 h.
+// ---------------------------------------------------------------------------------------------------------------
+const PREFIJO_PLANTILLA = 'plantilla_n8n_';
+
+function nombrePlantilla({ imagen = IMAGEN_N8N, init, sal = process.env.PRUEBAS_PLANTILLA_SAL || '' } = {}) {
+  const texto = (init ?? initSinRoles()).replace(/\r\n/g, '\n');
+  const version = imagen.includes(':') ? imagen.split(':').pop() : 'latest';
+  const huella = crypto.createHash('sha256').update(`${imagen}\n${sal}\n${texto}`).digest('hex').slice(0, 12);
+  return { nombre: `${PREFIJO_PLANTILLA}${version.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 20)}_${huella}`, huella, version, imagen };
+}
+
+async function leerPlantillas() {
+  const r = await psql('postgres', `SELECT datname || '|' || datallowconn || '|' || coalesce(shobj_description(oid, 'pg_database'), '')
+  FROM pg_database WHERE datname LIKE '${PREFIJO_PLANTILLA.replace(/_/g, '\\_')}%';`);
+  return (r.ok ? r.out.split('\n').filter(Boolean) : []).map((l) => {
+    const [nombre, conexiones, ...resto] = l.split('|');
+    let meta = {};
+    try { meta = JSON.parse(resto.join('|')); } catch { /* sin metadatos: a medio crear */ }
+    return { nombre, conexiones: conexiones === 't', ...meta };
+  });
+}
+const plantillaLista = (p, existentes) => existentes.find((x) => x.nombre === p.nombre && x.lista === true && x.huella === p.huella);
+const comentarPlantilla = (nombre, meta) => valor('postgres', `COMMENT ON DATABASE ${nombre} IS '${JSON.stringify(meta).replace(/'/g, "''")}';`);
+
+async function borrarPlantilla(nombre) {
+  if (!new RegExp(`^${PREFIJO_PLANTILLA}[a-z0-9_]{1,45}$`).test(nombre)) throw new Error(`negado: ${nombre} no es una plantilla de n8n`);
+  await valor('postgres', `DROP DATABASE IF EXISTS ${nombre} WITH (FORCE);`);
+  // Si alguna base clonada aún tuviera objetos suyos (REASSIGN fallido), el rol se queda: no estorba.
+  await psql('postgres', `DROP ROLE IF EXISTS ${nombre}_n8n;`);
+}
+
+async function generarPlantilla(p, { log = () => {}, agente } = {}) {
+  const t = Date.now();
+  const rol = `${p.nombre}_n8n`;
+  const clave = crypto.randomBytes(18).toString('base64url');
+  const meta = { plantilla: 'n8n', huella: p.huella, imagen: p.imagen, creada: new Date().toISOString(), lista: false,
+    agente: process.env.MAILHUB_AGENTE || os.userInfo().username, rama: RAIZ.split(path.sep).pop() };
+  log(`generando la plantilla ${p.nombre} (init.sql y migraciones de n8n ${p.version}; solo la primera vez)`);
+  await valor('postgres', `DROP DATABASE IF EXISTS ${p.nombre} WITH (FORCE);
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = '${rol}') THEN ALTER ROLE ${rol} LOGIN PASSWORD '${clave}';
+  ELSE CREATE ROLE ${rol} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '${clave}'; END IF;
+END $$;`);
+  await valor('postgres', `CREATE DATABASE ${p.nombre} OWNER ${rol};`);
+  await comentarPlantilla(p.nombre, meta);
+  await valor('postgres', `REVOKE ALL ON DATABASE ${p.nombre} FROM PUBLIC;`);
+  const r = await psql(p.nombre, initSinRoles());
+  if (!r.ok) throw new Error(`plantilla, sql/init.sql: ${r.err}`);
+  const turno = await turnos.tomarTurno({ agente, comando: `plantilla de n8n ${p.nombre}`,
+    alEsperar: (e) => log(`esperando turno de n8n para la plantilla (${e.filter((s) => !s.libre).map((s) => s.agente).join(', ')})`) });
+  const nombre = protegido(`${PROYECTO}-n8n-plantilla-${crypto.randomBytes(4).toString('hex')}`);
+  const quitar = () => spawnSync('docker', ['rm', '-f', '-v', nombre], { stdio: 'ignore', windowsHide: true });
+  process.on('exit', quitar);
+  try {
+    const env = { DB_TYPE: 'postgresdb', DB_POSTGRESDB_HOST: 'postgres', DB_POSTGRESDB_PORT: '5432', DB_POSTGRESDB_DATABASE: p.nombre,
+      DB_POSTGRESDB_USER: rol, DB_POSTGRESDB_PASSWORD: clave, N8N_ENCRYPTION_KEY: '0'.repeat(32), GENERIC_TIMEZONE: 'America/Bogota',
+      TZ: 'America/Bogota', N8N_DIAGNOSTICS_ENABLED: 'false', N8N_VERSION_NOTIFICATIONS_ENABLED: 'false' };
+    const run = await docker(['run', '-d', '--name', nombre, '--network', RED,
+      '--label', 'mailhub.pruebas=n8n', '--label', `mailhub.pruebas.pid=${process.pid}`, '--label', `mailhub.pruebas.creado=${Date.now()}`,
+      '--label', `mailhub.pruebas.base=${p.nombre}`, '--memory', '1536m', '--memory-swap', '1536m', '--cpus', '2',
+      ...Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]), p.imagen], { tiempo: 120000 });
+    if (run.status !== 0) throw new Error(`docker run del n8n de la plantilla: ${run.err}`);
+    for (;;) {
+      if ((await docker(['exec', nombre, 'node', '-e', LISTO])).status === 0) break;
+      const [c] = await estadoContenedores([nombre]);
+      if (c.estado !== 'running') throw new Error(`el n8n de la plantilla termino (${c.estado}): ${(await docker(['logs', '--tail', '30', nombre])).err.slice(-1500)}`);
+      if (Date.now() - t > 600000) throw new Error('el n8n de la plantilla no termino de migrar en 10 min');
+      await dormir(1000);
+    }
+    await docker(['stop', '-t', '30', nombre], { tiempo: 90000 });
+  } finally {
+    quitar();
+    process.removeListener('exit', quitar);
+    turno.liberar();
+  }
+  const tablas = Number(await valor(p.nombre, `SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tableowner = '${rol}';`));
+  const migradas = Number(await valor(p.nombre, 'SELECT count(*) FROM public.migrations;').catch(() => '0'));
+  if (!tablas || !migradas) throw new Error(`la plantilla no tiene las tablas de n8n (${tablas} tablas, ${migradas} migraciones)`);
+  await valor('postgres', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${p.nombre}' AND pid <> pg_backend_pid();
+ALTER DATABASE ${p.nombre} OWNER TO ${SUPERUSUARIO};
+ALTER DATABASE ${p.nombre} WITH ALLOW_CONNECTIONS false;
+ALTER ROLE ${rol} NOLOGIN PASSWORD NULL;`);
+  await comentarPlantilla(p.nombre, { ...meta, lista: true, tablas, migraciones: migradas, usada: new Date().toISOString() });
+  log(`plantilla ${p.nombre} lista en ${((Date.now() - t) / 1000).toFixed(1)} s (${tablas} tablas y ${migradas} migraciones de n8n)`);
+}
+
+/**
+ * Devuelve la plantilla de n8n de esta rama ({ nombre, huella, version, imagen, generada }), generándola si falta. Un
+ * solo proceso la genera; los demás esperan al candado y la reutilizan. Una a medio crear (proceso muerto) se rehace.
+ */
+async function asegurarPlantillaN8n(opciones = {}) {
+  const p = nombrePlantilla();
+  if (plantillaLista(p, await leerPlantillas())) return { ...p, generada: false };
+  await asegurarEntorno({ servicios: ['postgres'], log: opciones.log, semilla: opciones.semilla });
+  await asegurarRoles();
+  return turnos.conCandado(path.join(dirTurnos(), `${p.nombre}.lock`), async () => {
+    if (plantillaLista(p, await leerPlantillas())) return { ...p, generada: false };
+    try {
+      await generarPlantilla(p, opciones);
+    } catch (e) {
+      await borrarPlantilla(p.nombre).catch(() => {});
+      throw e;
+    }
+    return { ...p, generada: true };
+  }, { caducaMs: 60 * 60000, esperaMaxMs: 60 * 60000, pausaMs: 1000 });
+}
+
+/**
+ * Borra las plantillas de otra huella (otra versión de n8n u otro init.sql) sin uso en edadMinMs (24 h por defecto).
+ * nombres: limita la limpieza a esas plantillas (las pruebas, para no tocar las de otras ramas).
+ */
+async function limpiarPlantillas({ edadMinMs = 24 * 3600000, nombres, log = () => {} } = {}) {
+  const actual = nombrePlantilla().nombre;
+  const borradas = [];
+  for (const p of await leerPlantillas()) {
+    if (p.nombre === actual || (nombres && !nombres.includes(p.nombre))) continue;
+    // Sin metadatos puede estar recién creada por otro proceso (antes de su COMMENT): se deja; su asegurar la rehace.
+    if (!p.usada && !p.creada) continue;
+    const uso = Date.parse(p.usada || p.creada) || 0;
+    if (Date.now() - uso < edadMinMs) continue;
+    await borrarPlantilla(p.nombre).then(() => borradas.push(p.nombre), (e) => log(`no se pudo borrar ${p.nombre}: ${e.message}`));
+  }
+  if (borradas.length) log(`plantillas de n8n borradas: ${borradas.join(', ')}`);
+  return borradas;
+}
+
 const nombreBase = (b) => {
   const n = typeof b === 'string' ? b.split('/').pop() : b?.base;
   if (!/^t_[a-z0-9_]{1,60}$/.test(n || '')) throw new Error(`negado: ${n} no es una base de prueba (t_<id>)`);
@@ -258,8 +391,12 @@ const nombreBase = (b) => {
  * Crea una base t_<nombre>_<hex> con sql/init.sql y las migraciones indicadas ('todas' por defecto, [] ninguna, o una
  * lista: ['001-adjuntos', '004'] ...), registradas en mail.schema_migrations como hace scripts/migrate.ps1.
  * Crea también sus roles <base>_app, <base>_reader y <base>_n8n (ver SUFIJOS), que borrarBase elimina.
- * opciones: migraciones, pidDueno (proceso del que depende la vida de la base; por defecto este), semilla, log.
- * Devuelve { base, roles, url (<base>_app), urlLector, urlN8n, sql(), valor(), filas(), borrar() }; String(db) es la url.
+ * Por defecto la clona de la plantilla de n8n (init.sql y las tablas de n8n ya migradas, de <base>_n8n): su n8n arranca
+ * sin migrar. plantillaN8n: false (o PRUEBAS_PLANTILLA_N8N=0) crea la base vacía con init.sql, como antes. Si la
+ * plantilla no se puede generar, avisa y crea la base sin ella.
+ * opciones: migraciones, plantillaN8n, pidDueno (proceso del que depende la vida de la base; por defecto este), semilla, log.
+ * Devuelve { base, plantilla (nombre o null), roles, url (<base>_app), urlLector, urlN8n, sql(), valor(), filas(), borrar() };
+ * String(db) es la url.
  * En sql/valor/filas, 'mail_app' y 'mail_reader' se traducen a los roles de la base; sin usuario, superusuario.
  * Las url usan el host "postgres" de mailhub-pruebas-net (para n8n u otros contenedores de la red).
  */
@@ -278,8 +415,13 @@ async function crearBase(nombre = 'prueba', opciones = {}) {
     creada: new Date().toISOString(), nombre: String(nombre).slice(0, 80), rama: RAIZ.split(path.sep).pop() }).replace(/'/g, "''");
   const roles = rolesDe(base);
   const claves = Object.fromEntries(Object.values(roles).map((r) => [r, crypto.randomBytes(18).toString('base64url')]));
+  let plantilla = null;
+  if (opciones.plantillaN8n !== false && process.env.PRUEBAS_PLANTILLA_N8N !== '0') {
+    plantilla = await asegurarPlantillaN8n({ log, agente: opciones.agente, semilla: opciones.semilla })
+      .catch((e) => { log(`aviso: sin plantilla de n8n, la base se crea vacia y su n8n migrara (${e.message})`); return null; });
+  }
   // La base antes que sus roles: limpiarHuerfanas solo borra roles cuya base ya no existe.
-  await valor('postgres', `CREATE DATABASE ${base};`);
+  await valor('postgres', `CREATE DATABASE ${base}${plantilla ? ` TEMPLATE ${plantilla.nombre}` : ''};`);
   try {
     // Permisos por base: solo sus tres roles (y el superusuario) se conectan a ella; ni PUBLIC ni mail_app/mail_reader.
     await valor('postgres', `COMMENT ON DATABASE ${base} IS '${meta}';
@@ -289,8 +431,12 @@ CREATE ROLE ${roles.mail_reader} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREP
 ALTER DATABASE ${base} OWNER TO ${roles.n8n};
 REVOKE ALL ON DATABASE ${base} FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO ${roles.mail_app}, ${roles.mail_reader};`);
-    let r = await psql(base, init);
-    if (!r.ok) throw new Error(`sql/init.sql: ${r.err}`);
+    let r = plantilla ? await psql(base, `REASSIGN OWNED BY ${plantilla.nombre}_n8n TO ${roles.n8n};`) : await psql(base, init);
+    if (!r.ok) throw new Error(plantilla ? `REASSIGN OWNED de la plantilla: ${r.err}` : `sql/init.sql: ${r.err}`);
+    if (plantilla) {
+      const p = (await leerPlantillas()).find((x) => x.nombre === plantilla.nombre);
+      if (p) await comentarPlantilla(p.nombre, { ...p, nombre: undefined, conexiones: undefined, usada: new Date().toISOString() }).catch(() => {});
+    }
     if (migraciones.length) {
       await valor(base, 'SET client_min_messages = warning;\nCREATE TABLE IF NOT EXISTS mail.schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());');
       for (const f of migraciones) {
@@ -303,12 +449,13 @@ GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO ${roles.mail_app}, ${roles.mail_
     await borrarBase(base).catch(() => {});
     throw e;
   }
-  log(`base ${base} creada con init.sql${migraciones.length ? ` y ${migraciones.length} migraciones` : ''} en ${((Date.now() - t) / 1000).toFixed(1)} s`);
+  log(`base ${base} creada ${plantilla ? `de la plantilla ${plantilla.nombre}` : 'con init.sql'}${migraciones.length ? ` y ${migraciones.length} migraciones` : ''}`
+    + ` en ${((Date.now() - t) / 1000).toFixed(1)} s`);
   const url = (rol) => `postgresql://${rol}:${claves[rol]}@postgres:5432/${base}`;
   // 'mail_app' y 'mail_reader' (los nombres que usan las pruebas) se traducen a los roles de esta base.
   const rol = (u) => (u === 'mail_app' || u === 'mail_reader' ? roles[u] : u);
   return {
-    base, migraciones, ms: Date.now() - t,
+    base, migraciones, plantilla: plantilla ? plantilla.nombre : null, ms: Date.now() - t,
     // { mail_app: { usuario, clave }, mail_reader: {...}, n8n: {...} } para credenciales y conexiones propias.
     roles: Object.fromEntries(Object.entries(roles).map(([k, r]) => [k, { usuario: r, clave: claves[r] }])),
     url: url(roles.mail_app), urlLector: url(roles.mail_reader), urlN8n: url(roles.n8n),
@@ -410,6 +557,7 @@ async function arrancarN8n(opciones = {}) {
   const exec = (args, o) => docker(['exec', nombre, ...args], o);
   const copiar = (local, remoto) => docker(['cp', local, `${nombre}:${remoto}`]);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-n8n-prueba-'));
+  let msListo = null;
   const importarWorkflow = async (wf) => {
     let remoto = `/import/workflows/${wf}`;
     if (typeof wf !== 'string') {
@@ -457,6 +605,7 @@ async function arrancarN8n(opciones = {}) {
       if (Date.now() - t > 300000) throw new Error('el n8n de prueba no respondio en 5 min');
       await dormir(1000);
     }
+    msListo = Date.now() - t;
     await docker(['exec', '-u', 'root', nombre, 'chown', 'node:node', '/home/node/.n8n-files']);
     if (opciones.credenciales !== false) {
       const local = path.join(tmp, 'credenciales.json');
@@ -473,14 +622,15 @@ async function arrancarN8n(opciones = {}) {
       const r = await exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
       if (r.status !== 0) throw new Error(`publish:workflow ${id}: ${r.err || r.out}`);
     }
-    log(`n8n de prueba ${nombre} listo en ${((Date.now() - t) / 1000).toFixed(1)} s (${path.basename(turno.archivo)}${turno.heredado ? ' heredado' : ''})`);
+    log(`n8n de prueba ${nombre} listo en ${((Date.now() - t) / 1000).toFixed(1)} s, respondio en ${(msListo / 1000).toFixed(1)} s`
+      + ` (${path.basename(turno.archivo)}${turno.heredado ? ' heredado' : ''})`);
   } catch (e) {
     await parar();
     fs.rmSync(tmp, { recursive: true, force: true });
     throw e;
   }
   return {
-    contenedor: nombre, base, turno: path.basename(turno.archivo), exec, copiar, importarWorkflow, ejecutarWorkflow,
+    contenedor: nombre, base, turno: path.basename(turno.archivo), msListo, exec, copiar, importarWorkflow, ejecutarWorkflow,
     parar: async () => { const ok = await parar(); fs.rmSync(tmp, { recursive: true, force: true }); return ok; },
   };
 }
@@ -531,13 +681,17 @@ async function cli([orden, ...resto]) {
     const r = await compose(['--profile', 'dobles', 'stop'], { tiempo: 300000 });
     log((r.err || r.out).trim() || 'parado');
   } else if (orden === 'limpiar') {
-    const b = await limpiarHuerfanas({ log });
+    const b = [...await limpiarHuerfanas({ log }), ...await limpiarPlantillas({ log })];
     log(`${b.length} restos eliminados`);
   } else if (orden === 'estado') {
     const nombres = Object.values(GRUPOS).flatMap((g) => g.salud.map(contenedor));
     for (const c of await estadoContenedores(nombres)) log(`${c.nombre}: ${c.estado}${c.salud ? `/${c.salud}` : ''}${c.imagen ? ` ${c.imagen}` : ''}`);
     const bases = await psql('postgres', "SELECT string_agg(datname, ', ' ORDER BY datname) FROM pg_database WHERE datname LIKE 't\\_%';");
     log(`bases de prueba: ${bases.ok ? bases.out || 'ninguna' : 'postgres no responde'}`);
+    const actual = nombrePlantilla().nombre;
+    const plantillas = bases.ok ? await leerPlantillas() : [];
+    log(`plantillas de n8n: ${plantillas.map((p) => `${p.nombre}${p.nombre === actual ? ' (la de esta rama)' : ''}${p.lista ? '' : ' (a medio crear)'}`
+      + `${p.usada ? `, usada ${p.usada}` : ''}`).join('; ') || 'ninguna'}`);
     log(`n8n de prueba: ${(await docker(['ps', '--filter', 'label=mailhub.pruebas=n8n', '--format', '{{.Names}} ({{.Status}})'])).out.trim().split('\n').join(', ') || 'ninguno'}`);
     for (const s of turnos.estado()) log(`${s.slot}: ${s.libre ? 'libre' : `${s.agente} pid ${s.pid} desde ${s.hora}${s.huerfano ? ` (huerfano: ${s.huerfano})` : ''}`}`);
   } else {
@@ -549,6 +703,7 @@ async function cli([orden, ...resto]) {
 
 module.exports = {
   asegurarEntorno, crearBase, borrarBase, arrancarN8n, limpiarHuerfanas, imagenPostgres, estadoContenedores, usuariosActivos, protegido,
+  nombrePlantilla, asegurarPlantillaN8n, leerPlantillas, limpiarPlantillas, borrarPlantilla,
   PROYECTO, RED, contenedor, DIR_ENTORNO, VOLUMEN_FIRMAS, IMAGEN_N8N, SUPERUSUARIO, CLAVE_SUPERUSUARIO,
 };
 
