@@ -1,12 +1,13 @@
 // Postgres (y n8n) para las pruebas de tests/sql y tests/n8n, en los dos modos de #396:
-//   compartido (por defecto): una base t_<id> de crearBase en el Postgres de mailhub-pruebas (tests/lib/entorno-compartido.js),
+//   compartido: una base t_<id> de crearBase en el Postgres de mailhub-pruebas (tests/lib/entorno-compartido.js),
 //     con sus roles <base>_app, <base>_reader y <base>_n8n y cerrada a PUBLIC, y un contenedor cliente ligero (sleep, sin
 //     servidor) unido a mailhub-pruebas-net con PGHOST=postgres, POSTGRES_USER y POSTGRES_DB de esa base. Se pasa como
 //     -Container a migrate.ps1, backup.ps1 y restore.ps1, que ejecutan psql, pg_dump y dropdb dentro del contenedor con
 //     esas variables: trabajan sobre la base de la prueba, nunca sobre otra. 'mail_app' y 'mail_reader' en psql/valor
 //     son <base>_app y <base>_reader.
-//   efimero (--efimero o MAILHUB_PRUEBAS_MODO=efimero): un Postgres propio en tmpfs, en una red interna propia, como
-//     antes de #396; para ramas sin el entorno compartido.
+//   efimero: un Postgres propio en tmpfs, en una red interna propia, como antes de #396.
+// Modo: --efimero o MAILHUB_PRUEBAS_EFIMERAS=1 (como tests/lib/stack-prueba.js), o MAILHUB_PRUEBAS_MODO=efimero|compartido;
+// sin ninguno, compartido si existe ENTORNO-UNICO-ACTIVO.txt en la carpeta de turnos (tests/lib/turnos.js) y efimero si no.
 // En los dos modos el contenedor tiene PGUSER y PGDATABASE: "docker exec -i <contenedor> psql" entra en la base.
 //
 //   const P = require('../sql/base-prueba');
@@ -22,7 +23,13 @@ const fs = require('fs');
 const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const MODO = process.argv.includes('--efimero') || process.env.MAILHUB_PRUEBAS_MODO === 'efimero' ? 'efimero' : 'compartido';
+function modo() {
+  if (process.argv.includes('--efimero') || process.env.MAILHUB_PRUEBAS_EFIMERAS === '1') return 'efimero';
+  if (['efimero', 'compartido'].includes(process.env.MAILHUB_PRUEBAS_MODO)) return process.env.MAILHUB_PRUEBAS_MODO;
+  const dir = process.env.MAILHUB_TURNOS_DIR || require('../lib/turnos').DIR_POR_DEFECTO;
+  return fs.existsSync(path.join(dir, 'ENTORNO-UNICO-ACTIVO.txt')) ? 'compartido' : 'efimero';
+}
+const MODO = modo();
 const SUPERUSUARIO = 'prueba';
 const CLAVE = { prueba: 'prueba-no-secreta', mail_app: 'prueba-no-secreta-app', mail_reader: 'prueba-no-secreta-reader' };
 const IMAGEN_N8N = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
@@ -30,8 +37,9 @@ const ETIQUETA = 'mailhub.pruebas=cliente-sql';
 
 // createdb para el cliente de una base del Postgres compartido. restore.ps1 recrea la base con createdb (primero
 // <base>_restaurando, que luego renombra), y una base nueva nace con dueño prueba, CONNECT para PUBLIC y sin metadatos.
-// Este createdb le pone en la misma transacción los permisos de crearBase y los metadatos de $POSTGRES_DB
-// (limpiarHuerfanas la recoge si la prueba muere); si no puede, la borra y falla.
+// Este createdb, justo después de crearla, le pone en una transacción los permisos de crearBase y los metadatos de
+// $POSTGRES_DB (limpiarHuerfanas la recoge si la prueba muere); si no puede, la borra y falla. Son dos pasos (CREATE
+// DATABASE no admite transacción): entre ambos la base vacía queda un instante abierta a PUBLIC y sin metadatos.
 const CREATEDB = `#!/bin/sh
 set -eu
 for nueva; do :; done
