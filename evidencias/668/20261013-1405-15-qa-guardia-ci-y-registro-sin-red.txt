@@ -1,0 +1,29 @@
+# Evidencia issue #668 paso 15
+# Comando: QA PR 696 paso 15
+# Fecha: 2026-10-13 14:05:32 -05:00
+# Rama: HEAD  Commit: f8c1be9
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #696 (commit f8c1be9). Paso "Guardia de configuracion" de .github/workflows/semgrep.yml copiado literalmente y
+ejecutado (sh, contenedor sin red) contra variantes de .semgrep/analizar.sh:
+
+app-token                guardia=FALLA ::error::analizar.sh no puede usar semgrep login, semgrep ci ni SEMGREP_APP_TOKEN
+config-auto              guardia=FALLA ::error::analizar.sh usa reglas que no son locales: --config auto
+config-c-corto           guardia=PASA        <- "-c auto" (forma corta) no se detecta
+config-igual-registro    guardia=FALLA ::error::analizar.sh usa reglas que no son locales: --config=p/default
+config-registro-r        guardia=FALLA ::error::analizar.sh usa reglas que no son locales: --config r/javascript.lang.security
+env-SEMGREP_RULES        guardia=PASA        <- export SEMGREP_RULES=... no se detecta
+original                 guardia=PASA
+semgrep-ci               guardia=FALLA ::error::analizar.sh no puede usar semgrep login, semgrep ci ni SEMGREP_APP_TOKEN
+sin-metrics-off          guardia=FALLA
+
+Defensa en profundidad: que pasaria si se colara el registro (contenedor --network none, timeout 90 s):
+=== semgrep scan -c p/default (sin red)
+codigo=143 (Terminated por timeout; sin resultados)
+=== semgrep scan -c auto (sin red)
+codigo=2  [ERROR]: Cannot create auto config when metrics are off.
+=== SEMGREP_RULES=p/default (sin red)
+codigo=143 (Terminated por timeout; sin resultados)
+
+Conclusion: sin red no se descarga ninguna regla ni se envia nada; el hueco de la guardia (-c / SEMGREP_RULES) es
+menor: el job no saldria en verde (fallo o timeout de 15 min) pero el mensaje no explicaria la causa.

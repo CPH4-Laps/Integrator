@@ -1,0 +1,32 @@
+# Evidencia issue #668 paso 12
+# Comando: QA PR 696 paso 12
+# Fecha: 2026-10-13 14:04:13 -05:00
+# Rama: HEAD  Commit: f8c1be9
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #696 (commit f8c1be9). Contenedor de .\scripts\semgrep.ps1 inspeccionado MIENTRAS corria (docker inspect + docker exec).
+En el worktree existian .env, .env.local, backups/fake-qa.sql y .cursor/fake-qa.txt (todos falsos, creados para la prueba).
+
+> docker inspect <contenedor> (analisis completo)
+NetworkMode=none CapDrop=[ALL] SecurityOpt=[no-new-privileges]
+Image=semgrep/semgrep:1.179.0@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b
+bind C:\Code\Davi\Integrator-qa-696 -> /repo rw=false
+bind <TEMP>\tmp5E98.tmp -> /repo/.env rw=false          (archivo vacio)
+bind <TEMP>\tmp5E98.tmp -> /repo/.env.local rw=false    (archivo vacio)
+tmpfs  -> /repo/backups rw=true                          (tapado, vacio)
+tmpfs  -> /repo/.cursor rw=true                          (tapado, vacio)
+bind ...\.semgrep-tmp\nodos -> /nodos-host rw=false
+bind ...\.semgrep-tmp\salida -> /salida rw=true
+Env: SEMGREP_SEND_METRICS=off  SEMGREP_ENABLE_VERSION_CHECK=0
+
+> docker exec <contenedor> sh /repo/.semgrep-tmp/check-qa.sh (durante .\scripts\semgrep.ps1 -Probar, mismos montajes)
+interfaces: lo
+.env bytes: 0
+.env.local bytes: 0
+backups/: []
+.cursor/: []
+repo: solo lectura
+TCP 1.1.1.1:443: [Errno 101] Network unreachable
+DNS semgrep.dev: [Errno -3] Try again
+
+Conclusion: el contenedor solo tiene lo, no alcanza Internet ni resuelve DNS; .env* llega vacio y backups/ y .cursor/ vacios.

@@ -1,0 +1,28 @@
+# Evidencia issue #668 paso 11
+# Comando: QA PR 696 paso 11
+# Fecha: 2026-10-13 14:03:43 -05:00
+# Rama: HEAD  Commit: f8c1be9
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #696 (commit f8c1be9), worktree propio con .env, .env.local, backups/ y .cursor/ FALSOS creados a proposito para la prueba.
+> powershell -File .\scripts\semgrep.ps1
+
+Extraidos 73 nodos Code y 0 consultas SQL con expresion a .semgrep-tmp\nodos
+Reglas locales en /reglas.yml: 112 (13 propias)
+Reglas locales en /secretos.yml: 41 (3 propias)
+Semgrep sin red (--network none) termino con codigo 0 en 61 s
+Semgrep: 0 ERROR (bloquea), 4 WARNING (avisa), 0 INFO; 11 descartados con motivo en .semgrep/excepciones.json.
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/06-asistente-local-ollama.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 6 del c├│digo
+        Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/06-asistente-local-ollama.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 7 del c├│digo
+        Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/07-asistente-gemini.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 6 del c├│digo
+        Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/07-asistente-gemini.json ÔÇ║ nodo ┬½Preparar prompt┬╗ ÔÇ║ l├¡nea 7 del c├│digo
+        Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us...
+Aviso: 4 archivos con partes sin analizar (ver errors en semgrep.json).
+EXIT=0
