@@ -1,0 +1,16 @@
+## Antes (origin/develop 6afe75e)
+| Magic | Clasificar | Clasificar escaneo | Clasificar imagen |
+| --- | --- | --- | --- |
+| II* (TIFF) | imagen | imagen | tiff |
+| MM* (TIFF) | imagen | imagen | tiff |
+| II+ (BigTIFF) | otro | otro | tiff |
+| MM+ (BigTIFF) | otro | otro | tiff |
+
+## Ahora (rama fix/687)
+| Magic | Clasificar | Clasificar escaneo | Clasificar imagen |
+| --- | --- | --- | --- |
+| II* (TIFF) | imagen | imagen | tiff |
+| MM* (TIFF) | imagen | imagen | tiff |
+| II+ (BigTIFF) | imagen | imagen | tiff |
+| MM+ (BigTIFF) | imagen | imagen | tiff |
+

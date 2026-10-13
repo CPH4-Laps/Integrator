@@ -84,16 +84,17 @@ async function nuevoCorreo(clave) {
     VALUES ('gmail', '${CUENTA}', 'prueba-661-${secuencia}-${clave}', 'proveedor@example.test', 'Prueba TIFF ${clave}',
             'Correo fake de la prueba de #661 (example.test).', true, now()) RETURNING id;`));
 }
-// Adjunto registrado como 08 y llevado a clean/pending_ocr (como lo deja la fase de Tika) o a clean/pending_vision.
+// Adjunto registrado como 08 y llevado a clean (como lo deja el antivirus, para la fase de Tika), a clean/pending_ocr
+// (como lo deja la fase de Tika) o a clean/pending_vision.
 async function registrar(clave, nombre, { correo = null, parte = 0, estado = 'ocr' } = {}) {
   const x = A[nombre];
   const emailId = correo ?? await nuevoCorreo(clave);
   await valor(`SELECT mail.register_attachments(${lit({ email_id: emailId, attachments: [{ part_index: parte, filename: nombre,
     declared_mime: x.mime || 'application/octet-stream', size_bytes: x.datos.length, sha256: x.sha256, storage_path: `prueba-661/${nombre}` }] })});`, 'mail_app');
   E[clave] = Number(await valor(`SELECT id FROM mail.attachments WHERE email_id = ${emailId} AND part_index = ${parte};`));
-  const [reason, intentos] = estado === 'vision' ? ['pending_vision', 0] : ['pending_ocr', 2];
+  const [reason, intentos] = estado === 'vision' ? ["'pending_vision'", 0] : estado === 'tika' ? ['NULL', 1] : ["'pending_ocr'", 2];
   await valor(`UPDATE mail.attachments SET status = 'scanning' WHERE id = ${E[clave]};
-    UPDATE mail.attachments SET status = 'clean', status_reason = '${reason}', attempts = ${intentos} WHERE id = ${E[clave]};`);
+    UPDATE mail.attachments SET status = 'clean', status_reason = ${reason}, attempts = ${intentos} WHERE id = ${E[clave]};`);
   return E[clave];
 }
 const adjunto = async (clave) => (await filas(`SELECT id, email_id, filename, status, status_reason, extraction_method, extracted_text, attempts, last_error
@@ -158,6 +159,19 @@ const pasos = {
     fs.mkdirSync(dir);
     for (const [n, x] of Object.entries(A)) fs.writeFileSync(path.join(dir, n), x.datos);
     ok(true, `${Object.keys(A).length} adjuntos fake de archivos-tiff.js: ${Object.entries(A).map(([n, x]) => `${n} (${x.datos.length} B, magic ${x.datos.subarray(0, 4).toString('hex')})`).join(', ')}`);
+    // Estático (#687): las funciones tipo() de las tres fases de 10 reconocen el TIFF y el BigTIFF, en los dos órdenes de bytes.
+    const w10 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '10-extraer-contenido.json'), 'utf8'));
+    const tipoDe = (nodo) => {
+      const c = w10.nodes.find((n) => n.name === nodo).parameters.jsCode;
+      const ini = c.indexOf('function tipo(');
+      return new Function(`${c.slice(ini, c.indexOf('\n}\n', ini) + 2)}\nreturn tipo;`)();
+    };
+    const cabeceras = { 'II*': [0x49, 0x49, 0x2a, 0], 'MM*': [0x4d, 0x4d, 0, 0x2a], 'II+': [0x49, 0x49, 0x2b, 0], 'MM+': [0x4d, 0x4d, 0, 0x2b] };
+    for (const [nodo, esperado] of [['Clasificar', 'imagen'], ['Clasificar escaneo', 'imagen'], ['Clasificar imagen', 'tiff']]) {
+      const tipo = tipoDe(nodo);
+      const tipos = Object.entries(cabeceras).map(([k, bytes]) => [k, tipo(Buffer.concat([Buffer.from(bytes), Buffer.alloc(64)]), {})]);
+      ok(tipos.every(([, t]) => t === esperado), `«${nodo}»: TIFF y BigTIFF (II*, MM*, II+, MM+) -> ${esperado}`, JSON.stringify(tipos));
+    }
   },
 
   async levantar() {
@@ -245,8 +259,21 @@ const pasos = {
     await espia();
   },
 
+  async tika() {
+    log('\n## Tika (modo tika, #687): el BigTIFF (II+ y MM+) sigue el camino del TIFF: clean/pending_ocr, nunca skipped/unsupported');
+    for (const [k, n] of [['tika_tiff', 'plano.tif'], ['tika_big_ii', 'grande.tif'], ['tika_big_mm', 'grande-mm.tif']]) await registrar(k, n, { estado: 'tika' });
+    const r = await llamar10({ modo: 'tika', lote: 10, pausa_ms: 0 });
+    ok(!r.error, `10 (modo tika) termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
+    const gm = await espia();
+    ok(gm.length === 0, 'la fase de Tika no llama a GraphicsMagick', JSON.stringify(gm.map((x) => x.magic)));
+    for (const k of ['tika_tiff', 'tika_big_ii', 'tika_big_mm']) {
+      const f = await adjunto(k);
+      ok(f.status === 'clean' && f.status_reason === 'pending_ocr', `${f.filename} (magic ${A[f.filename].datos.subarray(0, 4).toString('hex')}) -> clean/pending_ocr, como un TIFF`, corto(f));
+    }
+  },
+
   async ocr() {
-    log('\n## OCR (modo ocr): los TIFF van a Tesseract en Tika; a gm solo llegan JPEG y PNG');
+    log('\n## OCR (modo ocr): los TIFF y BigTIFF van a Tesseract en Tika; a gm solo llegan JPEG y PNG');
     await falso('/__config', configFalso());
     for (const [k, n] of [['plano', 'plano.tif'], ['recibo', 'recibo.tif'], ['disfrazada', 'factura-disfrazada.png'], ['multi', 'multipagina.tif'],
       ['malformado', 'malformado.tif'], ['control', 'control.png']]) await registrar(k, n);
@@ -286,6 +313,11 @@ const pasos = {
       `malformado.tif -> lo intenta Tesseract en Tika (fuera de n8n) y queda ${malo.status}/${malo.status_reason || '-'} sin texto`, corto(malo));
     const control = await adjunto('control');
     ok(control.status === 'clean' && control.status_reason === 'pending_vision', 'control.png -> glm-ocr (sin texto) -> pending_vision', corto(control));
+    for (const k of ['tika_tiff', 'tika_big_ii', 'tika_big_mm']) {
+      const f = await adjunto(k);
+      ok(f.status === 'clean' && f.status_reason === 'pending_vision' && f.extraction_method !== 'glm_ocr' && !(f.extracted_text || '').trim(),
+        `${f.filename} (desde la fase de Tika) -> Tesseract en Tika no lee nada -> clean/pending_vision, sin glm-ocr`, corto(f));
+    }
     ok(await valor('SELECT count(*) FROM mail.emails;') === correos && await valor("SELECT count(*) FROM mail.attachments WHERE status = 'extracting';") === '0',
       'ningun correo se pierde y ningun adjunto queda en extracting');
   },
@@ -316,8 +348,9 @@ const pasos = {
     ok(chats.length === 2 && chats.every((x) => x.model === 'qwen3.5:4b' && x.formato === 'jpeg'), 'qwen3.5:4b solo recibe los 2 PNG de control, convertidos a JPEG',
       chats.map((x) => `${x.clave} ${x.formato}`).join(', '));
 
-    // plano.tif y malformado.tif llegan desde el OCR (Tesseract no leyó nada); los demás, directamente a la cola.
-    for (const k of ['plano', 'malformado', 'foto_disfrazada', 'multi_v', 'malformado_v', 'bigtiff', 'mixto_tif']) {
+    // plano.tif y malformado.tif llegan desde el OCR (Tesseract no leyó nada) y los tika_* desde la fase de Tika y el OCR
+    // (#687); los demás, directamente a la cola.
+    for (const k of ['plano', 'malformado', 'tika_tiff', 'tika_big_ii', 'tika_big_mm', 'foto_disfrazada', 'multi_v', 'malformado_v', 'bigtiff', 'mixto_tif']) {
       const f = await adjunto(k);
       const alertas = await filas(`SELECT rule, message FROM mail.notifications WHERE email_id = ${f.email_id} AND rule = 'adjunto_formato_bloqueado'`);
       ok(f.status === 'skipped' && f.status_reason === 'formato_bloqueado' && /#661/.test(f.last_error || '') && f.extraction_method !== 'vlm'
@@ -332,11 +365,11 @@ const pasos = {
       && await valor("SELECT count(*) FROM mail.attachments WHERE status = 'extracting';") === '0',
     'ningun correo se pierde, no hay acciones sobre el buzon y ningun adjunto queda en extracting');
     const total = await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'adjunto_formato_bloqueado';");
-    ok(total === '7', '7 alertas adjunto_formato_bloqueado, una por TIFF bloqueado (los PNG no alertan)', total);
+    ok(total === '10', '10 alertas adjunto_formato_bloqueado, una por TIFF o BigTIFF bloqueado (los PNG no alertan)', total);
     const otra = await llamar10({ modo: 'vision', lote: 20, pausa_ms: 0 });
     const gmOtra = await espia();
     const totalOtra = await valor("SELECT count(*) FROM mail.notifications WHERE rule = 'adjunto_formato_bloqueado';");
-    ok(!otra.error && gmOtra.length === 0 && totalOtra === '7', 'otra ejecucion de vision no vuelve a tomar los TIFF ni repite las alertas',
+    ok(!otra.error && gmOtra.length === 0 && totalOtra === '10', 'otra ejecucion de vision no vuelve a tomar los TIFF ni repite las alertas',
       `${otra.error || ''} gm: ${gmOtra.length}, alertas: ${totalOtra}`);
     const resumen = await filas("SELECT status, coalesce(status_reason, '') AS motivo, coalesce(extraction_method, '') AS metodo, count(*)::int AS n FROM mail.attachments GROUP BY 1, 2, 3 ORDER BY 1, 2, 3");
     log(`      estado final: ${resumen.map((x) => `${x.status}/${x.motivo || '-'}/${x.metodo || '-'}=${x.n}`).join(', ')}`);
