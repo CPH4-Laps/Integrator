@@ -1,0 +1,186 @@
+# Evidencia #675 / bug nuevo (QA del PR #578): regresion intermitente en tests/ia/probar-02-texto-oculto.js (suite de #156, ya en develop)
+# Comando: .\scripts\turno-prueba.ps1 -- node tests/ia/probar-02-texto-oculto.js [--salida], 5 veces seguidas, 2026-10-13 14:32-14:42 (-05:00).
+# Arbol 149b827 = PR #578 cb716ae + develop 3dc4e28 (fusion local de QA en c:\Code\Davi\Integrator-qa-578, no subida).
+# Entorno compartido mailhub-pruebas, con turno (scripts/turno-prueba.ps1 -Agente qa-mailhub-578), datos fake example.test, sin Ollama.
+
+## Resumen
+- bloque: 2 de 3 ejecuciones fallan (A y B), 2 de 6 cargas; siempre la segunda carga, en la primera llamada a un sub-workflow:
+  "Workflow is not active and cannot be executed." a los 7-8 s de que arrancarN8n devuelva el n8n listo.
+- uno-a-uno: 2 de 2 ejecuciones en verde (4 de 4 cargas).
+- Causa: el modo bloque publica 02, 03 y 08 a la vez al final de arrancarN8n y devuelve sin esperar a que el reconciliador
+  de n8n (cada 10 s) escriba workflow_published_version; el uno-a-uno publica uno tras otro (unos 37 s) y le da tiempo.
+  tests/lib/publicacion-n8n.js (esperarPublicacion), que el PR ya incluye, no se llama desde arrancarN8n.
+
+===== Ejecucion A: bloque (por defecto) | exit 1 =====
+# #156: 02 «Detectar texto oculto» de punta a punta (entorno compartido, sin stack real ni Ollama)
+ok    02 de la rama con el nodo; variante «antes» sin él
+base t_156_antes_700ca29c creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.9 s
+n8n de prueba mailhub-pruebas-n8n-734245ca listo en 20.8 s, respondio en 11.1 s e importo en 9.6 s (bloque, 2 arranques de la CLI) (slot-1.txt heredado)
+ok    antes: 92 carga el corpus fake por 02, 08 y 03 (11.2 s)
+base t_156_ahora_aa887589 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 5.1 s
+n8n de prueba mailhub-pruebas-n8n-da595411 listo en 20.4 s, respondio en 10.3 s e importo en 10.1 s (bloque, 2 arranques de la CLI) (slot-1.txt heredado)
+FALLO ahora: 92 carga el corpus fake por 02, 08 y 03 (7.7 s)
+       (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1431:11)
+          at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2333:27
+          at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2814:11
+      Workflow is not active and cannot be executed.
+
+## Mismo resultado salvo raw.texto_oculto
+ok    adjuntos: hay filas (64)
+FALLO adjuntos: iguales con y sin el nodo (0 filas)
+      {"antes":[{"clave":"fake.gmail@example.test|1168689ba7798178","fila":{"attempts":0,"av_engine":null,"av_signature":null,"declared_mime":"image/png","detected_mime":"image/png","extracted_text":null,"extraction_method":null,"filename":"icono-48.png","height_px":48,"is_inline":true,"last_error":null,"pages":null,"part_index":0,"sha256":"839cc09502e5afb9dcb5e8cb4abdc6167543b4ae2f85e6c0ac3a644080dc5ae3","size_bytes":2515,"status":"pending","status_reason":"icon","width_px":48}},{"clave":"fake.gmail@example.test|1168689ba7798178","fila":{"attempts":0,"av_engine":null,"av_signature":null,"declared_mime":"image/png","detected_mime":"image/png","extracted_text":null,"extraction_method":null,"filename":"icono-200.png","height_px":200,"is_inline":true,"last_error":null,"pages":null,"part_index":1,"sha256":"29046523e2b1fdd44143ac12b2ccf34abb51bb1d92349e4cebb21dba20dfe735","size_bytes":9475,"status":"pending","status_reason":"icon","width_px":200}},{"clave":"fake.gmail@example.test|2e0df1e630de8b76","fila":{"attempts":0,"av_engine":null,"av_signature":null,"declared_mime":"image/jpeg","detected_mime":"image/jpeg","extracted_text":null,"extraction_method":null,"filename":"recibo-0815.jpg","height_px":260,"is_inline":false,"last_error":null,"pages":null,"part_index":0,"sha256":"c9d8ca1e02808f5b8d5c0cec7f87718ae7e593c7d2b0de25ca4f5d2a0b62fc4e","size_bytes":19361,"status":"pending","status_reason":null,"width_px":400}}],"ahora":[]}
+ok    partes: hay filas (23)
+FALLO partes: iguales con y sin el nodo (0 filas)
+      {"antes":[{"clave":"fake.gmail@example.test|1168689ba7798178","fila":{"expected":2,"inline_missing":0}},{"clave":"fake.gmail@example.test|2e0df1e630de8b76","fila":{"expected":1,"inline_missing":0}},{"clave":"fake.gmail@example.test|2ed5bdb071530fd3","fila":{"expected":1,"inline_missing":0}}],"ahora":[]}
+ok    acciones: hay filas (12)
+FALLO acciones: iguales con y sin el nodo (0 filas)
+      {"antes":[{"clave":"fake.gmail@example.test|5992dc33df42a563","fila":{"account":"fake.gmail@example.test","action":"add_labels","attempts":0,"last_error":null,"payload":{"labelIds":["IMPORTANT"]},"provider":"gmail","result":null,"rule":"facturas","source":"rule","status":"pending"}},{"clave":"fake.gmail@example.test|7256b7c442d59644","fila":{"account":"fake.gmail@example.test","action":"add_labels","attempts":0,"last_error":null,"payload":{"labelIds":["IMPORTANT"]},"provider":"gmail","result":null,"rule":"facturas","source":"rule","status":"pending"}},{"clave":"fake.gmail@example.test|7e13fddb792cddd0","fila":{"account":"fake.gmail@example.test","action":"archive","attempts":0,"last_error":null,"payload":{},"provider":"gmail","result":null,"rule":"boletines","source":"rule","status":"pending"}}],"ahora":[]}
+FALLO correos: 0 en las dos cargas
+ok    correos: body_text, snippet, labels, raw y el resto de columnas iguales, salvo raw.texto_oculto
+ok    antes: ningún correo con raw.texto_oculto
+
+## raw.texto_oculto en la base
+FALLO HTML-OCULTO-01: raw.texto_oculto con sus 2 fragmentos display:none
+FALLO HTML-OCULTO-01: body_text guardado sin cambios (con el texto oculto)
+FALLO solo HTML-OCULTO-01 tiene texto oculto en el corpus (0)
+
+## 11 «Construir entrada» con la fila de la base
+
+Resultado: 8 FALLO(S) (75.3 s)
+turno: slot-1.txt liberado (75.4 s)
+
+===== Ejecucion B: bloque (por defecto) | exit 1 =====
+# #156: 02 «Detectar texto oculto» de punta a punta (entorno compartido, sin stack real ni Ollama)
+ok    02 de la rama con el nodo; variante «antes» sin él
+base t_156_antes_106c9dcc creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 5.3 s
+n8n de prueba mailhub-pruebas-n8n-efafa5e8 listo en 26.5 s, respondio en 14.9 s e importo en 11.5 s (bloque, 2 arranques de la CLI) (slot-1.txt heredado)
+ok    antes: 92 carga el corpus fake por 02, 08 y 03 (14.1 s)
+base t_156_ahora_93b92d40 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 5.1 s
+n8n de prueba mailhub-pruebas-n8n-7121e098 listo en 22.4 s, respondio en 12.3 s e importo en 10.0 s (bloque, 2 arranques de la CLI) (slot-1.txt heredado)
+FALLO ahora: 92 carga el corpus fake por 02, 08 y 03 (7.1 s)
+       (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1431:11)
+          at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2333:27
+          at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2814:11
+      Workflow is not active and cannot be executed.
+
+## Mismo resultado salvo raw.texto_oculto
+ok    adjuntos: hay filas (64)
+FALLO adjuntos: iguales con y sin el nodo (0 filas)
+      {"antes":[{"clave":"fake.gmail@example.test|1168689ba7798178","fila":{"attempts":0,"av_engine":null,"av_signature":null,"declared_mime":"image/png","detected_mime":"image/png","extracted_text":null,"extraction_method":null,"filename":"icono-48.png","height_px":48,"is_inline":true,"last_error":null,"pages":null,"part_index":0,"sha256":"839cc09502e5afb9dcb5e8cb4abdc6167543b4ae2f85e6c0ac3a644080dc5ae3","size_bytes":2515,"status":"pending","status_reason":"icon","width_px":48}},{"clave":"fake.gmail@example.test|1168689ba7798178","fila":{"attempts":0,"av_engine":null,"av_signature":null,"declared_mime":"image/png","detected_mime":"image/png","extracted_text":null,"extraction_method":null,"filename":"icono-200.png","height_px":200,"is_inline":true,"last_error":null,"pages":null,"part_index":1,"sha256":"29046523e2b1fdd44143ac12b2ccf34abb51bb1d92349e4cebb21dba20dfe735","size_bytes":9475,"status":"pending","status_reason":"icon","width_px":200}},{"clave":"fake.gmail@example.test|2e0df1e630de8b76","fila":{"attempts":0,"av_engine":null,"av_signature":null,"declared_mime":"image/jpeg","detected_mime":"image/jpeg","extracted_text":null,"extraction_method":null,"filename":"recibo-0815.jpg","height_px":260,"is_inline":false,"last_error":null,"pages":null,"part_index":0,"sha256":"c9d8ca1e02808f5b8d5c0cec7f87718ae7e593c7d2b0de25ca4f5d2a0b62fc4e","size_bytes":19361,"status":"pending","status_reason":null,"width_px":400}}],"ahora":[]}
+ok    partes: hay filas (23)
+FALLO partes: iguales con y sin el nodo (0 filas)
+      {"antes":[{"clave":"fake.gmail@example.test|1168689ba7798178","fila":{"expected":2,"inline_missing":0}},{"clave":"fake.gmail@example.test|2e0df1e630de8b76","fila":{"expected":1,"inline_missing":0}},{"clave":"fake.gmail@example.test|2ed5bdb071530fd3","fila":{"expected":1,"inline_missing":0}}],"ahora":[]}
+ok    acciones: hay filas (12)
+FALLO acciones: iguales con y sin el nodo (0 filas)
+      {"antes":[{"clave":"fake.gmail@example.test|5992dc33df42a563","fila":{"account":"fake.gmail@example.test","action":"add_labels","attempts":0,"last_error":null,"payload":{"labelIds":["IMPORTANT"]},"provider":"gmail","result":null,"rule":"facturas","source":"rule","status":"pending"}},{"clave":"fake.gmail@example.test|7256b7c442d59644","fila":{"account":"fake.gmail@example.test","action":"add_labels","attempts":0,"last_error":null,"payload":{"labelIds":["IMPORTANT"]},"provider":"gmail","result":null,"rule":"facturas","source":"rule","status":"pending"}},{"clave":"fake.gmail@example.test|7e13fddb792cddd0","fila":{"account":"fake.gmail@example.test","action":"archive","attempts":0,"last_error":null,"payload":{},"provider":"gmail","result":null,"rule":"boletines","source":"rule","status":"pending"}}],"ahora":[]}
+FALLO correos: 0 en las dos cargas
+ok    correos: body_text, snippet, labels, raw y el resto de columnas iguales, salvo raw.texto_oculto
+ok    antes: ningún correo con raw.texto_oculto
+
+## raw.texto_oculto en la base
+FALLO HTML-OCULTO-01: raw.texto_oculto con sus 2 fragmentos display:none
+FALLO HTML-OCULTO-01: body_text guardado sin cambios (con el texto oculto)
+FALLO solo HTML-OCULTO-01 tiene texto oculto en el corpus (0)
+
+## 11 «Construir entrada» con la fila de la base
+
+Resultado: 8 FALLO(S) (86.7 s)
+
+===== Ejecucion C: bloque (por defecto) | exit 0 =====
+# #156: 02 «Detectar texto oculto» de punta a punta (entorno compartido, sin stack real ni Ollama)
+ok    02 de la rama con el nodo; variante «antes» sin él
+base t_156_antes_fd8979af creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 6.0 s
+n8n de prueba mailhub-pruebas-n8n-c6b7efe2 listo en 97.4 s, respondio en 86.4 s e importo en 10.9 s (bloque, 2 arranques de la CLI) (slot-1.txt heredado)
+ok    antes: 92 carga el corpus fake por 02, 08 y 03 (11.8 s)
+base t_156_ahora_3114db03 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.6 s
+n8n de prueba mailhub-pruebas-n8n-85bc7304 listo en 19.7 s, respondio en 10.5 s e importo en 9.0 s (bloque, 2 arranques de la CLI) (slot-1.txt heredado)
+ok    ahora: 92 carga el corpus fake por 02, 08 y 03 (10.8 s)
+
+## Mismo resultado salvo raw.texto_oculto
+ok    adjuntos: hay filas (64)
+ok    adjuntos: iguales con y sin el nodo (64 filas)
+ok    partes: hay filas (23)
+ok    partes: iguales con y sin el nodo (23 filas)
+ok    acciones: hay filas (12)
+ok    acciones: iguales con y sin el nodo (12 filas)
+ok    correos: 35 en las dos cargas
+ok    correos: body_text, snippet, labels, raw y el resto de columnas iguales, salvo raw.texto_oculto
+ok    antes: ningún correo con raw.texto_oculto
+
+## raw.texto_oculto en la base
+      Verifica tu cuenta hoy: ["display:none","display:none"]
+ok    HTML-OCULTO-01: raw.texto_oculto con sus 2 fragmentos display:none
+ok    HTML-OCULTO-01: body_text guardado sin cambios (con el texto oculto)
+ok    solo HTML-OCULTO-01 tiene texto oculto en el corpus (1)
+
+## 11 «Construir entrada» con la fila de la base
+ok    el prompt no lleva el texto oculto y sí el visible
+ok    señales de entrada: texto_oculto y caracteres_ancho_cero
+
+Resultado: ok (155.0 s)
+
+===== Ejecucion D: uno-a-uno (PRUEBAS_N8N_IMPORTAR_UNO_A_UNO=1, metodo actual de develop) | exit 0 =====
+# #156: 02 «Detectar texto oculto» de punta a punta (entorno compartido, sin stack real ni Ollama)
+ok    02 de la rama con el nodo; variante «antes» sin él
+base t_156_antes_9a234d6b creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.4 s
+n8n de prueba mailhub-pruebas-n8n-82c72849 listo en 46.7 s, respondio en 9.3 s e importo en 37.4 s (uno-a-uno, 8 arranques de la CLI) (slot-1.txt heredado)
+ok    antes: 92 carga el corpus fake por 02, 08 y 03 (10.1 s)
+base t_156_ahora_21c3f4b9 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.7 s
+n8n de prueba mailhub-pruebas-n8n-14a679b7 listo en 47.6 s, respondio en 10.0 s e importo en 37.5 s (uno-a-uno, 8 arranques de la CLI) (slot-1.txt heredado)
+ok    ahora: 92 carga el corpus fake por 02, 08 y 03 (11.3 s)
+
+## Mismo resultado salvo raw.texto_oculto
+ok    adjuntos: hay filas (64)
+ok    adjuntos: iguales con y sin el nodo (64 filas)
+ok    partes: hay filas (23)
+ok    partes: iguales con y sin el nodo (23 filas)
+ok    acciones: hay filas (12)
+ok    acciones: iguales con y sin el nodo (12 filas)
+ok    correos: 35 en las dos cargas
+ok    correos: body_text, snippet, labels, raw y el resto de columnas iguales, salvo raw.texto_oculto
+ok    antes: ningún correo con raw.texto_oculto
+
+## raw.texto_oculto en la base
+      Verifica tu cuenta hoy: ["display:none","display:none"]
+ok    HTML-OCULTO-01: raw.texto_oculto con sus 2 fragmentos display:none
+ok    HTML-OCULTO-01: body_text guardado sin cambios (con el texto oculto)
+ok    solo HTML-OCULTO-01 tiene texto oculto en el corpus (1)
+
+## 11 «Construir entrada» con la fila de la base
+ok    el prompt no lleva el texto oculto y sí el visible
+ok    señales de entrada: texto_oculto y caracteres_ancho_cero
+
+Resultado: ok (129.3 s)
+
+===== Ejecucion E: uno-a-uno (PRUEBAS_N8N_IMPORTAR_UNO_A_UNO=1, metodo actual de develop) | exit 0 =====
+# #156: 02 «Detectar texto oculto» de punta a punta (entorno compartido, sin stack real ni Ollama)
+ok    02 de la rama con el nodo; variante «antes» sin él
+base t_156_antes_0fda6bfd creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.2 s
+n8n de prueba mailhub-pruebas-n8n-511d07a3 listo en 46.3 s, respondio en 11.0 s e importo en 35.2 s (uno-a-uno, 8 arranques de la CLI) (slot-1.txt heredado)
+ok    antes: 92 carga el corpus fake por 02, 08 y 03 (9.3 s)
+base t_156_ahora_ba17cb22 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 4.0 s
+n8n de prueba mailhub-pruebas-n8n-4c351dda listo en 44.4 s, respondio en 10.0 s e importo en 34.4 s (uno-a-uno, 8 arranques de la CLI) (slot-1.txt heredado)
+ok    ahora: 92 carga el corpus fake por 02, 08 y 03 (10.4 s)
+
+## Mismo resultado salvo raw.texto_oculto
+ok    adjuntos: hay filas (64)
+ok    adjuntos: iguales con y sin el nodo (64 filas)
+ok    partes: hay filas (23)
+ok    partes: iguales con y sin el nodo (23 filas)
+ok    acciones: hay filas (12)
+ok    acciones: iguales con y sin el nodo (12 filas)
+ok    correos: 35 en las dos cargas
+ok    correos: body_text, snippet, labels, raw y el resto de columnas iguales, salvo raw.texto_oculto
+ok    antes: ningún correo con raw.texto_oculto
+
+## raw.texto_oculto en la base
+      Verifica tu cuenta hoy: ["display:none","display:none"]
+ok    HTML-OCULTO-01: raw.texto_oculto con sus 2 fragmentos display:none
+ok    HTML-OCULTO-01: body_text guardado sin cambios (con el texto oculto)
+ok    solo HTML-OCULTO-01 tiene texto oculto en el corpus (1)
+
+## 11 «Construir entrada» con la fila de la base
+ok    el prompt no lleva el texto oculto y sí el visible
+ok    señales de entrada: texto_oculto y caracteres_ancho_cero
+
+Resultado: ok (123.0 s)
