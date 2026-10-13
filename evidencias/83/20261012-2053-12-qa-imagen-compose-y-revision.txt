@@ -1,0 +1,83 @@
+# QA 4 de PR #381 (HU #83): imagen, compose, revision estatica y salvaguardas
+Commit evaluado: 50311e20de2769365efec1f142274844446eacce (feat/83-postgres-pgvector). develop: 84d04ff
+Fecha: 2026-10-12 20:55 (hora local). Stack real no tocado. Solo datos fake.
+
+## 1. Construccion de la imagen sin cache (docker/postgres/Dockerfile)
+$ docker build --no-cache -q -t qa381-pgv:nocache docker/postgres
+sha256:7f875cc356fe25cd6e91bdf576d4c2a289f44586b5b2a926ba625ab9124c45aa
+
+construida en 26 s
+$ version de Postgres, Alpine, pgvector y restos de compilacion (imagen nueva)
+postgres (PostgreSQL) 17.11
+alpine 3.24.2
+vector_control: default_version = '0.8.7'
+/usr/local/lib/postgresql/vector.so
+sin build-base, git, gcc ni make
+
+$ imagen anterior (postgres:17-alpine)
+postgres (PostgreSQL) 17.11
+alpine 3.24.2
+vector_control: no
+sin vector.so
+sin build-base, git, gcc ni make
+
+$ tamano
+qa381-pgv:nocache 430MB
+postgres:17-alpine 423MB
+
+## 2. docker compose config con un .env fake (sin arrancar nada)
+docker-compose.yml           -> image=mailhub-postgres:17-pgvector0.8.7 build.context=docker/postgres args={"PGVECTOR_VERSION":"0.8.7"} volumenes=pg_data:/var/lib/postgresql/data, <repo>\sql\init.sql:/docker-entrypoint-initdb.d/10-init.sql
++ docker/postgres/vuelta-atras.yml -> image=postgres:17-alpine build=False volumenes=pg_data:/var/lib/postgresql/data, <repo>\sql\init.sql:/docker-entrypoint-initdb.d/10-init.sql
+
+## 3. Salvaguarda: pasar-a-pgvector.ps1 sin postgres en marcha (proyecto inexistente) no toca nada
+exit=1
+service "postgres" is not running
+powershell : postgres no esta en marcha. Arranca el stack (docker compose up -d) antes; con un volumen nuevo no hace 
+falta este 
+    + CategoryInfo          : NotSpecified: (postgres no est...ace falta este :String) [], RemoteException
++         throw 'postgres no esta en marcha. Arranca el stack (docker c ...
+    + FullyQualifiedErrorId : postgres no esta en marcha. Arranca el stack (docker compose up -d) antes; con un volume 
+   n nuevo no hace falta este script.
+carpeta de copias creada: False
+
+## 4. Revision del diff y reglas del proyecto
+$ git diff --stat origin/develop...HEAD
+ README.md                                          |   8 +-
+ docker-compose.yml                                 |   9 +-
+ docker/postgres/Dockerfile                         |  20 +
+ docker/postgres/vuelta-atras.yml                   |   7 +
+ docs/postgres-pgvector.md                          |  95 +++++
+ evidencias/83/20261012-1737-00-imagen-pgvector.txt |  13 +
+ ...-1752-05-probar-migraciones-imagen-pgvector.txt |  96 +++++
+ .../20261012-1754-01-probar-pasar-a-pgvector.txt   |  91 ++++
+ scripts/pasar-a-pgvector.ps1                       | 224 ++++++++++
+ tests/sql/imagen-postgres.js                       |  25 ++
+ tests/sql/probar-migraciones.js                    |   2 +-
+ tests/sql/probar-pasar-a-pgvector.js               | 459 +++++++++++++++++++++
+ 12 files changed, 1045 insertions(+), 4 deletions(-)
+
+$ archivos .cursor/ o .env en el diff (vacio = ninguno)
+
+$ atribuciones en commits (vacio = ninguna)
+
+$ correos no fake anadidos (vacio = ninguno)
+
+$ workflows tocados (vacio = ninguno)
+
+$ node scripts/validate-workflows.js (ultimas lineas)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 739 archivos del repo
+
+$ git merge-tree --write-tree origin/develop HEAD (un solo hash = sin conflictos)
+061f813ce31fac7122c6a27fd3b145f4951bde48
+
+## 5. Archivos de tests/ que mencionan postgres:17-alpine (los que arrancan Postgres con docker run sin la 003 se revisan en #406)
+$ git grep -l postgres:17-alpine -- tests
+tests/sql/imagen-postgres.js
+tests/sql/probar-alertas-05.js
+tests/sql/probar-backup.js
+tests/sql/probar-buscar-correos-06.js
+tests/sql/probar-extracciones.js
+tests/sql/probar-pasar-a-pgvector.js
+tests/sql/probar-salida-redirigida.js
+
