@@ -1,0 +1,198 @@
+# Evidencia issue #464 paso 35
+# Comando: PR #495 4a971e0 + develop b88cebd: probar-alertas-05, probar-backup y probar-aviso-retenidos en el entorno compartido
+# Fecha: 2026-10-13 02:04:58 -05:00
+# Rama: qa/evidencias-495-revalidacion  Commit: 7bae24b
+# Secretos y correos fuera de example.* enmascarados.
+
+# turno-prueba.ps1 -Agente qa-mailhub-495 -- node tests\sql\<suite>.js (sin opciones: modo compartido por ENTORNO-UNICO-ACTIVO.txt)
+# Arbol dc9cb41 = PR #495 4a971e0 + develop b88cebd. Entorno compartido mailhub-pruebas.
+
+## probar-alertas-05
+base t_alertas_05_ca98d38e (roles t_alertas_05_ca98d38e_app, t_alertas_05_ca98d38e_reader, t_alertas_05_ca98d38e_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-9880546d, con sql/init.sql
+ok    migraciones aplicadas con migrate.ps1: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 018-rol-ia-y-borradores-m365
+
+Consulta de alertas_recientes en el workflow 05:
+      SELECT n.id, n.rule, n.message, n.created_at, n.email_id, e.account
+        FROM mail.notifications n
+        LEFT JOIN mail.emails e ON e.id = n.email_id
+       ORDER BY n.created_at DESC
+       LIMIT 50
+ok    mail.check_av_signatures (la funcion que llama 09) crea la alerta antivirus_firmas_desactualizadas
+ok    la alerta tiene email_id NULL
+
+Resultado de alertas_recientes como mail_reader:
+      {"rule":"antivirus_firmas_desactualizadas","email_id":null,"account":null,"message":"Firmas del antivirus con más de 3 días (ClamAV fake 1.0): revisa freshclam"}
+      {"rule":"facturas","email_id":2,"account":"fake.outlook@example.test","message":"Factura de proveedor.example.test (Outlook)"}
+      {"rule":"facturas","email_id":1,"account":"fake.gmail@example.test","message":"Factura de proveedor.example.test"}
+
+## Criterio 1: alerta sin correo
+ok    antivirus_firmas_desactualizadas aparece en alertas_recientes
+ok    con email_id y account vacios (null)
+ok    con la consulta anterior (JOIN) no aparecia: reproduce el bug
+
+## Criterio 2: las alertas con correo salen igual que antes
+ok    las 2 alertas de reglas son identicas (mismas columnas, valores y orden) a las de la consulta anterior
+ok    y conservan su cuenta
+ok    mismas columnas que antes; total 3 alertas
+ok    sin restos de la prueba (base y cliente borrados)
+
+Resultado: ok
+
+## turno
+turno: slot-2.txt tras 0.0 s
+turno: slot-2.txt liberado (9.7 s)
+
+## probar-backup
+base t_backup_816d0499 (roles t_backup_816d0499_app, t_backup_816d0499_reader, t_backup_816d0499_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-1e92f9bd, con sql/init.sql
+ok    datos fake cargados; el asunto de bk-1 en la base es exactamente el texto de prueba (131 bytes UTF-8)
+      instantánea: 4069 bytes, sha256 8767c6116ca9df9fefb05422a50c32ad8708104ba740a37de83793369bf33f24
+
+## Base propia de crearBase (#433) y createdb del cliente
+ok    la base es de crearBase: dueño <base>_n8n, CONNECT solo para <base>_app y <base>_reader (ni PUBLIC ni mail_app ni mail_reader) y metadatos
+ok    createdb en el cliente (el que usa restore.ps1) crea t_backup_816d0499_restaurando ya cerrada, con los permisos y metadatos de la base
+ok    y dropdb la borra (t_backup_816d0499_restaurando)
+
+## Antes (#165): "pg_dump ... > archivo" en Windows PowerShell 5.1
+      primeros bytes: ff fe 2d 00 2d 00 0d 00; 61116 bytes
+ok    reproducido: el archivo sale en UTF-16 LE con BOM
+ok    reproducido: los acentos quedan corruptos (p. ej. "1    gmail    fake.gmail@example.test    bk-1    \N    \N    facturaci├│n@prov")
+ok    restore.ps1 rechaza esa copia UTF-16 y no toca la base
+ok    restore.ps1 rechaza un .sql con BOM
+
+## Ida y vuelta en .sql
+      > Copia de seguridad: %TEMP%\...\copia.sql (29785 bytes, sha256 107adc682dd9468f17f48100f98515934d83c4c3971125d9fb5f026aabe654e6)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (107adc682dd9468f...): bytes idénticos a los del contenedor
+      primeros bytes: 2d 2d 0a 2d 2d 20 50 6f; 29785 bytes
+ok    UTF-8 sin BOM (ni BOM UTF-8 ni UTF-16, ningún byte 00)
+ok    UTF-8 válido en todo el archivo
+ok    el archivo contiene los textos con sus bytes UTF-8 exactos (acentos, ñ, emojis, «comillas»)
+ok    sin mojibake
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok      la base restaurada conserva los permisos de crearBase (dueño <base>_n8n, CONNECT solo para <base>_app y <base>_reader) y sus metadatos
+ok      t_backup_816d0499_reader inicia sesión en la base restaurada y lee sus 3 correos
+ok    comparación byte a byte de todas las tablas de mail: idénticas (4069 bytes, sha256 8767c6116ca9df9f...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal t_backup_816d0499_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca «Ñandú» con search_emails
+ok    y sigue sin poder escribir
+
+## Ida y vuelta en .dump
+      > Copia de seguridad: %TEMP%\...\copia.dump (36608 bytes, sha256 aee4a1dca7dadf6913519640d0aac300feb3a95ea6eeab754f7825245758b0b9)
+ok    backup.ps1 crea la copia
+ok    el sha256 que informa backup.ps1 es el del archivo en Windows (aee4a1dca7dadf69...): bytes idénticos a los del contenedor
+ok    formato custom de pg_dump (cabecera PGDMP)
+ok    no sobrescribe una copia existente
+ok    cambios posteriores a la copia: se borra bk-2, se cambia un asunto y llega bk-9
+ok    restore.ps1 restaura
+ok      la base restaurada conserva los permisos de crearBase (dueño <base>_n8n, CONNECT solo para <base>_app y <base>_reader) y sus metadatos
+ok      t_backup_816d0499_reader inicia sesión en la base restaurada y lee sus 3 correos
+ok    comparación byte a byte de todas las tablas de mail: idénticas (4069 bytes, sha256 8767c6116ca9df9f...)
+ok    el asunto de bk-1 vuelve a tener exactamente los mismos bytes UTF-8
+ok    no quedan la base temporal t_backup_816d0499_restaurando ni archivos en /tmp del contenedor
+ok    permisos restaurados: mail_reader busca «Ñandú» con search_emails
+ok    y sigue sin poder escribir
+
+## Copia dañada
+ok    una copia truncada falla
+ok    la base actual queda intacta y se limpia la temporal
+ok    sin restos de la prueba (contenedor, volúmenes, bases o red)
+
+Resultado: ok
+
+## turno
+turno: slot-2.txt tras 0.0 s
+turno: slot-2.txt liberado (17.3 s)
+
+## probar-aviso-retenidos
+# Prueba del aviso de reenvíos retenidos (#335, #70): modo compartido
+
+## workflows/14-retencion-adjuntos.json y sql/migrations/010-aviso-reenvios-retenidos.sql
+ok    id mhRetencionAdj14 y nombre «14 Retención de adjuntos»
+ok    Schedule «Cada hora» conectado al aviso: {"field":"hours","hoursInterval":1}
+ok    llama a mail.alert_held_forwards(60, 24, 20) con la credencial fija mailhubPgApp0001: SELECT mail.alert_held_forwards(60, 24, 20) AS aviso; mailhubPgApp0001
+ok    la 010 no escribe en mail.actions y usa mail.attachments_safe por su nombre
+
+## Base de la prueba
+ok    base t_aviso_335_959e5c6b (roles t_aviso_335_959e5c6b_app, t_aviso_335_959e5c6b_reader, t_aviso_335_959e5c6b_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-02a9f387, con sql/init.sql, en 1.7 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones del repo aplicadas, la 010 incluida: Aplicada 001-adjuntos, Aplicada 002-extracciones, Aplicada 004-antivirus-reenvios, Aplicada 005-modo-estricto-reenvios, Aplicada 006-extraccion-tika, Aplicada 007-escanear-inline-filtradas, Aplicada 008-inline-outlook-sin-obtener, Aplicada 009-politica-m365, Aplicada 010-aviso-reenvios-retenidos, Aplicada 012-lector-batch-runs, Aplicada 013-grafo-entidades, Aplicada 015-consultas-entidad, Aplicada 016-ocr-glm, Aplicada 018-rol-ia-y-borradores-m365
+
+## Permisos
+ok    mail_reader no lee mail.held_forward_alerts ni ejecuta el aviso: SQL (mail_reader): psql:<stdin>:2: ERROR:  permission denied for table held_forward_alerts | SQL (mail_reader): psql:<stdin>:2: ERROR:  permission denied for function alert_held_forwards
+ok    mail_app ejecuta el aviso, no puede borrar avisos y PUBLIC no ejecuta la función: true false false
+
+## n8n: credenciales fijas de mail_app y mail_reader y workflow 14 del repo
+ok    n8n mailhub-pruebas-n8n-19c1afa0 listo en 27.2 s; 14 importado del repo (se publica al final, para que el Schedule no corra a mitad de la prueba)
+ok    n8n sin puertos publicados: {}
+ok    sin reenvíos en la base, 14 termina sin alertas: {"held":0,"emails":0,"listed":0,"notification_id":null}
+
+## Criterios 1, 2 y 5: retenido de más de 1 h frente a los que no cuentan
+      sembrados: retenido 2 h = correo 1; retenido hace 30 min = correo 2; ya enviado (done) = correo 3; correo apto (adjunto clean) = correo 4; correo apto (sin adjuntos) = correo 5; cuenta desactivada = correo 6; ya bloqueado (error, attempts 99) = correo 7
+ok    una alerta reenvios_retenidos del correo 1 (salida de 14: {"held":1,"emails":1,"listed":1,"notification_id":1}): [{"id":1,"email_id":1,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos@example.test · correo 1 · desde 2026-10-13 04:45 UTC · \"Factura fake mh335-a\""}]
+ok    la alerta lleva la cuenta y el correo, sin el cuerpo ni el nombre del adjunto: Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.
+      - fake.retenidos@example.test · correo 1 · desde 2026-10-13 04:45 UTC · "Factura fake mh335-a"
+ok    no avisa de: retenido hace 30 min, ya enviado (done), correo apto (adjunto clean), correo apto (sin adjuntos), cuenta desactivada, ya bloqueado (error, attempts 99)
+ok    alertas_recientes (consulta de workflows/05-servidor-mcp.json, como mail_reader) la muestra con la cuenta y el correo: {"id":1,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos@example.test · correo 1 · desde 2026-10-13 04:45 UTC · \"Factura fake mh335-a\"","created_at":"2026-10-13T06:45:47.358117+00:00","email_id":1,"account":"fake.retenidos@example.test"}
+ok    ningún forward cambia (id, estado, intentos, error, resultado, fechas) ni hay acciones nuevas: c1853b0cf2d652453ff90a47afeb41f3 7
+
+## Criterio 3: no repite el aviso antes de 24 h
+ok    otra ejecución enseguida: ninguna alerta nueva: {"held":0,"emails":0,"listed":0,"notification_id":null}
+ok    avisado hace 23 h: ninguna alerta nueva: {"held":0,"emails":0,"listed":0,"notification_id":null}
+ok    un retenido nuevo (correo 8) se avisa solo; el del correo 1 no se repite: [{"id":2,"email_id":8,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos2@example.test · correo 8 · desde 2026-10-13 05:16 UTC · \"Factura fake mh335-g\""}]
+ok    avisado hace 25 h y sigue retenido: se vuelve a avisar (correo 1): [{"id":3,"email_id":1,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos@example.test · correo 1 · desde 2026-10-13 04:45 UTC · \"Factura fake mh335-a\""}]
+ok    ningún forward cambia: 65268b58a52f4468835cfa9e105d9a6e 8
+
+## Criterio 4: 30 retenidos a la vez (antivirus caído) dan una sola alerta
+ok    una sola alerta, sin correo concreto (email_id NULL), salida de 14: {"held":30,"emails":30,"listed":20,"notification_id":4}: [4]
+ok    dice cuántos son, lista 20 correos con su cuenta y termina con «... y 10 más.»: 30 reenvíos retenidos más de 1 h: sus correos tienen adjuntos sin veredicto limpio del antivirus y no se han reenviado. Revisa el antivirus (09) y sus adjuntos.
+      - fake.retenidos2@example.test · correo 38 · desde 2026-10-13 05:06 UTC · "Factura fake mh335-lote-30"
+      - fake.retenidos@example.test · correo 37 · desde 2026-10-13 05:07 UTC · "Factura fake mh335-lote-29"
+      ...
+      - fake.retenidos@example.test · correo 19 · desde 2026-10-13 05:25 UTC · "Factura fake mh335-lote-11"
+      ... y 10 más.
+ok    los 30 quedan anotados en mail.held_forward_alerts (también los 10 que no se listan): 30
+ok    otra ejecución: ninguna alerta nueva: {"held":0,"emails":0,"listed":0,"notification_id":null}
+ok    alertas_recientes del repo (con LEFT JOIN, #199) muestra la alerta resumen con account null: {"id":4,"rule":"reenvios_retenidos","message":"30 reenvíos retenidos más de 1 h: sus correos tienen adjuntos sin veredicto limpio del antivirus y no se han reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos2@example.test · correo 38 · desde 2026-10-13 05:06 UTC · \"Factura fake mh335-lote-30\"\n- fake.retenidos@example.test · correo 37 · desde 2026-10-13 05:07 UTC · \"Factura fake mh335-lote-29\"\n- fake.retenidos2@example.test · correo 36 · desde 2026-10-13 05:08 UTC · \"Factura fake mh335-lote-28\"\n- fake.retenidos@example.test · correo 35 · desde 2026-10-13 05:09 UTC · \"Factura fake mh335-lote-27\"\n- fake.retenidos2@example.test · correo 34 · desde 2026-10-13 05:10 UTC · \"Factura fake mh335-lote-26\"\n- fake.retenidos@example.test · correo 33 · desde 2026-10-13 05:11 UTC · \"Factura fake mh335-lote-25\"\n- fake.retenidos2@example.test · correo 32 · desde 2026-10-13 05:12 UTC · \"Factura fake mh335-lote-24\"\n- fake.retenidos@example.test · correo 31 · desde 2026-10-13 05:13 UTC · \"Factura fake mh335-lote-23\"\n- fake.retenidos2@example.test · correo 30 · desde 2026-10-13 05:14 UTC · \"Factura fake mh335-lote-22\"\n- fake.retenidos@example.test · correo 29 · desde 2026-10-13 05:15 UTC · \"Factura fake mh335-lote-21\"\n- fake.retenidos2@example.test · correo 28 · desde 2026-10-13 05:16 UTC · \"Factura fake mh335-lote-20\"\n- fake.retenidos@example.test · correo 27 · desde 2026-10-13 05:17 UTC · \"Factura fake mh335-lote-19\"\n- fake.retenidos2@example.test · correo 26 · desde 2026-10-13 05:18 UTC · \"Factura fake mh335-lote-18\"\n- fake.retenidos@example.test · correo 25 · desde 2026-10-13 05:19 UTC · \"Factura fake mh335-lote-17\"\n- fake.retenidos2@example.test · correo 24 · desde 2026-10-13 05:20 UTC · \"Factura fake mh335-lote-16\"\n- fake.retenidos@example.test · correo 23 · desde 2026-10-13 05:21 UTC · \"Factura fake mh335-lote-15\"\n- fake.retenidos2@example.test · correo 22 · desde 2026-10-13 05:22 UTC · \"Factura fake mh335-lote-14\"\n- fake.retenidos@example.test · correo 21 · desde 2026-10-13 05:23 UTC · \"Factura fake mh335-lote-13\"\n- fake.retenidos2@example.test · correo 20 · desde 2026-10-13 05:24 UTC · \"Factura fake mh335-lote-12\"\n- fake.retenidos@example.test · correo 19 · desde 2026-10-13 05:25 UTC · \"Factura fake mh335-lote-11\"\n... y 10 más.","created_at":"2026-10-13T06:46:21.53796+00:00","email_id":null,"account":null}
+ok    ningún forward cambia: dfddaa7743aa1ca094d092df40bab47e 38
+ok    en toda la prueba 14 solo crea alertas reenvios_retenidos: 0
+
+## 90 Prueba sin cuentas
+ok    90 sin errores: 4 correos de ejemplo guardados
+ok    14 no avisa de las acciones de las cuentas demo de 90 (desactivadas), aunque tengan 3 h: {"held":0,"emails":0,"listed":0,"notification_id":null}
+
+## Publicación de 14 (como en bootstrap.ps1)
+ok    14 se publica con la CLI y queda activo: Acquiring database migration lock...
+      mhRetencionAdj14|14 Retención de adjuntos
+      mhReglasCorreo03|03 Reglas
+      mhNormalizarGua2|02 Normalizar y guardar
+ok    bootstrap.ps1 lo incluye en $autoPublishIds
+
+## Limpieza
+ok    n8n mailhub-pruebas-n8n-19c1afa0 borrado con docker rm -f -v
+ok    sin restos de la base de la prueba ni de su contenedor
+
+Resultado: ok (134.3 s)
+
+## turno
+turno: slot-2.txt tras 0.0 s
+turno: slot-2.txt liberado (134.5 s)
+
+## limpieza propia, compartidos y stack real
+# 495r: limpieza propia de cada suite, compartidos y stack real (huellas antes/despues de estado.js)
+
+ok    probar-alertas-05: Resultado: ok
+      recursos propios: t_alertas_05_ca98d38e, mailhub-pruebas-cliente-9880546d; quedan al terminar: ninguno
+      compartidos o stack real reiniciados durante la suite: ninguno
+ok    probar-aviso-retenidos: Resultado: ok (134.3 s)
+      recursos propios: t_aviso_335_959e5c6b, mailhub-pruebas-n8n-19c1afa0, mailhub-pruebas-cliente-02a9f387; quedan al terminar: ninguno
+      compartidos o stack real reiniciados durante la suite: ninguno
+ok    probar-backup: Resultado: ok
+      recursos propios: t_backup_816d0499, mailhub-pruebas-cliente-1e92f9bd; quedan al terminar: ninguno
+      compartidos o stack real reiniciados durante la suite: ninguno
+
+Todo ok: 3 suites
+Nota: los restos con otros nombres en las huellas son de pruebas de otros agentes que se ejecutaban a la vez.
