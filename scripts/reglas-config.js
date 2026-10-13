@@ -1,7 +1,8 @@
 // Uso: node scripts/reglas-config.js [--comprobar]
 // Copia config/reglas-correo.json (bancos protegidos, redes sociales, apps y la etiqueta Mailhub-revisar de Gmail) en
 // el nodo «Preparar datos» de workflows/03-reglas.json, entre las marcas INICIO/FIN CONFIG. Antes valida el archivo:
-// solo dominios (nunca direcciones), sin repetir, los reales sin .test y los de solo_pruebas solo .test.
+// solo dominios en ASCII sin etiquetas xn-- (nunca direcciones), sin repetir, los reales sin .test y los de solo_pruebas
+// solo .test, y parecidos_legitimos sin ninguna marca dentro.
 // Con --comprobar no escribe: falla si el workflow no coincide con el archivo. También lo ejecuta validate-workflows.js.
 'use strict';
 
@@ -22,6 +23,7 @@ function validar(config) {
   const vistos = new Map();
   const dominio = (d, donde, dePrueba) => {
     if (typeof d !== 'string' || !DOMINIO.test(d)) errores.push(`${donde}: «${d}» no es un dominio en minúsculas (sin @ ni espacios)`);
+    else if (/(^|\.)xn--/.test(d)) errores.push(`${donde}: «${d}» tiene una etiqueta xn--: 03 nunca da confianza a un dominio IDN`);
     else if (dePrueba !== d.endsWith('.test')) errores.push(`${donde}: «${d}» ${dePrueba ? 'debe' : 'no puede'} acabar en .test`);
     if (vistos.has(d)) errores.push(`${donde}: «${d}» ya está en ${vistos.get(d)}`);
     vistos.set(d, donde);
@@ -54,6 +56,15 @@ function validar(config) {
   bancos(pruebas.bancos || [], 'solo_pruebas.bancos', true);
   dominios(pruebas.redes_sociales || [], 'solo_pruebas.redes_sociales', true);
   dominios(pruebas.apps_notificaciones || [], 'solo_pruebas.apps_notificaciones', true);
+  const todasLasMarcas = [...(config.bancos || []), ...(pruebas.bancos || [])].flatMap((b) => (b && b.marcas) || []);
+  const parecidos = config.parecidos_legitimos || [];
+  if (!Array.isArray(parecidos)) errores.push('parecidos_legitimos: debe ser una lista');
+  else {
+    for (const p of parecidos) {
+      if (typeof p !== 'string' || !/^[a-z0-9]{3,}$/.test(p)) errores.push(`parecidos_legitimos: «${p}» debe ser una palabra en minúsculas, sin espacios`);
+      else if (todasLasMarcas.some((m) => p.includes(m))) errores.push(`parecidos_legitimos: «${p}» contiene una marca de banco`);
+    }
+  }
   if (typeof config.gmail_etiqueta_revisar !== 'string' || !/^([A-Za-z0-9_]+)?$/.test(config.gmail_etiqueta_revisar)) {
     errores.push('gmail_etiqueta_revisar debe estar vacío o ser un ID de etiqueta de Gmail (Label_...)');
   }

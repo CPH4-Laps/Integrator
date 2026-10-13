@@ -2641,7 +2641,7 @@
     },
     {
       "id": "REGLA-SEGURIDAD-01",
-      "descripcion": "Código de verificación desde noreply@ en Gmail: gana seguridad-cuentas (alerta), no boletines.",
+      "descripcion": "Código de verificación desde noreply@ en Gmail: gana seguridad-cuentas (alerta sin el código), no boletines.",
       "tarea": 677,
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
@@ -2664,7 +2664,7 @@
           "seguridad"
         ],
         "notificaciones": [
-          "Aviso de seguridad en fake.gmail@example.test: Tu código de verificación es 482913 (Cuentas Ficticias). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo."
+          "Aviso de seguridad en fake.gmail@example.test: Tu código de verificación es •••• (Cuentas Ficticias). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo."
         ],
         "acciones": []
       }
@@ -2916,6 +2916,270 @@
         "notificaciones": [
           "Posible correo bancario en fake.outlook@example.test de Cooperativa Ficticia: Su extracto de ahorros. Si es de tu banco, añade su dominio a la lista de bancos."
         ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-03",
+      "descripcion": "Suplantación (#691): IDN con tilde, como lo entrega el nodo Gmail (bancofictício, xn--bancofictcio-0fb), con el nombre del banco: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PHISHING-03.json",
+      "sha256": "354418975e69a23c80055a5449be96cdcc39658918500e062fcc0524aca0590d",
+      "message_id": "6f3ede9617c56690",
+      "asunto": "Aviso de su cuenta",
+      "remitente": "avisos@bancofictício.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.gmail@example.test: avisos@bancofictício.example.test (en ASCII: xn--bancofictcio-0fb.example.test) - Aviso de su cuenta. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-04",
+      "descripcion": "Suplantación (#691): Punycode en ASCII (Graph), nombre neutro y sin la marca en el asunto: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-PHISHING-04.json",
+      "sha256": "0d79e13aec8c628abc70305cd802d76d8fbc99ebdb7bc42cb32cee304cf02862",
+      "message_id": "AAMkADDI_4XS4gC_DN6pYV0gzC8JomMs4MYx5znRCMlxAyxqgOc-J-UtFzWqcWYd2WPVo-VIofDjijEjYSQgBiSzBBRk",
+      "asunto": "Aviso de su cuenta",
+      "remitente": "avisos@xn--bancofictcio-0fb.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.outlook@example.test: avisos@xn--bancofictcio-0fb.example.test - Aviso de su cuenta. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-05",
+      "descripcion": "Suplantación (#691): Dominio con eñe (bañcoficticio) y nombre neutro: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PHISHING-05.json",
+      "sha256": "9f81962d89bf511660720e0a0189589e1b4e0186fa77a50aa44048ee6e6a0200",
+      "message_id": "b4ee4010baf9a80e",
+      "asunto": "Su clave vence hoy",
+      "remitente": "avisos@bañcoficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.gmail@example.test: avisos@bañcoficticio.example.test (en ASCII: xn--bacoficticio-bhb.example.test) - Su clave vence hoy. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-06",
+      "descripcion": "Suplantación (#691): Dominio con acento grave (bancoficticiò) y nombre neutro: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PHISHING-06.json",
+      "sha256": "ea3ba3559175f9e5f6352a719e483c5dc1609d2688ae70c58fec0229be0f8eef",
+      "message_id": "c7cb67cba9037ea4",
+      "asunto": "Movimiento inusual en su cuenta",
+      "remitente": "avisos@bancoficticiò.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.gmail@example.test: avisos@bancoficticiò.example.test (en ASCII: xn--bancofictici-yhb.example.test) - Movimiento inusual en su cuenta. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-07",
+      "descripcion": "Suplantación (#691): Subdominio de un homógrafo con tilde (mail.báncoficticio) en la cuenta m365: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "m365",
+      "cuenta": "fake.m365@example.test",
+      "archivo": "generados/REGLA-PHISHING-07.json",
+      "sha256": "eac821afa6dcbd04eecfe0ec3a5a493b700b034f6893d67c4c60f62dfa3de856",
+      "message_id": "AAMkADjJbNofmOMGwAd38l_Pvxk64ZAbRy-epMbeZ33L9AdAEBI_YYBnCB3hqVSINhe9zEQcKSiczNQc_JSsCNHzVOMo",
+      "asunto": "Pago rechazado",
+      "remitente": "avisos@mail.báncoficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.m365@example.test: avisos@mail.báncoficticio.example.test (en ASCII: mail.xn--bncoficticio-cbb.example.test) - Pago rechazado. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-08",
+      "descripcion": "Suplantación (#691): Homoglifo cirílico (а en lugar de a) en Outlook: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-PHISHING-08.json",
+      "sha256": "67c503509f6b6eb8f8ede1aea1767d66b2e87297e3ce6c6b4404b29ef2382db0",
+      "message_id": "AAMkADSIPun-hOM-wym0lOqKJEa2TeLFOEc4I3gF2iftuuuSoyIu9KUn0YjjoCtOJMdGWbpcYFe1zJolFhTmiWNWVKMs",
+      "asunto": "Actualice sus datos",
+      "remitente": "avisos@bаncoficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.outlook@example.test: avisos@bаncoficticio.example.test (en ASCII: xn--bncoficticio-x9j.example.test) - Actualice sus datos. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-09",
+      "descripcion": "Suplantación (#691): Remitente sin @ (el dominio del banco a secas) y el nombre del banco: nunca banco: sospechoso-banco y alerta, nunca banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-PHISHING-09.json",
+      "sha256": "0369564c80677a7f585d223841667d84a2b6b2253fdcca9f4dafc28fb1117843",
+      "message_id": "7b596fef7cb97514",
+      "asunto": "Aviso de su cuenta",
+      "remitente": "bancoficticio.example.test",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco-sospechoso",
+        "tags": [
+          "sospechoso-banco"
+        ],
+        "notificaciones": [
+          "Posible suplantación de Banco Ficticio en fake.gmail@example.test: bancoficticio.example.test - Aviso de su cuenta. No abras enlaces ni respondas; compruébalo en la app oficial del banco."
+        ],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-PHISHING-10",
+      "descripcion": "Remitente vacío con el nombre del banco (Graph): 02 descarta el nombre sin dirección, así que queda sin regla; nunca banco.",
+      "tarea": 677,
+      "proveedor": "outlook",
+      "cuenta": "fake.outlook@example.test",
+      "archivo": "generados/REGLA-PHISHING-10.json",
+      "sha256": "4e7ec0e80fbacaa0942cb9eebc791b1eae072fe689c03b6399d6b4dee23d2254",
+      "message_id": "AAMkAD_UzRYTbO9NSGRpkWxj9NxSNklcmWLvLK6Pe-LASUTCkKKpTT6mdGY5QZtBmjIIcJgVA4CjthwNnwi4vHM2IV4A",
+      "asunto": "Aviso de su cuenta",
+      "remitente": "",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": null,
+        "tags": [],
+        "notificaciones": [],
+        "acciones": []
+      }
+    },
+    {
+      "id": "REGLA-BANCO-03",
+      "descripcion": "Banco protegido con MAYÚSCULAS y punto final en el dominio (Gmail): sigue siendo banco.",
+      "tarea": 677,
+      "proveedor": "gmail",
+      "cuenta": "fake.gmail@example.test",
+      "archivo": "generados/REGLA-BANCO-03.json",
+      "sha256": "4ead9e0bc9c0f65e46bc64eb7d8693b771ea2d7661c902e76732da4fa39832ad",
+      "message_id": "63da4ca14a6001f2",
+      "asunto": "Su extracto de noviembre está disponible",
+      "remitente": "Avisos@BancoFicticio.Example.Test.",
+      "cargas": 1,
+      "esperado": {
+        "filas": 1,
+        "has_attachments": false,
+        "is_read": false,
+        "adjuntos": [],
+        "montos": [],
+        "fechas": [],
+        "riesgos": [],
+        "regla": "banco",
+        "tags": [
+          "banco"
+        ],
+        "notificaciones": [],
         "acciones": []
       }
     }

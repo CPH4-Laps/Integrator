@@ -65,7 +65,8 @@ function desdeFixture(esc) {
   const cabecera = (n) => String((gmail && it.headers && it.headers[n]) || '');
   return {
     fila: { email_id: esc.id, provider: it._provider, account: it._account, account_kind: it._account_kind,
-      from_addr: String(de.address || '').toLowerCase(), from_name: de.name || null, subject: it.subject,
+      // Como parseAddresses de 02: sin dirección no hay remitente, tampoco nombre.
+      from_addr: de.address ? String(de.address).toLowerCase() : null, from_name: (de.address && de.name) || null, subject: it.subject,
       labels: gmail ? it.labelIds : it.categories || [], has_attachments: esc.esperado.has_attachments, is_read: esc.esperado.is_read },
     senal: { list_unsubscribe: cabecera('list-unsubscribe') !== '',
       precedence: cabecera('precedence').replace(/^precedence:/i, '').trim().toLowerCase(),
@@ -99,9 +100,47 @@ const casos = [
   ['punycode con la marca en el asunto', { from_addr: 'avisos@xn--bnco-ficticio-xyz.example.test', subject: 'Banco Ficticio: su clave vence hoy' }, 'banco-sospechoso'],
   ['nombre visible del banco en un dominio ajeno', { from_addr: 'soporte@correo-gratis.example.test', from_name: 'Banco Ficticio' }, 'banco-sospechoso'],
   ['nombre visible con acentos y espacios', { from_addr: 'x@correo-gratis.example.test', from_name: 'DAVIVIÉNDA ' }, 'banco-sospechoso'],
-  ['marca corta solo si la contiene (movii)', { from_addr: 'pagos@movil-ficticio.example.test', from_name: 'Pagos' }, null],
+  // #691: la etiqueta banco solo con el dominio ASCII exacto; tildes, otros alfabetos, xn-- o un remitente mal formado, nunca.
+  ['legítimo: subdominio profundo', { from_addr: 'avisos@a.b.bancoficticio.example.test' }, 'banco'],
+  ['legítimo: MAYÚSCULAS', { from_addr: 'AVISOS@BANCOFICTICIO.EXAMPLE.TEST' }, 'banco'],
+  ['legítimo: punto final', { from_addr: 'avisos@bancoficticio.example.test.' }, 'banco'],
+  ['legítimo: mayúsculas, espacios y punto final', { from_addr: ' Avisos@Mail.BancoFicticio.Example.Test. ' }, 'banco'],
+  ['punycode ASCII sin la marca en el asunto ni en el nombre', { from_addr: 'avisos@xn--bancofictcio-0fb.example.test' }, 'banco-sospechoso'],
+  ['IDN decodificado con tilde (como el nodo Gmail) y el nombre del banco', { from_addr: 'avisos@bancofictício.example.test', from_name: 'Banco Ficticio' }, 'banco-sospechoso'],
+  ['IDN con tilde, sin nombre', { from_addr: 'avisos@bancofictício.example.test' }, 'banco-sospechoso'],
+  ['IDN con tilde en otra letra', { from_addr: 'avisos@bancofictic\u00edo.example.test' }, 'banco-sospechoso'],
+  ['IDN con eñe', { from_addr: 'avisos@bañcoficticio.example.test' }, 'banco-sospechoso'],
+  ['IDN con acento grave', { from_addr: 'avisos@bancofictici\u00f2.example.test' }, 'banco-sospechoso'],
+  ['IDN con tilde en MAYÚSCULAS', { from_addr: 'AVISOS@BANCOFICT\u00cdCIO.EXAMPLE.TEST' }, 'banco-sospechoso'],
+  ['subdominio de un homógrafo con tilde', { from_addr: 'avisos@mail.bancofictício.example.test' }, 'banco-sospechoso'],
+  ['subdominio con eñe bajo el dominio exacto del banco', { from_addr: 'avisos@ñ.bancoficticio.example.test' }, 'banco-sospechoso'],
+  ['etiqueta xn-- bajo el dominio exacto del banco', { from_addr: 'avisos@xn--mal-hoa.bancoficticio.example.test' }, 'banco-sospechoso'],
+  ['homoglifo cirílico (а)', { from_addr: 'avisos@b\u0430ncoficticio.example.test' }, 'banco-sospechoso'],
+  ['homoglifo griego (ο)', { from_addr: 'avisos@banc\u03bfficticio.example.test' }, 'banco-sospechoso'],
+  ['letras de ancho completo', { from_addr: 'avisos@\uff42\uff41\uff4e\uff43\uff4f\uff46\uff49\uff43\uff54\uff49\uff43\uff49\uff4f.example.test' }, 'banco-sospechoso'],
+  ['punto ideográfico en lugar de punto', { from_addr: 'avisos@bancoficticio\u3002example.test' }, 'banco-sospechoso'],
+  ['dígitos por letras (1 y 0), a más de 2 cambios', { from_addr: 'avisos@bancof1ct1c10.example.test' }, 'banco-sospechoso'],
+  ['remitente sin @ (el dominio del banco a secas)', { from_addr: 'bancoficticio.example.test' }, 'banco-sospechoso'],
+  ['remitente sin @ con el nombre del banco', { from_addr: 'avisos', from_name: 'Banco Ficticio' }, 'banco-sospechoso'],
+  ['remitente vacío con el nombre del banco', { from_addr: '', from_name: 'Banco Ficticio' }, 'banco-sospechoso'],
+  ['remitente nulo sin nombre', { from_addr: null }, null],
+  ['dos @ con el dominio del banco delante', { from_addr: 'avisos@bancoficticio.example.test@otro.example.test' }, 'banco-sospechoso'],
+  ['dos @ sin comillas con el dominio del banco detrás: mal formado, nunca banco', { from_addr: 'avisos@example.test@bancoficticio.example.test' }, 'banco-sospechoso'],
+  ['legítimo: parte local entre comillas con @ (RFC 5322)', { from_addr: '"avisos@otro.example.test"@bancoficticio.example.test' }, 'banco'],
+  ['parte local entre comillas con el dominio del banco y otro dominio detrás', { from_addr: '"avisos@bancoficticio.example.test"@otro.example.test' }, 'banco-sospechoso'],
+  ['dominio con espacio', { from_addr: 'avisos@bancoficticio .example.test' }, 'banco-sospechoso'],
+  ['parte local vacía', { from_addr: '@bancoficticio.example.test' }, 'banco-sospechoso'],
+  // Marcas de 5 letras (nequi, movii): a 1 cambio, salvo las palabras de parecidos_legitimos.
+  ['marca de 5 letras a 1 letra (nequl)', { from_addr: 'pagos@nequl.example.test' }, 'banco-sospechoso'],
+  ['marca de 5 letras con letras vecinas intercambiadas (neqiu)', { from_addr: 'pagos@neqiu.example.test' }, 'banco-sospechoso'],
+  ['marca de 5 letras con una letra de más, en una palabra con guion (moviii-pagos)', { from_addr: 'pagos@moviii-pagos.example.test' }, 'banco-sospechoso'],
+  ['marca de 5 letras con un dígito (mov1i)', { from_addr: 'pagos@mov1i.example.test' }, 'banco-sospechoso'],
+  ['palabra común a 1 letra de movii (movil): sin alerta', { from_addr: 'pagos@movil-ficticio.example.test', from_name: 'Pagos' }, null],
+  ['palabra común a 1 letra de movii (movie): sin alerta', { from_addr: 'estrenos@movie.example.test' }, null],
+  ['palabras sin parecido con marcas de 5 letras', { from_addr: 'info@mueble-nuevo.example.test' }, null],
   ['destacado del banco: no se toca', { from_addr: 'avisos@bancoficticio.example.test', labels: ['INBOX', 'STARRED'] }, 'marcados-por-usuario'],
   ['destacado que imita al banco: no se toca', { from_addr: 'avisos@banco-ficticio.example.test', labels: ['STARRED'] }, 'marcados-por-usuario'],
+  ['destacado con IDN homógrafo: no se toca (gana a banco-sospechoso)', { from_addr: 'avisos@bancofictício.example.test', labels: ['STARRED'] }, 'marcados-por-usuario'],
   ['seguridad desde dominio ajeno sin marca', { from_addr: 'noreply@servicio.example.test', subject: 'Nuevo inicio de sesión en tu cuenta' }, 'seguridad-cuentas'],
   ['red social con adjunto: nunca candidato', { from_addr: 'avisos@redsocial-ficticia.example.test', has_attachments: true }, null],
   ['promoción con adjunto: nunca candidato', { from_addr: 'ofertas@tienda.example.test', labels: ['CATEGORY_PROMOTIONS'], has_attachments: true }, null],
@@ -111,6 +150,26 @@ casos.forEach(([texto, cambios, esperada], i) => {
   ok(r.regla === esperada, `${texto}: ${r.regla}`, `se esperaba ${esperada} (banco_estado=${r.prep.banco_estado})`);
   if (r.regla === 'banco-sospechoso') ok(!r.tags.includes('banco') && r.acciones.length === 0, `${texto}: sin etiqueta banco ni acciones`);
 });
+
+console.log('\n## Forma ASCII del dominio (punycode del nodo frente a url.domainToASCII de Node)');
+const { domainToASCII } = require('url');
+for (const d of ['bancofictício.example.test', 'bañcoficticio.example.test', 'mail.bancofictici\u00f2.example.test',
+  'b\u0430ncoficticio.example.test', 'm\u00fcnchen-\u00e9t\u00e9.example.test', 'bancoficticio.example.test']) {
+  const r = reglas03({ ...base, email_id: `ascii-${d}`, from_name: null, from_addr: `avisos@${d}` }, senalVacia);
+  ok(r.prep.dominio_ascii === domainToASCII(d), `${d} -> ${r.prep.dominio_ascii}`, `Node da ${domainToASCII(d)}`);
+}
+
+console.log('\n## Alertas sin códigos ni dominios engañosos');
+const alerta = (cambios) => reglas03({ ...base, email_id: 'alerta', from_name: null, ...cambios }, senalVacia).notificaciones.join(' ');
+let texto = alerta({ from_addr: 'noreply@cuentas.example.test', subject: 'Tu código de verificación es 482913' });
+ok(!/482913/.test(texto) && texto.includes('••••'), 'seguridad-cuentas: el código del asunto sale enmascarado', texto);
+texto = alerta({ from_addr: 'noreply@cuentas.example.test', subject: 'Código de verificación: 482 913 (o G-4829)' });
+ok(!/\d{3}/.test(texto), 'seguridad-cuentas: también con espacios o guiones entre los dígitos', texto);
+texto = alerta({ from_addr: 'avisos@bancofictício.example.test', subject: 'Su clave 12345678 vence hoy' });
+ok(!/12345678/.test(texto) && texto.includes('(en ASCII: xn--bancofictcio-0fb.example.test)'),
+  'banco-sospechoso: sin el código y con el dominio en ASCII si es IDN', texto);
+texto = alerta({ from_addr: 'avisos@coop.example.test', from_name: 'Cooperativa', subject: 'Transferencia 99887766 recibida' });
+ok(!/99887766/.test(texto), 'banco-posible: sin el código', texto);
 
 console.log('\n## Histórico (#651) y reenvíos');
 const red = desdeFixture(manifiesto.escenarios.find((e) => e.id === 'REGLA-REDES-01'));

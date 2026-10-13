@@ -309,10 +309,10 @@ Las reglas de ejemplo de `03 Reglas`, por orden (gana la primera que coincide):
 
 | Regla | Condición | Acciones |
 | --- | --- | --- |
-| `marcados-por-usuario` | Destacado en Gmail (`STARRED`) o con bandera en Outlook | **Ninguna**: el resto de reglas no lo ve |
-| `banco-sospechoso` | No es de un dominio de la lista de bancos, pero lo imita: la marca en el dominio o en el nombre visible, 1–2 letras de diferencia o punycode | Etiqueta `sospechoso-banco` y alerta (nunca `banco`) |
-| `seguridad-cuentas` | Códigos de verificación, inicios de sesión, cambios de contraseña, 2FA | Etiqueta `seguridad` y alerta |
-| `banco` | Dominio o subdominio **exacto** de un banco de `config/reglas-correo.json` | Etiqueta `banco` (sin archivar hasta verificar la autenticación del remitente) |
+| `marcados-por-usuario` | Destacado en Gmail (`STARRED`) o con bandera en Outlook | **Ninguna**: el resto de reglas no lo ve, **tampoco `banco-sospechoso`**: un destacado que imita a un banco no recibe alerta |
+| `banco-sospechoso` | No es de un dominio de la lista de bancos, pero lo imita: la marca en el dominio o en el nombre visible, 1–2 letras de diferencia, tildes o eñes (`bancofictício`), letras de otros alfabetos (cirílico, griego), dígitos por letras, punycode (`xn--`) o un remitente vacío, sin `@` o mal formado que cita al banco | Etiqueta `sospechoso-banco` y alerta (nunca `banco`) |
+| `seguridad-cuentas` | Códigos de verificación, inicios de sesión, cambios de contraseña, 2FA | Etiqueta `seguridad` y alerta (sin el código: ver abajo) |
+| `banco` | Dominio o subdominio **exacto** de un banco de `config/reglas-correo.json`, comparado en ASCII (minúsculas y sin punto final). Un dominio con tildes, eñes, letras de otros alfabetos o etiquetas `xn--` **nunca** lo es | Etiqueta `banco` (sin archivar hasta verificar la autenticación del remitente) |
 | `facturas` | Asunto con «factura», «invoice» o «cuenta de cobro» | Etiqueta local `factura`, alerta, `IMPORTANT` en Gmail y categoría `Facturas` en Outlook |
 | `reenvio-ejemplo` | Remitente `@banco.example.test` | Etiqueta `reenviado` y alerta. **No reenvía**: `forward_to` está vacío (D35) |
 | `banco-posible` | Remitente con aspecto bancario (banco, bank, cooperativa, tarjeta…) y asunto de extracto, pago o transferencia, fuera de la lista | Etiqueta `banco-posible` y alerta para que añadas el dominio |
@@ -322,6 +322,13 @@ Las reglas de ejemplo de `03 Reglas`, por orden (gana la primera que coincide):
 | `boletines` | Remitente con `newsletter`, `noreply` o `no-reply` | Etiqueta `boletin` (no marca leído ni archiva) |
 
 `Mailhub-revisar` es una categoría en Outlook. En Gmail hace falta el **ID** de la etiqueta: créala en Gmail y pon su `Label_...` en `gmail_etiqueta_revisar` (sección 4.2.1); mientras esté vacío, en Gmail solo queda la etiqueta local. Los correos del histórico (#651) solo reciben etiquetas locales, nunca alertas ni acciones.
+
+Antisuplantación (#691):
+
+- El nodo Gmail de n8n entrega los dominios `xn--` ya decodificados (`bancofictício`). Por eso `03` pasa el dominio a su forma ASCII antes de comparar y nunca quita tildes para dar confianza. En la alerta, un dominio así sale también en ASCII: `(en ASCII: xn--…)`.
+- Umbral de parecido con una marca: con 4 letras, solo si el dominio la contiene. Con 5 a 9 (`nequi`, `movii`, `davivienda`), a 1 cambio: una letra cambiada, añadida o quitada, o dos vecinas intercambiadas. Con 10 o más, a 2 cambios.
+- Las palabras de `parecidos_legitimos` (`movil`, `movie`) no alertan aunque estén a 1 cambio de una marca corta. Añade ahí las que den falsas alertas; si contienen la marca, alertan igual.
+- Las alertas de `banco-sospechoso`, `seguridad-cuentas` y `banco-posible` no llevan códigos: el asunto sale con las secuencias de 4 o más dígitos como `••••`. Las alertas se ven por MCP (`alertas_recientes`).
 
 | Paso | Resultado esperado | Dónde mirarlo |
 | --- | --- | --- |
@@ -356,9 +363,15 @@ Si tu `03` es anterior a #677, aplícalo desde la interfaz de n8n (<http://local
 1. **Copia de seguridad:** abre `03 Reglas` y, en el menú `⋯`, *Download*. Guarda el archivo fuera del repo.
 2. **Cambio inmediato en `boletines`** (vale aunque no hagas el resto): abre el nodo `Acciones: boletines` y pon `mark_read` y `archive` en **false**. Guarda y pulsa *Publish*. Desde ese momento los boletines solo se etiquetan.
 3. **Reglas nuevas:** en el canvas de `03`, selecciona todo (`Ctrl+A`) y bórralo (`Supr`). Abre `workflows/03-reglas.json` del repo (de `develop`, ya fusionado), copia **todo** su contenido y pégalo en el canvas (`Ctrl+V`). Las credenciales Postgres tienen id fijo y se enlazan solas.
-4. **Repite tus cambios propios** sobre lo pegado: si tenías reenvíos en `reenvio-ejemplo` o reglas tuyas, vuelve a ponerlos.
+4. **Compara lo pegado con la copia del paso 1** (ábrela en un editor de texto) y vuelve a poner a mano lo tuyo. **No pulses *Publish* hasta terminar este paso.**
+   - **Reglas del Switch `Clasificar`:** las salidas que añadiste tú, con sus condiciones, en la misma posición respecto a las de la fase A (gana la primera que coincide). Conecta cada una a su nodo `Acciones: ...`.
+   - **Etiquetas de Gmail:** los IDs `Label_...` que tenías en `add_labels_gmail` de cada `Acciones: ...` (los IDs de sistema como `IMPORTANT` vienen ya en el archivo).
+   - **Categorías de Outlook:** los nombres en `add_labels_outlook` de cada `Acciones: ...`.
+   - **Reenvíos:** `forward_to` de cada `Acciones: ...`. Hasta que se fusione #688, el `03` de `develop` aún trae `reenvio-ejemplo` con reenvío a `contabilidad@example.test`: **borra esa salida y su nodo, o deja su `forward_to` vacío**, antes de publicar. Las reglas de la fase A no reenvían.
+   - **Textos de alerta:** `notify` de cada `Acciones: ...` que hubieras cambiado.
+   - **ID de `gmail_etiqueta_revisar`** en `Preparar datos`, si ya lo tenías (paso 5).
 5. **Etiqueta de Gmail (opcional):** crea en Gmail la etiqueta `Mailhub-revisar`, busca su ID (`Label_...`; por ejemplo con un nodo Gmail *Label > Get Many* en un workflow de prueba) y escríbelo en el nodo `Preparar datos`, en `"gmail_etiqueta_revisar": ""`. Anótalo también en `config/reglas-correo.json` si quieres conservarlo en tu copia del repo.
-6. **Publica** `03` (*Publish*). No hace falta tocar `01`, `02` ni `04`.
+6. **Publica** `03` (*Publish*), solo cuando hayas terminado los pasos 4 y 5. No hace falta tocar `01`, `02` ni `04`.
 7. **Comprueba** con los correos que vayan llegando: R-1 (etiquetas `banco`, `promocion`, `candidato-papelera`…), R-2 (alertas `banco-sospechoso`, `seguridad-cuentas`, `banco-posible`) y R-3 (solo `add_labels`; ningún `mark_read`, `archive` ni `forward` de las reglas nuevas).
 
 Para volver atrás, importa en la interfaz el archivo del paso 1 o repite el paso 3 con él.

@@ -27,6 +27,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { domainToASCII } = require('url');
 const { escenariosAdjuntos, MIB } = require('./adjuntos');
 
 const RAIZ = path.join(__dirname, '..', '..');
@@ -92,6 +93,8 @@ const isoGraph = (ms) => new Date(ms).toISOString().replace('.000Z', 'Z');
 const escaparHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const esAscii = (s) => /^[\x20-\x7e]*$/.test(s);
 const palabraCodificada = (s) => (esAscii(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
+// Dominio del Message-ID: el del remitente en ASCII (xn-- si es IDN); example.test si no tiene @ o está vacío.
+const dominioMessageId = (direccion) => domainToASCII(String(direccion).split('@')[1] || '') || 'example.test';
 
 function cabeceraDireccion(persona) {
   if (!persona.nombre) return persona.direccion;
@@ -185,7 +188,7 @@ function tipoContenidoGmail(e) {
 
 function correoGmail(e, azar, ms) {
   const id = azar.hex(`${e.id}:id`, 16);
-  const dominio = e.de.direccion.split('@')[1];
+  const dominio = dominioMessageId(e.de.direccion);
   const messageId = `<${azar.hex(`${e.id}:mid`, 24)}@${dominio}>`;
   const boundary = `mh-${azar.hex(`${e.id}:boundary`, 12)}`;
   const tipo = tipoContenidoGmail(e);
@@ -233,7 +236,7 @@ function correoGmail(e, azar, ms) {
 
 function correoGraph(e, azar, ms) {
   const id = `AAMkAD${azar.b64(`${e.id}:id`)}${azar.b64(`${e.id}:id2`)}`;
-  const dominio = e.de.direccion.split('@')[1];
+  const dominio = dominioMessageId(e.de.direccion);
   const contenido = e.html || e.texto;
   const persona = (p) => ({ emailAddress: { name: p.nombre || p.direccion, address: p.direccion } });
   // Graph excluye las imágenes inline de hasAttachments; el trigger solo descarga si es true, y entonces
@@ -589,7 +592,7 @@ function escenariosReglas() {
     },
     {
       id: 'REGLA-SEGURIDAD-01',
-      descripcion: 'Código de verificación desde noreply@ en Gmail: gana seguridad-cuentas (alerta), no boletines.',
+      descripcion: 'Código de verificación desde noreply@ en Gmail: gana seguridad-cuentas (alerta sin el código), no boletines.',
       tarea,
       cuenta: CUENTAS.gmail,
       de: { nombre: 'Cuentas Ficticias', direccion: 'noreply@cuentas-ficticias.example.test' },
@@ -598,7 +601,7 @@ function escenariosReglas() {
       esperado: {
         regla: 'seguridad-cuentas',
         tags: ['seguridad'],
-        notificaciones: ['Aviso de seguridad en fake.gmail@example.test: Tu código de verificación es 482913 (Cuentas Ficticias). '
+        notificaciones: ['Aviso de seguridad en fake.gmail@example.test: Tu código de verificación es •••• (Cuentas Ficticias). '
           + 'Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.'],
         acciones: [],
       },
@@ -693,7 +696,64 @@ function escenariosReglas() {
         acciones: [],
       },
     },
+    // #691: tildes, eñes, otros alfabetos y punycode nunca dan «banco», aunque sin ellos el dominio sea el de la lista.
+    // El nodo Gmail de n8n entrega el xn-- ya decodificado (mailparser); Graph puede entregarlo en ASCII.
+    suplantacion('REGLA-PHISHING-03', 'IDN con tilde, como lo entrega el nodo Gmail (bancofictício, xn--bancofictcio-0fb), con el nombre del banco',
+      CUENTAS.gmail, { nombre: 'Banco Ficticio', direccion: 'avisos@bancofict\u00edcio.example.test' }, 'Aviso de su cuenta'),
+    suplantacion('REGLA-PHISHING-04', 'Punycode en ASCII (Graph), nombre neutro y sin la marca en el asunto',
+      CUENTAS.outlook, { nombre: 'Servicio al cliente', direccion: 'avisos@xn--bancofictcio-0fb.example.test' }, 'Aviso de su cuenta'),
+    suplantacion('REGLA-PHISHING-05', 'Dominio con eñe (bañcoficticio) y nombre neutro',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@ba\u00f1coficticio.example.test' }, 'Su clave vence hoy'),
+    suplantacion('REGLA-PHISHING-06', 'Dominio con acento grave (bancoficticiò) y nombre neutro',
+      CUENTAS.gmail, { nombre: 'Servicio al cliente', direccion: 'avisos@bancofictici\u00f2.example.test' },
+      'Movimiento inusual en su cuenta'),
+    suplantacion('REGLA-PHISHING-07', 'Subdominio de un homógrafo con tilde (mail.báncoficticio) en la cuenta m365',
+      CUENTAS.m365, { nombre: 'Servicio al cliente', direccion: 'avisos@mail.b\u00e1ncoficticio.example.test' }, 'Pago rechazado'),
+    suplantacion('REGLA-PHISHING-08', 'Homoglifo cirílico (а en lugar de a) en Outlook',
+      CUENTAS.outlook, { nombre: 'Servicio al cliente', direccion: 'avisos@b\u0430ncoficticio.example.test' }, 'Actualice sus datos'),
+    suplantacion('REGLA-PHISHING-09', 'Remitente sin @ (el dominio del banco a secas) y el nombre del banco: nunca banco',
+      CUENTAS.gmail, { nombre: 'Banco Ficticio', direccion: 'bancoficticio.example.test' }, 'Aviso de su cuenta'),
+    {
+      id: 'REGLA-PHISHING-10',
+      descripcion: 'Remitente vacío con el nombre del banco (Graph): 02 descarta el nombre sin dirección, así que queda sin regla; nunca banco.',
+      tarea,
+      cuenta: CUENTAS.outlook,
+      de: { nombre: 'Banco Ficticio', direccion: '' },
+      asunto: 'Aviso de su cuenta',
+      texto: 'Mensaje sin remitente.\n',
+      esperado: { regla: null, ...SIN_REGLA },
+    },
+    {
+      id: 'REGLA-BANCO-03',
+      descripcion: 'Banco protegido con MAYÚSCULAS y punto final en el dominio (Gmail): sigue siendo banco.',
+      tarea,
+      cuenta: CUENTAS.gmail,
+      de: { nombre: 'Banco Ficticio', direccion: 'Avisos@BancoFicticio.Example.Test.' },
+      asunto: 'Su extracto de noviembre está disponible',
+      texto: 'Su extracto de noviembre ya está disponible en la banca en línea ficticia.\n',
+      esperado: { regla: 'banco', tags: ['banco'], notificaciones: [], acciones: [] },
+    },
   ];
+}
+
+// Correo que imita al banco de prueba: sospechoso-banco y la alerta (con el dominio en ASCII si no lo es), nunca banco.
+function suplantacion(id, descripcion, cuenta, de, asunto) {
+  const ascii = esAscii(de.direccion) ? de.direccion : `${de.direccion} (en ASCII: ${domainToASCII(de.direccion.split('@')[1])})`;
+  return {
+    id,
+    descripcion: `Suplantación (#691): ${descripcion}: sospechoso-banco y alerta, nunca banco.`,
+    tarea: 677,
+    cuenta,
+    de,
+    asunto,
+    texto: `${asunto}. Entre en https://bancoficticio-validar.example.test/datos para revisarlo.\n`,
+    esperado: {
+      regla: 'banco-sospechoso',
+      tags: ['sospechoso-banco'],
+      notificaciones: [aviso('Banco Ficticio', cuenta.direccion, ascii, asunto)],
+      acciones: [],
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------

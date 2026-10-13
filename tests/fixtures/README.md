@@ -180,7 +180,7 @@ Van al final del catálogo, así no cambian la fecha ni el `sha256` de los anter
 | `REGLA-PHISHING-02` | outlook | Dominio a una letra del banco de prueba (`bancoficticlo`). | banco-sospechoso | — (`sospechoso-banco` y alerta) |
 | `REGLA-BANCO-01` | gmail | Dominio exacto del banco de prueba. | banco | — (solo `banco`, sin archivar) |
 | `REGLA-BANCO-02` | m365 | Subdominio del banco de prueba. | banco | — |
-| `REGLA-SEGURIDAD-01` | gmail | Código de verificación desde `noreply@`. | seguridad-cuentas | — (`seguridad` y alerta) |
+| `REGLA-SEGURIDAD-01` | gmail | Código de verificación desde `noreply@`. | seguridad-cuentas | — (`seguridad` y alerta, con el código como `••••`) |
 | `REGLA-NOREPLY-01` | outlook | Aviso normal desde `noreply@`. | boletines | — (solo `boletin`) |
 | `REGLA-REDES-01` | outlook | Notificación de una red social de la lista. | redes-sociales | `add_labels` `Mailhub-revisar` |
 | `REGLA-REDES-02` | gmail | Categoría social de Gmail; sin ID de `Mailhub-revisar` configurado. | redes-sociales | — (solo etiquetas locales) |
@@ -189,6 +189,15 @@ Van al final del catálogo, así no cambian la fecha ni el `sha256` de los anter
 | `REGLA-PROMO-01` | gmail | `List-Unsubscribe` y asunto comercial. | promociones | — |
 | `REGLA-PROMO-02` | gmail | `Precedence: bulk`. | promociones | — |
 | `REGLA-BANCO-POSIBLE-01` | outlook | Remitente con aspecto bancario fuera de la lista. | banco-posible | — (`banco-posible` y alerta) |
+| `REGLA-PHISHING-03` | gmail | IDN con tilde ya decodificado, como lo entrega el nodo Gmail (`bancofictício`, `xn--bancofictcio-0fb`), con el nombre del banco (#691). | banco-sospechoso | — (`sospechoso-banco` y alerta con el dominio en ASCII) |
+| `REGLA-PHISHING-04` | outlook | El mismo dominio en punycode ASCII, nombre neutro y sin la marca en el asunto. | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-05` | gmail | Dominio con eñe (`bañcoficticio`). | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-06` | gmail | Dominio con acento grave (`bancoficticiò`). | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-07` | m365 | Subdominio de un homógrafo con tilde (`mail.báncoficticio`). | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-08` | outlook | Homoglifo cirílico (`а` en lugar de `a`). | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-09` | gmail | Remitente sin `@` (el dominio del banco a secas) y el nombre del banco. | banco-sospechoso | — (`sospechoso-banco` y alerta) |
+| `REGLA-PHISHING-10` | outlook | Remitente vacío con el nombre del banco: `02` descarta el nombre sin dirección. | ninguna | — (nunca `banco`) |
+| `REGLA-BANCO-03` | gmail | Dominio exacto del banco con MAYÚSCULAS y punto final. | banco | — (solo `banco`) |
 
 ### Con adjuntos (HU #13)
 
