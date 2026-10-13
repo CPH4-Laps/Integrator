@@ -57,10 +57,11 @@ function ps(n, script, ...args) {
 const migrate = (n, ...args) => ps(n, 'migrate.ps1', '-NoBackup', ...args);
 const aplicadas = (out) => (out.match(/Aplicada \S+/g) || []).map((x) => x.slice(9));
 
-// Bases de la prueba (base-prueba.js); retirar() quita su contenedor, volúmenes, bases y roles.
+// Bases de la prueba (base-prueba.js); retirar() quita su contenedor, volúmenes, bases y roles. Sin la plantilla de
+// n8n: sus tablas son de <base>_n8n, un rol distinto en cada base, y pg_dump nunca daría el mismo esquema en las dos.
 const bases = [];
 async function arrancar(sufijo) {
-  const pg = await P.prepararBase(`003-${sufijo}`);
+  const pg = await P.prepararBase(`003-${sufijo}`, { plantillaN8n: false });
   bases.push(pg);
   return pg;
 }
