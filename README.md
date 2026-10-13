@@ -488,6 +488,7 @@ Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba c
 | Diagnóstico en un vistazo | `.\scripts\diagnostico.ps1` (solo lectura, con `mail_reader`; `-Horas <1-720>` cambia la ventana de 24 h, `-Plano` da una línea por comprobación). Una fila por comprobación (ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados, adjuntos, alertas, último lote de `13` y si los reenvíos automáticos están activados) con `OK`, `AVISO`, `FALLO`, `NO INSTALADO` o `INFO` y la consulta de [docs/guia-prueba-real.md](docs/guia-prueba-real.md) que da el detalle. Nunca muestra asuntos, cuerpos, remitentes ni nombres de archivo; las cuentas, como `#id` y dominio. Sale con 1 si hay algún `FALLO` |
 | Tipo de cuenta (política M365) | `.\scripts\tipo-cuenta.ps1` lista las cuentas y su tipo. `-Cuenta <dirección> -Tipo m365` la sube a `m365` (cancela sus reenvíos pendientes con una alerta). `-Tipo personal -Confirmar` la rebaja como superusuario: `mail_app` no puede. Ver `docs/setup-oauth.md`, 2.3 |
 | Validar JSON editados | `node scripts/validate-workflows.js`. También falla si algún archivo del repo contiene la firma EICAR completa: Defender lo pondría en cuarentena. Los archivos de prueba del antivirus se generan solo dentro del contenedor con `.\scripts\fake-mail\eicar.ps1`; ver [tests/fixtures/README.md](tests/fixtures/README.md). Y falla si una evidencia `evidencias/**/*.txt` no está en UTF-8 sin BOM o tiene acentos rotos (`├│`, `Ã³`) |
+| Análisis de seguridad (SAST) | `.\scripts\semgrep.ps1` analiza el repo y el código de los nodos de n8n con Semgrep en un contenedor **sin red** (`--network none`), solo con las reglas de `.semgrep/`, sin métricas ni cuenta: no envía nada fuera. Sale con 1 si hay algún hallazgo `ERROR`; `-Probar` prueba las reglas propias. En cada PR hacia `develop` lo repite `.github/workflows/semgrep.yml`. Ver [docs/seguridad-semgrep.md](docs/seguridad-semgrep.md) |
 | Secreto de Azure caducado | Crea otro en Azure y pégalo en cada credencial `Microsoft Outlook OAuth2 API` |
 
 Privacidad: por defecto n8n **no guarda** las ejecuciones correctas (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`), para no duplicar tu correo en su historial, y borra las fallidas a los 7 días. La telemetría y los avisos de versión de n8n están desactivados. Para depurar, pon `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all` en `.env` y ejecuta `docker compose up -d`. Desde que `01` descarga adjuntos, cada ejecución guardada (las fallidas siempre) conserva también los binarios de sus correos en `n8n_data` hasta que se borra: cuenta con ese espacio, sobre todo con `all`.
@@ -524,13 +525,16 @@ tests/eval-ocr/            Conjunto fake degradado y evaluación del OCR y la vi
 tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 tests/ia/                  Prueba del workflow 11 en un proyecto Docker efímero con Ollama falso o con el modelo (probar-11.js, ollama-falso.js)
 workflows/                 Workflows de n8n (se importan con el bootstrap; workflows/pendientes/ no)
-scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, reenvios, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba
+scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, reenvios, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba, semgrep
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa) y prueba de binarios de ejecuciones
 tests/sql/                 Pruebas de SQL y scripts (migraciones, copia/restauración, aviso de reenvíos retenidos, reenvíos desactivados, retención de binarios) en una base propia del Postgres compartido o en un Postgres propio; base-prueba.js (node tests/sql/probar-*.js)
 docs/setup-oauth.md        Apps OAuth de Google y Microsoft paso a paso
 docs/guia-prueba-real.md   Prueba final con cuentas reales: arranque, checklist por funcionalidad, riesgos y rollback
 docs/flujo-de-ramas.md     Ramas, promociones y versionado SemVer (etiquetas vX.Y.Z y releases)
+docs/seguridad-semgrep.md  SAST local con Semgrep sin red: ejecución, reglas, falsos positivos y CI
 CHANGELOG.md               Cambios de cada versión (Keep a Changelog)
 VERSION                    Versión del código, la de la última etiqueta (la muestra scripts/diagnostico.ps1)
+.semgrep/                  Reglas de Semgrep (publicas/ filtradas del registro, mailhub/ propias), pruebas y excepciones
+.github/workflows/         CI: semgrep.yml en cada PR hacia develop
 .cursor/mcp.json           Conexión MCP de Cursor
 ```
