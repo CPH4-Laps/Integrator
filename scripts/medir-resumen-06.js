@@ -6,6 +6,7 @@
 // Uso (desde la raíz del repo, con el stack levantado y el perfil ai):
 //   node scripts/medir-resumen-06.js [--variantes actual,agrupado] [--bandejas B1,B4] [--repeticiones 2] [--mostrar B1]
 //        [--solo-prompt] [--compose-dir <ruta>] [--anterior <ref de git>] [--por-cuenta] [--sin-tope]
+//        [--efimero [--red <red del stack>]]
 //        [--reevaluar <salida guardada con --mostrar>]
 // --anterior añade la variante `anterior`: el "Preparar prompt" del workflow 06 en esa referencia de git, para
 //   comparar el prompt de antes y el de ahora (por ejemplo, --anterior origin/develop --variantes anterior,actual).
@@ -83,7 +84,13 @@ if (!MODO_CONTENEDOR) {
     if (args[i] === '--compose-dir' || args[i] === '--anterior' || args[i] === '--reevaluar') i += 1;
     else sinHost.push(args[i]);
   }
-  const r = spawnSync('docker', ['compose', 'exec', '-T', 'n8n', 'node', '-', ...sinHost], {
+  // --efimero: un contenedor desechable con la imagen de n8n, unido a la red del stack (--red) solo para llegar a
+  // «ollama», en vez del n8n del stack (congelado para el MVP).
+  const orden = args.includes('--efimero')
+    ? ['run', '--rm', '-i', '--network', opcion('red', 'mailhub_ollama_net'), '--memory', '768m', '--cpus', '1', '--entrypoint', 'node',
+      `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`, '-', ...sinHost]
+    : ['compose', 'exec', '-T', 'n8n', 'node', '-', ...sinHost];
+  const r = spawnSync('docker', orden, {
     cwd: opcion('compose-dir', process.cwd()),
     input: `globalThis.CTX06 = ${JSON.stringify(ctx)};\n${fs.readFileSync(__filename, 'utf8')}`,
     stdio: ['pipe', 'inherit', 'inherit'],
