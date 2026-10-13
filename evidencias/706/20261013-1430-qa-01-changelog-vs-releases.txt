@@ -1,0 +1,58 @@
+QA del PR #707 (Closes #706 y #700), head 3b3684e, base develop 3dc4e28.
+Comparación de CHANGELOG.md (head del PR) con las notas de las releases v0.1.0 a v0.13.0 de GitHub
+(gh api repos/CPH4-Laps/Integrator/releases) y con CHANGELOG.md de origin/develop.
+Bullets "- [#N](.../issues/N)" = issues resueltos; "- [#N](.../pull/N)" = PR sin issue enlazado.
+Las secciones 0.1.0 a 0.12.0 se comparan con develop quitando solo el bloque "### PR sin issue enlazado".
+
+== PR sin issue y issues por versión: CHANGELOG (head) vs release ==
+v0.1.0: PR sin issue release=[] changelog=[] OK; issues release=0 changelog=0 OK
+v0.2.0: PR sin issue release=[149] changelog=[149] OK; issues release=20 changelog=20 OK
+v0.3.0: PR sin issue release=[] changelog=[] OK; issues release=8 changelog=8 OK
+v0.4.0: PR sin issue release=[] changelog=[] OK; issues release=4 changelog=4 OK
+v0.5.0: PR sin issue release=[] changelog=[] OK; issues release=4 changelog=4 OK
+v0.6.0: PR sin issue release=[] changelog=[] OK; issues release=5 changelog=5 OK
+v0.7.0: PR sin issue release=[] changelog=[] OK; issues release=1 changelog=1 OK
+v0.8.0: PR sin issue release=[] changelog=[] OK; issues release=4 changelog=4 OK
+v0.9.0: PR sin issue release=[412] changelog=[412] OK; issues release=12 changelog=12 OK
+v0.9.1: PR sin issue release=[] changelog=[] OK; issues release=6 changelog=6 OK
+v0.10.0: PR sin issue release=[] changelog=[] OK; issues release=3 changelog=3 OK
+v0.11.0: PR sin issue release=[332,517] changelog=[332,517] OK; issues release=24 changelog=24 OK
+v0.12.0: PR sin issue release=[531] changelog=[531] OK; issues release=6 changelog=6 OK
+v0.13.0: PR sin issue release=[495] changelog=[495] OK; issues release=12 changelog=12 OK [156,555,587,588,610,659,661,665,682,694,77,78]
+Discrepancias: 0
+
+== Secciones 0.1.0–0.12.0: cambios respecto a develop (excluyendo bloque "PR sin issue enlazado") ==
+0.12.0: sin cambios (salvo PR sin issue) [añade bloque PR sin issue]
+0.11.0: sin cambios (salvo PR sin issue) [añade bloque PR sin issue]
+0.10.0: sin cambios (salvo PR sin issue)
+0.9.1: sin cambios (salvo PR sin issue)
+0.9.0: sin cambios (salvo PR sin issue) [añade bloque PR sin issue]
+0.8.0: sin cambios (salvo PR sin issue)
+0.7.0: sin cambios (salvo PR sin issue)
+0.6.0: sin cambios (salvo PR sin issue)
+0.5.0: sin cambios (salvo PR sin issue)
+0.4.0: sin cambios (salvo PR sin issue)
+0.3.0: sin cambios (salvo PR sin issue)
+0.2.0: sin cambios (salvo PR sin issue) [añade bloque PR sin issue]
+0.1.0: sin cambios (salvo PR sin issue)
+Secciones con cambios fuera del bloque: 0
+
+== Menciones prohibidas ==
+CHANGELOG.md: 0 coincidencias
+VERSION: 0 coincidencias
+docs/flujo-de-ramas.md: 0 coincidencias
+
+VERSION = 0.13.0
+docs/flujo-de-ramas.md:25 = - **Al terminar cada ventana**, el coordinador (o quien él designe) crea la etiqueta y la release:
+Enlaces:
+  [Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...HEAD
+  [0.13.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...v0.13.0
+  [0.12.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.11.0...v0.12.0
+
+Etiqueta v0.13.0 -> 9ac7d08921c82d207940cca88189807b216ef6a2 (9ac7d08); v0.12.0 -> c95803f7154ce2dc0ee4e620129e81a677f36f57
+Commits en develop después de v0.13.0 (git log --oneline v0.13.0..origin/develop):
+3dc4e28 test(qa): evidencias de QA del PR #702 (#687) (#708)
+e2628ae fix(tika): el BigTIFF sigue el camino del TIFF hasta formato_bloqueado (#687) (#702)
+
+Sección [0.13.0] del PR: ventana 13:59–14:01 (ventana 3), commit 9ac7d08, migración 023, workflow 10,
+copias previa y final con tamaño y sha256 (8988282787614b4a..., 3e57f9fc5aed07f3...) idénticas al texto de la release.
