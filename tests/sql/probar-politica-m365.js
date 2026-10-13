@@ -2,8 +2,10 @@
 // Prueba de la política M365 (#333): migración 009, 02, 03 y 04. Stack efímero propio (Postgres 17 con sql/init.sql y
 // scripts/migrate.ps1, y n8n 2.42.6) en una red interna sin salida ni puertos publicados, solo con datos fake
 // example.test. Al terminar borra sus contenedores (docker rm -f -v) y su red; no toca el stack de docker compose.
+// Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia (init.sql, sin
+// migraciones) en el Postgres compartido y n8n propio con turno (#611). Con --efimero levanta su stack propio como antes.
 // Uso (Windows, Docker Desktop):
-//   node tests/sql/probar-politica-m365.js [--salida <archivo.txt>] [--sin-n8n] [--migraciones-extra <carpeta> [--extra-antes]]
+//   node tests/sql/probar-politica-m365.js [--efimero] [--salida <archivo.txt>] [--sin-n8n] [--migraciones-extra <carpeta> [--extra-antes]]
 // --migraciones-extra añade migraciones de otra rama (p. ej. la 007 y la 008 de los PR en vuelo, que redefinen
 // claim_actions) y comprueba que la política sigue: aplicadas después de la 009 (por defecto) o con las demás (--extra-antes).
 'use strict';
@@ -13,11 +15,15 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = require('./imagen-postgres')();
+const COMPARTIDO = !efimero();
+const IMAGEN = COMPARTIDO ? null : require('./imagen-postgres')();
 const RED = `mailhub-prueba-m365-${crypto.randomBytes(3).toString('hex')}`;
 const C = { pg: `${RED}-postgres`, n8n: `${RED}-n8n` };
+let S = null;
+let DB = 'prueba';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-m365-'));
 const argumento = (nombre) => { const i = process.argv.indexOf(nombre); return i > 0 ? process.argv[i + 1] : null; };
 const SALIDA = argumento('--salida');
@@ -47,7 +53,7 @@ const docker = (args, opciones = {}) => {
 };
 
 function psql(sql, rol) {
-  const r = docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', 'prueba', '-f', '-'],
+  const r = docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', DB, '-f', '-'],
     { input: (rol ? `SET ROLE ${rol};\n` : '') + sql });
   return { ok: r.status === 0, out: r.out, err: r.err };
 }
@@ -143,7 +149,14 @@ function arrancarN8n() {
 }
 
 const retirados = [];
-function limpiar() {
+async function limpiar() {
+  if (COMPARTIDO) {
+    log('\n## Limpieza');
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores, redes, base ni roles de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   log('\n## Limpieza (docker rm -f -v y docker network rm)');
   for (const nombre of [C.n8n, C.pg]) {
     if (docker(['inspect', nombre]).status !== 0) continue;
@@ -232,7 +245,16 @@ const CTA = { gmail: 'fake.gmail333@example.test', outlook: 'fake.outlook333@exa
 // --- Pasos -----------------------------------------------------------------------------------------------------------
 const E = {};
 const pasos = {
-  arrancar() {
+  async arrancar() {
+    if (COMPARTIDO) {
+      log('# Prueba de la politica M365 (#333): entorno compartido mailhub-pruebas');
+      const t = Date.now();
+      S = await stackPrueba({ nombre: 'politica-m365', n8n: !SIN_N8N, agente: 'probar-politica-m365', log: (x) => log(`   ${x}`) });
+      DB = S.base;
+      Object.assign(C, S.C);
+      ok(true, `base ${DB} con sql/init.sql y sin migraciones en el Postgres compartido${SIN_N8N ? '' : ', y n8n propio'} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+      return;
+    }
     log(`# Prueba de la politica M365 (#333): red interna ${RED}`);
     arrancarPostgres();
     ok(true, `Postgres efimero ${IMAGEN} con sql/init.sql, en red interna y sin puertos publicados`);
@@ -309,7 +331,7 @@ const pasos = {
     const antes = valor('SELECT count(*) FROM mail.notifications;');
     const archivo = '/tmp/009-otra-vez.sql';
     docker(['cp', path.join(RAIZ, 'sql', 'migrations', '009-politica-m365.sql'), `${C.pg}:${archivo}`]);
-    const r = docker(['exec', C.pg, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', 'prueba', '-1', '-f', archivo]);
+    const r = docker(['exec', C.pg, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', DB, '-1', '-f', archivo]);
     docker(['exec', C.pg, 'rm', '-f', archivo]);
     ok(r.status === 0 && valor('SELECT count(*) FROM mail.notifications;') === antes, 'la 009 se puede ejecutar otra vez sin errores ni alertas nuevas', r.err);
     const m = migrate();
@@ -448,12 +470,12 @@ const pasos = {
 
   arrancarN8n() {
     if (SIN_N8N) return;
-    log('\n## n8n efimero: credencial de mail_app y workflows del repo');
-    arrancarN8n();
+    log(`\n## n8n ${COMPARTIDO ? 'de la prueba' : 'efimero'}: credencial de mail_app y workflows del repo`);
+    if (!COMPARTIDO) arrancarN8n();
     docker(['exec', '-u', 'root', C.n8n, 'sh', '-c', 'mkdir -p /home/node/.n8n-files && chown node:node /home/node/.n8n-files']);
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+      data: { host: 'postgres', port: 5432, database: DB, ...(S ? S.credencial('mail_app') : { user: 'mail_app', password: 'prueba-no-secreta-app' }), ssl: 'disable' } }]));
     docker(['cp', creds, `${C.n8n}:/tmp/creds-333.json`]);
     let r = n8n(['import:credentials', '--input=/tmp/creds-333.json']);
     docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-333.json']);
@@ -565,17 +587,17 @@ const pasos = {
   },
 };
 
-function main() {
+async function main() {
   const t = Date.now();
   try {
     for (const [nombre, paso] of Object.entries(pasos)) {
-      try { paso(); } catch (error) {
+      try { await paso(); } catch (error) {
         ok(false, `paso ${nombre}`, error.stack || error);
         if (['arrancar', 'semilla', 'migrar', 'arrancarN8n'].includes(nombre)) break;
       }
     }
   } finally {
-    limpiar();
+    await limpiar();
   }
   log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
   if (SALIDA) fs.writeFileSync(SALIDA, `${lineas.join('\n')}\n`, 'utf8');
