@@ -1,0 +1,9 @@
+# Evidencia issue #668 paso 05
+# Comando: .\scripts\semgrep.ps1 -Probar
+# Fecha: 2026-10-13 13:34:48 -05:00
+# Rama: chore/668-semgrep-sast-local  Commit: e57a0ed
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+Reglas locales en /reglas-prueba.yml: 112 (13 propias)
+Pruebas de reglas: 32 casos que deben avisar (ruleid), 29 que no (ok), 0 fallos
