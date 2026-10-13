@@ -1,0 +1,24 @@
+# Evidencia issue #337 paso 15
+# Comando: git diff --no-index: request_draft de init.sql (develop) frente a la 018
+# Fecha: 2026-10-13 00:11:55 -05:00
+# Rama: qa/337-evidencias-517  Commit: f078a33
+# Secretos y correos fuera de example.* enmascarados.
+
+request_draft: sql/init.sql (develop b240d66) frente a sql/migrations/018 (f078a33).
+
+diff --git a/rd-init.sql b/rd-018.sql
+index 3cd6c25..0aadf84 100644
+--- a/rd-init.sql
++++ b/rd-018.sql
+@@ -35,4 +35,11 @@ BEGIN
+         RAISE EXCEPTION 'to contiene direcciones no válidas';
+     END IF;
++    -- Cualquier fila m365 con esa dirección (la misma comprobación que el workflow 05).
++    IF EXISTS (SELECT 1 FROM mail.accounts a WHERE a.address = v_account.address AND a.kind = 'm365')
++       AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(p->'to') t
++                    WHERE lower(split_part(t, '@', 2)) <> split_part(v_account.address, '@', 2)) THEN
++        RAISE EXCEPTION 'las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@%); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook',
++            split_part(v_account.address, '@', 2);
++    END IF;
+ 
+     INSERT INTO mail.actions (provider, account, action, payload, source)
