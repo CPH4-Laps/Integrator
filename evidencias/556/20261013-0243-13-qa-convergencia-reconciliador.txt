@@ -1,0 +1,21 @@
+# Evidencia issue #556 paso 13
+# Comando: QA #578: el reconciliador de n8n 2.42.6 registra igual lo publicado por CLI y por SQL
+# Fecha: 2026-10-13 02:43:09 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== node qa-578b.js (convergencia del reconciliador de n8n 2.42.6 sin reiniciar) =====
+turno: slot-2.txt tras 0.0 s
+# QA de #578: convergencia del reconciliador de publicación (n8n 2.42.6) sin reiniciar
+   base t_qa578b_b353a6a9 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 1.8 s
+   n8n de prueba mailhub-pruebas-n8n-b2abc141 listo en 19.3 s, respondio en 10.5 s e importo en 8.7 s (bloque, 2 arranques de la CLI) (slot-2.txt heredado)
+   qaRecCliManual01: {"pv":true,"tc":0,"ts":1,"outbox":"reconcile:completed"}, convergió a los 4.4 s del último publicar
+   qaRecCliCron0001: {"pv":true,"tc":1,"ts":1,"outbox":"reconcile:completed"}, convergió a los 4.4 s del último publicar
+   qaRecSqlManual01: {"pv":true,"tc":0,"ts":1,"outbox":"reconcile:completed"}, convergió a los 4.4 s del último publicar
+   qaRecSqlCron0001: {"pv":true,"tc":1,"ts":1,"outbox":"reconcile:completed"}, convergió a los 4.4 s del último publicar
+ok    sin reiniciar, el reconciliador registra los 4 (published_version = activeVersionId y trigger_status)
+ok    CLI y SQL acaban en el mismo estado (mismo triggerCount, trigger_status y motivo del outbox): manual {"pv":true,"tc":0,"ts":1,"outbox":"reconcile:completed"} / {"pv":true,"tc":0,"ts":1,"outbox":"reconcile:completed"}; cron {"pv":true,"tc":1,"ts":1,"outbox":"reconcile:completed"} / {"pv":true,"tc":1,"ts":1,"outbox":"reconcile:completed"}
+ok    en los dos casos encola el reconciliador (motivo reconcile), no publish:workflow: reconcile:completed / reconcile:completed
+
+Resultado: ok
+turno: slot-2.txt liberado (35.9 s)
