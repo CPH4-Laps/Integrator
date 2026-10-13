@@ -1,0 +1,29 @@
+PS> node tests/lib/probar-entorno-compartido.js --solo-turnos --salida <tmp>  (commit d4e0de8)
+
+# Prueba del entorno de pruebas compartido (#396)
+
+## Turnos: 6 procesos a la vez con 3 turnos (carpeta temporal)
+ok    los 6 terminan con codigo 0 en 9.0 s: 0,0,0,0,0,0
+ok    nunca mas de 3 dentro a la vez (maximo observado: 3)
+ok    con 6 esperando, entran 3 en paralelo (el semaforo no serializa de mas): 3
+ok    cada candado guarda el agente, el PID y la hora: agente: proceso-1 | pid: 13436 | hora: 2026-10-13T00:30:20.472Z
+ok    al terminar, los 3 turnos quedan libres
+
+## Candados huerfanos: PID muerto y mas de 45 minutos se reclaman; vivo y reciente, no
+ok    PID 27636 de un proceso ya terminado
+ok    reclama el del PID muerto y el de mas de 45 min: slot-1.txt <- muerto (pid muerto), slot-2.txt <- viejo (mas de 45 min)
+ok    el cuarto espera: el candado vivo y reciente no se reclama (sin turno tras 5.0 s): SIN_TURNO
+ok    slot-3 (vivo) intacto
+ok    liberar borra solo los candados propios
+ok    texto libre "<agente> PID <n> desde <hora local>": con el PID muerto se reclama: slot-2.txt pid muerto
+ok    texto libre con el PID vivo y reciente: no se reclama aunque el archivo tenga minutos: SIN_TURNO
+
+## scripts/turno-prueba.ps1: espera turno, ejecuta, libera aunque falle y devuelve el codigo
+ok    devuelve el codigo de salida del comando (7): 7 turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.3 s)
+ok    una prueba envuelta que pide turno reutiliza el del envoltorio (no pide un segundo): heredado=true slot-1.txt
+ok    informa del turno tomado y liberado: turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.3 s)
+ok    turno liberado aunque el comando fallara
+
+Resultado: ok (20.2 s)
