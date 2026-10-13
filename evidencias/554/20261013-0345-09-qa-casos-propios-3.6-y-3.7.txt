@@ -1,0 +1,116 @@
+# #554 (PR #566): suite del PR más dos escenarios de QA (3.6 atascados de OCR y visión de 40 min; 3.7 seis imágenes para un lote de 5)
+# Árbol: develop 81c349d + PR #566 @ dd45ff9 mezclados en local (merge sin subir).
+# Entorno compartido mailhub-pruebas (Postgres, ClamAV y Tika compartidos; bases t_* propias borradas al terminar), turno con tests/lib/turnos.js, Ollama falso en un contenedor propio, datos fake example.test. Sin Ollama real y sin tocar el stack real.
+# Comando: node tests/lib/turnos.js ejecutar --agente qa-mailhub-566 -- node tests/tika/qa-566-casos.js (copia local sin subir; diff en la evidencia 10)
+
+turno: slot-1.txt tras 0.0 s
+# QA: copia local de probar-13-ocr-vision con los escenarios 3.6 y 3.7 de QA. Fases 10b y 10c del orquestador 13 (#554) en el entorno compartido
+Fases de Config: 09, 10, 10b (ocr), 10c (vision)
+base t_prueba_13v_99a82514 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 18 migraciones en 4.0 s
+
+## 1. Contar trabajo frente a lo que reservaría cada claim (base con todas las migraciones)
+Adjuntos: para Tika 2 en clean y 1 atascado; para OCR 2 en pending_ocr y 1 atascado; para visión 1 imagen lista y 1
+atascada, y 3 imágenes en pending_vision de correos con otro adjunto en antivirus, OCR o Tika; para 09, 1 pending.
+ok    fase 10: Contar trabajo = 3, mail.claim_extraction(200) reservaría 3: esperado 3
+ok    fase 10: gpu_ocupada false sin nada en curso
+ok    fase 10b: Contar trabajo = 3, mail.claim_ocr(20, 200, 200, 50) reservaría 3: esperado 3
+ok    fase 10b: gpu_ocupada false sin nada en curso
+ok    fase 10c: Contar trabajo = 2, mail.claim_vision(20, 50, 50) reservaría 2: esperado 2
+ok    fase 10c: gpu_ocupada false sin nada en curso
+ok    fase 09 sin cambios: cuenta el pending (y no el scanning reciente) = 1
+
+### GPU ocupada: un adjunto en OCR desde hace 2 min
+ok    fase 10b: gpu_ocupada true, mail.claim_ocr(20, 200, 200, 50) no reservaría nada (0) aunque hay 3
+ok    fase 10c: gpu_ocupada true, mail.claim_vision(20, 50, 50) no reservaría nada (0) aunque hay 2
+ok    fase 10: la OCR en curso no cuenta para Tika (3)
+
+### Base sin las migraciones 016 y 017
+base t_prueba_13v_sin_017_67db8eb9 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 16 migraciones en 3.5 s
+ok    la base no tiene la 016 ni la 017: 021-bloqueo-inline-sin-obtener
+ok    fase 09: 0: esperado 0
+ok    fase 10: 1: esperado 1
+ok    fase 10b: -1 (no_instalado): esperado -1
+ok    fase 10c: -1 (no_instalado): esperado -1
+
+## 2. Decidir y Tras la fase (código de los nodos, con Node)
+ok    fase 10: ejecuta sin modo (Tika) aunque la GPU esté ocupada: {"accion":"ejecutar","lote":4}
+ok    fase 10b: llama a 10 con {modo: ocr, lote: 5}
+ok    fase 10c: llama a 10 con {modo: vision, lote: 2}
+ok    fase 10b con la GPU ocupada: gpu_ocupada sin llamar y sigue con la siguiente fase
+ok    fase 10c sin trabajo y GPU ocupada: sin_trabajo y cierra el lote
+ok    fase 10c sin su claim: no_instalado
+ok    fase 10: con {alertado} de 10 para como tika_no_disponible tras 1 ronda
+ok    fase 10: sin {alertado} y sin avance, sin_avance
+ok    fase 10b: con {alertado} de 10 para como ocr_no_disponible tras 1 ronda
+ok    fase 10b: sin {alertado} y sin avance, sin_avance
+ok    fase 10c: con {alertado} de 10 para como vision_no_disponible tras 1 ronda
+ok    fase 10c: sin {alertado} y sin avance, sin_avance
+ok    fase 09: antivirus_en_espera como antes
+
+## 3. 13 de punta a punta con n8n y el Ollama falso
+n8n de prueba mailhub-pruebas-n8n-7f603d33 listo en 27.9 s, respondio en 10.3 s (slot-1.txt heredado)
+
+### 3.1 OCR -> visión en el mismo lote, sin ronda de Tika
+Correo 1: caja-danada.png en pending_ocr (el OCR no lee nada). Correo 2: foto-grande.png ya en pending_vision.
+13 en 23.2 s. Llamadas a 10: mhExtraerConte10:ocr:1, mhExtraerConte10:vision:2. last_stats: 10: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 09: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10b: sin_trabajo (rondas 1, pedidos 1, pendientes 0); 10c: sin_trabajo (rondas 1, pedidos 2, pendientes 0)
+ok    la fase 10 (Tika) no llama a 10: sin_trabajo, 0 rondas
+ok    la fase 10b hace 1 ronda y para sin trabajo
+ok    la fase 10c encuentra las 2 imágenes (la del OCR de este lote incluida) y las describe en 1 ronda
+ok    llamadas en orden: OCR y después visión: mhExtraerConte10:ocr:1, mhExtraerConte10:vision:2
+ok    caja-danada.png: extracted/- (vlm) intentos 1
+ok    foto-grande.png: extracted/- (vlm) intentos 1
+ok    Ollama recibe glm-ocr y después qwen3.5:4b, nunca intercalados: glm-ocr, qwen3.5:4b, qwen3.5:4b
+ok    nunca dos peticiones a Ollama a la vez: 1,1,1
+ok    glm-ocr ya no está cargado cuando llega la visión
+
+### 3.2 Imagen de un correo con otro adjunto aún en antivirus
+13 en 6.2 s. Llamadas a 10: ninguna. last_stats: 10: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 09: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10b: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10c: sin_trabajo (rondas 0, pedidos 0, pendientes 0)
+ok    la fase 10c cuenta 0 y no llama a 10 mientras el correo tiene un adjunto en antivirus
+ok    ninguna llamada a 10 ni a Ollama
+ok    la imagen sigue en pending_vision
+
+### 3.3 GPU ocupada por otra ejecución (un adjunto en OCR desde hace 1 min)
+13 en 6.0 s. Llamadas a 10: ninguna. last_stats: 10: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 09: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10b: gpu_ocupada (rondas 0, pedidos 0, pendientes 1); 10c: gpu_ocupada (rondas 0, pedidos 0, pendientes 1)
+ok    la fase 10b para como gpu_ocupada sin llamar a 10
+ok    la fase 10c para como gpu_ocupada sin llamar a 10
+ok    la OCR en curso no cuenta como trabajo de Tika
+ok    ninguna llamada a 10 ni a Ollama
+
+### 3.4 Ollama sin los modelos
+13 en 6.9 s. Llamadas a 10: mhExtraerConte10:ocr:1, mhExtraerConte10:vision:1. last_stats: 10: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 09: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10b: ocr_no_disponible (rondas 1, pedidos 1, pendientes 1); 10c: vision_no_disponible (rondas 1, pedidos 1, pendientes 1)
+ok    la fase 10b para como ocr_no_disponible tras 1 ronda
+ok    la fase 10c para como vision_no_disponible tras 1 ronda
+ok    09 y 10 como siempre (sin_trabajo)
+ok    una alerta de cada: ocr_no_disponible,vision_no_disponible
+ok    el escaneo y la imagen siguen en su cola sin gastar intentos: clean/pending_ocr intentos 0; clean/pending_vision intentos 0
+
+### 3.5 Ollama vuelve
+13 en 22.7 s. Llamadas a 10: mhExtraerConte10:ocr:1, mhExtraerConte10:vision:2. last_stats: 10: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 09: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10b: sin_trabajo (rondas 1, pedidos 1, pendientes 0); 10c: sin_trabajo (rondas 1, pedidos 2, pendientes 0)
+ok    OCR del escaneo y visión de las 2 imágenes listas: mhExtraerConte10:ocr:1, mhExtraerConte10:vision:2
+ok    serie-2.png: extracted/- (vlm) intentos 1
+ok    serie-3.png: extracted/- (vlm) intentos 1
+ok    la imagen del correo con un adjunto en antivirus sigue esperando
+ok    nunca dos peticiones a Ollama a la vez
+
+### 3.6 (QA) Criterio 1 literal: solo atascados de OCR y visión (40 min) y una imagen en pending_vision
+ok    Contar trabajo de la fase 10: 0 (los atascados de OCR y visión no son de Tika) y gpu_ocupada false (más de 30 min)
+13 en 27.7 s. Llamadas a 10: mhExtraerConte10:ocr:1, mhExtraerConte10:vision:3. last_stats: 10: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 09: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10b: sin_trabajo (rondas 1, pedidos 1, pendientes 0); 10c: sin_trabajo (rondas 1, pedidos 3, pendientes 0)
+ok    la fase 10 no llama a 10: sin_trabajo, 0 rondas
+ok    ninguna llamada a 10 sin modo (Tika): mhExtraerConte10:ocr:1, mhExtraerConte10:vision:3
+ok    10b recupera el OCR atascado y 10c describe (10b sin_trabajo, 10c sin_trabajo): mhExtraerConte10:ocr:1, mhExtraerConte10:vision:3
+ok    serie-4.png (OCR atascado): extracted/- (vlm) intentos 1
+ok    serie-5.png (visión atascada): extracted/- (vlm) intentos 1
+ok    serie-6.png (pending_vision): extracted/- (vlm) intentos 1
+ok    nunca dos peticiones a Ollama a la vez: 1,1,1,1
+
+### 3.7 (QA) Más imágenes que el lote de 10c (5): varias rondas en serie, nunca dos peticiones a la vez
+13 en 48.6 s. Llamadas a 10: mhExtraerConte10:vision:5, mhExtraerConte10:vision:2, mhExtraerConte10:vision:1. last_stats: 10: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 09: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10b: sin_trabajo (rondas 0, pedidos 0, pendientes 0); 10c: sin_avance (rondas 3, pedidos 8, pendientes 1)
+ok    10c: 3 rondas (5 + 2 + 1), 8 pedidos y sin_avance con 1 pendiente: {"motivo":"sin_avance","rondas":3,"pedidos":8,"pendientes":1,"pendientes_al_empezar":6}
+ok    llamadas: vision:5, vision:2 y vision:1: mhExtraerConte10:vision:5, mhExtraerConte10:vision:2, mhExtraerConte10:vision:1
+ok    las 5 válidas extracted con vlm: extracted/- (vlm) intentos 1; extracted/- (vlm) intentos 1; extracted/- (vlm) intentos 1; clean/pending_vision intentos 3; extracted/- (vlm) intentos 1; extracted/- (vlm) intentos 1
+ok    inyeccion-obedece.png no guarda nada y queda en la cola (intentos 3): qwen3.5:4b: la respuesta no cumple el esquema vision-v1: OK
+ok    las imágenes con texto de inyección no crean acciones (mail.actions: 0)
+ok    solo qwen3.5:4b y nunca dos peticiones a la vez: qwen3.5:4b/1,qwen3.5:4b/1,qwen3.5:4b/1,qwen3.5:4b/1,qwen3.5:4b/1,qwen3.5:4b/1,qwen3.5:4b/1,qwen3.5:4b/1
+
+Resultado: ok en 210 s
+turno: slot-1.txt liberado (209.8 s)
