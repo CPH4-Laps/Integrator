@@ -1,0 +1,23 @@
+# Evidencia #675: la prueba nueva detecta el defecto original
+# Con el UPDATE antiguo de PUBLICAR_JS (sin "updatedAt" = CURRENT_TIMESTAMP), cambio temporal sin commitear y deshecho
+# con git checkout; solo la seccion columnas(). Comando: .\scripts\turno-prueba.ps1 -- node tests/lib/probar-importar-n8n.js
+# Entorno compartido mailhub-pruebas, con turno; datos fake. Fecha: 2026-10-13 12:53 (-05:00).
+
+# Prueba de la importacion en bloque del n8n de prueba (#556)
+# 2026-10-13T17:53:25.999Z | rama Integrator-dev-578
+
+## Criterio 3: columnas que cambian al publicar con publish:workflow y con PUBLICAR_JS (#675)
+   base t_importar_columnas_5fcbaaa7 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 4.7 s
+   n8n de prueba mailhub-pruebas-n8n-d6d92bc4 listo en 50.6 s, respondio en 27.6 s e importo en 22.7 s (bloque, 2 arranques de la CLI) (slot-3.txt heredado)
+ok    PUBLICAR_JS publica los suyos: Publicados 2 workflows: mhPub556Sql00001, mhPub556Sql00002
+   CLI: {"workflow_entity":{"mhPub556Cli00001":["active","activeVersionId","updatedAt"],"mhPub556Cli00002":["active","activeVersionId","updatedAt"]}}
+   SQL: {"workflow_entity":{"mhPub556Sql00001":["active","activeVersionId"],"mhPub556Sql00002":["active","activeVersionId"]}}
+FALLO publish:workflow y PUBLICAR_JS cambian las mismas tablas, filas y columnas: CLI {"workflow_entity":{"primero":["active","activeVersionId","updatedAt"],"segundo":["active","activeVersionId","updatedAt"]}}
+       SQL {"workflow_entity":{"primero":["active","activeVersionId"],"segundo":["active","activeVersionId"]}}
+ok    mhPub556Cli00001 (CLI): cambian active, activeVersionId y updatedAt: ["active","activeVersionId","updatedAt"]
+ok    mhPub556Cli00002 (CLI): cambian active, activeVersionId y updatedAt: ["active","activeVersionId","updatedAt"]
+FALLO mhPub556Sql00001 (SQL): cambian active, activeVersionId y updatedAt: ["active","activeVersionId"]
+FALLO mhPub556Sql00002 (SQL): cambian active, activeVersionId y updatedAt: ["active","activeVersionId"]
+ok    mhPub556Quieto01, sin publicar, no cambia con ninguno de los dos
+
+Resultado: 3 fallos (80.2 s)
