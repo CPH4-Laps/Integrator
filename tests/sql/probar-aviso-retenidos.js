@@ -277,10 +277,8 @@ const pasos = {
     for (const archivo of ['02-normalizar-y-guardar.json', '03-reglas.json', '90-prueba-sin-cuentas.json']) {
       await n8n.importarWorkflow(archivo).catch((e) => errores.push(e.message));
     }
-    for (const id of ['mhNormalizarGua2', 'mhReglasCorreo03']) {
-      const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
-      if (r.status !== 0) errores.push(`${id}: ${r.err}`);
-    }
+    const espera = await n8n.publicar(['mhNormalizarGua2', 'mhReglasCorreo03']).catch((e) => { errores.push(e.message); return null; });
+    if (espera) log(`      02 y 03 publicados para el nodo Execute Workflow tras ${(espera.ms / 1000).toFixed(1)} s (#656)`);
     const r = await n8n.ejecutarWorkflow('mhPruebaSinCta90', { tiempo: 300000 });
     const demo = await valor(`SELECT count(*) FROM mail.emails WHERE account LIKE 'demo.%@example.test';`);
     ok(errores.length === 0 && !r.error && Number(demo) > 0, `90 sin errores: ${demo} correos de ejemplo guardados`, errores.join('\n') || r.error || '');

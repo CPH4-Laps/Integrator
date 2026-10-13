@@ -21,6 +21,7 @@ const { spawnSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { esperarPublicacion } = require('../lib/publicacion-n8n');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 function modo() {
@@ -236,7 +237,8 @@ async function prepararBase(nombre, { migraciones = [], log = () => {} } = {}) {
  * n8n para la base de la prueba. Compartido: E.arrancarN8n con el db de crearBase (turno, red mailhub-pruebas-net,
  * n8n con <base>_n8n y credenciales fijas con <base>_app y <base>_reader).
  * Efimero: un n8n en la red interna de la prueba con las mismas variables y credenciales. Misma interfaz:
- * { contenedor, exec(), copiar(), importarWorkflow(), ejecutarWorkflow(), reiniciar(), parar() }.
+ * { contenedor, exec(), copiar(), importarWorkflow(), publicar(), ejecutarWorkflow(), reiniciar(), parar() }; publicar
+ * espera a que n8n los tenga publicados de verdad, como en tests/lib/entorno-compartido.js (#656).
  */
 async function arrancarN8n(pg, opciones = {}) {
   if (MODO === 'compartido') {
@@ -290,6 +292,13 @@ async function arrancarN8n(pg, opciones = {}) {
       const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (x.stderr || out).trim().slice(-600));
       return { ms: Date.now() - t, datos, error, runData: datos?.data?.resultData?.runData ?? {} };
     };
+    n.publicar = async (ids, opcionesEspera) => {
+      for (const id of [].concat(ids || [])) {
+        const x = await exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
+        if (x.status !== 0) throw new Error(`publish:workflow ${id}: ${x.err || x.out}`);
+      }
+      return esperarPublicacion(async (sql) => pg.valor(sql), ids, opcionesEspera);
+    };
     n.reiniciar = () => reiniciarN8n(nombre, exec);
     if (opciones.credenciales !== false) {
       const local = path.join(require('os').tmpdir(), `mailhub-cred-${crypto.randomBytes(4).toString('hex')}.json`);
@@ -302,10 +311,7 @@ async function arrancarN8n(pg, opciones = {}) {
       if (x.status !== 0) throw new Error(`import:credentials: ${x.err || x.out}`);
     }
     for (const wf of opciones.workflows || []) await n.importarWorkflow(wf);
-    for (const id of opciones.publicar || []) {
-      const x = await exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
-      if (x.status !== 0) throw new Error(`publish:workflow ${id}: ${x.err || x.out}`);
-    }
+    await n.publicar(opciones.publicar);
   } catch (e) {
     await parar();
     throw e;

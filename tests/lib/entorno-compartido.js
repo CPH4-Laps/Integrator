@@ -19,6 +19,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { esperarPublicacion } = require('./publicacion-n8n');
 const turnos = require('./turnos');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
@@ -530,8 +531,10 @@ const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').the
  * mailhubPgApp0001 y mailhubPgRead001 usan <base>_app y <base>_reader (miembros de mail_app y mail_reader).
  * opciones: base (obligatoria: el objeto de crearBase), workflows (archivos a importar), publicar (ids), servicios (por defecto ['postgres']),
  * credenciales (true), env (variables extra), memoria ('1536m'), red, agente, log.
- * Devuelve { contenedor, base, exec(), copiar(), importarWorkflow(), ejecutarWorkflow(), parar() }. Llama a parar() en
+ * Devuelve { contenedor, base, exec(), copiar(), importarWorkflow(), publicar(), ejecutarWorkflow(), parar() }. Llama a parar() en
  * un finally: borra el contenedor con docker rm -f -v (también sus volúmenes anónimos) y libera el turno.
+ * publicar(ids) (y la opción publicar) usa "n8n publish:workflow" y espera a que n8n los tenga publicados de verdad
+ * (tests/lib/publicacion-n8n.js): justo después de la CLI, el nodo Execute Workflow aún no puede llamarlos (#656).
  */
 async function arrancarN8n(opciones = {}) {
   const base = nombreBase(opciones.base);
@@ -569,6 +572,13 @@ async function arrancarN8n(opciones = {}) {
     }
     const r = await exec(['n8n', 'import:workflow', `--input=${remoto}`], { tiempo: 180000 });
     if (r.status !== 0) throw new Error(`import:workflow ${typeof wf === 'string' ? wf : wf.id}: ${r.err || r.out}`);
+  };
+  const publicar = async (ids, opcionesEspera) => {
+    for (const id of [].concat(ids || [])) {
+      const r = await exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
+      if (r.status !== 0) throw new Error(`publish:workflow ${id}: ${r.err || r.out}`);
+    }
+    return esperarPublicacion((sql) => valor(base, sql), ids, opcionesEspera);
   };
   const ejecutarWorkflow = async (id, { tiempo = 900000 } = {}) => {
     const t = Date.now();
@@ -618,10 +628,7 @@ async function arrancarN8n(opciones = {}) {
       if (r.status !== 0) throw new Error(`import:credentials: ${r.err || r.out}`);
     }
     for (const wf of opciones.workflows || []) await importarWorkflow(wf);
-    for (const id of opciones.publicar || []) {
-      const r = await exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
-      if (r.status !== 0) throw new Error(`publish:workflow ${id}: ${r.err || r.out}`);
-    }
+    await publicar(opciones.publicar);
     log(`n8n de prueba ${nombre} listo en ${((Date.now() - t) / 1000).toFixed(1)} s, respondio en ${(msListo / 1000).toFixed(1)} s`
       + ` (${path.basename(turno.archivo)}${turno.heredado ? ' heredado' : ''})`);
   } catch (e) {
@@ -630,7 +637,7 @@ async function arrancarN8n(opciones = {}) {
     throw e;
   }
   return {
-    contenedor: nombre, base, turno: path.basename(turno.archivo), msListo, exec, copiar, importarWorkflow, ejecutarWorkflow,
+    contenedor: nombre, base, turno: path.basename(turno.archivo), msListo, exec, copiar, importarWorkflow, publicar, ejecutarWorkflow,
     parar: async () => { const ok = await parar(); fs.rmSync(tmp, { recursive: true, force: true }); return ok; },
   };
 }
