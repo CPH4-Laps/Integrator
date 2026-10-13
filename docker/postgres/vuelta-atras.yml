@@ -1,0 +1,7 @@
+# Vuelta atras de #83: postgres:17-alpine sin pgvector sobre el mismo volumen pg_data.
+# Solo es segura si la base no tiene la extension vector (antes de la migracion 003).
+# Uso: scripts/pasar-a-pgvector.ps1 -VueltaAtras, o en .env: COMPOSE_FILE=docker-compose.yml;docker/postgres/vuelta-atras.yml
+services:
+  postgres:
+    image: postgres:17-alpine
+    build: !reset null
