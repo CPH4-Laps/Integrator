@@ -1,0 +1,67 @@
+# QA de PR #702 (#687), commit 68ab0c1: casos sobre las tres funciones tipo() del workflow 10
+# Script de QA (fuera de n8n): extrae tipo() de «Clasificar», «Clasificar escaneo» y «Clasificar imagen» y las evalúa con buffers sintéticos.
+# El destino de cada fase se deduce del código de los nodos (tika: imagen -> clean/pending_ocr; escaneo: jpeg/png -> Reescalar (gm), resto -> Tesseract en Tika; visión: tiff -> skipped/formato_bloqueado + alerta).
+
+## Con el PR
+# Casos de QA de #687 sobre tipo() de 10 (PR702@68ab0c1)
+
+ok    TIFF II* (little-endian) [grande.tif, image/tiff, 72 B, magic 49492a00]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    TIFF MM* (big-endian) [plano.tif, image/tiff, 72 B, magic 4d4d002a]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    BigTIFF II+ (little-endian) [big.tif, image/tiff, 80 B, magic 49492b00]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    BigTIFF MM+ (big-endian) [big-mm.tif, image/tiff, 80 B, magic 4d4d002b]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    BigTIFF II+ disfrazado de .png [foto.png, image/png, 72 B, magic 49492b00]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    PNG normal [control.png, image/png, 72 B, magic 89504e47]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: png -> ocr (Reescalar=gm) | Clasificar imagen: png -> vision (gm) | llega a gm: sí
+ok    JPEG normal [foto.jpg, image/jpeg, 68 B, magic ffd8ffe0]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: jpeg -> ocr (Reescalar=gm) | Clasificar imagen: jpeg -> vision (gm) | llega a gm: sí
+ok    II+ truncada: 4 bytes (49 49 2b 00) [corta.tif, image/tiff, 4 B, magic 49492b00]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    II+ truncada: 8 bytes de 16 de cabecera [corta8.tif, image/tiff, 8 B, magic 49492b00]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    II+ truncada: 3 bytes (49 49 2b) [corta3.tif, image/tiff, 3 B, magic 49492b]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+ok    MM+ truncada: 3 bytes (4d 4d 00) [corta3mm.tif, image/tiff, 3 B, magic 4d4d00]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+ok    II+ con 4.º byte erróneo (49 49 2b 01) [raro.tif, image/tiff, 68 B, magic 49492b01]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+ok    .tif con contenido PDF [factura.tif, image/tiff, 98 B, magic 25504446]
+      Clasificar: pdf -> tika | Clasificar escaneo: pdf -> ocr (Tesseract en Tika) | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+
+13/13 casos ok
+
+## Referencia: develop 9ac7d08, antes del PR (el bug se reproduce en los BigTIFF)
+# Casos de QA de #687 sobre tipo() de 10 (develop@9ac7d08-antes-del-PR)
+
+ok    TIFF II* (little-endian) [grande.tif, image/tiff, 72 B, magic 49492a00]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    TIFF MM* (big-endian) [plano.tif, image/tiff, 72 B, magic 4d4d002a]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: imagen -> ocr (Tesseract en Tika) | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+FALLO BigTIFF II+ (little-endian) [big.tif, image/tiff, 80 B, magic 49492b00]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+FALLO BigTIFF MM+ (big-endian) [big-mm.tif, image/tiff, 80 B, magic 4d4d002b]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+FALLO BigTIFF II+ disfrazado de .png [foto.png, image/png, 72 B, magic 49492b00]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    PNG normal [control.png, image/png, 72 B, magic 89504e47]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: png -> ocr (Reescalar=gm) | Clasificar imagen: png -> vision (gm) | llega a gm: sí
+ok    JPEG normal [foto.jpg, image/jpeg, 68 B, magic ffd8ffe0]
+      Clasificar: imagen -> clean/pending_ocr | Clasificar escaneo: jpeg -> ocr (Reescalar=gm) | Clasificar imagen: jpeg -> vision (gm) | llega a gm: sí
+FALLO II+ truncada: 4 bytes (49 49 2b 00) [corta.tif, image/tiff, 4 B, magic 49492b00]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+FALLO II+ truncada: 8 bytes de 16 de cabecera [corta8.tif, image/tiff, 8 B, magic 49492b00]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: tiff -> skipped/formato_bloqueado + alerta | llega a gm: no
+ok    II+ truncada: 3 bytes (49 49 2b) [corta3.tif, image/tiff, 3 B, magic 49492b]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+ok    MM+ truncada: 3 bytes (4d 4d 00) [corta3mm.tif, image/tiff, 3 B, magic 4d4d00]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+ok    II+ con 4.º byte erróneo (49 49 2b 01) [raro.tif, image/tiff, 68 B, magic 49492b01]
+      Clasificar: otro -> skipped/unsupported | Clasificar escaneo: otro -> skipped/unsupported | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+ok    .tif con contenido PDF [factura.tif, image/tiff, 98 B, magic 25504446]
+      Clasificar: pdf -> tika | Clasificar escaneo: pdf -> ocr (Tesseract en Tika) | Clasificar imagen: otro -> skipped/unsupported | llega a gm: no
+
+8/13 casos ok
