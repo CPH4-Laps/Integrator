@@ -1,0 +1,52 @@
+# Evidencia issue #86 paso 01
+# Comando: node tests/sql/probar-busqueda-hibrida-020.js --modelo (1/4: funcion, datos, RRF, referencia y filtros)
+# Fecha: 2026-10-13 01:06:46 -05:00
+# Rama: feat/86-busqueda-hibrida-rrf  Commit: abcc74f
+# Secretos y correos fuera de example.* enmascarados.
+
+# Prueba de la migracion 020 mail.search_hybrid (#86), entorno compartido (con --modelo)
+      base t_probar_020_2e84a17b creada con init.sql y 12 migraciones en 3.4 s
+ok    t_probar_020_2e84a17b en mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7, pgvector 0.8.7) en 3.7 s; sin Postgres propio
+ok    migraciones de la rama aplicadas en orden, con la 003 antes de la 020: 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 014-embeddings-pendientes, 020-busqueda-hibrida
+
+## La funcion: SECURITY DEFINER con search_path fijo, iterative_scan, permisos
+ok    mail.search_hybrid(jsonb): STABLE, SECURITY DEFINER, EXECUTE para mail_reader y mail_app, no para PUBLIC: {"definer":true,"volatil":"s","config":["search_path=mail, pg_temp","hnsw.iterative_scan=relaxed_order","hnsw.ef_search=100","client_min_messages=warning"],"lector":true,"app":true,"publico":false,"resultado":"TABLE(email_id bigint, attachment_id bigint, account text, from_addr text, subject text, received_at timestamp with time zone, source text, fragment text, score double precision, semantic_rank integer, text_rank integer, reference_rank integer)"}
+ok    criterio 2 (D19): la funcion fija hnsw.iterative_scan = relaxed_order (y ef_search 100) y un search_path sin public ni pg_temp delante: ["search_path=mail, pg_temp","hnsw.iterative_scan=relaxed_order","hnsw.ef_search=100","client_min_messages=warning"]
+ok    criterio 1: devuelve email_id, attachment_id, account, subject, received_at, fragment y score (y nunca el embedding): TABLE(email_id bigint, attachment_id bigint, account text, from_addr text, subject text, received_at timestamp with time zone, source text, fragment text, score double precision, semantic_rank integer, text_rank integer, reference_rank integer)
+ok    mail_reader sigue sin leer mail.chunks (solo con la funcion): ERROR:  permission denied for table chunks
+
+## Datos fake: 1500 correos de relleno x 4 trozos, cuenta secundaria de 3000 trozos, referencia FAC-2026-0042 y otro modelo
+ok    9004 trozos de falso-1024, 1 trozos de otro-modelo en 50.1 s (principal: 1500 correos x 4 de 10 temas; secundaria: 1500 x 2, todos de energia)
+
+## Criterio 1: dos listas (HNSW y texto completo) combinadas con RRF k = 60
+ok    10 resultados por defecto; score = suma de 1/(60 + posicion) en cada lista, en orden descendente: Relleno 270 (energía) [s4 t28 r- 0.02699] | Relleno 70 (energía) [s43 t8 r- 0.02441] | Relleno 150 (energía) [s35 t16 r- 0.02368] | Secundaria 1234 (energía) [s1 t- r- 0.01639]
+ok    columnas: email_id, attachment_id, account, from_addr, subject, received_at, source, fragment, score y la posicion en cada lista: email_id,attachment_id,account,from_addr,subject,received_at,source,fragment,score,semantic_rank,text_rank,reference_rank
+ok    hay documentos en las dos listas, todos estan en alguna y, sin codigos en la consulta, no hay lista de referencias
+ok    un documento (correo o adjunto) aparece una sola vez aunque tenga varios trozos en las listas
+ok    solo embedding: lista semantica sola, los 10 del tema banco en orden de posicion: Relleno 433 (banco) [s1 t- r- 0.01639] | Relleno 1473 (banco) [s2 t- r- 0.01613] | Relleno 53 (banco) [s3 t- r- 0.01587]
+ok    solo query: «facturacion» sin tilde encuentra «Facturación electrónica» (es_unaccent) sin vector: Facturación electrónica habilitada [s- t1 r- 0.01639]
+ok    el embedding se acepta como array JSON o como texto '[...]' con el mismo resultado
+ok    mail_app tambien puede ejecutarla
+
+## Criterio 3: la referencia exacta FAC-2026-0042 entra en el top 3 aunque la parte semantica no la priorice
+ok    con el vector de una consulta de energia, la parte semantica sola no la trae en el top 10: Secundaria 1234 (energía) [s1 t- r- 0.01639] | Secundaria 673 (energía) [s2 t- r- 0.01613] | Secundaria 912 (energía) [s3 t- r- 0.01587]
+ok    «FAC-2026-0042» + vector de energia: el correo de la referencia en la posicion 1 (top 3) sin estar en la lista semantica, por delante de FAC-2026-0043: Reserva confirmada en Cartagena [s- t1 r1 0.03279] | Reserva confirmada en Cartagena (adjunto) [s- t2 r2 0.03226] | Secundaria 1234 (energía) [s1 t- r- 0.01639] | Secundaria 673 (energía) [s2 t- r- 0.01613]
+ok    «factura FAC-2026-0042» + vector de energia: el correo de la referencia en la posicion 1 (top 3) sin estar en la lista semantica, por delante de FAC-2026-0043: Reserva confirmada en Cartagena [s- t1 r1 0.03279] | Reserva confirmada en Cartagena (adjunto) [s- t2 r2 0.03226] | Relleno 270 (energía) [s4 t30 r- 0.02674] | Relleno 70 (energía) [s43 t10 r- 0.02399]
+ok    «¿me llegó la factura fac-2026-0042 del hotel?» + vector de energia: el correo de la referencia en la posicion 1 (top 3) sin estar en la lista semantica, por delante de FAC-2026-0043: Reserva confirmada en Cartagena [s- t1 r1 0.03279] | Reserva confirmada en Cartagena (adjunto) [s- t2 r2 0.03226] | Relleno 70 (energía) [s43 t17 r- 0.02270] | Relleno 150 (energía) [s35 t33 r- 0.02128]
+ok    «factura de energía FAC-2026-0042» + vector de energia: el correo de la referencia en la posicion 1 (top 3) sin estar en la lista semantica, por delante de FAC-2026-0043: Reserva confirmada en Cartagena [s- t1 r1 0.03279] | Reserva confirmada en Cartagena (adjunto) [s- t2 r2 0.03226] | Relleno 270 (energía) [s4 t30 r- 0.02674] | Relleno 70 (energía) [s43 t10 r- 0.02399]
+ok    el adjunto es su propio documento; fragmento de 338 caracteres (max 400) alrededor de la coincidencia: Detalle de la estadía y servicios del hotel ficticio. Detalle de la estadía y servicios del hotel ficticio. Referencia de pago «FAC-2026-0042». Condiciones de cancelación. Condiciones de cancelación. Condiciones de cancelación. Condiciones de cancelación. Condiciones de cancelación. Condiciones de cancelación. Condiciones de cancelación
+ok    solo el correo de la referencia (cuerpo y adjunto) coincide por texto
+ok    FAC-2026-0043 no coincide por texto con FAC-2026-0042
+ok    solo se mezclan trozos del modelo pedido (otro-modelo: su unico trozo): Factura FAC-2026-0043 de energía [s1 t1 r1 0.04918]
+
+## Criterio 2: filtros por cuenta y fecha con hnsw.iterative_scan = relaxed_order
+ok    cuenta (sin distinguir mayusculas ni espacios): 20 de 20 pedidos, todos de secundaria@example.test: Secundaria 1234 (energía) [s1 t- r- 0.01639] | Secundaria 673 (energía) [s2 t- r- 0.01613]
+ok    since (ultimos 40 dias, ~10 % de los trozos): 10 de 10 pedidos, todos del tema y dentro de la ventana: Relleno 405 (pedido) [s1 t- r- 0.01639] | Relleno 435 (pedido) [s2 t- r- 0.01613] | Relleno 825 (pedido) [s3 t- r- 0.01587]
+ok    since + until: 30 de 30 (el maximo), todos en [since, until)
+ok    cuenta secundaria + consulta de salud, con el indice HNSW: sin iterative_scan, 0 de 50 trozos; con relaxed_order, 50 de 50: Limit
+        ->  Index Scan using chunks_embedding_hnsw on chunks c
+              Filter: ((model = 'falso-1024'::text) AND (account = 'secundaria@example.test'::text))
+ok    la funcion con ese mismo filtro devuelve los 10 pedidos, todos de la cuenta secundaria: Secundaria 276 (energía) [s1 t- r- 0.01639] | Secundaria 1067 (energía) [s2 t- r- 0.01613]
+ok    los ajustes solo valen dentro de la funcion: la sesion sigue con off y 40: 10
+      off
+      40

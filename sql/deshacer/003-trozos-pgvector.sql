@@ -9,6 +9,9 @@ DROP FUNCTION IF EXISTS mail.embedding_pending(text);
 DROP FUNCTION IF EXISTS mail.has_visible_text(text);
 DROP TABLE IF EXISTS mail.embedding_skips;
 DELETE FROM mail.schema_migrations WHERE version = '014-embeddings-pendientes';
+-- La 020 (#86) busca en mail.chunks desde PL/pgSQL, sin dependencia que Postgres vea: sin quitarla, quedaría rota.
+DROP FUNCTION IF EXISTS mail.search_hybrid(jsonb);
+DELETE FROM mail.schema_migrations WHERE version = '020-busqueda-hibrida';
 DROP TABLE mail.chunks;
 DROP FUNCTION mail.chunks_fill();
 DROP TEXT SEARCH CONFIGURATION mail.es_unaccent;
