@@ -67,6 +67,9 @@ function tiffMalformado() {
 // BigTIFF (versión 43): cabecera y nada más útil.
 const bigTiff = () => Buffer.concat([Buffer.from([0x49, 0x49, 0x2b, 0, 8, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0]),
   Buffer.from('BIGTIFF FICTICIO #661 '.repeat(4), 'latin1')]);
+// El mismo en big-endian (MM\0+, #687).
+const bigTiffMm = () => Buffer.concat([Buffer.from([0x4d, 0x4d, 0, 0x2b, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16]),
+  Buffer.from('BIGTIFF MM FICTICIO #687 '.repeat(4), 'latin1')]);
 
 const vision = (descripcion, texto_visible = '') => JSON.stringify({ descripcion, texto_visible });
 const TEXTO_TIFF = ['RECIBO TIFF NO. 4401', 'FECHA: 13/10/2026', 'TOTAL $ 12.000'];
@@ -88,6 +91,7 @@ function archivos() {
   poner('multipagina.tif', tiffPaginas([hoja(1000, 420, PAGINA_1), hoja(1000, 420, PAGINA_2)]), { formato: 'tiff', texto: PAGINA_1, texto2: PAGINA_2 });
   poner('malformado.tif', tiffMalformado(), { formato: 'tiff' });
   poner('grande.tif', bigTiff(), { formato: 'bigtiff' });
+  poner('grande-mm.tif', bigTiffMm(), { formato: 'bigtiff' });
   // Controles: siguen pasando por GraphicsMagick (JPEG y PNG de verdad).
   poner('control.png', b.png(formas(640, 480, 2)), { formato: 'png', medidas: '640x480', ocr: '', vision: vision('Formas grises sobre fondo claro (control PNG).') });
   poner('control-2.png', b.png(formas(660, 480, 5)), { formato: 'png', medidas: '660x480', ocr: '', vision: vision('Formas grises (control PNG del correo mixto).') });

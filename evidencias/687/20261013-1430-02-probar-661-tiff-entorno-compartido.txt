@@ -1,0 +1,75 @@
+# Prueba de #661: ningun TIFF pasa por GraphicsMagick dentro de n8n (entorno compartido mailhub-pruebas)
+ok    10 adjuntos fake de archivos-tiff.js: plano.tif (240122 B, magic 49492a00), recibo.tif (420122 B, magic 49492a00), factura-disfrazada.png (420122 B, magic 49492a00), foto-disfrazada.png (248122 B, magic 49492a00), multipagina.tif (840236 B, magic 49492a00), malformado.tif (74 B, magic 49492a00), grande.tif (104 B, magic 49492b00), grande-mm.tif (116 B, magic 4d4d002b), control.png (6257 B, magic 89504e47), control-2.png (7577 B, magic 89504e47)
+ok    «Clasificar»: TIFF y BigTIFF (II*, MM*, II+, MM+) -> imagen: [["II*","imagen"],["MM*","imagen"],["II+","imagen"],["MM+","imagen"]]
+ok    «Clasificar escaneo»: TIFF y BigTIFF (II*, MM*, II+, MM+) -> imagen: [["II*","imagen"],["MM*","imagen"],["II+","imagen"],["MM+","imagen"]]
+ok    «Clasificar imagen»: TIFF y BigTIFF (II*, MM*, II+, MM+) -> tiff: [["II*","tiff"],["MM*","tiff"],["II+","tiff"],["MM+","tiff"]]
+
+## Entorno compartido: base, n8n propio y Tika de mailhub-pruebas; Ollama falso en una red interna solo con ese n8n
+   base t_probar_661_b5cde7cd creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 4.7 s
+   n8n de prueba mailhub-pruebas-n8n-52fc0de3 listo en 43.3 s, respondio en 43.1 s (slot-2.txt heredado)
+   stack compartido de la prueba listo en 61.9 s: base t_probar_661_b5cde7cd, red mailhub-pruebas-t-ec3bf5ba, mailhub-pruebas-n8n-52fc0de3 (slot-2.txt), servicios postgres, tika
+ok    stack de la prueba listo en 62.1 s (base t_probar_661_b5cde7cd, n8n docker.n8n.io/n8nio/n8n:2.42.6)
+ok    Ollama falso arrancado (mailhub-pruebas-t-ec3bf5ba-ollama-falso) en la red interna mailhub-pruebas-t-ec3bf5ba-ollama
+ok    gm (/usr/bin/gm) sustituido por un espia que anota lo que recibe y llama al gm real
+      paquetes de la imagen de n8n de la prueba: P:graphicsmagick V:1.3.47-r0 P:tiff V:4.7.1-r0
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones aplicadas (hasta la 017 de vision como minimo)
+
+## n8n: credencial de mail_app, workflow 10 de la rama publicado y adjuntos fake
+ok    credencial Postgres mailhub (escritura) importada
+ok    mhExtraerConte10 de la rama (con formato_bloqueado) importado y publicado
+ok    adjuntos fake copiados a /home/node/.n8n-files/prueba-661
+
+## Por que hace falta: gm elige el decodificador por el contenido, no por el nombre
+ok    foto-disfrazada.png (TIFF con nombre .png) entregado a gm por stdin se decodifica como TIFF, con libtiff: /tmp/gm5OurBY TIFF 620x400+0+0 DirectClass 8-bit 242.3Ki 0.000u 0m:0.000007s
+
+## Tika (modo tika, #687): el BigTIFF (II+ y MM+) sigue el camino del TIFF: clean/pending_ocr, nunca skipped/unsupported
+ok    10 (modo tika) termina sin error en 22.0 s
+ok    la fase de Tika no llama a GraphicsMagick: []
+ok    plano.tif (magic 49492a00) -> clean/pending_ocr, como un TIFF: {"status":"clean","reason":"pending_ocr","metodo":null,"intentos":2,"error":"","texto":""}
+ok    grande.tif (magic 49492b00) -> clean/pending_ocr, como un TIFF: {"status":"clean","reason":"pending_ocr","metodo":null,"intentos":2,"error":"","texto":""}
+ok    grande-mm.tif (magic 4d4d002b) -> clean/pending_ocr, como un TIFF: {"status":"clean","reason":"pending_ocr","metodo":null,"intentos":2,"error":"","texto":""}
+
+## OCR (modo ocr): los TIFF y BigTIFF van a Tesseract en Tika; a gm solo llegan JPEG y PNG
+ok    10 (modo ocr) termina sin error en 37.3 s
+      gm recibio: png 6257 B, png 6257 B
+ok    GraphicsMagick solo recibe el PNG de control (2 llamadas: identify y convert): ningun TIFF, tampoco el disfrazado, el multipagina ni el malformado: [{"magic":"89504e470d0a1a0a","bytes":6257,"op":"identify"},{"magic":"89504e470d0a1a0a","bytes":6257,"op":"convert"}]
+ok    glm-ocr solo recibe el PNG de control: 640x480
+ok    recibo.tif -> Tesseract de Tika: extracted, tika_tesseract, con su texto: {"status":"extracted","reason":null,"metodo":"tika_tesseract","intentos":3,"error":"","texto":"FECIBEO TIFF HO, 4461 | FECHA: 13-16-2876 | TOTAL # 12,606"}
+ok    factura-disfrazada.png (TIFF por magic bytes) -> Tesseract, nunca glm-ocr ni gm: {"status":"extracted","reason":null,"metodo":"tika_tesseract","intentos":3,"error":"","texto":"FACTURA DISPRAZADA | HO. FO-2626-8661 | TOTAL # 66, 168"}
+ok    multipagina.tif -> Tesseract: extracted con el texto de sus 2 paginas (2 lineas TOTAL): {"status":"extracted","reason":null,"metodo":"tika_tesseract","intentos":3,"error":"","texto":"PAGIMA UNO DEL TIFF | PECICÓ HO. reel | TOTAL # 1.86 | PAGIMA EOS DEL TIFF | PECICÓ HO. rab | TOTAL # 2,006"}
+ok    plano.tif sin texto -> Tesseract no lee nada -> clean/pending_vision: {"status":"clean","reason":"pending_vision","metodo":null,"intentos":0,"error":"","texto":""}
+ok    malformado.tif -> lo intenta Tesseract en Tika (fuera de n8n) y queda clean/pending_vision sin texto: {"status":"clean","reason":"pending_vision","metodo":null,"intentos":0,"error":"org.apache.tika.exception.TikaException: TesseractOCRParser bad exit value 1 err msg: Error in findTiffCompression: tif not opened","texto":""}
+ok    control.png -> glm-ocr (sin texto) -> pending_vision: {"status":"clean","reason":"pending_vision","metodo":null,"intentos":0,"error":"","texto":""}
+ok    plano.tif (desde la fase de Tika) -> Tesseract en Tika no lee nada -> clean/pending_vision, sin glm-ocr: {"status":"clean","reason":"pending_vision","metodo":null,"intentos":0,"error":"","texto":""}
+ok    grande.tif (desde la fase de Tika) -> Tesseract en Tika no lee nada -> clean/pending_vision, sin glm-ocr: {"status":"clean","reason":"pending_vision","metodo":null,"intentos":0,"error":"","texto":""}
+ok    grande-mm.tif (desde la fase de Tika) -> Tesseract en Tika no lee nada -> clean/pending_vision, sin glm-ocr: {"status":"clean","reason":"pending_vision","metodo":null,"intentos":0,"error":"org.apache.tika.exception.TikaException: TesseractOCRParser bad exit value 1 err msg: Error in findTiffCompression: tif not opened","texto":""}
+ok    ningun correo se pierde y ningun adjunto queda en extracting
+
+## Vision (modo vision): ningun TIFF llega a gm; quedan skipped/formato_bloqueado con alerta y el correo sigue
+ok    10 (modo vision) termina sin error en 25.9 s
+      gm recibio: png 6257 B, png 6257 B, png 7577 B, png 7577 B
+ok    GraphicsMagick solo recibe los 2 PNG de control (4 llamadas): ningun TIFF ni BigTIFF: [{"magic":"89504e470d0a1a0a","bytes":6257,"op":"identify"},{"magic":"89504e470d0a1a0a","bytes":6257,"op":"convert"},{"magic":"89504e470d0a1a0a","bytes":7577,"op":"identify"},{"magic":"89504e470d0a1a0a","bytes":7577,"op":"convert"}]
+ok    qwen3.5:4b solo recibe los 2 PNG de control, convertidos a JPEG: 640x480 jpeg, 660x480 jpeg
+ok    plano.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto plano.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    malformado.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto malformado.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    plano.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto plano.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    grande.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto grande.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    grande-mm.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto grande-mm.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    foto-disfrazada.png: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto foto-disfrazada.png: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    multipagina.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto multipagina.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    malformado.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto malformado.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    grande.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto grande.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    recibo.tif: skipped/formato_bloqueado, motivo con #661 y una alerta adjunto_formato_bloqueado del correo: {"status":"skipped","reason":"formato_bloqueado","metodo":null,"intentos":1,"error":"TIFF (por sus magic bytes): no se convierte con GraphicsMagick dentro de n8n porque su libtiff es vulnerable (#661); su texto lo leyó Tesseract en Tika durante ","texto":""} alerta: Adjunto recibo.tif: TIFF sin descripción de visión: n8n no lo decodifica (libtiff vulnerable, #661); su texto lo leyó Tesseract en Tika
+ok    correo mixto: su PNG sigue pasando por vision (extracted, vlm): {"status":"extracted","reason":null,"metodo":"vlm","intentos":1,"error":"","texto":"Descripción: Formas grises (control PNG del correo mixto). | Texto visible: (ninguno)"}
+ok    control.png: extracted, vlm: {"status":"extracted","reason":null,"metodo":"vlm","intentos":1,"error":"","texto":"Descripción: Formas grises sobre fondo claro (control PNG). | Texto visible: (ninguno)"}
+ok    ningun correo se pierde, no hay acciones sobre el buzon y ningun adjunto queda en extracting
+ok    10 alertas adjunto_formato_bloqueado, una por TIFF o BigTIFF bloqueado (los PNG no alertan): 10
+ok    otra ejecucion de vision no vuelve a tomar los TIFF ni repite las alertas: gm: 0, alertas: 10
+      estado final: extracted/-/tika_tesseract=3, extracted/-/vlm=2, skipped/formato_bloqueado/-=10
+
+## Limpieza
+ok    sin contenedores, redes (tambien la del Ollama falso), base ni roles de la prueba (t_probar_661_b5cde7cd); el entorno compartido sigue en marcha
+
+Resultado: ok (382.3 s)
