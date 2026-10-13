@@ -18,6 +18,7 @@ Ruta corta para conectar **una** cuenta real a un stack ya desplegado con `devel
 4. **Alta en `mail.accounts`:** no se hace a mano. `mail.upsert_email` crea la fila con el primer correo que entra, con el `kind` de `_account_kind`, y después no lo cambia (sección 3.3).
 5. **Activar la ingesta:** publica `04` y después `01` (sección 3.1, paso 5). Solo entra el correo que llegue a partir de ese momento, no el histórico.
 6. **Comprobar el primer correo:** envíate un correo inocuo y, a los 2–3 minutos, ejecuta como `mail_reader` (sección 2.4) I-1 (la cuenta, con su `provider`, el `kind` correcto y `enabled = true`) e I-3 (el correo). Si el `kind` está mal, corrígelo como explica la sección 3.3 antes de seguir.
+   - **Diagnóstico en un vistazo:** `.\scripts\diagnostico.ps1` hace solo lecturas con `mail_reader` y saca una fila por comprobación: ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados (también las imágenes inline sin obtener), adjuntos por estado, alertas de las últimas 24 h y último lote de `13`. Cada fila lleva `OK`, `AVISO` (mira la consulta indicada entre corchetes, de la sección 4), `FALLO` (se rompió una invariante: duplicados, un reenvío de una cuenta `m365` o con adjuntos no aptos) o `NO INSTALADO` (falta esa migración). No muestra asuntos, cuerpos, remitentes ni nombres de archivo. Úsalo después de cada paso.
 7. **Desactivar:** despublica `01` (no entra más correo) y `04` (no se ejecuta ninguna acción en el buzón). Para que `04` tampoco ejecute las acciones pendientes de esa cuenta si lo vuelves a publicar, desactívala como hace `90` con las cuentas demo: `docker compose exec -T postgres psql -U n8n -d n8n -c "UPDATE mail.accounts SET enabled = false WHERE address = '<dirección>';"`. Para retirar el acceso del todo, borra la credencial y revoca el permiso de la app (sección 5.5).
 
 ## Índice
@@ -274,7 +275,7 @@ Las acciones se quedan en `pending` para siempre porque las cuentas demo están 
 
 ## 4. Checklist de verificación por funcionalidad
 
-Formato: **paso → resultado esperado → dónde mirarlo**. Las consultas (I-1, R-1, …) van debajo de cada tabla y se ejecutan como `mail_reader` (sección 2.4).
+Formato: **paso → resultado esperado → dónde mirarlo**. Las consultas (I-1, R-1, …) van debajo de cada tabla y se ejecutan como `mail_reader` (sección 2.4). Para verlo todo de una vez, `.\scripts\diagnostico.ps1` (sección 0, paso 6) resume estas comprobaciones e indica qué consulta mirar en cada `AVISO` o `FALLO`.
 
 ### 4.1 Ingesta y dedupe
 
