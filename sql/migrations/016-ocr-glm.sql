@@ -1,4 +1,4 @@
--- 012: OCR local de escaneos y fotos de documentos (HU #75, workflow 10 en modo "ocr"). La aplica scripts/migrate.ps1
+-- 016: OCR local de escaneos y fotos de documentos (HU #75, workflow 10 en modo "ocr"). La aplica scripts/migrate.ps1
 -- como superusuario, en una transacción y una sola vez. Necesita la 001 y la 006.
 -- Diseño: docs/plan-adjuntos-ia.md, secciones 5.2 y 8.1.
 

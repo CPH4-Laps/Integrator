@@ -559,7 +559,7 @@ Probado en `tests/av/probar-08.js`.
 - Si Tika no responde, 10 no reserva nada y crea la alerta `tika_no_disponible` como mucho una vez cada 24 h. Si deja de responder a mitad del lote, el adjunto vuelve a `clean` sin gastar el intento. Un 4xx de Tika deja el adjunto `skipped` / `tika_<código>`; otros fallos se reintentan y al quinto intento (contando el del antivirus) queda `error` / `extraccion_fallida`.
 - Lo que pasa del límite de caracteres se guarda recortado con `status_reason = 'truncado'`.
 
-**Aplicado en la Fase 3 (#75, workflow 10 en modo `ocr` y migración 012).** Diferencias con la tabla:
+**Aplicado en la Fase 3 (#75, workflow 10 en modo `ocr` y migración 016).** Diferencias con la tabla:
 
 - 10 tiene dos fases. `tika` es la de la Fase 2 y la que corre «Ejecutar ahora». `ocr` la pide quien llama a 10 con `{modo: 'ocr'}` (13, cuando la añada a su lista `fases`; mientras tanto, a mano o desde `tests/tika/probar-10b-ocr.js`).
 - La fase `ocr` reserva la cola `clean` / `pending_ocr` con `mail.claim_ocr`: hasta 5 adjuntos y 40 páginas por ejecución, en orden de llegada. Un PDF cuenta como mucho 20 páginas y el primero entra aunque pase del tope. Solo corre una ejecución de OCR a la vez: si hay un adjunto en `extracting` / `ocr_en_curso` desde hace menos de 30 min, no reserva nada. Los atascados más de 30 min se recuperan; si ya gastaron los 5 intentos, pasan a `error` / `ocr_fallido`. `mail.claim_extraction` no toma ni la cola ni los atascados.

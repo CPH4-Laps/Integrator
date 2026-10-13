@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prueba de la fase de OCR de 10 (#75, modo "ocr") y de la migración 012 en un proyecto efímero
+// Prueba de la fase de OCR de 10 (#75, modo "ocr") y de la migración 016 en un proyecto efímero
 // (mailhub-prueba-10b-<hex>) levantado desde el docker-compose.yml real con el perfil tika y sin puertos publicados:
 // Postgres con las migraciones de scripts/migrate.ps1, n8n con 10 publicado y Tika. En vez de Ollama corre
 // tests/tika/ollama-falso.js con el alias "ollama": sin GPU, responde por el tamaño de la imagen y registra cada
@@ -210,7 +210,7 @@ const configFalso = () => ({
 
 const pasos = {
   async preparar() {
-    log(`# Prueba de la fase de OCR de 10 y la migracion 012 (#75): proyecto ${PROYECTO}${REAL ? ' (medicion con glm-ocr real)' : ''}`);
+    log(`# Prueba de la fase de OCR de 10 y la migracion 016 (#75): proyecto ${PROYECTO}${REAL ? ' (medicion con glm-ocr real)' : ''}`);
     if (!fs.existsSync(path.join(FIXTURES, 'ADJ-PDF-ESCANEADO-01'))) {
       const g = spawnSync('node', [path.join(RAIZ, 'scripts', 'fake-mail', 'generar.js')], { cwd: RAIZ, encoding: 'utf8' });
       ok(g.status === 0, 'fixtures generados con scripts/fake-mail/generar.js', g.stderr);
@@ -256,9 +256,9 @@ const pasos = {
     log('\n## Migraciones con scripts/migrate.ps1 -Container');
     const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
       '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
-    ok(r.status === 0 && /Aplicada 012-ocr-glm/.test(r.out), 'aplica 012-ocr-glm', r.out.trim());
+    ok(r.status === 0 && /Aplicada 016-ocr-glm/.test(r.out), 'aplica 016-ocr-glm', r.out.trim());
     const n = await valor("SELECT count(*) FROM pg_proc WHERE pronamespace = 'mail'::regnamespace AND proname IN ('claim_ocr', 'finish_ocr', 'ocr_outage_alert');");
-    ok(n === '3', '012 crea claim_ocr, finish_ocr y ocr_outage_alert', n);
+    ok(n === '3', '016 crea claim_ocr, finish_ocr y ocr_outage_alert', n);
     for (const f of ['mail.claim_ocr(1, 1, 1, 1)', "mail.finish_ocr('{}'::jsonb)", "mail.ocr_outage_alert('x')"]) {
       const lector = await sql(`SELECT ${f};`, 'mail_reader');
       ok(!lector.ok && /permission denied|permiso denegado/i.test(lector.err), `mail_reader no puede ejecutar ${f.split('(')[0]}`, lector.err);
@@ -385,7 +385,7 @@ const pasos = {
 
   async reserva() {
     if (REAL) return;
-    log('\n## claim_ocr (012): una ejecucion de OCR a la vez, topes de adjuntos y paginas, atascados y claim_extraction');
+    log('\n## claim_ocr (016): una ejecucion de OCR a la vez, topes de adjuntos y paginas, atascados y claim_extraction');
     const ids = [];
     for (const [k, p] of [['pdf20', 20], ['pdf30', 30], ['img1'], ['img2']]) ids.push(await registrar(k, F.recibo, { paginas: p ?? null }));
     const reservar = async (args) => (await valor(`BEGIN; SELECT string_agg(id::text, ',' ORDER BY id) FROM mail.claim_ocr(${args}); ROLLBACK;`, 'mail_app')).split('\n')[0];

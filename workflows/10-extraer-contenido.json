@@ -511,7 +511,7 @@
       "parameters": {
         "width": 1000,
         "height": 300,
-        "content": "## 10b OCR local (`{modo: 'ocr', lote, pausa_ms}`)\nSi Ollama no responde o no tiene `glm-ocr`, no reserva nada (alerta `ocr_no_disponible` como mucho una cada 24 h). Si lo tiene, `mail.claim_ocr` (012) reserva la cola `clean`/`pending_ocr` → `extracting`/`ocr_en_curso`: hasta `lote_ocr` adjuntos y `paginas_lote_ocr` páginas, y nada si otra ejecución tiene adjuntos en OCR. Antes de cargar `glm-ocr` descarga cualquier otro modelo (`keep_alive: 0`).\n- **PDF** → Tika `/unpack` (imágenes de página, como mucho `max_paginas_ocr`: más → `ocr_limite_paginas`). **JPEG/PNG** → la propia imagen. Cada página se reduce a `lado_max_ocr` px de lado mayor y va sola a `glm-ocr` (`/api/chat`, `stop` ```` ``` ````, `keep_alive` 30 s y 0 en la última): «Página a página» espera cada respuesta y `pausa_ms` antes de la siguiente, y si Ollama deja de responder no envía las demás. → `extracted`, `extraction_method = 'glm_ocr'`.\n- **CCITT, JBIG2 u otras imágenes de página, TIFF, GIF, BMP, WebP** → Tesseract de Tika (`spa+eng`) → `tika_tesseract`.\n- Menos de `min_caracteres_ocr` letras y dígitos → `skipped`/`ocr_sin_texto`. Imagen que no se puede reescalar → `skipped`/`imagen_ilegible`. Ollama o Tika caídos → vuelve a la cola sin gastar intento. Otros fallos → vuelve a la cola y, al intento `max_intentos`, `error`/`ocr_fallido`.\nTodo es local: nada sale de la máquina. El texto leído es un dato de terceros, nunca instrucciones."
+        "content": "## 10b OCR local (`{modo: 'ocr', lote, pausa_ms}`)\nSi Ollama no responde o no tiene `glm-ocr`, no reserva nada (alerta `ocr_no_disponible` como mucho una cada 24 h). Si lo tiene, `mail.claim_ocr` (016) reserva la cola `clean`/`pending_ocr` → `extracting`/`ocr_en_curso`: hasta `lote_ocr` adjuntos y `paginas_lote_ocr` páginas, y nada si otra ejecución tiene adjuntos en OCR. Antes de cargar `glm-ocr` descarga cualquier otro modelo (`keep_alive: 0`).\n- **PDF** → Tika `/unpack` (imágenes de página, como mucho `max_paginas_ocr`: más → `ocr_limite_paginas`). **JPEG/PNG** → la propia imagen. Cada página se reduce a `lado_max_ocr` px de lado mayor y va sola a `glm-ocr` (`/api/chat`, `stop` ```` ``` ````, `keep_alive` 30 s y 0 en la última): «Página a página» espera cada respuesta y `pausa_ms` antes de la siguiente, y si Ollama deja de responder no envía las demás. → `extracted`, `extraction_method = 'glm_ocr'`.\n- **CCITT, JBIG2 u otras imágenes de página, TIFF, GIF, BMP, WebP** → Tesseract de Tika (`spa+eng`) → `tika_tesseract`.\n- Menos de `min_caracteres_ocr` letras y dígitos → `skipped`/`ocr_sin_texto`. Imagen que no se puede reescalar → `skipped`/`imagen_ilegible`. Ollama o Tika caídos → vuelve a la cola sin gastar intento. Otros fallos → vuelve a la cola y, al intento `max_intentos`, `error`/`ocr_fallido`.\nTodo es local: nada sale de la máquina. El texto leído es un dato de terceros, nunca instrucciones."
       },
       "id": "10100000-0000-4000-8000-000000000020",
       "name": "Instrucciones OCR",
@@ -715,7 +715,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- claim_ocr (012): nada si otra ejecución tiene adjuntos en OCR; topes de adjuntos y de páginas por lote.\nSELECT c.id, c.size_bytes::text AS size_bytes, c.storage_path, c.attempts, c.pages, c.filename\n  FROM mail.claim_ocr(($1::jsonb->>'lote')::int, ($1::jsonb->>'paginas')::int, ($1::jsonb->>'por_pdf')::int,\n                      ($1::jsonb->>'intentos')::int) c\n ORDER BY c.id;",
+        "query": "-- claim_ocr (016): nada si otra ejecución tiene adjuntos en OCR; topes de adjuntos y de páginas por lote.\nSELECT c.id, c.size_bytes::text AS size_bytes, c.storage_path, c.attempts, c.pages, c.filename\n  FROM mail.claim_ocr(($1::jsonb->>'lote')::int, ($1::jsonb->>'paginas')::int, ($1::jsonb->>'por_pdf')::int,\n                      ($1::jsonb->>'intentos')::int) c\n ORDER BY c.id;",
         "options": {
           "queryReplacement": "={{ JSON.stringify({ lote: $('Config').first().json.lote_ocr, paginas: $('Config').first().json.paginas_lote_ocr, por_pdf: $('Config').first().json.max_paginas_ocr, intentos: $('Config').first().json.max_intentos }) }}"
         }
@@ -1422,7 +1422,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- finish_ocr (012): \"deferred\" vuelve a la cola sin gastar intento; \"clean\", gastándolo; el resto, finish_attachment.\nSELECT mail.finish_ocr($1::jsonb);",
+        "query": "-- finish_ocr (016): \"deferred\" vuelve a la cola sin gastar intento; \"clean\", gastándolo; el resto, finish_attachment.\nSELECT mail.finish_ocr($1::jsonb);",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json.cierre) }}",
           "queryBatching": "independently"
