@@ -1,0 +1,33 @@
+Prueba de #390: node tests/sql/probar-bootstrap-redirigido.js bajo scripts/turno-prueba.ps1 -Agente desarrollador-2 (*> archivo, Windows PowerShell 5.1)
+Base: entorno compartido mailhub-pruebas (crearBase con roles por base); n8n 2.42.6 y cliente de Postgres en el proyecto compose efimero mailhub-prueba-390-<hex>; .env fake; datos fake example.test.
+Develop: e92996d
+
+Mismo arnes con --scripts apuntando al scripts/ de develop 54d01fd (bootstrap.ps1 sin corregir): reproduce el bug
+
+node.exe : turno: slot-1.txt tras 0.0 s
+En C:\Code\Davi\Integrator-fix390\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+healthz de localhost:5678 para la espera del bootstrap: el que ya escucha en el puerto
+Proyecto compose efimero mailhub-prueba-390-16e00288 (cliente de Postgres y n8n 2.42.6); base t_bootstrap_390_2d0513b3 en el Postgres compartido
+Scripts: ..\..\..\Users\hilde\AppData\Local\Temp\dev2-390\viejo\scripts; listo en 28 s
+
+## bootstrap.ps1 completo con la salida redirigida a un archivo (*> log)
+      > EXCEPCION:  Container mailhub-prueba-390-16e00288-postgres-1  Running
+FALLO archivo: el bootstrap termina ("Listo.")
+      EXCEPCION:  Container mailhub-prueba-390-16e00288-postgres-1  Running
+FALLO archivo: el progreso de docker compose (stderr) va al log y no es un error
+FALLO credenciales importadas: 
+FALLO workflows importados: 0 (15 JSON en workflows/)
+FALLO los 6 workflows que publica el bootstrap estan publicados
+FALLO SQL en t_bootstrap_390_2d0513b3 (prueba): ERROR:  relation "mail.schema_migrations" does not exist
+LINE 1: SELECT count(*) FROM mail.schema_migrations;
+                             ^
+ok    sin contenedores, volumenes ni redes de la prueba (3 contenedores con docker rm -f -v, 3 volumenes)
+ok    sin la base t_bootstrap_390_2d0513b3 ni sus roles
+
+Resultado: 6 fallos
+turno: slot-1.txt liberado (32.4 s)

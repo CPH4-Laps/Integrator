@@ -100,7 +100,7 @@ end {
             $global:LASTEXITCODE = 0
             $erroresPs = 0
             try {
-                $bloque = [scriptblock]::Create($Comando)
+                $bloque = [scriptblock]::Create($Comando) # nosemgrep: mailhub.ps-invoke-expression -- ejecuta a proposito el comando que pasa el operador de QA en -Comando; no recibe datos de correo
                 $salida = & $bloque 2>&1 | ForEach-Object {
                     if ($_ -is [System.Management.Automation.ErrorRecord]) {
                         # El stderr de un comando nativo tambien llega como ErrorRecord; solo cuentan los de cmdlets.

@@ -1,0 +1,101 @@
+# Evidencia issue #390 paso 13
+# Comando: Revision estatica del PR #528: diff de bootstrap.ps1, patron #229, -SkipWorkflows, ordenes destructivas y validate-workflows
+# Fecha: 2026-10-13 01:17:48 -05:00
+# Rama: qa/evidencias-390-qa  Commit: e4f8de0
+# Secretos y correos fuera de example.* enmascarados.
+
+# Revision estatica del PR #528 (4b8b93c sobre develop 541142e, arbol ad3395e)
+
+## git diff --stat 541142e ad3395e
+ ...2-2342-01-bootstrap-corregido-redirigido-ok.txt | 285 +++++++++++++++++++++
+ ...012-2342-02-bootstrap-develop-reproduce-bug.txt |  33 +++
+ scripts/bootstrap.ps1                              |  16 +-
+ tests/sql/probar-bootstrap-redirigido.js           | 270 +++++++++++++++++++
+ 4 files changed, 601 insertions(+), 3 deletions(-)
+
+## git diff 541142e ad3395e -- scripts/bootstrap.ps1
+diff --git a/scripts/bootstrap.ps1 b/scripts/bootstrap.ps1
+index 6c20c15..e1d5098 100644
+--- a/scripts/bootstrap.ps1
++++ b/scripts/bootstrap.ps1
+@@ -33,9 +33,19 @@ foreach ($k in 'N8N_ENCRYPTION_KEY', 'POSTGRES_PASSWORD', 'MAIL_APP_PASSWORD', '
+     if (-not $cfg[$k]) { throw "La variable $k esta vacia en .env" }
+ }
+ 
++# docker compose escribe su progreso en stderr. Con la salida del script redirigida (*> log, Tee-Object, 2>&1),
++# PowerShell 5.1 convierte cada linea en un error y 'Stop' aborta (#390, como #229): se muestra y solo cuenta $LASTEXITCODE.
+ function Invoke-Docker {
+-    & docker @args
+-    if ($LASTEXITCODE -ne 0) { throw "Falló: docker $($args -join ' ')" }
++    $ErrorActionPreference = 'Continue'
++    & docker @args 2>&1 | ForEach-Object {
++        if ($_ -is [Management.Automation.ErrorRecord]) { Write-Host $_.Exception.Message } else { $_ }
++    }
++    if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
++}
++
++# Para los finally: un fallo al limpiar no tapa el resultado ni el error del script.
++function Invoke-DockerCleanup {
++    try { Invoke-Docker @args | Out-Null } catch { }
+ }
+ 
+ if ($WithAI) {
+@@ -93,7 +103,7 @@ try {
+     Invoke-Docker compose exec -T n8n n8n import:credentials --input=/tmp/mailhub-creds.json
+ } finally {
+     Remove-Item $tmp -ErrorAction SilentlyContinue
+-    & docker compose exec -T -u root n8n rm -f /tmp/mailhub-creds.json | Out-Null
++    Invoke-DockerCleanup compose exec -T -u root n8n rm -f /tmp/mailhub-creds.json
+ }
+ 
+ if (-not $SkipWorkflows) {
+
+## Mensaje "Fallo: docker" en scripts/ (mismo patron #229 en el resto)
+scripts/add-gemini-credential.ps1:28: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+scripts/backup.ps1:51: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+scripts/bootstrap.ps1:43: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+scripts/migrate.ps1:54: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+scripts/pasar-a-pgvector.ps1:66: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+scripts/pasar-a-pgvector.ps1:113: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker compose cp $From $To`n$($out -join "`n")" }
+scripts/restore.ps1:74: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+scripts/fake-mail/eicar.ps1:40: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+scripts/fake-mail/fixtures-91.ps1:41: if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+
+## Invoke-DockerCleanup en scripts/
+scripts/backup.ps1:55: function Invoke-DockerCleanup {
+scripts/backup.ps1:100: if ($Container) { Invoke-DockerCleanup exec $Container rm -f $remoteFile $remoteScript }
+scripts/backup.ps1:101: else { Invoke-DockerCleanup compose exec -T postgres rm -f $remoteFile $remoteScript }
+scripts/bootstrap.ps1:47: function Invoke-DockerCleanup {
+scripts/bootstrap.ps1:106: Invoke-DockerCleanup compose exec -T -u root n8n rm -f /tmp/mailhub-creds.json
+scripts/migrate.ps1:58: function Invoke-DockerCleanup {
+scripts/migrate.ps1:166: if ($copied -and $Container) { Invoke-DockerCleanup exec $Container sh -c "rm -f /tmp/mailhub-mig-$tag*" }
+scripts/migrate.ps1:167: elseif ($copied) { Invoke-DockerCleanup compose exec -T postgres sh -c "rm -f /tmp/mailhub-mig-$tag*" }
+scripts/pasar-a-pgvector.ps1:68: function Invoke-DockerCleanup {
+scripts/pasar-a-pgvector.ps1:210: Invoke-DockerCleanup compose exec -T postgres rm -f $remoteScript $remoteDump
+scripts/pasar-a-pgvector.ps1:214: Invoke-DockerCleanup compose start n8n
+scripts/restore.ps1:78: function Invoke-DockerCleanup {
+scripts/restore.ps1:129: if ($Container) { Invoke-DockerCleanup exec $Container rm -f $remoteFile $remoteScript }
+scripts/restore.ps1:130: else { Invoke-DockerCleanup compose exec -T postgres rm -f $remoteFile $remoteScript }
+scripts/restore.ps1:131: if ($n8nWasRunning) { Invoke-DockerCleanup compose start n8n }
+scripts/fake-mail/eicar.ps1:44: function Invoke-DockerCleanup {
+scripts/fake-mail/eicar.ps1:66: if ($Container) { Invoke-DockerCleanup exec -u root $Container rm -rf $remote }
+scripts/fake-mail/eicar.ps1:67: else { Invoke-DockerCleanup compose exec -T -u root n8n rm -rf $remote }
+scripts/fake-mail/fixtures-91.ps1:45: function Invoke-DockerCleanup {
+scripts/fake-mail/fixtures-91.ps1:69: if ($Container) { Invoke-DockerCleanup exec -u root $Container rm -rf $remote }
+scripts/fake-mail/fixtures-91.ps1:70: else { Invoke-DockerCleanup compose exec -T -u root n8n rm -rf $remote }
+
+## Pasos de bootstrap.ps1 con -SkipWorkflows (despliegue del MVP)
+scripts/bootstrap.ps1:14: .PARAMETER SkipWorkflows
+scripts/bootstrap.ps1:17: param([switch]$WithAI, [switch]$SkipWorkflows)
+scripts/bootstrap.ps1:109: if (-not $SkipWorkflows) {
+
+## Ordenes destructivas en las lineas anadidas (down -v, volume rm, prune)
++// docker rm -f -v de los contenedores de los proyectos y del cliente; sin "down -v" (#284).
+
+## node scripts/validate-workflows.js (ultimas lineas)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 1233 archivos del repo
+ok    687 evidencias .txt en UTF-8 sin BOM ni mojibake

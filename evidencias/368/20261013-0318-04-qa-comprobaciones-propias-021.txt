@@ -1,0 +1,56 @@
+# #368 (PR #586): comprobaciones propias de QA (catálogo, estados límite, m365, asuntos, 010, concurrencia, idempotencia)
+# Árbol: develop 10a0e46 + PR #586 @ fd1acc0 mezclados en local (merge sin subir).
+# Entorno compartido mailhub-pruebas (Postgres mailhub-postgres:17-pgvector0.8.7, bases t_* propias borradas al terminar), turno con tests/lib/turnos.js, datos fake example.test y fechas simuladas. Sin tocar el stack real.
+# Comando: node tests/lib/turnos.js ejecutar --agente qa-mailhub-586 -- node <tmp>/qa586/qa586.js (script en la evidencia 05)
+
+turno: slot-1.txt tras 0.0 s
+      base t_qa586_con_021_37489c89 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 18 migraciones en 3.6 s
+      base t_qa586_sin_021_1e31dbe9 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 17 migraciones en 3.4 s
+ok    base con develop 10a0e46 + #586 mezclados en local: 18 migraciones (001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 017, 018, 021)
+ok    base de control con las mismas migraciones salvo la 021 (17)
+
+## A. La 021 parte de la versión vigente y no pierde nada (009 incluida)
+ok    claim_actions de la 021 = la vigente sin la 021 (la de la 008) con un bloque nuevo tras BEGIN; nada quitado (3269 -> 4776 caracteres)
+ok    misma firma, resultado, SECURITY y volatilidad (TABLE(id bigint, provider text, account text, action text, payload jsonb, email jsonb) | p_limit integer DEFAULT 20 | false | - | v)
+ok    resto del catálogo de mail idéntico con y sin la 021 (funciones, triggers, permisos de tablas y columnas): 9bb075cd6d6603416278490cfb96a9d9
+ok    triggers de la política M365 (009) presentes: accounts_kind_changed,accounts_kind_guard,actions_m365_close,actions_m365_guard
+ok    EXECUTE de claim_actions: mail_app sí, mail_reader y PUBLIC no (true false false)
+ok    mail_reader no puede llamar a claim_actions: ERROR:  permission denied for function claim_actions
+
+## B. Reintentos y estados límite
+ok    forward en error con 1 intento (fallo de 04) y inline sin obtener, de hace 90 min: se bloquea con su alerta (error/99/bloqueado: imágenes inline sin obtener de Outlook)
+ok    forward en error con los 3 intentos agotados: no se toca ni crea alerta (error/3/fallo fake agotado)
+ok    forward ya hecho (done): no se toca (done/1/-)
+INFO  forward running desde hace 20 min (reclamado antes de que 08 anunciara el inline que falta): la 021 no lo bloquea y claim_actions no lo recupera (running/1/-); igual que en la 008, fuera del alcance de #368
+ok    forward retenido por un adjunto aún sin escanear (004), sin inline sin obtener y modo estricto apagado: sigue pending, la 021 no lo bloquea (pending/0/-)
+ok    en el mismo correo con inline sin obtener, mark_read se reclama y solo el forward se bloquea (error/99/bloqueado: imágenes inline sin obtener de Outlook)
+
+## C. Cuenta desactivada y cambios de tipo a m365 (009)
+INFO  cuenta desactivada: su forward retenido por inline también se bloquea a los 60 min, como hace el modo estricto de la 005 (error/99/bloqueado: imágenes inline sin obtener de Outlook; alertas 1)
+ok    cuenta pasada a m365 con un forward retenido por inline: la 009 lo cancela y la 021 ya no lo toca ni crea inline_bloqueado (error/99/bloqueado: política M365 (el correo de cuentas m365 nunca se reenvía))
+ok    forward bloqueado por la 021 y después la cuenta pasa a m365: sigue en error sin reintentos, ninguno pending/running, una sola inline_bloqueado (error/99/bloqueado: imágenes inline sin obtener de Outlook -> error/99/bloqueado: imágenes inline sin obtener de Outlook)
+ok    y un forward nuevo para esa cuenta m365 se rechaza: ERROR:  Política M365: la cuenta fake.cambio2.qa586@example.test es m365 y su correo nunca se reenvía (forward rechazado)
+
+## D. Asuntos raros: sin asunto, largo, con %s y comillas
+ok    sin asunto: "(sin asunto)" (Reenvío BLOQUEADO: "(sin asunto)" tiene imágenes inline que ...)
+ok    asunto de 300+ caracteres con %s y comillas: recortado a 100, sin cuerpo ni destinatarios (270 caracteres)
+ok    como mail_reader: ninguna de las 6 alertas inline_bloqueado lleva el cuerpo ni destinatarios
+
+## E. Aviso de retenidos (010) con la 021
+ok    alert_held_forwards(30 min): cuenta el retenido de 45 min y no los bloqueados por la 021 ({"held":2,"emails":2,"listed":2,"notification_id":20})
+
+## F. Concurrencia: 6 claim_actions a la vez sobre 30 correos con 2 forward cada uno
+ok    las 6 sesiones terminan sin error ni deadlock, los 60 forward bloqueados y exactamente una alerta por correo (30/30 con 1 alerta)
+
+## G. Concurrencia con register_attachments (08) sobre la misma fila de attachment_parts
+ok    register_attachments mientras claim_actions tiene la fila bloqueada: espera (2289 ms) y termina sin error ni deadlock; un bloqueo y una alerta
+ok    al revés (08 con la fila bloqueada): claim_actions no espera (100 ms, SKIP LOCKED) y no falla; estado tras 08: pending/0/-
+ok    y en la llamada siguiente se bloquea con una sola alerta (error/99/bloqueado: imágenes inline sin obtener de Outlook)
+
+## H. La 021 aplicada dos veces sobre la misma base
+ok    reaplicar el cuerpo de la 021 a mano: sin error, sin alertas nuevas (84) y el resto del catálogo igual
+      base t_qa586_con_021_37489c89 borrada con sus roles
+      base t_qa586_sin_021_1e31dbe9 borrada con sus roles
+
+Resultado: ok (42.3 s)
+turno: slot-1.txt liberado (42.4 s)

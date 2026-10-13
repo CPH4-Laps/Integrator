@@ -1,0 +1,49 @@
+# #368 (PR #586): script de QA de la evidencia 08 (fuera del repo)
+# Se ejecuta con QA_RAIZ apuntando al árbol develop+586 mezclado en local.
+
+#!/usr/bin/env node
+// QA de #586: el workflow 90 Prueba sin cuentas con la 021, en una base t_* y un n8n de prueba del entorno compartido.
+'use strict';
+
+const path = require('path');
+
+const RAIZ = process.env.QA_RAIZ || 'C:\\Code\\Davi\\Integrator-qa586m';
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido'));
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? `\n      ${String(d).trim()}` : ''}`); };
+
+(async () => {
+  const t = Date.now();
+  let db = null; let n8n = null;
+  try {
+    db = await E.crearBase('qa586-90', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
+    ok(db.migraciones.some((m) => m.startsWith('021-')), `base ${db.base} con ${db.migraciones.length} migraciones (021 incluida)`);
+    n8n = await E.arrancarN8n({ base: db, agente: 'qa-mailhub-586', log: (x) => console.log(`      ${x}`),
+      workflows: ['02-normalizar-y-guardar.json', '03-reglas.json', '08-guardar-adjuntos.json', '90-prueba-sin-cuentas.json'],
+      publicar: ['mhNormalizarGua2', 'mhReglasCorreo03', 'mhAdjGuardar0008'] });
+    const antes = Number(await db.valor('SELECT count(*) FROM mail.emails;'));
+    const r = await n8n.ejecutarWorkflow('mhPruebaSinCta90');
+    const nodos = Object.keys(r.runData);
+    const conError = nodos.filter((k) => r.runData[k].some((x) => x.error));
+    const despues = Number(await db.valor('SELECT count(*) FROM mail.emails;'));
+    ok(!r.error && conError.length === 0 && despues > antes,
+      `90 Prueba sin cuentas termina sin error (${(r.ms / 1000).toFixed(1)} s, nodos: ${nodos.join(', ')}); correos fake guardados: ${antes} -> ${despues}`,
+      r.error || conError.join(', '));
+    const cuentas = await db.filas("SELECT provider, address, kind, enabled FROM mail.accounts ORDER BY provider, address", 'mail_reader');
+    ok(cuentas.length > 0 && cuentas.every((c) => /@example\.test$/.test(c.address) && c.enabled === false),
+      `solo cuentas fake example.test, desactivadas al terminar: ${cuentas.map((c) => `${c.provider}/${c.address}/${c.kind}`).join(', ')}`);
+    await db.valor("UPDATE mail.actions SET created_at = now() - interval '2 hours';");
+    const rec = await db.filas('SELECT id, action FROM mail.claim_actions(100)', 'mail_app');
+    const bloq = Number(await db.valor("SELECT count(*) FROM mail.notifications WHERE rule = 'inline_bloqueado';"));
+    const fwdM365 = Number(await db.valor("SELECT count(*) FROM mail.actions a JOIN mail.accounts c ON c.provider = a.provider AND c.address = a.account WHERE c.kind = 'm365' AND a.action = 'forward' AND a.status IN ('pending','running','done');"));
+    ok(bloq === 0 && fwdM365 === 0, `claim_actions con las acciones de 90 envejecidas 2 h: ${rec.length} reclamadas (cuentas desactivadas), 0 inline_bloqueado (no hay inline sin obtener) y ningún forward m365`);
+  } catch (e) {
+    fallos++;
+    console.log(`FALLO ${e.stack || e.message}`);
+  } finally {
+    if (n8n) console.log(`      n8n de prueba parado: ${await n8n.parar()}`);
+    if (db) console.log(`      base ${await E.borrarBase(db)} borrada con sus roles`);
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();

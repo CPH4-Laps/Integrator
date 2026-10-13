@@ -1,0 +1,35 @@
+'use strict';
+// QA de #495 (head 4640af0): modo de tests/sql/base-prueba.js en 10 combinaciones. Cada caso es un proceso node
+// aparte que solo carga el modulo y lee MODO: no arranca contenedores. Uso, desde la raiz del worktree del PR:
+//   node <este archivo>
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vacia = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-495-turnos-'));
+const leer = "process.stdout.write(require(require('path').resolve('tests/sql/base-prueba.js')).MODO)";
+const casos = [
+  ['sin opciones (existe ENTORNO-UNICO-ACTIVO.txt)', [], {}, 'compartido'],
+  ['--efimero', ['--efimero'], {}, 'efimero'],
+  ['MAILHUB_PRUEBAS_EFIMERAS=1', [], { MAILHUB_PRUEBAS_EFIMERAS: '1' }, 'efimero'],
+  ['MAILHUB_PRUEBAS_EFIMERAS=0', [], { MAILHUB_PRUEBAS_EFIMERAS: '0' }, 'compartido'],
+  ['MAILHUB_PRUEBAS_MODO=efimero', [], { MAILHUB_PRUEBAS_MODO: 'efimero' }, 'efimero'],
+  ['MAILHUB_PRUEBAS_MODO=compartido', [], { MAILHUB_PRUEBAS_MODO: 'compartido' }, 'compartido'],
+  ['MAILHUB_PRUEBAS_MODO=otro (se ignora)', [], { MAILHUB_PRUEBAS_MODO: 'otro' }, 'compartido'],
+  ['carpeta de turnos sin ENTORNO-UNICO-ACTIVO.txt', [], { MAILHUB_TURNOS_DIR: vacia }, 'efimero'],
+  ['carpeta sin el archivo + MAILHUB_PRUEBAS_MODO=compartido', [], { MAILHUB_TURNOS_DIR: vacia, MAILHUB_PRUEBAS_MODO: 'compartido' }, 'compartido'],
+  ['--efimero gana a MAILHUB_PRUEBAS_MODO=compartido', ['--efimero'], { MAILHUB_PRUEBAS_MODO: 'compartido' }, 'efimero'],
+];
+let fallos = 0;
+for (const [nombre, args, env, esperado] of casos) {
+  const base = { ...process.env };
+  for (const k of ['MAILHUB_PRUEBAS_EFIMERAS', 'MAILHUB_PRUEBAS_MODO', 'MAILHUB_TURNOS_DIR']) delete base[k];
+  const r = spawnSync(process.execPath, ['-e', leer, '--', ...args], { env: { ...base, ...env }, encoding: 'utf8' });
+  const modo = (r.stdout || '').trim() || `(error: ${(r.stderr || '').trim().split('\n')[0]})`;
+  const bien = modo === esperado;
+  if (!bien) fallos++;
+  console.log(`${bien ? 'ok   ' : 'FALLO'} ${nombre}: ${modo} (esperado ${esperado})`);
+}
+fs.rmSync(vacia, { recursive: true, force: true });
+console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+process.exit(fallos ? 1 : 0);

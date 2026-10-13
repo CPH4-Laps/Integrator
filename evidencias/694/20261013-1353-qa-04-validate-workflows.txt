@@ -1,0 +1,21 @@
+QA PR #695 - node scripts/validate-workflows.js en el worktree propio (commit ee4e8e7 + evidencias/694)
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 11 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 72 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 10 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    pendientes/11-extraccion-llm.json (mhExtraccLlm0011, 18 nodos)
+ok    sin la firma EICAR en 1699 archivos del repo
+ok    999 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok    solo dominios .test en las direcciones de 39 workflows y fixtures
+exit=0

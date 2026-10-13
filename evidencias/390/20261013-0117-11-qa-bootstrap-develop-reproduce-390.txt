@@ -1,0 +1,35 @@
+# Evidencia issue #390 paso 11
+# Comando: La misma prueba del PR contra scripts/bootstrap.ps1 de develop 541142e (--scripts): reproduce #390
+# Fecha: 2026-10-13 01:17:41 -05:00
+# Rama: qa/evidencias-390-qa  Commit: e4f8de0
+# Secretos y correos fuera de example.* enmascarados.
+
+# turno-prueba.ps1 -Agente qa-mailhub-528 -- node tests\sql\probar-bootstrap-redirigido.js --scripts <scripts de develop 541142e>
+# La misma prueba del PR contra el scripts\bootstrap.ps1 de develop: debe reproducir #390.
+
+## salida
+healthz de localhost:5678 para la espera del bootstrap: el que ya escucha en el puerto
+Proyecto compose efimero mailhub-prueba-390-c932f832 (cliente de Postgres y n8n 2.42.6); base t_bootstrap_390_8c77a618 en el Postgres compartido
+Scripts: ..\..\..\Users\<usuario>\AppData\Local\Temp\qa3\528\scripts-develop\scripts; listo en 21 s
+
+## bootstrap.ps1 completo con la salida redirigida a un archivo (*> log)
+      > EXCEPCION:  Container mailhub-prueba-390-c932f832-postgres-1  Running
+FALLO archivo: el bootstrap termina ("Listo.")
+      EXCEPCION:  Container mailhub-prueba-390-c932f832-postgres-1  Running
+FALLO archivo: el progreso de docker compose (stderr) va al log y no es un error
+FALLO credenciales importadas: 
+FALLO workflows importados: 0 (15 JSON en workflows/)
+FALLO los 6 workflows que publica el bootstrap estan publicados
+FALLO SQL en t_bootstrap_390_8c77a618 (prueba): ERROR:  relation "mail.schema_migrations" does not exist
+LINE 1: SELECT count(*) FROM mail.schema_migrations;
+                             ^
+ok    sin contenedores, volumenes ni redes de la prueba (3 contenedores con docker rm -f -v, 3 volumenes)
+ok    sin la base t_bootstrap_390_8c77a618 ni sus roles
+
+Resultado: 6 fallos
+
+## turno (stderr, ultimas lineas)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt desarrollador-6, slot-3.txt desarrollador-2)
+turno: esperando (slot-1.txt desarrollador-ia-4, slot-2.txt desarrollador-6, slot-3.txt desarrollador-2)
+turno: slot-2.txt tras 753.3 s
+turno: slot-2.txt liberado (777.9 s)

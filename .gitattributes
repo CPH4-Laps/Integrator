@@ -5,3 +5,5 @@ workflows/92-cargar-correos-fake.json text eol=lf
 config/clamav/*.conf text eol=lf
 # El texto del prompt forma parte de la versión (prompt_version): igual en cualquier checkout.
 prompts/** text eol=lf
+# Se ejecuta con sh dentro del contenedor de Semgrep: con CRLF, sh falla.
+.semgrep/*.sh text eol=lf

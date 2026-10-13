@@ -1,0 +1,72 @@
+# SAST local con Semgrep (#668). Todo el análisis corre en un contenedor sin red (--network none): solo las reglas
+# versionadas en .semgrep/, sin métricas, sin aviso de versión, sin semgrep login ni SEMGREP_APP_TOKEN y sin subir
+# resultados a ningún servicio. Bloquea con ERROR (alta o crítica) y solo avisa con WARNING (media).
+# La subida del SARIF a Code Scanning de GitHub está pendiente de decisión: ver docs/seguridad-semgrep.md.
+name: semgrep
+
+on:
+  pull_request:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semgrep-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SEMGREP_IMAGE: semgrep/semgrep:1.179.0@sha256:93963d9295a366f59e4850127b1550400ee7b388f04fe144e4a1f6325d96e01b
+
+jobs:
+  semgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Guardia de configuracion (solo reglas locales)
+        run: |
+          set -eu
+          otras=$(grep -oE -- '--config[ =][^ ]+' .semgrep/analizar.sh | grep -vE -- '^--config /(reglas|secretos)\.yml$' || true)
+          if [ -n "$otras" ]; then echo "::error::analizar.sh usa reglas que no son locales: $otras"; exit 1; fi
+          if grep -nE 'SEMGREP_APP_TOKEN|semgrep (login|ci)' .semgrep/analizar.sh; then
+            echo "::error::analizar.sh no puede usar semgrep login, semgrep ci ni SEMGREP_APP_TOKEN"; exit 1
+          fi
+          grep -q -- '--metrics=off' .semgrep/analizar.sh
+          grep -q -- '--disable-version-check' .semgrep/analizar.sh
+          echo "Reglas: solo /reglas.yml y /secretos.yml, combinadas de .semgrep/ dentro del contenedor"
+
+      - name: Descargar la imagen fijada por digest
+        run: docker pull "$SEMGREP_IMAGE"
+
+      - name: Comprobar que el contenedor no tiene red
+        run: |
+          set -eu
+          interfaces=$(docker run --rm --network none --entrypoint sh "$SEMGREP_IMAGE" -c 'ls /sys/class/net' | tr '\n' ' ')
+          echo "Interfaces dentro del contenedor: $interfaces"
+          if [ "$(echo $interfaces)" != "lo" ]; then echo "::error::el contenedor tiene red: $interfaces"; exit 1; fi
+
+      - name: Extraer el codigo de los nodos de n8n
+        run: |
+          node --version
+          node scripts/semgrep-extraer-nodos.js .semgrep-tmp/nodos
+          mkdir -p .semgrep-tmp/salida
+          # La imagen corre como root sin capacidades (--cap-drop ALL): necesita permiso de escritura explícito.
+          chmod 0777 .semgrep-tmp/salida
+
+      - name: Semgrep sin red
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            -e SEMGREP_SEND_METRICS=off -e SEMGREP_ENABLE_VERSION_CHECK=0 -e GIT_DIR=/tmp/sin-git \
+            -v "$PWD:/repo:ro" \
+            -v "$PWD/.semgrep-tmp/nodos:/nodos-host:ro" \
+            -v "$PWD/.semgrep-tmp/salida:/salida" \
+            --entrypoint sh "$SEMGREP_IMAGE" /repo/.semgrep/analizar.sh
+
+      - name: Informe (falla con ERROR)
+        run: node scripts/semgrep-informe.js --mapa .semgrep-tmp/nodos/mapa.json .semgrep-tmp/salida/semgrep.json .semgrep-tmp/salida/semgrep-tests.json

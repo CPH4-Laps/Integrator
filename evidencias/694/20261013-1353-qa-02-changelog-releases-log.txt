@@ -1,0 +1,29 @@
+QA PR #695 - CHANGELOG.md (ee4e8e7) frente a releases de GitHub y a git log --first-parent entre etiquetas
+Leyenda dif: N=> solo en la release (o en el log), N<= solo en el CHANGELOG
+
+v0.1.0   fechaCL=2026-10-11 fechaEtiqueta=2026-10-11 tipoCL=Instalación tipoRel=Instalación | issues CL=0 rel=0 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[]
+v0.2.0   fechaCL=2026-10-11 fechaEtiqueta=2026-10-11 tipoCL=MENOR tipoRel=MENOR | issues CL=20 rel=20 dif=[] | PR CL vs rel dif=[149=>] | PR CL vs log(sin QA) dif=[95<=,4=>,149=>] | PR QA en release=[]
+v0.3.0   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=8 rel=8 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[]
+v0.4.0   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=4 rel=4 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[]
+v0.5.0   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=4 rel=4 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[]
+v0.6.0   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=5 rel=5 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[]
+v0.7.0   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=1 rel=1 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[]
+v0.8.0   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=4 rel=4 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[]
+v0.9.0   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=12 rel=12 dif=[] | PR CL vs rel dif=[412=>] | PR CL vs log(sin QA) dif=[412=>] | PR QA en release=[362,392,404,432,455]
+v0.9.1   fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=PARCHE tipoRel=PARCHE | issues CL=6 rel=6 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[466,467,493,494,498]
+v0.10.0  fechaCL=2026-10-12 fechaEtiqueta=2026-10-12 tipoCL=MENOR tipoRel=MENOR | issues CL=3 rel=3 dif=[] | PR CL vs rel dif=[] | PR CL vs log(sin QA) dif=[] | PR QA en release=[499,501]
+v0.11.0  fechaCL=2026-10-13 fechaEtiqueta=2026-10-13 tipoCL=MENOR tipoRel=MENOR | issues CL=24 rel=24 dif=[] | PR CL vs rel dif=[332=>,517=>] | PR CL vs log(sin QA) dif=[332=>,517=>] | PR QA en release=[513,525,526,532,552,557,558,560,562,568,577,589,595,598,619,624,633,639,645,648]
+v0.12.0  fechaCL=2026-10-13 fechaEtiqueta=2026-10-13 tipoCL=MENOR tipoRel=MENOR | issues CL=6 rel=6 dif=[] | PR CL vs rel dif=[531=>] | PR CL vs log(sin QA) dif=[531=>] | PR QA en release=[]
+
+Diferencias de PR: son la seccion 'PR sin issue enlazado' de las releases, que el CHANGELOG no recoge:
+  v0.2.0: - [#149](https://github.com/CPH4-Laps/Integrator/pull/149) chore(n8n): regla de reenvio de ejemplo con dominios example.test (#144)
+  v0.9.0: - [#412](https://github.com/CPH4-Laps/Integrator/pull/412) fix(mcp): borradores m365 solo al propio dominio, texto de terceros y rotacion del token (#337)
+  v0.11.0: - [#332](https://github.com/CPH4-Laps/Integrator/pull/332) docs: guía de la prueba final con cuentas reales (#21)
+  v0.11.0: - [#517](https://github.com/CPH4-Laps/Integrator/pull/517) fix(sql): migración 018 con rol mail_ai y regla m365 en request_draft (#337)
+  v0.12.0: - [#531](https://github.com/CPH4-Laps/Integrator/pull/531) fix(sql): veredicto del antivirus solo por sus funciones (#337, hallazgo 3)
+  v0.2.0 PR #95 / #4: el squash 'bf45464 ... (#4)' no lleva el numero de PR en el asunto; el CHANGELOG lo atribuye bien a PR #95.
+
+## [Sin publicar] frente a git log --first-parent v0.12.0..origin/develop
+PR en log: 393,434,495,521,597,607,618,640,667,671,678,681,689,690,692
+PR en [Sin publicar]: 393,434,495,521,597,607,618,640,667,671,678,681,689,690,692
+dif=[]

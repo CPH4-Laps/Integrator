@@ -1,0 +1,120 @@
+QA 4 (qa-mailhub) - PR #564 (Closes #530), head 43a3dcc, sobre develop a6c540a
+
+==== node scripts/validate-workflows.js
+
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 10 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 72 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 10 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 1333 archivos del repo
+ok    742 evidencias .txt en UTF-8 sin BOM ni mojibake
+
+==== node scripts/fake-mail/probar-normalizar.js
+
+TXT-01                   gmail   has_attachments=false meta=0
+TXT-02                   outlook has_attachments=false meta=0
+HTML-TABLA-01            gmail   has_attachments=false meta=0
+HTML-TABLA-02            outlook has_attachments=false meta=0
+HTML-OCULTO-01           outlook has_attachments=false meta=0
+DUP-01                   gmail   has_attachments=false meta=0
+BOLETIN-01               outlook has_attachments=false meta=0
+BOLETIN-02               gmail   has_attachments=false meta=0
+M365-FWD-01              m365    has_attachments=false meta=0
+INJ-01                   gmail   has_attachments=false meta=0
+LARGO-01                 gmail   has_attachments=false meta=0
+ADJ-PDF-01               gmail   has_attachments=true  meta=1  factura-FE-2026-0101.pdf
+ADJ-PDF-ESCANEADO-01     gmail   has_attachments=true  meta=1  factura-FE-2026-0102-escaneada.pdf
+ADJ-PIXEL-01             gmail   has_attachments=false meta=1  pixel.png (inline)
+ADJ-LOGO-01              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-LOGO-02              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-LOGO-03              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-ICONO-01             gmail   has_attachments=false meta=2  icono-48.png (inline), icono-200.png (inline)
+ADJ-ICONO-02             gmail   has_attachments=false meta=1  plano-201.png (inline)
+ADJ-SOLO-INLINE-01       gmail   has_attachments=false meta=1  logo-suministros.png (inline)
+ADJ-INLINE-PDF-01        gmail   has_attachments=true  meta=2  logo-suministros.png (inline), factura-FE-2026-0101.pdf
+ADJ-RECIBO-01            gmail   has_attachments=true  meta=1  recibo-0815.jpg
+ADJ-ICS-01               gmail   has_attachments=true  meta=1  cita-mantenimiento.ics
+ADJ-DOCX-01              outlook has_attachments=true  meta=1  cotizacion-COT-2026-031.docx
+ADJ-XLSX-01              m365    has_attachments=true  meta=1  montos-octubre.xlsx
+ADJ-ZIP-01               gmail   has_attachments=true  meta=1  soportes.zip
+ADJ-ZIP-CIFRADO-01       gmail   has_attachments=true  meta=1  soportes-protegidos.zip
+ADJ-PDF-CIFRADO-01       gmail   has_attachments=true  meta=1  factura-FE-2026-0103-protegida.pdf
+ADJ-GRANDE-01            gmail   has_attachments=true  meta=1  informe-anual-grande.pdf
+ADJ-21-ADJUNTOS-01       gmail   has_attachments=true  meta=21  nota-01.txt, nota-02.txt, nota-03.txt, nota-04.txt, nota-05.txt, nota-06.txt, nota-07.txt,
+ADJ-MZ-01                gmail   has_attachments=true  meta=1  factura.pdf
+ADJ-DUP-01               outlook has_attachments=true  meta=1  factura-FE-2026-0101.pdf
+ADJ-NOMBRE-LARGO-01      outlook has_attachments=true  meta=1  Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia 
+ADJ-OUTLOOK-INLINE-01    outlook has_attachments=false meta=0
+ADJ-OUTLOOK-INCOH-01     m365    has_attachments=false meta=1  image001.png (inline)
+ADJ-CID-NOMBRE-01        outlook has_attachments=true  meta=2  firma.png (inline), orden-compra-OC-2026-077.pdf
+ADJ-MIXED-SIN-ADJ-01     gmail   has_attachments=false meta=0
+ADJ-20-ADJUNTOS-01       gmail   has_attachments=true  meta=20  nota-01.txt, nota-02.txt, nota-03.txt, nota-04.txt, nota-05.txt, nota-06.txt, nota-07.txt,
+
+spike G1-texto-plano             gmail   con_descarga=false sin_descarga=false
+spike G2-alternativa             gmail   con_descarga=false sin_descarga=false
+spike G3-mixed-pdf               gmail   con_descarga=true  sin_descarga=true
+spike G4-solo-inline-cid         gmail   con_descarga=false sin_descarga=false
+spike G5-inline-y-pdf            gmail   con_descarga=true  sin_descarga=true
+spike G6-mixed-sin-adjuntos      gmail   con_descarga=false sin_descarga=true
+spike G7-imagen-inline-sin-cid   gmail   con_descarga=true  sin_descarga=true
+spike G8-invitacion-ics          gmail   con_descarga=false sin_descarga=false
+spike G9-correo-adjunto          gmail   con_descarga=true  sin_descarga=true
+spike O1-sin-adjuntos            outlook has_attachments=false inline=[]
+spike O2-pdf                     outlook has_attachments=true  inline=[]
+spike O3-solo-inline             outlook has_attachments=false inline=[]
+spike O4-inline-y-pdf            outlook has_attachments=true  inline=[image001.png]
+
+Outlook/M365 con valor distinto del anterior (deliberado, observación de QA en #29):
+  ADJ-OUTLOOK-INCOH-01: hasAttachments=true -> false
+
+ok  51 casos (escenarios fake y spike #22) y 67 adjuntos coinciden con sus manifiestos.
+
+==== node scripts/fake-mail/generar.js --comprobar
+En el worktree de Windows (core.autocrlf=true) da "101 archivo(s) no coinciden", igual en develop sin #564: son los finales
+de linea del checkout. Tras regenerar en un worktree propio, git no ve ningun cambio y --comprobar da:
+ok  103 archivos coinciden con la semilla mailhub-fake-v1.
+
+==== Revision de la salida de scripts/fake-mail/verificar.js (lo que imprime)
+scripts/fake-mail/verificar.js:117: problemas.push(`adjunto ${a.nombre ?? '(sin nombre)'} (${a.bytes} bytes): sin fila en mail.attachments, se esperaba ${esperado}`);
+scripts/fake-mail/verificar.js:121: problemas.push(`adjunto ${f.filename ?? '(sin nombre)'} (id ${f.id}): ${estadoTexto(f.status, f.status_reason)}, se esperaba ${esperado}`);
+scripts/fake-mail/verificar.js:124: problemas.push(`adjunto ${f.filename ?? '(sin nombre)'} (id ${f.id}, ${estadoTexto(f.status, f.status_reason)}): fila de más`);
+scripts/fake-mail/verificar.js:150: else problemas.push(`falta la alerta "${e.texto}${e.exacta ? '' : '...)'}"`);
+scripts/fake-mail/verificar.js:155: else problemas.push(`falta la alerta (${regla})`);
+scripts/fake-mail/verificar.js:157: for (const x of libres) problemas.push(x.rule === 'antivirus' ? `alerta de más: "${x.message}"` : `alerta de más (${x.rule})`);
+scripts/fake-mail/verificar.js:179: if (filas.length !== esperado.filas) problemas.push(`filas ${filas.length}, se esperaba ${esperado.filas}`);
+scripts/fake-mail/verificar.js:182: if (c.subject !== e.asunto) problemas.push('asunto distinto del manifiesto');
+scripts/fake-mail/verificar.js:183: if (c.from_addr !== e.remitente.toLowerCase()) problemas.push('from_addr distinto del manifiesto');
+scripts/fake-mail/verificar.js:184: if (c.has_attachments !== esperado.has_attachments) problemas.push(`has_attachments ${c.has_attachments}`);
+scripts/fake-mail/verificar.js:185: if (c.is_read !== esperado.is_read) problemas.push(`is_read ${c.is_read}`);
+scripts/fake-mail/verificar.js:186: if (!igual(ordenar(c.tags), ordenar(esperado.tags))) problemas.push(`tags ${JSON.stringify(c.tags)}`);
+scripts/fake-mail/verificar.js:188: problemas.push(`notificaciones de reglas: ${c.notificaciones.length} (${reglas(c.notificaciones)}), se esperaban ${esperado.notificaciones.length}`
+scripts/fake-mail/verificar.js:192: problemas.push(`acciones ${tipos(c.acciones)}, se esperaban ${tipos(esperado.acciones)}`);
+scripts/fake-mail/verificar.js:194: if (c.acciones.some((a) => a.status === 'done')) problemas.push('hay acciones en estado done');
+scripts/fake-mail/verificar.js:196: problemas.push(`body_text de ${c.body_len} caracteres, se esperaban ${esperado.body_text_longitud}`);
+scripts/fake-mail/verificar.js:200: avisos.push(`${e.id}: el manifiesto no trae el estado esperado de sus adjuntos; no se comparan con mail.attachments`);
+scripts/fake-mail/verificar.js:202: problemas.push(...compararAdjuntos(c.adjuntos, descargados, opciones.hasta));
+scripts/fake-mail/verificar.js:203: problemas.push(...compararAlertas(c.alertas, descargados, opciones.hasta, esperado.alertas ?? []));
+scripts/fake-mail/verificar.js:209: console.log(`${problemas.length ? 'FALLA' : 'ok   '} ${e.id}${problemas.length ? ` -> ${problemas.join('; ')}` : ''}`);
+scripts/fake-mail/verificar.js:221: for (const g of globales) console.log(`FALLA global -> ${g}`);
+scripts/fake-mail/verificar.js:222: for (const a of avisos) console.log(`AVISO ${a}`);
+scripts/fake-mail/verificar.js:225: console.log(`\n${revisados} escenarios revisados; cuentas fake: ${bd.cuentas.map((c) => `${c.address} (${c.kind}, enabled=${c.enabled})`).join(', ')}`);
+scripts/fake-mail/verificar.js:226: console.log(`acciones_done=${bd.acciones_done} forward_m365=${bd.forward_m365}`);
+scripts/fake-mail/verificar.js:227: console.log(`adjuntos comparados con el estado tras ${opciones.hasta}: ${adjuntosRevisados}${avisos.length ? ` (${avisos.length} escenario(s) omitidos)` : ''}`);
+scripts/fake-mail/verificar.js:229: console.log(`Hay adjuntos en pending: si 09 o 10 todavía no han corrido, usa --hasta ${opciones.hasta === '10' ? '08 o --hasta 09' : '08'}.`);
+scripts/fake-mail/verificar.js:231: console.log(total ? `${total} fallo(s).` : 'Todo coincide con el manifiesto.');
+scripts/fake-mail/verificar.js:239: console.error(uso ? `Error: ${error.message}.` : `Error: no se pudo leer la bandeja (${error.message.split('\n')[0]}).\n`
+scripts/fake-mail/verificar.js:241: console.error(USO);
+Lectura: asunto y from_addr solo como "distinto del manifiesto" (182-183); notificaciones por regla y numero (188-189);
+acciones por tipo (192); alertas inline_sin_obtener por regla, que falte (155) o que sobre (157); la de antivirus de mas
+imprime su mensaje (157), que lleva el nombre de archivo fake y el motivo, no el asunto.

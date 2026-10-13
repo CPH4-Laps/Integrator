@@ -1,0 +1,349 @@
+# Registro de cambios
+
+Todos los cambios relevantes de mailhub se anotan en este archivo.
+
+El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa [versionado semántico](https://semver.org/lang/es/). Cada versión es un despliegue en el stack real (proyecto compose `mailhub`): una etiqueta anotada `vX.Y.Z` sobre el commit de `develop` desplegado, con fecha de la hora del despliegue y su [release en GitHub](https://github.com/CPH4-Laps/Integrator/releases). Las promociones de `develop` a `stg` no tienen versión. Criterio y procedimiento: [docs/flujo-de-ramas.md](docs/flujo-de-ramas.md#versionado). La última versión desplegada está en [`VERSION`](VERSION).
+
+Cada versión indica la ventana de despliegue, lo aplicado en el stack (migraciones, workflows importados o publicados, contenedores), la copia de seguridad previa y los issues resueltos en el código desplegado desde la versión anterior (los PR `Closes #N` fusionados entre las dos etiquetas). Hasta `v0.10.0` hubo despliegues que aplicaron una migración o importaron un workflow desde la rama de su PR minutos antes de fusionarse; su etiqueta va sobre el merge en `develop`, que es el primer commit de `develop` con ese cambio. Los números de migración 014 y 020 no existen.
+
+## [Sin publicar]
+
+Lo fusionado en `develop` después de `v0.13.0` y aún no desplegado en el stack real.
+
+### Corregido
+
+- Workflow 10: un BigTIFF sigue el camino del TIFF hasta `formato_bloqueado` en vez de quedarse `skipped/unsupported` sin alerta. [#687](https://github.com/CPH4-Laps/Integrator/issues/687), PR [#702](https://github.com/CPH4-Laps/Integrator/pull/702).
+- Evidencias de QA: PR [#708](https://github.com/CPH4-Laps/Integrator/pull/708).
+
+## [0.13.0] - 2026-10-13
+
+Reenvíos automáticos desactivados por defecto en la base (D35, historia #659, migración 023) y workflow 10 sin GraphicsMagick para los TIFF (#661). MENOR porque entra una historia. Despliegue en el stack real: 13-oct-2026, 13:59–14:01 (ventana 3), MENOR; commit `9ac7d08`.
+
+### Desplegado
+
+- Migración `023-reenvios-desactivados` aplicada hacia las 14:00 (#659, PR #688, merge `3c41802`); `scripts\reenvios.ps1` informa reenvíos desactivados (D35).
+- Workflow 10 reimportado y publicado hacia las 14:00 con `importar-workflow.ps1`: los TIFF ya no pasan por GraphicsMagick de la imagen de n8n (#661, PR #678). n8n reiniciado (25 s).
+- Publicados al terminar: 02, 03, 05, 06, 08, 09, 10, 13 y 14 (sin cambios salvo el 10).
+- No se reimportaron el 02 (texto oculto de #156, PR #521) ni el 03 (la defensa de #659 ya está en la base; el cambio del 03 lo aplica el usuario a mano cuando quiera): están en el código sin aplicar. El workflow 11 sigue en `workflows/pendientes/` (#77, #78 y #682, PR #693), sin desplegar.
+- Copia previa: `backups\mailhub-20261013-1359-antes-ventana3.sql` (3 031 521 bytes, sha256 `8988282787614b4aa087eabcf13330c48cc2f1fa7630faa04e268361108cda54`); copia final `backups\mailhub-20261013-1401-despues-ventana3.sql` (3 160 872 bytes, sha256 `3e57f9fc5aed07f3aee68541da177da622718179e3d5447b8213bccbe1fd1216`). Copias en claro: el cifrado con age está pendiente (#253).
+
+### Issues resueltos
+
+- [#77](https://github.com/CPH4-Laps/Integrator/issues/77) Workflow 11 de extracción estructurada con JSON Schema (IA local) (PR [#393](https://github.com/CPH4-Laps/Integrator/pull/393))
+- [#78](https://github.com/CPH4-Laps/Integrator/issues/78) Validación determinista de la extracción (evidencia, montos, fechas) (PR [#434](https://github.com/CPH4-Laps/Integrator/pull/434))
+- [#659](https://github.com/CPH4-Laps/Integrator/issues/659) mailhub nunca reenvía por sí solo: reenvíos desactivados por defecto y solo el usuario los activa (PR [#688](https://github.com/CPH4-Laps/Integrator/pull/688))
+- [#588](https://github.com/CPH4-Laps/Integrator/issues/588) turnos.js reclama a los 45 min el turno de una prueba larga cuyo proceso sigue vivo (mas n8n que turnos) (PR [#640](https://github.com/CPH4-Laps/Integrator/pull/640))
+- [#661](https://github.com/CPH4-Laps/Integrator/issues/661) imagen de n8n 2.42.6 con libtiff vulnerable alcanzable por adjuntos (workflow 10, GraphicsMagick) (PR [#678](https://github.com/CPH4-Laps/Integrator/pull/678))
+- [#682](https://github.com/CPH4-Laps/Integrator/issues/682) La validacion de ext-v2 acepta 98.45 para la cita $ 98.450 (monto 1000 veces menor) (PR [#693](https://github.com/CPH4-Laps/Integrator/pull/693))
+- [#156](https://github.com/CPH4-Laps/Integrator/issues/156) texto oculto (display:none) llega a body_text: tratarlo como no confiable en la extracción (PR [#521](https://github.com/CPH4-Laps/Integrator/pull/521))
+- [#555](https://github.com/CPH4-Laps/Integrator/issues/555) evaluación del OCR y la visión con escaneos y fotos fake degradados (10b/10c) (PR [#607](https://github.com/CPH4-Laps/Integrator/pull/607))
+- [#587](https://github.com/CPH4-Laps/Integrator/issues/587) chore(pruebas): cuarto turno de pruebas solo con memoria libre, y medicion de capacidad (PR [#597](https://github.com/CPH4-Laps/Integrator/pull/597))
+- [#610](https://github.com/CPH4-Laps/Integrator/issues/610) probar-10c-vision en el entorno de pruebas compartido (PR [#618](https://github.com/CPH4-Laps/Integrator/pull/618))
+- [#665](https://github.com/CPH4-Laps/Integrator/issues/665) versionado SemVer con etiquetas, releases, CHANGELOG y VERSION (PR [#667](https://github.com/CPH4-Laps/Integrator/pull/667))
+- [#694](https://github.com/CPH4-Laps/Integrator/issues/694) Versionado por despliegue en el stack real: CHANGELOG, VERSION y flujo de ramas (PR [#695](https://github.com/CPH4-Laps/Integrator/pull/695))
+
+### PR sin issue enlazado
+
+- [#495](https://github.com/CPH4-Laps/Integrator/pull/495) test: Fase B del entorno de pruebas compartido (sql, n8n, fixtures) (#396)
+
+## [0.12.0] - 2026-10-13
+
+Corrección del OCR en bucle de glm-ocr (#602), diagnóstico de solo lectura (#626), veredicto del antivirus protegido (migración 019) y workflow 06 publicado con el resumen diario. Despliegue en el stack real: 13-oct-2026, 10:59–11:06 (ventana 2), MENOR; commit `c95803f`.
+
+### Desplegado
+
+- Migración `019-veredicto-antivirus-protegido` aplicada a las 11:03:29.
+- Workflow 06 reimportado y publicado (resumen diario a las 07:00 con `qwen3.5:4b`) y workflow 10 reimportado y publicado con la corrección del OCR, a las 11:04, con `importar-workflow.ps1`.
+- Publicados al terminar: 02, 03, 05, 06, 08, 09, 10, 13 y 14.
+- Copia previa: `backups\mailhub-20261013-1102-antes-ventana2.sql` (documentada con 2 932 284 bytes y sha256 `849d689f…`); copia final `mailhub-20261013-1106-despues-ventana2.sql` (3 211 728 bytes, sha256 `7562439b…`).
+
+### Issues resueltos
+
+- [#626](https://github.com/CPH4-Laps/Integrator/issues/626) diagnóstico de solo lectura del estado de mailhub tras conectar una cuenta (ingesta, reglas, retenidos y alertas) (PR [#647](https://github.com/CPH4-Laps/Integrator/pull/647))
+- [#602](https://github.com/CPH4-Laps/Integrator/issues/602) 10b: glm-ocr repite el texto hasta num_predict en la mitad de las páginas e impide que las imágenes con texto corto lleguen a visión (PR [#654](https://github.com/CPH4-Laps/Integrator/pull/654))
+- [#367](https://github.com/CPH4-Laps/Integrator/issues/367) importar un workflow y volver a publicarlo con las reglas del bootstrap (n8n import:workflow despublica) (PR [#451](https://github.com/CPH4-Laps/Integrator/pull/451))
+- [#510](https://github.com/CPH4-Laps/Integrator/issues/510) Fase B (2): probar-08, probar-13, probar-estricto y probar-borrador-m365-05 en el entorno compartido (PR [#527](https://github.com/CPH4-Laps/Integrator/pull/527))
+- [#563](https://github.com/CPH4-Laps/Integrator/issues/563) probar-10b-ocr (y probar-10c-vision) en el entorno de pruebas compartido (PR [#567](https://github.com/CPH4-Laps/Integrator/pull/567))
+- [#611](https://github.com/CPH4-Laps/Integrator/issues/611) Fase B (3): probar-politica-m365, probar-retencion-adjuntos y las pruebas de servicio de Tika y Ollama sin servicios propios (PR [#622](https://github.com/CPH4-Laps/Integrator/pull/622))
+
+### PR sin issue enlazado
+
+- [#531](https://github.com/CPH4-Laps/Integrator/pull/531) fix(sql): veredicto del antivirus solo por sus funciones (#337, hallazgo 3)
+
+## [0.11.0] - 2026-10-13
+
+MVP: OCR local con glm-ocr, visión con qwen3.5:4b, trozos con halfvec, grafo de entidades con la herramienta MCP `entidad`, política M365 en la base y retención de adjuntos. Despliegue en el stack real: 13-oct-2026, 07:14–07:21, MENOR; commit `8674ed3`.
+
+### Desplegado
+
+- Migraciones 003, 009, 011, 013, 015, 016, 017, 018, 021 y 022 aplicadas a las 07:17:27–07:17:33.
+- Workflows importados y publicados: 02, 03, 05, 10 (`publicar-extraccion.ps1`), 13 (`publicar-orquestador.ps1`) y 14; importados sin publicar: 04 y 90. 01 no se tocó. n8n reiniciado a las 07:19.
+- Publicados al terminar: 02, 03, 05, 08, 09, 10, 13 y 14.
+- Copia previa: `backups\mailhub-20261013-0716-antes-despliegue-mvp.sql` (2 610 969 bytes, sha256 `97369ba7…`); copia final `mailhub-20261013-0721-despues-despliegue-mvp.sql` (sha256 `a5ad5a27…`). Ya no están en `backups\`.
+
+### Issues resueltos
+
+- [#68](https://github.com/CPH4-Laps/Integrator/issues/68) Retención de adjuntos 14: neutralizar binarios vencidos (PR [#376](https://github.com/CPH4-Laps/Integrator/pull/376))
+- [#75](https://github.com/CPH4-Laps/Integrator/issues/75) OCR local con glm-ocr para escaneos y fotos de documentos (10b) (PR [#502](https://github.com/CPH4-Laps/Integrator/pull/502))
+- [#76](https://github.com/CPH4-Laps/Integrator/issues/76) Visión con qwen3.5:4b para imágenes sin texto (10c) (PR [#511](https://github.com/CPH4-Laps/Integrator/pull/511))
+- [#84](https://github.com/CPH4-Laps/Integrator/issues/84) Migración 003 de trozos con halfvec y texto completo en español (PR [#406](https://github.com/CPH4-Laps/Integrator/pull/406))
+- [#91](https://github.com/CPH4-Laps/Integrator/issues/91) Tablas de entidades y menciones derivadas de las extracciones (PR [#437](https://github.com/CPH4-Laps/Integrator/pull/437))
+- [#92](https://github.com/CPH4-Laps/Integrator/issues/92) Consultas por entidad y herramienta MCP de grafo (PR [#452](https://github.com/CPH4-Laps/Integrator/pull/452))
+- [#333](https://github.com/CPH4-Laps/Integrator/issues/333) la política de que M365 no reenvía depende solo de 03 (sin barrera en la base ni en 04) (PR [#363](https://github.com/CPH4-Laps/Integrator/pull/363))
+- [#368](https://github.com/CPH4-Laps/Integrator/issues/368) un reenvío retenido por imágenes inline sin obtener se queda pendiente para siempre (PR [#586](https://github.com/CPH4-Laps/Integrator/pull/586))
+- [#390](https://github.com/CPH4-Laps/Integrator/issues/390) bootstrap.ps1 aborta con la salida redirigida cuando docker escribe en stderr (PR [#528](https://github.com/CPH4-Laps/Integrator/pull/528))
+- [#475](https://github.com/CPH4-Laps/Integrator/issues/475) probar-borrador-m365-05.js falla con la migración 003: fija postgres:17-alpine y aplica todas las migraciones (PR [#406](https://github.com/CPH4-Laps/Integrator/pull/406))
+- [#497](https://github.com/CPH4-Laps/Integrator/issues/497) guardia-evidencias: falso positivo con tres letras acentuadas seguidas y sus propios mensajes no se pueden guardar como evidencia (PR [#509](https://github.com/CPH4-Laps/Integrator/pull/509))
+- [#500](https://github.com/CPH4-Laps/Integrator/issues/500) El entorno de pruebas compartido rechaza adjuntos de 25 MiB exactos (APP_MAX_FILE_SIZE 26214400) (PR [#516](https://github.com/CPH4-Laps/Integrator/pull/516))
+- [#512](https://github.com/CPH4-Laps/Integrator/issues/512) un cid: con %40 en el HTML no empareja con el contentId de Graph y retiene el reenvío (fail-closed) (PR [#529](https://github.com/CPH4-Laps/Integrator/pull/529))
+- [#530](https://github.com/CPH4-Laps/Integrator/issues/530) probar-verificar falla tras #310: verificar.js no espera la notificación inline_sin_obtener de ADJ-OUTLOOK-INLINE-01 y saca el asunto en la salida (PR [#564](https://github.com/CPH4-Laps/Integrator/pull/564))
+- [#561](https://github.com/CPH4-Laps/Integrator/issues/561) El workflow 90 usa news.example en vez de example.test y ninguna guardia lo detecta (PR [#576](https://github.com/CPH4-Laps/Integrator/pull/576))
+- [#575](https://github.com/CPH4-Laps/Integrator/issues/575) probar-borrador-m365-05.js: el assert que reproduce el hallazgo de #337 quedó obsoleto con la migración 018 (PR [#606](https://github.com/CPH4-Laps/Integrator/pull/606))
+- [#579](https://github.com/CPH4-Laps/Integrator/issues/579) 14 vacía el binario de adjuntos aún en cola de OCR o de Tika (clean/pending_ocr) con más de 30 días (PR [#621](https://github.com/CPH4-Laps/Integrator/pull/621))
+- [#596](https://github.com/CPH4-Laps/Integrator/issues/596) probar-entidad-mcp.js: los datos fake insertan mail.accounts sin kind y fallan desde la migracion 009 (PR [#625](https://github.com/CPH4-Laps/Integrator/pull/625))
+- [#599](https://github.com/CPH4-Laps/Integrator/issues/599) La retención (011) vacía los binarios de imágenes aún en cola de OCR o visión (clean/pending_ocr, pending_vision) a los 30 días (PR [#621](https://github.com/CPH4-Laps/Integrator/pull/621))
+- [#69](https://github.com/CPH4-Laps/Integrator/issues/69) workflow 14 – neutralización de binarios vencidos (PR [#376](https://github.com/CPH4-Laps/Integrator/pull/376))
+- [#369](https://github.com/CPH4-Laps/Integrator/issues/369) documentar que cualquier cid: del HTML retiene el reenvío hasta escanear la imagen, aunque sea un logo (PR [#586](https://github.com/CPH4-Laps/Integrator/pull/586))
+- [#464](https://github.com/CPH4-Laps/Integrator/issues/464) chore(pruebas): Fase B, suites de tests/av y tests/tika en el entorno de pruebas compartido (#396) (PR [#474](https://github.com/CPH4-Laps/Integrator/pull/474))
+- [#465](https://github.com/CPH4-Laps/Integrator/issues/465) chore(pruebas): base plantilla con las migraciones de n8n aplicadas para arrancar el n8n de prueba en segundos (PR [#543](https://github.com/CPH4-Laps/Integrator/pull/543))
+- [#554](https://github.com/CPH4-Laps/Integrator/issues/554) el orquestador 13 encadena OCR (10b) y visión (10c) y no cuenta sus colas como trabajo de Tika (PR [#566](https://github.com/CPH4-Laps/Integrator/pull/566))
+
+### PR sin issue enlazado
+
+- [#332](https://github.com/CPH4-Laps/Integrator/pull/332) docs: guía de la prueba final con cuentas reales (#21)
+- [#517](https://github.com/CPH4-Laps/Integrator/pull/517) fix(sql): migración 018 con rol mail_ai y regla m365 en request_draft (#337)
+
+## [0.10.0] - 2026-10-12
+
+Postgres con pgvector, escaneo de imágenes inline filtradas (007), inline de Outlook sin obtener (008), lector de lotes (012) y todos los workflows reimportados. Último despliegue antes del MVP. Despliegue en el stack real: 12-oct-2026, 22:55–23:05, MENOR; commit `54d01fd`.
+
+### Desplegado
+
+- Postgres recreado con la imagen `mailhub-postgres:17-pgvector0.8.7` sobre el mismo volumen (`pasar-a-pgvector.ps1`) a las 22:55; n8n recreado.
+- Migraciones `007-escanear-inline-filtradas` (22:57:03), `012-lector-batch-runs` (22:57:04) y `008-inline-outlook-sin-obtener` (23:04:57).
+- Workflows 01, 02, 03, 05, 08, 09, 10, 13 y 14 importados a las 22:58, con 09 y 91 por primera vez, y todos (01 a 10, 13, 14, 90, 91 y 92) reimportados a las 23:05 con el código de este commit. Publicados al terminar: 02, 03, 05, 08, 09, 10, 13 y 14.
+- Copia previa: La de `pasar-a-pgvector.ps1` (`pg_dumpall` del cluster y copia de `backup.ps1` en `backups\`) y las automáticas de `migrate.ps1`. Ya no están en el equipo.
+
+### Issues resueltos
+
+- [#291](https://github.com/CPH4-Laps/Integrator/issues/291) Escanear con el antivirus las imágenes inline filtradas antes de reenviar (PR [#306](https://github.com/CPH4-Laps/Integrator/pull/306))
+- [#127](https://github.com/CPH4-Laps/Integrator/issues/127) imagenes solo inline de Outlook no se descargan (hasAttachments=false) (PR [#310](https://github.com/CPH4-Laps/Integrator/pull/310))
+- [#396](https://github.com/CPH4-Laps/Integrator/issues/396) chore(pruebas): entorno de pruebas compartido y turnos de n8n (PR [#433](https://github.com/CPH4-Laps/Integrator/pull/433))
+
+## [0.9.1] - 2026-10-12
+
+Ollama con imagen fijada, sin root, de solo lectura y en red interna (#334). Solo correcciones. Despliegue en el stack real: 12-oct-2026, 21:48, PARCHE; commit `5cadf4e`.
+
+### Desplegado
+
+- Recreados con `--no-deps` `ollama-permisos`, `ollama` (0.40.3 fijada por digest, UID 1000, `read_only`) y `n8n` a las 21:48, desde la rama del PR #405, que se fusionó a las 21:59 (este commit). Postgres y Tika no se tocaron.
+- Ninguna migración ni workflow. Lo que ya estaba fusionado de #83 (pgvector) y #366 (migración 012) se aplicó en v0.10.0.
+- Copia previa: Copia con `backup.ps1 -Container mailhub-postgres-1` y `docker inspect` de n8n y ollama; el nombre del archivo no quedó registrado.
+
+### Issues resueltos
+
+- [#83](https://github.com/CPH4-Laps/Integrator/issues/83) Postgres con pgvector reutilizando el mismo volumen (C8, D10) (PR [#381](https://github.com/CPH4-Laps/Integrator/pull/381))
+- [#339](https://github.com/CPH4-Laps/Integrator/issues/339) Un adjunto de 25 MiB exactos se escanea (tope coherente entre 08 y el antivirus) (PR [#395](https://github.com/CPH4-Laps/Integrator/pull/395))
+- [#334](https://github.com/CPH4-Laps/Integrator/issues/334) Ollama usa la imagen latest y corre sin endurecer, como root y en la red default (PR [#405](https://github.com/CPH4-Laps/Integrator/pull/405))
+- [#366](https://github.com/CPH4-Laps/Integrator/issues/366) mail_reader no puede leer mail.batch_runs y el README no dice con qué rol consultar last_stats (PR [#409](https://github.com/CPH4-Laps/Integrator/pull/409))
+- [#81](https://github.com/CPH4-Laps/Integrator/issues/81) Ollama en red interna tras fijar los modelos (D14) (PR [#405](https://github.com/CPH4-Laps/Integrator/pull/405))
+- [#435](https://github.com/CPH4-Laps/Integrator/issues/435) chore: reparar evidencias .txt con acentos rotos (mojibake) y comprobarlo en validate-workflows (PR [#444](https://github.com/CPH4-Laps/Integrator/pull/444))
+
+## [0.9.0] - 2026-10-12
+
+Workflow 14 con el aviso horario de reenvíos retenidos (migración 010), PDF dañado sin OCR en el 10 y borradores M365 limitados en el 05. Despliegue en el stack real: 12-oct-2026, 20:28–20:48, MENOR; commit `2e6c553`.
+
+### Desplegado
+
+- Workflow 10 reimportado a las 20:30 (#341).
+- Migración `010-aviso-reenvios-retenidos` aplicada a las 20:31:11 y workflow 14 importado y publicado a las 20:32 (#335).
+- Workflow 05 reimportado y publicado a las 20:48 (#337, hallazgos 5 a 7).
+- Copia previa: `C:\Code\Davi\backups-mailhub\mailhub-20261012-202849-antes-10-341.sql` (1 893 652 bytes, sigue en el equipo); `backups\mailhub-20261012-203038.sql` (sha256 `8a4b91ba…`) y `backups\mailhub-20261012-203107-antes-de-010-aviso-reenvios-retenidos.sql` (sha256 `2d205057…`), que ya no están; `C:\Code\Davi\qa-backups\mailhub-20261012-204748-qax-antes-05-pr412.sql` (1 929 443 bytes, sigue en el equipo).
+
+### Issues resueltos
+
+- [#53](https://github.com/CPH4-Laps/Integrator/issues/53) Workflow 91 Prueba de adjuntos (sin cuentas) (PR [#343](https://github.com/CPH4-Laps/Integrator/pull/343))
+- [#335](https://github.com/CPH4-Laps/Integrator/issues/335) Aviso de reenvíos retenidos más de 1 hora (PR [#361](https://github.com/CPH4-Laps/Integrator/pull/361))
+- [#338](https://github.com/CPH4-Laps/Integrator/issues/338) verificar.js compara el estado de cada adjunto con mail.attachments (PR [#346](https://github.com/CPH4-Laps/Integrator/pull/346))
+- [#341](https://github.com/CPH4-Laps/Integrator/issues/341) Un PDF corrupto queda como no extraíble en lugar de esperar OCR (PR [#391](https://github.com/CPH4-Laps/Integrator/pull/391))
+- [#288](https://github.com/CPH4-Laps/Integrator/issues/288) Hide-Sensitive no oculta valores con la clave en JSON escapado ni con espacio no separable (PR [#402](https://github.com/CPH4-Laps/Integrator/pull/402))
+- [#305](https://github.com/CPH4-Laps/Integrator/issues/305) verificar-evaluacion no detecta tarjetas con puntos ni la cuenta destinataria real, y falla con excepción si falta un campo (PR [#407](https://github.com/CPH4-Laps/Integrator/pull/407))
+- [#364](https://github.com/CPH4-Laps/Integrator/issues/364) fixtures-91.ps1 aborta con la salida redirigida (mismo patrón que #229) (PR [#394](https://github.com/CPH4-Laps/Integrator/pull/394))
+- [#374](https://github.com/CPH4-Laps/Integrator/issues/374) README de #143: los decimales de EXECUTIONS_DATA_MAX_AGE sí acortan el plazo (Date.setHours trunca) (PR [#344](https://github.com/CPH4-Laps/Integrator/pull/344))
+- [#54](https://github.com/CPH4-Laps/Integrator/issues/54) workflow 91 que inyecta los casos de adjuntos y compara con el manifiesto (PR [#343](https://github.com/CPH4-Laps/Integrator/pull/343))
+- [#70](https://github.com/CPH4-Laps/Integrator/issues/70) aviso de reenvíos retenidos más de 1 hora (PR [#361](https://github.com/CPH4-Laps/Integrator/pull/361))
+- [#90](https://github.com/CPH4-Laps/Integrator/issues/90) ¿hace falta Apache AGE o Neo4j para el grafo de entidades? (PR [#403](https://github.com/CPH4-Laps/Integrator/pull/403))
+- [#143](https://github.com/CPH4-Laps/Integrator/issues/143) Verificar que n8n borra los binarios de ejecuciones no guardadas en ~/.n8n/storage (PR [#344](https://github.com/CPH4-Laps/Integrator/pull/344))
+
+### PR sin issue enlazado
+
+- [#412](https://github.com/CPH4-Laps/Integrator/pull/412) fix(mcp): borradores m365 solo al propio dominio, texto de terceros y rotacion del token (#337)
+
+## [0.8.0] - 2026-10-12
+
+Tika en marcha, workflow 10 de extracción y workflow 13 orquestador de lotes publicados, y workflow 05 con las alertas sin correo. Despliegue en el stack real: 12-oct-2026, 17:09–17:38, MENOR; commit `a1dc345`.
+
+### Desplegado
+
+- Workflow 05 importado y publicado a las 17:09 (#199).
+- Tika levantado a las 17:18.
+- Workflows 10 y 13 importados a las 17:15 desde la rama del PR #283 y reimportados y publicados a las 17:38 desde develop `a1dc345` con `publicar-extraccion.ps1` y `publicar-orquestador.ps1`.
+- Copia previa: `backups\mailhub-20261012-170859.sql` (sha256 `988e395a…`) antes del 05 y `backups\mailhub-20261012-173747-qa65-antes-import.sql` (1 923 819 bytes) antes de reimportar 10 y 13; la importación de las 17:15 se hizo sin copia. Ya no están en el equipo.
+
+### Issues resueltos
+
+- [#65](https://github.com/CPH4-Laps/Integrator/issues/65) Orquestador de lotes 13 con lease y presupuesto de tiempo (PR [#283](https://github.com/CPH4-Laps/Integrator/pull/283))
+- [#229](https://github.com/CPH4-Laps/Integrator/issues/229) backup.ps1 y restore.ps1 abortan sin hacer nada cuando su salida se redirige a un log (PR [#336](https://github.com/CPH4-Laps/Integrator/pull/336))
+- [#199](https://github.com/CPH4-Laps/Integrator/issues/199) alertas_recientes (05) muestra las alertas sin correo (PR [#342](https://github.com/CPH4-Laps/Integrator/pull/342))
+- [#307](https://github.com/CPH4-Laps/Integrator/issues/307) probar-extracciones.js deja un volumen anónimo de Postgres en cada ejecución (PR [#308](https://github.com/CPH4-Laps/Integrator/pull/308))
+
+## [0.7.0] - 2026-10-12
+
+Orquestación de adjuntos 02 → 08 y modo estricto de reenvío (migración 005). Despliegue en el stack real: 12-oct-2026, 15:30, MENOR; commit `93a76ac`.
+
+### Desplegado
+
+- Migración `005-modo-estricto-reenvios` aplicada a las 15:30:00; modo estricto en `off` y 60 min.
+- Workflows 01 (importado sin publicar), 02 y 08 (importados y publicados) a las 15:30; n8n reiniciado.
+- Copia previa: `backups\mailhub-20261012-152959-antes-de-005-modo-estricto-reenvios.sql`. Ya no está en el equipo.
+
+### Issues resueltos
+
+- [#56](https://github.com/CPH4-Laps/Integrator/issues/56) Descargar adjuntos en 01 y conectarlos con 08 desde 02 (C4, C5) (PR [#230](https://github.com/CPH4-Laps/Integrator/pull/230))
+
+## [0.6.0] - 2026-10-12
+
+Migración 006 de la extracción con Tika y workflow 92 reimportado con el escenario de control de 20 adjuntos. Despliegue en el stack real: 12-oct-2026, 14:05–14:36, MENOR; commit `188b853`.
+
+### Desplegado
+
+- Migración `006-extraccion-tika` aplicada a las 14:05:31.
+- Workflow 92 reimportado a las 14:36, con el cambio del PR #295 (fusionado a las 14:39, este commit). Tika todavía no se levantó.
+- Copia previa: `backups\mailhub-20261012-140530-antes-de-006-extraccion-tika.sql` (automática de `migrate.ps1`). Ya no está en el equipo.
+
+### Issues resueltos
+
+- [#60](https://github.com/CPH4-Laps/Integrator/issues/60) Tika y workflow 10 para extraer texto de PDF digitales y Office (PR [#293](https://github.com/CPH4-Laps/Integrator/pull/293))
+- [#74](https://github.com/CPH4-Laps/Integrator/issues/74) Conjunto de evaluación fake con verdad conocida (PR [#294](https://github.com/CPH4-Laps/Integrator/pull/294))
+- [#224](https://github.com/CPH4-Laps/Integrator/issues/224) el chat del 06 da como total de no leídos las filas que devuelve buscar_correos y a veces inventa la cifra (PR [#285](https://github.com/CPH4-Laps/Integrator/pull/285))
+- [#166](https://github.com/CPH4-Laps/Integrator/issues/166) Escenario fake de control con 20 adjuntos (límite exacto del tope) (PR [#295](https://github.com/CPH4-Laps/Integrator/pull/295))
+- [#284](https://github.com/CPH4-Laps/Integrator/issues/284) probar-migraciones.js y probar-backup.js dejan un volumen anónimo de Postgres en cada ejecución (PR [#289](https://github.com/CPH4-Laps/Integrator/pull/289))
+
+## [0.5.0] - 2026-10-12
+
+Workflow 08 guarda los adjuntos, migración 002 de extracciones y workflow 06 reimportado. Despliegue en el stack real: 12-oct-2026, 13:16–13:35, MENOR; commit `cbb8c9c`.
+
+### Desplegado
+
+- Workflow 08 Guardar adjuntos importado y publicado a las 13:16.
+- Migración `002-extracciones` aplicada a las 13:24:38.
+- Workflow 06 reimportado a las 13:35.
+- Copia previa: `backups\mailhub-20261012-132435-antes-de-002-extracciones.sql` (1 964 533 bytes, sha256 `ffd6781c…`). Ya no está en el equipo.
+
+### Issues resueltos
+
+- [#44](https://github.com/CPH4-Laps/Integrator/issues/44) Workflow 08 Guardar adjuntos con topes, MIME real, sha256 y filtros (PR [#221](https://github.com/CPH4-Laps/Integrator/pull/221))
+- [#73](https://github.com/CPH4-Laps/Integrator/issues/73) Migración 002 de extracciones y escritura limitada de la IA (PR [#286](https://github.com/CPH4-Laps/Integrator/pull/286))
+- [#257](https://github.com/CPH4-Laps/Integrator/issues/257) el driver de la GPU falla (0x116 VIDEO_TDR_FAILURE) durante mediciones con Ollama (PR [#280](https://github.com/CPH4-Laps/Integrator/pull/280))
+- [#139](https://github.com/CPH4-Laps/Integrator/issues/139) mejoras de evidencia.ps1 y de la guía de QA (revisión del PR #95) (PR [#233](https://github.com/CPH4-Laps/Integrator/pull/233))
+
+## [0.4.0] - 2026-10-12
+
+Migración 004 del antivirus de adjuntos y la retención de reenvíos (C6). Despliegue en el stack real: 12-oct-2026, 12:21, MENOR; commit `69e2bdb`.
+
+### Desplegado
+
+- Migración `004-antivirus-reenvios` aplicada a las 12:21:40 con `migrate.ps1 -Container`, desde la rama del PR #200, que se fusionó en develop a las 12:37 (este commit).
+- El workflow 09 no se importó en este despliegue.
+- Copia previa: `backups\mailhub-20261012-122139-antes-de-004-antivirus-reenvios.sql` (automática de `migrate.ps1`). Ya no está en el equipo.
+
+### Issues resueltos
+
+- [#48](https://github.com/CPH4-Laps/Integrator/issues/48) Workflow 09 Antivirus fail-closed y reenvíos retenidos (C6) (PR [#200](https://github.com/CPH4-Laps/Integrator/pull/200))
+- [#231](https://github.com/CPH4-Laps/Integrator/issues/231) un escaneo grande por una conexión keep-alive reutilizada con clamav-rest falla con EPIPE (PR [#200](https://github.com/CPH4-Laps/Integrator/pull/200))
+- [#170](https://github.com/CPH4-Laps/Integrator/issues/170) medir la asignacion de cuenta en el resumen del workflow 06 (PR [#223](https://github.com/CPH4-Laps/Integrator/pull/223))
+- [#171](https://github.com/CPH4-Laps/Integrator/issues/171) latencia de la extraccion ext-v2 (menos tokens de salida) (PR [#201](https://github.com/CPH4-Laps/Integrator/pull/201))
+
+## [0.3.0] - 2026-10-12
+
+Servicios de antivirus aislados en el stack (freshclam, clamd y clamav-rest, perfil `av`). Despliegue en el stack real: 12-oct-2026, 03:23, MENOR; commit `412796d`.
+
+### Desplegado
+
+- `docker compose up -d`: crea la red `av_net` y recrea n8n con los mismos workflows publicados.
+- `docker compose --profile av up -d`: freshclam y clamd creados a las 03:23, con su volumen `clam_db`.
+- Copia previa: `C:\Code\Davi\qa-backups\mailhub-20261012-0249-antes-de-198.sql` (1 898 023 bytes, sha256 `8a59d28f…`), con `backup.ps1`. Sigue en el equipo.
+
+### Issues resueltos
+
+- [#18](https://github.com/CPH4-Laps/Integrator/issues/18) Archivo EICAR solo dentro de un contenedor para probar el antivirus (PR [#174](https://github.com/CPH4-Laps/Integrator/pull/174))
+- [#27](https://github.com/CPH4-Laps/Integrator/issues/27) has_attachments correcto en Gmail y Outlook, con attachments_meta (C3) (PR [#150](https://github.com/CPH4-Laps/Integrator/pull/150))
+- [#39](https://github.com/CPH4-Laps/Integrator/issues/39) Servicios de antivirus aislados (clamd, freshclam, clamav-rest) (C7) (PR [#198](https://github.com/CPH4-Laps/Integrator/pull/198))
+- [#28](https://github.com/CPH4-Laps/Integrator/issues/28) has_attachments siempre es false en correos de Gmail (PR [#150](https://github.com/CPH4-Laps/Integrator/pull/150))
+- [#165](https://github.com/CPH4-Laps/Integrator/issues/165) la copia de seguridad del README en PowerShell 5.1 sale en UTF-16 y corrompe los acentos (PR [#168](https://github.com/CPH4-Laps/Integrator/pull/168))
+- [#29](https://github.com/CPH4-Laps/Integrator/issues/29) attachments_meta y conservar binary en Normalizar (Gmail y Outlook) (PR [#150](https://github.com/CPH4-Laps/Integrator/pull/150))
+- [#155](https://github.com/CPH4-Laps/Integrator/issues/155) workflow 06 usa qwen3.5:4b (PR [#162](https://github.com/CPH4-Laps/Integrator/pull/162))
+- [#164](https://github.com/CPH4-Laps/Integrator/issues/164) JSON Schema y prompt de extracción ext-v1 versionados (PR [#169](https://github.com/CPH4-Laps/Integrator/pull/169))
+
+## [0.2.0] - 2026-10-11
+
+Primera migración en el stack: tablas de adjuntos y lotes con el mecanismo de migraciones (`migrate.ps1`). Despliegue en el stack real: 11-oct-2026, 17:09, MENOR; commit `1b685fe`.
+
+### Desplegado
+
+- Migración `001-adjuntos` aplicada a las 17:09:45 con `migrate.ps1`.
+- Copia previa: `backups\mailhub-20261011-170943-antes-de-001-adjuntos.dump` (automática de `migrate.ps1`), más una copia propia de QA con `pg_dump -Fc`. Ya no están en el equipo.
+
+### Issues resueltos
+
+- [#4](https://github.com/CPH4-Laps/Integrator/issues/4) Estrategia de pruebas, plantilla de caso de prueba y convención de evidencias (PR [#95](https://github.com/CPH4-Laps/Integrator/pull/95))
+- [#8](https://github.com/CPH4-Laps/Integrator/issues/8) Generador de correos fake (texto, HTML con tablas, Gmail y Graph) (PR [#145](https://github.com/CPH4-Laps/Integrator/pull/145))
+- [#13](https://github.com/CPH4-Laps/Integrator/issues/13) Adjuntos fake (PDF, escaneo, imágenes inline, Office, ICS, ZIP, límites) (PR [#147](https://github.com/CPH4-Laps/Integrator/pull/147))
+- [#23](https://github.com/CPH4-Laps/Integrator/issues/23) Ollama usa la GPU RTX 4050 (C1) (PR [#141](https://github.com/CPH4-Laps/Integrator/pull/141))
+- [#31](https://github.com/CPH4-Laps/Integrator/issues/31) Volumen persistente de binarios para n8n (C2) (PR [#142](https://github.com/CPH4-Laps/Integrator/pull/142))
+- [#35](https://github.com/CPH4-Laps/Integrator/issues/35) Migración 001 de adjuntos y lotes, con mecanismo de migraciones (PR [#167](https://github.com/CPH4-Laps/Integrator/pull/167))
+- [#138](https://github.com/CPH4-Laps/Integrator/issues/138) 90 Prueba sin cuentas usa dominios reales (gmail.com, outlook.com, empresa.com) en lugar de example.test (PR [#148](https://github.com/CPH4-Laps/Integrator/pull/148))
+- [#5](https://github.com/CPH4-Laps/Integrator/issues/5) redactar docs/qa/estrategia-pruebas.md (PR [#95](https://github.com/CPH4-Laps/Integrator/pull/95))
+- [#7](https://github.com/CPH4-Laps/Integrator/issues/7) convención de evidencias en evidencias/<nº-issue>/ (PR [#95](https://github.com/CPH4-Laps/Integrator/pull/95))
+- [#9](https://github.com/CPH4-Laps/Integrator/issues/9) catálogo de escenarios fake y formato del manifiesto (PR [#145](https://github.com/CPH4-Laps/Integrator/pull/145))
+- [#10](https://github.com/CPH4-Laps/Integrator/issues/10) script generador de correos fake (Gmail raw y Graph) (PR [#145](https://github.com/CPH4-Laps/Integrator/pull/145))
+- [#11](https://github.com/CPH4-Laps/Integrator/issues/11) workflow 92 «Cargar correos fake» (mhCargaFake00092) (PR [#145](https://github.com/CPH4-Laps/Integrator/pull/145))
+- [#14](https://github.com/CPH4-Laps/Integrator/issues/14) generar PDF con texto y PDF escaneado (solo imagen) (PR [#147](https://github.com/CPH4-Laps/Integrator/pull/147))
+- [#15](https://github.com/CPH4-Laps/Integrator/issues/15) imágenes inline, píxel 1×1, logo repetido, recibo e ICS (PR [#147](https://github.com/CPH4-Laps/Integrator/pull/147))
+- [#16](https://github.com/CPH4-Laps/Integrator/issues/16) Office, ZIP, cifrados, archivo grande y MZ disfrazado (PR [#147](https://github.com/CPH4-Laps/Integrator/pull/147))
+- [#22](https://github.com/CPH4-Laps/Integrator/issues/22) estructura de salida del trigger de Gmail en n8n 2.42.6 (sin cuenta real) (PR [#132](https://github.com/CPH4-Laps/Integrator/pull/132))
+- [#24](https://github.com/CPH4-Laps/Integrator/issues/24) GPU y variables de Ollama en docker-compose (C1) (PR [#141](https://github.com/CPH4-Laps/Integrator/pull/141))
+- [#25](https://github.com/CPH4-Laps/Integrator/issues/25) descargar modelos y medir rendimiento y VRAM (PR [#141](https://github.com/CPH4-Laps/Integrator/pull/141))
+- [#146](https://github.com/CPH4-Laps/Integrator/issues/146) advertir en el README que docker compose down -v borra los volúmenes (PR [#154](https://github.com/CPH4-Laps/Integrator/pull/154))
+- [#157](https://github.com/CPH4-Laps/Integrator/issues/157) README: limpieza de los datos de 92 explícita tras el cambio de patrones de #148 (PR [#161](https://github.com/CPH4-Laps/Integrator/pull/161))
+
+### PR sin issue enlazado
+
+- [#149](https://github.com/CPH4-Laps/Integrator/pull/149) chore(n8n): regla de reenvio de ejemplo con dominios example.test (#144)
+
+## [0.1.0] - 2026-10-11
+
+Instalación inicial de mailhub en el stack real: docker-compose con Postgres 17, n8n 2.42.6 y Ollama, esquema `sql/init.sql` y workflows 01 a 07 y 90. Despliegue en el stack real: 11-oct-2026, 14:32–14:54, Instalación; commit `0fd4518`.
+
+### Desplegado
+
+- Volúmenes `pg_data` y `n8n_data` creados a las 14:32, `ollama_data` a las 14:33 y `mail_files` a las 14:39.
+- `bootstrap.ps1`: esquema `mail` y roles `mail_app` y `mail_reader` de `sql/init.sql`, credenciales internas y workflows 01 Ingesta, 02 Normalizar y guardar, 03 Reglas, 04 Ejecutor de acciones, 05 Servidor MCP, 06 Asistente local (Ollama), 07 Asistente Gemini y 90 Prueba sin cuentas, importados a las 14:54.
+- En la misma instalación entraron, desde sus ramas de trabajo y antes de fusionarse en develop, el volumen `mail_files` (#31) y el workflow 92 Cargar correos fake (#8).
+- Copia previa: No aplica: instalación nueva sobre volúmenes vacíos.
+
+[Sin publicar]: https://github.com/CPH4-Laps/Integrator/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.10.0...v0.11.0
+[0.10.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.9.1...v0.10.0
+[0.9.1]: https://github.com/CPH4-Laps/Integrator/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/CPH4-Laps/Integrator/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/CPH4-Laps/Integrator/releases/tag/v0.1.0

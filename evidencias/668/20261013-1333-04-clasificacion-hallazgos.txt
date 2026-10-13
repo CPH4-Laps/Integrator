@@ -1,0 +1,49 @@
+# Evidencia issue #668 paso 04
+# Comando: Clasificacion de los hallazgos del primer analisis de develop
+# Fecha: 2026-10-13 13:33:42 -05:00
+# Rama: chore/668-semgrep-sast-local  Commit: e57a0ed
+# Secretos y correos fuera de example.* enmascarados.
+
+Clasificacion del primer analisis de develop (ffc1d5b) con Semgrep 1.179.0 sin red, 2026-10-13
+
+Resultado final: 0 ERROR, 4 WARNING, 0 INFO. No hay hallazgos reales altos ni criticos: no se crean issues Bug.
+
+REALES (medio, WARNING, no bloquea)
+- mailhub.prompt-correo-sin-envoltura
+  workflows/06-asistente-local-ollama.json y workflows/07-asistente-gemini.json, nodo "Preparar prompt", lineas 6 y 7 del codigo.
+  from_name, from_addr, subject y snippet de cada correo entran en el prompt del resumen sin la envoltura de datos
+  no confiables; solo se colapsan los espacios y se corta a 400 caracteres.
+  Mitigaciones existentes: el prompt indica que los correos son datos de terceros y que se ignoren sus instrucciones;
+  "Resumir y clasificar" es un chainLlm sin herramientas; la salida va a mail.digests.
+  Relacionado con los hallazgos 6 y 8 de #337 (ya abierto): no se duplica.
+
+FALSOS POSITIVOS en .semgrep/excepciones.json (con motivo; sin tocar workflows)
+- detect-non-literal-regexp  02 "Detectar texto oculto" l.61: atributo() solo recibe 'class', 'hidden' y 'style'.
+- detect-non-literal-regexp  04 "Construir peticion" l.27: RegExp con las constantes 'Re' y 'Fwd'.
+- detect-non-literal-regexp  prompts/ext-v2/entrada.js:54 y su copia en 11 (pendiente) "Construir entrada" l.55:
+                             cada palabra del texto oculto va escapada y unida con \s+, sin cuantificadores anidados.
+                             entrada.js se copia tal cual al workflow 11, por eso no lleva nosemgrep.
+- detect-redos               09 "Preparar lectura" l.6, 09 "Preparar vaciado" l.5, 10 "Preparar lectura" l.7,
+                             10 "Preparar lectura OCR" l.6, 10 "Preparar lectura vision" l.6, 14 "Preparar vaciado" l.5:
+                             expresion RUTA, cada repeticion empieza por una / que no esta en la clase anterior,
+                             sin retroceso exponencial; storage_path lo genera 08.
+- insecure-object-assign     13 "Decidir" l.28: Object.assign de dos campos calculados por el propio nodo.
+
+FALSOS POSITIVOS en scripts (nosemgrep en la misma linea, con regla y motivo)
+- mailhub.sql-concatenado         scripts/fake-mail/generar.js:572: lista fija de cuentas fake del generador.
+- detect-non-literal-regexp       scripts/fake-mail/verificar-evaluacion.js:173 (texto fake escapado) y :279 (lista fija REALES).
+- detect-redos                    scripts/fake-mail/verificar-evaluacion.js:256 y :259: sin ambiguedad, solo datos fake.
+- mailhub.ps-invoke-expression    scripts/qa/evidencia.ps1:103: ejecuta a proposito el -Comando del operador de QA.
+
+AJUSTES DE REGLAS durante la clasificacion (sin nosemgrep)
+- tests/ (arnes con datos fake) solo pasa las reglas de secretos: concentraba 366 de 367 avisos de SQL concatenado a proposito.
+- child_process: los sinks se atan a require('child_process') (regex.exec daba falsos positivos).
+- credencial-en-codigo: "clave" sola no cuenta como secreto (es un identificador en el repo).
+- Fuera del paquete publico: html-in-template-string, unknown-value-with-script-tag, detect-non-literal-fs-filename y
+  path-join-resolve-traversal (motivo en .semgrep/publicas/filtrar.py).
+
+PARTES SIN ANALIZAR (limites del analizador, no son hallazgos)
+- workflows/02-normalizar-y-guardar.json "Detectar texto oculto" l.82 (expresion regular con referencia \1).
+- docker/postgres/Dockerfile:11 (analisis parcial del RUN multilinea).
+- .github/ISSUE_TEMPLATE/caso-de-prueba.yml:17 (parser YAML de Semgrep; GitHub lo acepta).
+- tests/eval-ocr/evaluar.js:493 (solo pasa las reglas de secretos).

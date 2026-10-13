@@ -1,0 +1,15 @@
+QA del PR #578 (#556), segunda ronda, 13-oct 12:25: el head sigue en ead298c, el mismo que se devolvio a las 07:46
+
+== git log -3 ead298c
+ead298c 2026-10-13T01:23:52-05:00 test(pruebas): medicion antes y despues de la importacion en bloque (#556)
+3962fdf 2026-10-13T00:53:39-05:00 chore(pruebas): el n8n de prueba importa y publica en un solo paso (#556)
+622312b 2026-10-13T00:33:54-05:00 test(pruebas): evidencia de la plantilla de n8n tras rebasar sobre #474 (#465)
+
+== Cambio pedido 1: PUBLICAR_JS sin updatedAt (n8n publish:workflow de 2.42.6 si lo actualiza, ver 20261013-0246-12)
+tests/lib/entorno-compartido.js:527: // y queda active = true y activeVersionId = versionId), sin arrancar la CLI una vez por id. Si falta alguno, no publica
+tests/lib/entorno-compartido.js:540: const r = await c.query(\`UPDATE workflow_entity w SET active = true, "activeVersionId" = w."versionId"
+(ninguna linea con updatedAt)
+
+== Cambio pedido 2: probar-importar-n8n.js compara en_published_version sin esperar al reconciliador ni comparar updatedAt
+tests/lib/probar-importar-n8n.js:46: coalesce(p."publishedVersionId" = w."versionId", false) AS en_published_version, w."isArchived" AS archivado, sw.role AS rol
+(ninguna espera a la convergencia ni comparacion de updatedAt)

@@ -1,0 +1,14 @@
+{
+  "nodes": [
+    {
+      "type": "n8n-nodes-base.httpRequest",
+      // ruleid: mailhub.tls-sin-verificar-n8n
+      "parameters": { "url": "https://ollama.example.test", "options": { "allowUnauthorizedCerts": true } }
+    },
+    {
+      "type": "n8n-nodes-base.httpRequest",
+      // ok: mailhub.tls-sin-verificar-n8n
+      "parameters": { "url": "https://tika.example.test", "options": { "allowUnauthorizedCerts": false } }
+    }
+  ]
+}

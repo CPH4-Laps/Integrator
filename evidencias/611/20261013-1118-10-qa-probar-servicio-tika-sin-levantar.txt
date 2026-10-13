@@ -1,0 +1,19 @@
+PS> .\tests\tika\probar-servicio.ps1   (PR #622, head 58b0e3d; Tika compartido antes y despues: RestartCount 0, StartedAt 2026-10-13T03:14:36.886533039Z)
+# Servicio tika (#61) sin levantar nada: definicion en docker-compose.yml y Tika compartido mailhub-pruebas-tika-1
+
+ok      compose: imagen apache/tika:3.3.1.0-full
+ok      compose: read_only=True, cap_drop=ALL, security_opt=no-new-privileges:true, mem_limit=2684354560, pids_limit=200, tmpfs=/tmp:size=256m, puertos=0, volumenes=0
+ok      compose: tika solo en ai_net y ai_net internal=True
+info    servicios en ai_net segun el compose: n8n,tika
+ok      Tika compartido mailhub-pruebas-tika-1: healthcheck healthy
+ok      Tika compartido: read_only=true, cap_drop=[ALL], security_opt=[no-new-privileges:true], mem_limit=2684354560, pids_limit=200, user=35002:35002, puertos={}, montajes=0, imagen=apache/tika:3.3.1.0-full
+ok      docker port: sin puertos publicados (vacio)
+ok      redes del Tika compartido: mailhub-pruebas-net; mailhub-pruebas-net internal=true
+ok      otro contenedor en mailhub-pruebas-net (como el n8n de una prueba) llega a http://tika:9998/version: Apache Tika 3.3.1
+ok      sin salida a Internet desde el Tika compartido: wget https://example.com/ falla (exit 4: )
+ok      sin salida a Internet desde el Tika compartido: wget http://1.1.1.1/ falla (exit 4: )
+info    memoria del Tika compartido: 372.9MiB / 2.5GiB
+ok      el Tika compartido sigue sano y sin reiniciar al terminar: healthy, reinicios y arranque 0 2026-10-13T03:14:36.886533039Z
+ok      limpieza: ningun contenedor nuevo de la prueba (ninguno)
+
+Resultado: ok

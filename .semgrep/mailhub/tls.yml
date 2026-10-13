@@ -1,0 +1,65 @@
+# Reglas propias de mailhub: desactivar la verificación del certificado TLS (permite un intermediario que lea o
+# cambie el correo, los tokens OAuth o las respuestas de Gmail y Graph).
+rules:
+  - id: mailhub.tls-sin-verificar-js
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: >-
+      Se desactiva la verificación del certificado TLS. Cualquiera en la red puede suplantar al servidor. Si el
+      servidor usa una CA propia, pásala con la opción ca en vez de desactivar la verificación.
+    metadata:
+      category: security
+      cwe: ['CWE-295: Improper Certificate Validation']
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-either:
+      - pattern: |
+          {..., rejectUnauthorized: false, ...}
+      - pattern: $X.rejectUnauthorized = false
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = $V
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = $V
+      - pattern: |
+          {..., checkServerIdentity: () => undefined, ...}
+      - pattern: |
+          {..., checkServerIdentity: () => {}, ...}
+
+  - id: mailhub.tls-sin-verificar-n8n
+    languages: [json]
+    severity: ERROR
+    message: >-
+      Un nodo de n8n tiene activado «Ignore SSL Issues» (allowUnauthorizedCerts o ignoreSSLIssues). Las peticiones a
+      Gmail, Graph o cualquier servicio externo deben verificar el certificado.
+    metadata:
+      category: security
+      cwe: ['CWE-295: Improper Certificate Validation']
+      confidence: HIGH
+      likelihood: MEDIUM
+      impact: HIGH
+    pattern-either:
+      - pattern: |
+          {"allowUnauthorizedCerts": true}
+      - pattern: |
+          {"ignoreSSLIssues": true}
+      - pattern: |
+          {"ignoreSslIssues": true}
+
+  - id: mailhub.tls-sin-verificar-scripts
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      Se desactiva la verificación TLS en un script, en el compose o en un workflow de CI (curl -k, --insecure,
+      -SkipCertificateCheck, ServerCertificateValidationCallback o NODE_TLS_REJECT_UNAUTHORIZED=0).
+    metadata:
+      category: security
+      cwe: ['CWE-295: Improper Certificate Validation']
+      confidence: MEDIUM
+      likelihood: MEDIUM
+      impact: HIGH
+    paths:
+      include: ['*.ps1', '*.psm1', '*.sh', '*.yml', '*.yaml', 'Dockerfile', '*.Dockerfile', '*.env.example']
+    pattern-either:
+      - pattern-regex: (?i)-SkipCertificateCheck\b
+      - pattern-regex: (?i)ServerCertificateValidationCallback\s*=
+      - pattern-regex: (?i)NODE_TLS_REJECT_UNAUTHORIZED["']?\s*[:=]\s*["']?0
+      - pattern-regex: (?i)\b(curl|wget)\b[^\n]*\s(-k|--insecure|--no-check-certificate)\b

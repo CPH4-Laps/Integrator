@@ -1,0 +1,55 @@
+      base t_bloqueo_inline_368_127de5f0 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 21 migraciones en 5.8 s
+      base t_bloqueo_inline_368_antes_5b9aafe7 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 19 migraciones en 5.8 s
+ok    base t_bloqueo_inline_368_127de5f0 con init.sql y 21 migraciones (001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 017, 018, 019, 021, 022, 023), 021 registrada
+ok    attachments_pipeline_timeout_min vale 60 por defecto
+ok    claim_actions la siguen ejecutando solo mail_app (app reader public mail_ai: true false false false)
+
+## Modo estricto apagado
+ok    antes de reclamar, cada correo con inline sin obtener tiene su alerta inline_sin_obtener de la 008
+ok    criterio 1: forward con inline_missing creado hace 61 min: no se reclama y queda error, attempts 99 y last_error de inline (error/99/bloqueado: imágenes inline sin obtener de Outlook)
+ok    criterio 2: una alerta inline_bloqueado, aparte de la inline_sin_obtener de la 008
+ok    criterio 3: el de hace 59 min sigue pending, no se reclama y no tiene alerta de bloqueo (pending/0/-)
+ok    criterio 4: sin inline_missing, con su adjunto limpio o sin adjuntos, el forward de hace 61 min se reclama igual que antes
+ok    criterio 4: con el modo estricto apagado, un correo con has_attachments sin filas se reclama como en la 004 (running/1/-)
+ok    dos forward del mismo correo: los dos bloqueados con una sola alerta (error/99/bloqueado: imágenes inline sin obtener de Outlook | error/99/bloqueado: imágenes inline sin obtener de Outlook)
+ok    criterio 2: tres llamadas más a claim_actions: ninguna alerta repetida, el bloqueado sigue igual y el de 59 min sigue pending
+
+## Modo estricto encendido
+ok    antes de reclamar, cada correo con inline sin obtener tiene su alerta inline_sin_obtener de la 008
+ok    criterio 1: forward con inline_missing creado hace 61 min: no se reclama y queda error, attempts 99 y last_error de inline (error/99/bloqueado: imágenes inline sin obtener de Outlook)
+ok    criterio 2: una alerta inline_bloqueado, aparte de la inline_sin_obtener de la 008
+ok    criterio 3: el de hace 59 min sigue pending, no se reclama y no tiene alerta de bloqueo (pending/0/-)
+ok    criterio 4: sin inline_missing, con su adjunto limpio o sin adjuntos, el forward de hace 61 min se reclama igual que antes
+ok    criterio 4: con adjuntos sin registrar, el modo estricto bloquea como en la 005, con su alerta adjuntos_sin_procesar y sin inline_bloqueado (error/99/bloqueado: adjuntos sin procesar (modo estricto))
+ok    inline sin obtener y además partes sin registrar: gana el bloqueo por inline, con una sola alerta (error/99/bloqueado: imágenes inline sin obtener de Outlook)
+ok    dos forward del mismo correo: los dos bloqueados con una sola alerta (error/99/bloqueado: imágenes inline sin obtener de Outlook | error/99/bloqueado: imágenes inline sin obtener de Outlook)
+ok    criterio 2: tres llamadas más a claim_actions: ninguna alerta repetida, el bloqueado sigue igual y el de 59 min sigue pending
+
+## Alerta: sin cuerpo ni adjuntos y visible en alertas_recientes (05, como mail_reader)
+ok    mensaje con el asunto y sin cuerpo, adjuntos ni destinatarios: Reenvío BLOQUEADO: "Boletín fake b368-inl-61-off" tiene imágenes inline que no se pudieron obtener de Outlook y siguen sin escanear tras 60 min. No se reenviará: reenvíalo a mano si es de confianza.
+ok    alertas_recientes las muestra (correos 12, 7, 13, 1, 6)
+
+## Aviso horario de retenidos (#335)
+ok    alert_held_forwards ya no cuenta los forward bloqueados (los de 59 min aún no tienen 60): {"held":0,"emails":0,"listed":0,"notification_id":null}
+
+## Tiempo máximo configurable (attachments_pipeline_timeout_min)
+ok    con el ajuste a 30 min: el de 31 min se bloquea (Reenvío BLOQUEADO: "Boletín fake b368-inl-31-ajuste-30" tien...) y el de 29 sigue pending
+
+## Concurrencia: dos claim_actions a la vez sobre el mismo correo
+ok    los tres forward bloqueados y una sola alerta (error/99/bloqueado: imágenes inline sin obtener de Outlook | error/99/bloqueado: imágenes inline sin obtener de Outlook | error/99/bloqueado: imágenes inline sin obtener de Outlook)
+
+## Cuentas m365 (política de #333)
+ok    ningún forward de m365, ni por apply_rule_result (ERROR:  Política M365: la cuenta fake.m365@example.test es m365 y su correo nunca se reenvía (forward rechazado)) ni con un INSERT directo (ERROR:  Política M365: la cuenta fake.m365@example.test es m365 y su correo nunca se reenvía (forward rechazado)), y sin alerta de bloqueo
+ok    las demás acciones del correo m365 con inline sin obtener se reclaman como antes (mark_read)
+
+## La 021 se puede volver a ejecutar
+ok    segunda ejecución sin errores, con la misma función y permisos y sin alertas nuevas (21 alertas)
+
+## Reproducción del fallo en una base sin la 021
+ok    sin la 021 y modo estricto apagado: el forward de hace 6 h seguía pending para siempre (pending/0/-)
+ok    sin la 021 y modo estricto encendido: el forward de hace 6 h seguía pending para siempre (pending/0/-)
+ok    y el aviso horario lo seguía contando como retenido: {"held":2,"emails":2,"listed":2,"notification_id":3}
+      base t_bloqueo_inline_368_127de5f0 borrada con sus roles
+      base t_bloqueo_inline_368_antes_5b9aafe7 borrada con sus roles
+
+Resultado: ok (46.5 s)

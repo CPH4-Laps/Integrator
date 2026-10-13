@@ -1,0 +1,69 @@
+# Prueba del aviso de reenvíos retenidos (#335, #70): modo compartido
+
+## workflows/14-retencion-adjuntos.json y sql/migrations/010-aviso-reenvios-retenidos.sql
+ok    id mhRetencionAdj14 y nombre «14 Retención de adjuntos»
+ok    Schedule «Cada hora» conectado al aviso: {"field":"hours","hoursInterval":1}
+ok    llama a mail.alert_held_forwards(60, 24, 20) con la credencial fija mailhubPgApp0001: SELECT mail.alert_held_forwards(60, 24, 20) AS aviso; mailhubPgApp0001
+ok    la 010 no escribe en mail.actions y usa mail.attachments_safe por su nombre
+
+## Base de la prueba
+ok    base t_aviso_335_44cc077a (roles t_aviso_335_44cc077a_app, t_aviso_335_44cc077a_reader, t_aviso_335_44cc077a_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-a6a0c2a4, con sql/init.sql, en 3.2 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones del repo aplicadas, la 010 incluida: Aplicada 001-adjuntos, Aplicada 002-extracciones, Aplicada 003-trozos-pgvector, Aplicada 004-antivirus-reenvios, Aplicada 005-modo-estricto-reenvios, Aplicada 006-extraccion-tika, Aplicada 007-escanear-inline-filtradas, Aplicada 008-inline-outlook-sin-obtener, Aplicada 009-politica-m365, Aplicada 010-aviso-reenvios-retenidos, Aplicada 011-retencion-adjuntos, Aplicada 012-lector-batch-runs, Aplicada 013-grafo-entidades, Aplicada 015-consultas-entidad, Aplicada 016-ocr-glm, Aplicada 017-vision-qwen, Aplicada 018-rol-ia-y-borradores-m365, Aplicada 019-veredicto-antivirus-protegido, Aplicada 021-bloqueo-inline-sin-obtener, Aplicada 022-retencion-sin-colas, Aplicada 023-reenvios-desactivados
+
+## Permisos
+ok    mail_reader no lee mail.held_forward_alerts ni ejecuta el aviso: SQL (mail_reader): psql:<stdin>:2: ERROR:  permission denied for table held_forward_alerts | SQL (mail_reader): psql:<stdin>:2: ERROR:  permission denied for function alert_held_forwards
+ok    mail_app ejecuta el aviso, no puede borrar avisos y PUBLIC no ejecuta la función: true false false
+
+## n8n: credenciales fijas de mail_app y mail_reader y workflow 14 del repo
+ok    n8n mailhub-pruebas-n8n-805279e4 listo en 26.2 s; 14 importado del repo (se publica al final, para que el Schedule no corra a mitad de la prueba)
+ok    n8n sin puertos publicados: {}
+ok    sin reenvíos en la base, 14 termina sin alertas: {"held":0,"emails":0,"listed":0,"notification_id":null}
+
+## Criterios 1, 2 y 5: retenido de más de 1 h frente a los que no cuentan
+      sembrados: retenido 2 h = correo 1; retenido hace 30 min = correo 2; ya enviado (done) = correo 3; correo apto (adjunto clean) = correo 4; correo apto (sin adjuntos) = correo 5; cuenta desactivada = correo 6; ya bloqueado (error, attempts 99) = correo 7
+ok    una alerta reenvios_retenidos del correo 1 (salida de 14: {"held":1,"emails":1,"listed":1,"notification_id":1}): [{"id":1,"email_id":1,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos@example.test · correo 1 · desde 2026-10-13 16:51 UTC · \"Factura fake mh335-a\""}]
+ok    la alerta lleva la cuenta y el correo, sin el cuerpo ni el nombre del adjunto: Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.
+      - fake.retenidos@example.test · correo 1 · desde 2026-10-13 16:51 UTC · "Factura fake mh335-a"
+ok    no avisa de: retenido hace 30 min, ya enviado (done), correo apto (adjunto clean), correo apto (sin adjuntos), cuenta desactivada, ya bloqueado (error, attempts 99)
+ok    alertas_recientes (consulta de workflows/05-servidor-mcp.json, como mail_reader) la muestra con la cuenta y el correo: {"id":1,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos@example.test · correo 1 · desde 2026-10-13 16:51 UTC · \"Factura fake mh335-a\"","created_at":"2026-10-13T18:51:27.223191+00:00","email_id":1,"account":"fake.retenidos@example.test"}
+ok    ningún forward cambia (id, estado, intentos, error, resultado, fechas) ni hay acciones nuevas: 7b9ab5684a6e3c986568c134f9cd7011 7
+
+## Criterio 3: no repite el aviso antes de 24 h
+ok    otra ejecución enseguida: ninguna alerta nueva: {"held":0,"emails":0,"listed":0,"notification_id":null}
+ok    avisado hace 23 h: ninguna alerta nueva: {"held":0,"emails":0,"listed":0,"notification_id":null}
+ok    un retenido nuevo (correo 8) se avisa solo; el del correo 1 no se repite: [{"id":2,"email_id":8,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos2@example.test · correo 8 · desde 2026-10-13 17:21 UTC · \"Factura fake mh335-g\""}]
+ok    avisado hace 25 h y sigue retenido: se vuelve a avisar (correo 1): [{"id":3,"email_id":1,"rule":"reenvios_retenidos","message":"Reenvío retenido más de 1 h: el correo tiene adjuntos sin veredicto limpio del antivirus y no se ha reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos@example.test · correo 1 · desde 2026-10-13 16:51 UTC · \"Factura fake mh335-a\""}]
+ok    ningún forward cambia: abc0d87fe72e1e1f121303f303e17f2b 8
+
+## Criterio 4: 30 retenidos a la vez (antivirus caído) dan una sola alerta
+ok    una sola alerta, sin correo concreto (email_id NULL), salida de 14: {"held":30,"emails":30,"listed":20,"notification_id":4}: [4]
+ok    dice cuántos son, lista 20 correos con su cuenta y termina con «... y 10 más.»: 30 reenvíos retenidos más de 1 h: sus correos tienen adjuntos sin veredicto limpio del antivirus y no se han reenviado. Revisa el antivirus (09) y sus adjuntos.
+      - fake.retenidos2@example.test · correo 38 · desde 2026-10-13 17:12 UTC · "Factura fake mh335-lote-30"
+      - fake.retenidos@example.test · correo 37 · desde 2026-10-13 17:13 UTC · "Factura fake mh335-lote-29"
+      ...
+      - fake.retenidos@example.test · correo 19 · desde 2026-10-13 17:30 UTC · "Factura fake mh335-lote-11"
+      ... y 10 más.
+ok    los 30 quedan anotados en mail.held_forward_alerts (también los 10 que no se listan): 30
+ok    otra ejecución: ninguna alerta nueva: {"held":0,"emails":0,"listed":0,"notification_id":null}
+ok    alertas_recientes del repo (con LEFT JOIN, #199) muestra la alerta resumen con account null: {"id":4,"rule":"reenvios_retenidos","message":"30 reenvíos retenidos más de 1 h: sus correos tienen adjuntos sin veredicto limpio del antivirus y no se han reenviado. Revisa el antivirus (09) y sus adjuntos.\n- fake.retenidos2@example.test · correo 38 · desde 2026-10-13 17:12 UTC · \"Factura fake mh335-lote-30\"\n- fake.retenidos@example.test · correo 37 · desde 2026-10-13 17:13 UTC · \"Factura fake mh335-lote-29\"\n- fake.retenidos2@example.test · correo 36 · desde 2026-10-13 17:14 UTC · \"Factura fake mh335-lote-28\"\n- fake.retenidos@example.test · correo 35 · desde 2026-10-13 17:15 UTC · \"Factura fake mh335-lote-27\"\n- fake.retenidos2@example.test · correo 34 · desde 2026-10-13 17:16 UTC · \"Factura fake mh335-lote-26\"\n- fake.retenidos@example.test · correo 33 · desde 2026-10-13 17:17 UTC · \"Factura fake mh335-lote-25\"\n- fake.retenidos2@example.test · correo 32 · desde 2026-10-13 17:18 UTC · \"Factura fake mh335-lote-24\"\n- fake.retenidos@example.test · correo 31 · desde 2026-10-13 17:19 UTC · \"Factura fake mh335-lote-23\"\n- fake.retenidos2@example.test · correo 30 · desde 2026-10-13 17:20 UTC · \"Factura fake mh335-lote-22\"\n- fake.retenidos@example.test · correo 29 · desde 2026-10-13 17:21 UTC · \"Factura fake mh335-lote-21\"\n- fake.retenidos2@example.test · correo 28 · desde 2026-10-13 17:22 UTC · \"Factura fake mh335-lote-20\"\n- fake.retenidos@example.test · correo 27 · desde 2026-10-13 17:23 UTC · \"Factura fake mh335-lote-19\"\n- fake.retenidos2@example.test · correo 26 · desde 2026-10-13 17:24 UTC · \"Factura fake mh335-lote-18\"\n- fake.retenidos@example.test · correo 25 · desde 2026-10-13 17:25 UTC · \"Factura fake mh335-lote-17\"\n- fake.retenidos2@example.test · correo 24 · desde 2026-10-13 17:25 UTC · \"Factura fake mh335-lote-16\"\n- fake.retenidos@example.test · correo 23 · desde 2026-10-13 17:26 UTC · \"Factura fake mh335-lote-15\"\n- fake.retenidos2@example.test · correo 22 · desde 2026-10-13 17:27 UTC · \"Factura fake mh335-lote-14\"\n- fake.retenidos@example.test · correo 21 · desde 2026-10-13 17:28 UTC · \"Factura fake mh335-lote-13\"\n- fake.retenidos2@example.test · correo 20 · desde 2026-10-13 17:29 UTC · \"Factura fake mh335-lote-12\"\n- fake.retenidos@example.test · correo 19 · desde 2026-10-13 17:30 UTC · \"Factura fake mh335-lote-11\"\n... y 10 más.","created_at":"2026-10-13T18:52:13.269795+00:00","email_id":null,"account":null}
+ok    ningún forward cambia: 80ee9892356e7ce8fd2db5b90f33f49a 38
+ok    en toda la prueba 14 solo crea alertas reenvios_retenidos: 0
+
+## 90 Prueba sin cuentas
+ok    90 sin errores: 4 correos de ejemplo guardados
+ok    14 no avisa de las acciones de las cuentas demo de 90 (desactivadas), aunque tengan 3 h: {"held":0,"emails":0,"listed":0,"notification_id":null}
+
+## Publicación de 14 (como en bootstrap.ps1)
+ok    14 se publica con la CLI y queda activo: Acquiring database migration lock...
+      mhRetencionAdj14|14 Retención de adjuntos
+      mhNormalizarGua2|02 Normalizar y guardar
+      mhReglasCorreo03|03 Reglas
+ok    publicar-workflows.ps1 lo incluye en $autoPublishIds
+
+## Limpieza
+ok    n8n mailhub-pruebas-n8n-805279e4 borrado con docker rm -f -v
+ok    sin restos de la base de la prueba ni de su contenedor
+
+Resultado: ok (169.0 s)

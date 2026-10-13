@@ -1,0 +1,26 @@
+# QA de #626 (PR #647), commit b492fd0: comprobaciones estaticas y DoD
+
+node scripts/validate-workflows.js -> codigo 0 (incluye: sin EICAR, 814 evidencias .txt en UTF-8 sin BOM, solo dominios .test)
+git diff origin/develop...HEAD: 0 coincidencias de AIza|sk-|-----BEGIN|client_secret|N8N_ENCRYPTION_KEY|password=
+git diff --name-only: ningun archivo de .cursor/ ni .env; solo README.md, docs/guia-prueba-real.md, evidencias/626/*,
+  scripts/diagnostico.ps1, sql/diagnostico.sql y tests/sql/probar-diagnostico.js (ni workflows, ni migraciones, ni compose)
+sql/diagnostico.sql y scripts/diagnostico.ps1: solo ASCII
+
+Solo lectura y rol (sql/diagnostico.sql):
+  :21  BEGIN TRANSACTION READ ONLY;
+  :22  SET LOCAL ROLE mail_reader;
+  :23  SET LOCAL statement_timeout = '60s';   :24 SET LOCAL lock_timeout = '5s';
+  :266 ROLLBACK;
+  sin INSERT/UPDATE/DELETE/MERGE/TRUNCATE/CREATE/ALTER/DROP/GRANT/REVOKE/COPY/CALL fuera de comentarios
+  mail.settings: solo to_regclass (catalogo, :39); la fila Ajustes (:256-259) remite a .\scripts\modo-estricto.ps1
+
+Privacidad (sql/diagnostico.sql):
+  cuentas solo como #id proveedor/tipo @dominio (:58 split_part(c.address, '@', 2))
+  last_error solo comparado con textos fijos de las migraciones (:156-160), nunca seleccionado
+  alertas: solo rule y conteos (:211-219); adjuntos: status y status_reason (:188-195), nunca filename
+
+Independencia de n8n (scripts/diagnostico.ps1):
+  :43  psql ... -f -   (SQL por stdin)
+  :47  docker exec -i ... <contenedor postgres>   (con -Container)
+  :51  docker compose exec -T ... postgres        (sin -Container)
+  ninguna llamada a n8n ni a su API: solo hace falta el contenedor de Postgres

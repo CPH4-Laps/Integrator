@@ -1,0 +1,244 @@
+# Evidencia issue #91 paso 04
+# Comando: QA final #437 (90eb55b) sobre develop 541142e
+# Fecha: 2026-10-13 00:56:56 -05:00
+# Rama: qa/evidencias-91-92-qaw  Commit: 3cce37c
+# Secretos y correos fuera de example.* enmascarados.
+
+QA final de #437 sobre el head 90eb55b, con develop 541142e (con la 009, la 016 y la 018) + #437 (README resuelto por el desarrollador, sin conflictos); fusionado tras estas pruebas.
+Todo en mailhub-pruebas con turno, bases t_* propias y datos fake. Stack real no tocado.
+
+== Comparación del diff propio del PR entre el head validado antes y el nuevo (cmp-rebase.js) ==
+viejo refs/qa (base b240d66): 9 archivos; nuevo refs/qa (base 541142e): 10 archivos
+DISTINTO README.md  (blob c85b1921e -> 4f72fbff1)
+igual    docs/plan-adjuntos-ia.md  (blob eba041f2a -> 1aa01b3c4)
+igual    evidencias/91/20261012-1954-02-regresion-sql.txt  (blob 4a6d5650b -> 4a6d5650b)
+igual    evidencias/91/20261012-2012-01-probar-entidades.txt  (blob b781a7880 -> b781a7880)
+igual    evidencias/91/20261012-2040-03-regresion-tras-rebase.txt  (blob 5e181c2d5 -> 5e181c2d5)
+igual    evidencias/91/20261013-0018-04-qa-91-tras-rebase-entorno-compartido.txt  (blob 3109de2a1 -> 3109de2a1)
+DISTINTO evidencias/91/20261013-0046-05-qa-91-y-seguridad-337-tras-rebase.txt  (blob - -> 660aab6d8)
+DISTINTO sql/migrations/013-grafo-entidades.sql  (blob 72a00e0f6 -> 9dd6eaa4f)
+igual    tests/sql/probar-entidades.js  (blob 8f4666262 -> 8f4666262)
+igual    tests/sql/probar-extracciones.js  (blob ba959e1e8 -> 50ddc19f7)
+
+Cambio funcional nuevo: 034c929 quita el EXECUTE de PUBLIC sobre mail.normalizar_entidad (con la 018, mail_ai lo heredaba) y lo da explícitamente a mail_app y mail_reader.
+
+== qa-perm.js (permisos de 013/015 con la 018, sobre develop + #437 + #452) ==
+turno: slot-3.txt tras 34.3 s
+base t_qa_perm_91_bcf15662 migraciones 001-adjuntos.sql,002-extracciones.sql,004-antivirus-reenvios.sql,005-modo-estricto-reenvios.sql,006-extraccion-tika.sql,007-escanear-inline-filtradas.sql,008-inline-outlook-sin-obtener.sql,009-politica-m365.sql,010-aviso-reenvios-retenidos.sql,012-lector-batch-runs.sql,013-grafo-entidades.sql,015-consultas-entidad.sql,016-ocr-glm.sql,018-rol-ia-y-borradores-m365.sql
+ok    aplicadas 013, 015 y 018 junto a las de develop
+ok    existe mail_ai (018)
+ok    mail.normalizar_entidad(text): sin EXECUTE para PUBLIC :: f
+ok    mail.normalizar_entidad(text): mail_app puede ejecutar :: t
+ok    mail.normalizar_entidad(text): mail_reader puede ejecutar :: t
+ok    mail.normalizar_entidad(text): mail_ai no puede ejecutar :: f
+ok    mail.entity_candidates(bigint[]): sin EXECUTE para PUBLIC :: f
+ok    mail.entity_candidates(bigint[]): mail_app no puede ejecutar :: f
+ok    mail.entity_candidates(bigint[]): mail_reader no puede ejecutar :: f
+ok    mail.entity_candidates(bigint[]): mail_ai no puede ejecutar :: f
+ok    mail.derive_entities(int): sin EXECUTE para PUBLIC :: f
+ok    mail.derive_entities(int): mail_app puede ejecutar :: t
+ok    mail.derive_entities(int): mail_reader no puede ejecutar :: f
+ok    mail.derive_entities(int): mail_ai no puede ejecutar :: f
+ok    mail.entity_mentions_changed(): sin EXECUTE para PUBLIC :: f
+ok    mail.entity_mentions_changed(): mail_app no puede ejecutar :: f
+ok    mail.entity_mentions_changed(): mail_reader no puede ejecutar :: f
+ok    mail.entity_mentions_changed(): mail_ai no puede ejecutar :: f
+ok    mail.entity_info(jsonb): sin EXECUTE para PUBLIC :: f
+ok    mail.entity_info(jsonb): mail_app no puede ejecutar :: f
+ok    mail.entity_info(jsonb): mail_reader puede ejecutar :: t
+ok    mail.entity_info(jsonb): mail_ai no puede ejecutar :: f
+ok    mail.entities: mail_ai sin SELECT ni INSERT; mail_app sin INSERT directo :: false,false,false
+ok    mail.entity_mentions: mail_ai sin SELECT ni INSERT; mail_app sin INSERT directo :: false,false,false
+ok    mail.entity_derivations: mail_ai sin SELECT ni INSERT; mail_app sin INSERT directo :: false,false,false
+ok    mail.entity_edges: mail_ai sin SELECT ni INSERT; mail_app sin INSERT directo :: false,false,false
+ok    mail.entity_degree: mail_ai sin SELECT ni INSERT; mail_app sin INSERT directo :: false,false,false
+ok    mail.entity_graph_changes: mail_ai sin SELECT ni INSERT; mail_app sin INSERT directo :: false,false,false
+ok    mail_ai sin CREATE en el esquema mail
+ok    mail_reader sigue pudiendo normalizar (lo usa entity_info como invoker)
+ok    entity_info como mail_reader funciona tras el REVOKE (no encontrada)
+base borrada
+Resultado: 31 comprobaciones, ok
+turno: slot-3.txt liberado (43.6 s)
+
+== qa-91.js (CP-91-01) ==
+turno: slot-3.txt tras 0.0 s
+base t_qa_91_48f56014 con 13 migraciones: 001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 009-politica-m365.sql, 010-aviso-reenvios-retenidos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql, 016-ocr-glm.sql, 018-rol-ia-y-borradores-m365.sql
+
+## Migración, objetos y extensiones
+ok    013 aplicada por crearBase junto con las de develop (001-012)
+ok    sin extensiones nuevas (pg_trgm de init.sql y plpgsql)
+ok    existen las vistas materializadas entity_edges y entity_degree
+ok    derive_entities usa REFRESH MATERIALIZED VIEW CONCURRENTLY
+ok    derive_entities es SECURITY DEFINER con search_path fijo
+
+## Permisos (mail_reader solo SELECT; mail_app solo vía derive_entities)
+ok    mail_reader sin INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER en las 5 tablas y vistas nuevas
+ok    mail_reader con SELECT en las 5
+ok    mail_reader no puede UPDATE (error real de permisos)
+ok    mail_reader no puede ejecutar derive_entities
+ok    mail_app no borra menciones a mano
+ok    mail_app no refresca las vistas a mano
+
+## Datos fake
+
+## Criterio 1: valid/partial crean entidades y menciones
+      derive_entities: {"correos":6,"menciones":19,"pendientes":0,"refrescado":true,"refresco_ms":21,"entidades_nuevas":16,"entidades_purgadas":0}
+ok    6 correos derivados (qa-3 rejected fuera), 0 pendientes, refrescado
+ok    qa-1 (valid): organización, persona, referencia y remitente
+ok    qa-2 (partial): 4 menciones (globex, 2 referencias, remitente)
+ok    la mención de referencia guarda la cita
+
+## Criterio 2: «GLOBEX S.A.S.», «Globex, S.A.S», «globex  sas», «GLÓBEX SAS» son la misma entidad
+ok    una sola organización «globex sas»
+ok    en 3 correos (qa-1, qa-2, qa-6), sin menciones duplicadas por las tres variantes de qa-2
+ok    conserva la forma de la primera extracción para mostrar
+
+## Referencias: misma clave tipo:valor y tipos distintos separados
+ok    FV-0042 y fv-0042 (factura): una entidad con 2 menciones
+ok    pedido:FV-0042 es otra entidad (el tipo forma parte de la clave)
+
+## Criterio 3: rejected no genera nada
+ok    qa-3 sin menciones ni entidades (tampoco el remitente)
+ok    una rejected más reciente no sustituye a la valid anterior
+
+## Remitente de cabecera
+ok    remitente en minúsculas como entidad remitente (Cobros@Globex → cobros@globex)
+ok    todas las menciones de remitente tienen origen = cabecera
+ok    una extracción sin entidades solo da el remitente
+
+## Entradas hostiles y límites (dato no confiable)
+ok    un nombre con SQL se guarda literal y no ejecuta nada
+ok    un nombre con HTML se guarda literal (lo escapa quien lo muestre)
+ok    ancho completo e ideográfico (NFKC) se normaliza a «acme ficticia»
+ok    un nombre solo con emoji no crea entidad (normaliza a NULL)
+ok    una persona de 250 caracteres (clave > 120) se ignora sin error
+ok    una cita de 400 caracteres se recorta a 300
+ok    tipos de referencia inválidos («FACTURA», «a b») se ignoran
+
+## Reproceso: la última extracción sustituye las menciones; montos sin duplicar
+ok    rederiva 1 correo y purga «Initech Vieja»
+ok    solo quedan las menciones de la extracción nueva
+ok    todas con el extraction_id de la última
+ok    el monto por extraction_id es 900: el viejo (7) no cuenta
+
+## Criterio 4: borrado en cascada y purga
+ok    borrar el correo borra sus menciones y su derivación
+ok    la siguiente derivación purga «Temporal Ficticia» y su remitente, y refresca
+ok    no quedan nombres del correo borrado
+ok    el grado de Globex baja a 2
+
+## Borrar una extracción (no está en los criterios)
+ok    borrar la extracción derivada borra sus menciones (cascada)
+ok    el correo vuelve a derivarse de la valid anterior
+
+## Idempotencia y concurrencia
+ok    sin cambios: no deriva ni refresca
+ok    3 derivaciones simultáneas de 25: reparten los 40 correos sin error ni duplicados (15+0+25)
+ok    ninguna mención duplicada
+
+## Volumen: 3000 correos con 2 entidades y remitente
+ok    3000 correos en un lote en 1.7 s (refresco 163 ms)
+ok    150 proveedores y 300 remitentes distintos
+
+## Regresión
+ok    search_emails sigue funcionando como mail_reader
+
+base t_qa_91_48f56014 borrada
+
+Resultado: 48 comprobaciones, ok
+turno: slot-3.txt liberado (28.2 s)
+
+== tests/sql/probar-seguridad-337.js de develop, con 013 y 015 ==
+turno: slot-3.txt tras 0.0 s
+      base t_seguridad_337_c17cbdb0 creada con init.sql y 14 migraciones en 6.5 s
+      base t_seguridad_337_antes_83f893ed creada con init.sql y 13 migraciones en 5.6 s
+ok    base t_seguridad_337_c17cbdb0 con init.sql y 14 migraciones (001, 002, 004, 005, 006, 007, 008, 009, 010, 012, 013, 015, 016, 018), 018 registrada
+
+## Rol mail_ai y funciones
+ok    mail_ai existe sin login ni atributos especiales y no es miembro de mail_app ni de mail_reader (login super inherit createrole createdb bypassrls app reader: false false true false false false false false)
+ok    mail.apply_ai_result(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    mail.request_draft(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    funciones de mail que puede ejecutar mail_ai: mail.apply_ai_result(jsonb), mail.attachments_incomplete(bigint)
+ok    tablas y vistas de mail con algún permiso de mail_ai (S columnas, I insertar; sin UPDATE, DELETE, TRUNCATE ni tabla entera): attachment_parts:S, attachments:S, emails:S, extractions:S/I
+
+## El workflow 11 funciona como mail_ai (copia de las consultas de los PR #393 y #434)
+ok    "Seleccionar correos": correos 1, 2 (el 3 tiene un adjunto sin escanear y se queda fuera)
+ok    "Ya extraídos": ninguno todavía
+ok    "Guardar extracción": inserta y devuelve id, correo, estado y etiquetas (1|1|valid|["ia:factura"])
+ok    "Guardar extracción" con la misma entrada: ON CONFLICT DO NOTHING, sin duplicado
+ok    "Ya extraídos": ahora devuelve el correo 1
+ok    "Aplicar resultado": aplica y devuelve actions_ignored = 1 ({"actions": 0, "email_id": 1, "notifications": 1, "actions_ignored": 1})
+ok      el correo lleva la etiqueta ia:factura y hay una alerta con regla ia
+ok      mail.actions no cambia (0 filas): la acción pedida se ignora
+ok    apply_ai_result sigue rechazando etiquetas que no son ia:*
+ok    lee las columnas de mail.attachments que usa 11
+
+## Lo que mail_ai no puede hacer
+ok    encolar un reenvío en mail.actions: ERROR:  permission denied for table actions
+ok    reenviar con apply_rule_result: ERROR:  permission denied for function apply_rule_result
+ok    crear borradores con request_draft: ERROR:  permission denied for function request_draft
+ok    reclamar acciones con claim_actions: ERROR:  permission denied for function claim_actions
+ok    cambiar etiquetas de un correo directamente: ERROR:  permission denied for table emails
+ok    borrar correos: ERROR:  permission denied for table emails
+ok    marcar un adjunto como limpio: ERROR:  permission denied for table attachments
+ok    registrar adjuntos: ERROR:  permission denied for function register_attachments
+ok    modificar extracciones: ERROR:  permission denied for table extractions
+ok    borrar extracciones: ERROR:  permission denied for table extractions
+ok    fijar created_at al insertar (decide qué se reprocesa): ERROR:  permission denied for table extractions
+ok    leer raw_output: ERROR:  permission denied for table extractions
+ok    crear alertas directamente: ERROR:  permission denied for table notifications
+ok    leer las cuentas: ERROR:  permission denied for table accounts
+ok    leer columnas no usadas de mail.emails (to_addrs): ERROR:  permission denied for table emails
+ok    leer storage_path de los adjuntos: ERROR:  permission denied for table attachments
+
+## mail_app y mail_reader no cambian
+ok    mail_app sigue ejecutando apply_ai_result (workflow 11 actual)
+ok    mail_reader no ejecuta apply_ai_result: ERROR:  permission denied for function apply_ai_result
+ok    mail_reader no inserta extracciones: ERROR:  permission denied for table extractions
+
+## request_draft: m365 solo crea borradores nuevos para su dominio (hallazgo 5)
+ok    un destinatario externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    uno interno y otro externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    subdominio de la cuenta (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    cuenta en mayúsculas (llamada directa como mail_reader): se rechaza sin encolar nada
+      mensaje: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook
+ok    consulta de crear_borrador_respuesta (05) sin reply_to_email_id y con destinatario externo: ahora se rechaza
+ok    consulta de crear_borrador_nuevo (05): sigue devolviendo su error en JSON, sin cambios
+ok    m365 con destinatarios de su dominio (sin distinguir mayúsculas): encola draft_new
+ok    cuenta personal con destinatario externo: encola draft_new como antes
+ok    crear_borrador_respuesta (05) en m365 a un remitente externo: encola draft_reply como antes
+ok    to que no es una lista: el mismo error de antes
+ok    dirección no válida: el mismo error de antes (antes que la regla m365)
+ok    cuenta inexistente: el mismo error de antes
+      mail.actions (mcp): draft_new:fake.m365@example.test draft_new:fake.gmail@example.test draft_reply:fake.m365@example.test
+
+## Reproducción del hallazgo en una base sin la 018
+ok    sin la 018, la consulta de crear_borrador_respuesta sin reply_to_email_id encolaba un borrador externo desde m365
+ok    sin la 018, apply_ai_result era SECURITY INVOKER del superusuario: 11 necesitaba mail_app (false prueba)
+
+## La 018 se puede volver a ejecutar (el rol ya existe)
+ok    segunda ejecución sin errores y con el mismo resultado
+      base t_seguridad_337_c17cbdb0 borrada con sus roles
+      base t_seguridad_337_antes_83f893ed borrada con sus roles
+
+Resultado: ok (25.9 s)
+turno: slot-3.txt liberado (26.1 s)
+
+== validate-workflows.js (develop + #437) ==
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 10 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 10 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 50 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 1236 archivos del repo
+ok    690 evidencias .txt en UTF-8 sin BOM ni mojibake

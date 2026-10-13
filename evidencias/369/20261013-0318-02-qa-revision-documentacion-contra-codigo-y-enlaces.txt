@@ -1,0 +1,86 @@
+# #369 (PR #586): documentación de la retención por cid: y del bloqueo de la 021, contrastada con el código, y enlaces internos
+# PR #586 @ fd1acc05e67f3a75d6ae39ba5cf78ff0df65250b; código de develop 10a0e46 + PR mezclados en local (incluye el cambio de #512 en 02).
+# Revisión estática (archivo:línea) y comprobación de enlaces con un script propio (<tmp>/qa586/enlaces.js).
+
+## Dónde está lo nuevo
+README.md:301: - **Bloqueo a los 60 minutos de los inline sin obtener (migración 021, #368).** Esas imágenes ya no van a llegar, así que el reenvío no se queda en `pending` pa
+README.md:302: - **Cualquier imagen inline retiene el reenvío (#369).** El proveedor reenvía el mensaje original con todas sus imágenes. Por eso toda imagen inline (`cid:` en 
+README.md:303:   - **Outlook y M365 con `hasAttachments: false`.** Basta con que el HTML contenga `cid:xxx`, aunque sea en texto visible, en un `href` o en un comentario HTML.
+README.md:304:   - **Gmail.** El trigger sustituye cada imagen `cid:` por un `data:` URI y la imagen llega como binario: retiene hasta su veredicto como cualquier adjunto. Un 
+README.md:305:   - **M365.** Las cuentas `m365` no reenvían nunca (migración 009, #333), así que esta retención no les cambia nada: solo verás las alertas.
+README.md:455: | Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué fal
+docs/plan-adjuntos-ia.md:78: - **Migración 021 (#368).** `mail.claim_actions` bloquea ese `forward` pasados `attachments_pipeline_timeout_min` minutos (60 por defecto), con el modo estricto
+docs/plan-adjuntos-ia.md:508: ### 5.1 Antes del antivirus (en 08, sin parsear nada)
+docs/plan-adjuntos-ia.md:533: **Cualquier `cid:` retiene el reenvío (#369).** Toda imagen inline retiene el `forward` de su correo hasta tener un veredicto limpio del antivirus, aunque sea u
+docs/guia-prueba-real.md:376: - **Imágenes inline** ([#369](https://github.com/CPH4-Laps/Integrator/issues/369)): cualquier imagen inline, aunque sea un logo o un píxel, retiene el `forward`
+docs/guia-prueba-real.md:406:  WHERE rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar', 'inline_sin_obtener', 'inline_bloqueado', '
+
+## Código que respalda cada afirmación
+- Solo Outlook/M365 cuentan cid: sin parte (Gmail no): función outlookAttachments de 02
+Normalizar:101: function outlookAttachments(m, binary) {
+Normalizar:106:   const referencias = [...html.matchAll(/cid:([^"'\s>)]+)/gi)].map((match) => match[1]);
+  (la expresión recorre todo el html: texto visible, href y comentarios cuentan)
+Normalizar:138:   let inlineSinObtener = 0;
+Normalizar:139:   if (m.hasAttachments !== true) {
+Normalizar:140:     const unicas = new Set(referencias.map(claveCid));
+Normalizar:141:     for (const a of meta) if (a.cid) unicas.delete(claveCid(a.cid));
+Normalizar:142:     inlineSinObtener = Math.min(Math.max(unicas.size - meta.filter((a) => a.inline && !a.cid).length, 0), 100);
+Normalizar:143:   }
+- Los filtros de 08 solo ponen el motivo y se escanean igual (007):
+007:4: -- de 09 o reutilización de 24 h) quedan "skipped" con ese motivo y con av_scanned_at, así no van a extracción ni a la
+007:6: -- C6: "skipped" solo cuenta como apto para reenviar si tiene veredicto del antivirus (av_scanned_at).
+007:12:     SELECT coalesce(p_reason IN ('tracking_pixel', 'icon', 'repeated_logo'), false);
+007:16: CREATE OR REPLACE FUNCTION mail.attachment_forwardable(p_status text, p_av_scanned_at timestamptz)
+007:20:         OR (p_status = 'skipped' AND p_av_scanned_at IS NOT NULL);
+007:56:         av_scanned_at     = CASE WHEN v.status = 'scanning' AND v_new <> 'pending' THEN now() ELSE av_scanned_at END,
+- "hasta 15 minutos": disparador de 13
+Cada 15 minutos: {"rule":{"interval":[{"field":"minutes","minutesInterval":15}]}}
+- Bloqueo a los 60 min, alerta inline_bloqueado, precedencia sobre el modo estricto: sql/migrations/021-bloqueo-inline-sin-obtener.sql (evidencias de #368 03 y 04).
+
+## Enlaces internos de README.md y docs/**/*.md
+Con el PR (develop 10a0e46 + #586):
+13 archivos .md, 48 enlaces internos, 1 rotos
+  README.md: <config MCP local> (no existe)
+
+En develop 10a0e46 sin el PR: 13 archivos .md, 48 enlaces internos, 1 rotos
+(el único roto, <config MCP local>, ya lo estaba en develop: archivo de configuración local que no se versiona)
+
+## Diff de documentación del PR (sin líneas de contexto)
+diff --git a/README.md b/README.md
+index 37409df..7b1e67c 100644
+--- a/README.md
++++ b/README.md
+@@ -147 +147 @@ Detalles de la ingesta:
+-- **Imágenes inline de Outlook (#127).** El trigger de Outlook solo descarga adjuntos si Graph dice `hasAttachments`, y Graph dice `false` cuando el correo solo trae imágenes inline. Por eso, en cada fila Outlook/M365 de `01`, un correo con `hasAttachments: false` y `cid:` en el HTML pide a Graph la lista de adjuntos (`GET /me/messages/{id}/attachments?$select=id,name,contentType,size,isInline,contentId`) y descarga cada parte (`/attachments/{id}/$value`) con la misma credencial que el trigger: hay que elegirla también en los dos nodos HTTP de la fila. Las partes llegan a `02` con `isInline` y `contentId` de Graph y van a 08 y 09 como cualquier adjunto; las de más de 25 MiB no se descargan (08 las deja `unscannable`/`too_large`). Si Graph falla, devuelve una lista vacía o menos partes que referencias `cid:` únicas, `02` anuncia cuántas faltan (`inline_missing`, migración 008) y el reenvío de ese correo queda retenido con una alerta `inline_sin_obtener`, aunque el modo estricto esté apagado. Un correo sin `cid:` no hace ninguna llamada extra.
++- **Imágenes inline de Outlook (#127).** El trigger de Outlook solo descarga adjuntos si Graph dice `hasAttachments`, y Graph dice `false` cuando el correo solo trae imágenes inline. Por eso, en cada fila Outlook/M365 de `01`, un correo con `hasAttachments: false` y `cid:` en el HTML pide a Graph la lista de adjuntos (`GET /me/messages/{id}/attachments?$select=id,name,contentType,size,isInline,contentId`) y descarga cada parte (`/attachments/{id}/$value`) con la misma credencial que el trigger: hay que elegirla también en los dos nodos HTTP de la fila. Las partes llegan a `02` con `isInline` y `contentId` de Graph y van a 08 y 09 como cualquier adjunto; las de más de 25 MiB no se descargan (08 las deja `unscannable`/`too_large`). Si Graph falla, devuelve una lista vacía o menos partes que referencias `cid:` únicas, `02` anuncia cuántas faltan (`inline_missing`, migración 008) y el reenvío de ese correo queda retenido con una alerta `inline_sin_obtener`, aunque el modo estricto esté apagado. A los 60 minutos se bloquea con una alerta `inline_bloqueado` (migración 021). Un correo sin `cid:` no hace ninguna llamada extra.
+@@ -300 +300,6 @@ docker compose --profile av ps        # los tres en "healthy"
+-- **Inline de Outlook que Graph no devolvió (migración 008, #127).** `mail.attachment_parts.inline_missing` guarda cuántas imágenes inline de un correo de Outlook no se pudieron obtener (nunca baja). Con alguna, `04` no reclama su `forward`, con el modo estricto encendido o apagado, y `mail.register_attachments` crea una sola alerta `inline_sin_obtener` por correo; el tiempo máximo del modo estricto no lo bloquea ni repite alerta. `mail.attachments_safe` devuelve `false`. Aplica la 008 antes de importar el `02` de #127.
++- **Inline de Outlook que Graph no devolvió (migración 008, #127).** `mail.attachment_parts.inline_missing` guarda cuántas imágenes inline de un correo de Outlook no se pudieron obtener (nunca baja). Con alguna, `04` no reclama su `forward`, con el modo estricto encendido o apagado, y `mail.register_attachments` crea una sola alerta `inline_sin_obtener` por correo. `mail.attachments_safe` devuelve `false`. Aplica la 008 antes de importar el `02` de #127.
++- **Bloqueo a los 60 minutos de los inline sin obtener (migración 021, #368).** Esas imágenes ya no van a llegar, así que el reenvío no se queda en `pending` para siempre. Pasados `attachments_pipeline_timeout_min` minutos (60 por defecto, el mismo ajuste del modo estricto), `mail.claim_actions` lo pasa a `error: bloqueado: imágenes inline sin obtener de Outlook` sin más reintentos (`attempts = 99`), con el modo estricto encendido o apagado. Crea una sola alerta `inline_bloqueado` por correo, con el asunto pero sin el cuerpo ni los adjuntos, que se ve en `alertas_recientes`. Si el correo también tiene adjuntos sin registrar, gana este bloqueo y no hay alerta `adjuntos_sin_procesar`. Un reenvío bloqueado deja de estar `pending`, así que el aviso horario de retenidos (#335) ya no lo cuenta. Nunca sale sin escanear: si el correo es de confianza, reenvíalo a mano desde el buzón. Probado con `node tests/sql/probar-bloqueo-inline-368.js` (entorno compartido, con turno).
++- **Cualquier imagen inline retiene el reenvío (#369).** El proveedor reenvía el mensaje original con todas sus imágenes. Por eso toda imagen inline (`cid:` en el HTML) retiene el `forward` de su correo hasta que el antivirus le da un veredicto limpio, aunque sea un logo, un píxel de seguimiento o un icono, y con el modo estricto encendido o apagado. Los filtros de `08` (`tracking_pixel`, `icon`, `repeated_logo`) solo ponen el motivo: esas imágenes se escanean igual (migración 007, #291). Un boletín con solo un logo se reenvía cuando `09` lo escanea en el siguiente lote de `13` (hasta 15 minutos), no al momento, y no es un fallo. Casos límite:
++  - **Outlook y M365 con `hasAttachments: false`.** Basta con que el HTML contenga `cid:xxx`, aunque sea en texto visible, en un `href` o en un comentario HTML. `01` pide las partes a Graph y `02` cuenta como imagen sin obtener cada `cid:` único sin parte. Es un falso positivo que retiene igual, con la alerta `inline_sin_obtener` y, a los 60 minutos, el bloqueo con la alerta `inline_bloqueado`. Siempre se retiene de más, nunca se reenvía sin escanear.
++  - **Gmail.** El trigger sustituye cada imagen `cid:` por un `data:` URI y la imagen llega como binario: retiene hasta su veredicto como cualquier adjunto. Un `cid:` escrito en el texto no retiene nada.
++  - **M365.** Las cuentas `m365` no reenvían nunca (migración 009, #333), así que esta retención no les cambia nada: solo verás las alertas.
+@@ -446 +451 @@ Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba c
+-| Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08 |
++| Modo estricto de reenvío | `.\scripts\modo-estricto.ps1` muestra el estado. `-Activar` lo activa si el pipeline de adjuntos está completo (si no, dice qué falta), `-Desactivar` vuelve al comportamiento de la 004 y `-TimeoutMin <5-1440>` cambia el tiempo máximo de espera a 08, que también es el de los reenvíos con imágenes inline sin obtener (021) |
+diff --git a/docs/guia-prueba-real.md b/docs/guia-prueba-real.md
+index dcf106f..b6e6744 100644
+--- a/docs/guia-prueba-real.md
++++ b/docs/guia-prueba-real.md
+@@ -375,0 +376 @@ Cómo se retiene un reenvío en `develop`:
++- **Imágenes inline** ([#369](https://github.com/CPH4-Laps/Integrator/issues/369)): cualquier imagen inline, aunque sea un logo o un píxel, retiene el `forward` hasta que `09` la escanea, con el modo estricto encendido o apagado. En Outlook y M365, si Graph no devuelve alguna imagen `cid:` (o el `cid:` está en el texto o en un enlace), hay una alerta `inline_sin_obtener` y, a los 60 minutos, el `forward` pasa a `error: bloqueado: imágenes inline sin obtener de Outlook` con la alerta `inline_bloqueado` (migración 021, [#368](https://github.com/CPH4-Laps/Integrator/issues/368)).
+@@ -405 +406 @@ SELECT rule, left(message, 80) AS mensaje, created_at FROM mail.notifications
+- WHERE rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar', 'reenvios_retenidos', 'tika_no_disponible')
++ WHERE rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar', 'inline_sin_obtener', 'inline_bloqueado', 'reenvios_retenidos', 'tika_no_disponible')
+diff --git a/docs/plan-adjuntos-ia.md b/docs/plan-adjuntos-ia.md
+index e28ffde..33e1223 100644
+--- a/docs/plan-adjuntos-ia.md
++++ b/docs/plan-adjuntos-ia.md
+@@ -77,0 +78 @@ Fuente editable: [`img/arquitectura-adjuntos.svg`](img/arquitectura-adjuntos.svg
++- **Migración 021 (#368).** `mail.claim_actions` bloquea ese `forward` pasados `attachments_pipeline_timeout_min` minutos (60 por defecto), con el modo estricto encendido o apagado: lo deja en `error` con `attempts = 99` y `bloqueado: imágenes inline sin obtener de Outlook`, y crea una sola alerta `inline_bloqueado` por correo. Va antes que el bloqueo del modo estricto, así que un correo con las dos causas solo tiene esta alerta.
+@@ -530 +531,3 @@ Toda fila `blocked` o `unscannable` crea su alerta y pasa los `forward` del corr
+-**Inline de Outlook con `hasAttachments: false` (#127).** 01 las pide a Graph y llegan a 08 como cualquier binario, con `inline` y `cid` de Graph, así que pasan por estas reglas y por el antivirus. Una parte que Graph lista pero que no se pudo descargar queda `unscannable`/`missing_binary`, y una de más de 25 MiB, que 01 no descarga, `unscannable`/`too_large`, las dos con alerta. Las referencias `cid:` que no tienen ninguna parte (Graph falló, devolvió una lista vacía o menos partes) no llegan a 08: `02` las anuncia como `inline_missing` y el reenvío queda retenido (migración 008). Probado en `tests/av/probar-inline-outlook.js`.
++**Inline de Outlook con `hasAttachments: false` (#127).** 01 las pide a Graph y llegan a 08 como cualquier binario, con `inline` y `cid` de Graph, así que pasan por estas reglas y por el antivirus. Una parte que Graph lista pero que no se pudo descargar queda `unscannable`/`missing_binary`, y una de más de 25 MiB, que 01 no descarga, `unscannable`/`too_large`, las dos con alerta. Las referencias `cid:` que no tienen ninguna parte (Graph falló, devolvió una lista vacía o menos partes) no llegan a 08: `02` las anuncia como `inline_missing` y el reenvío queda retenido (migración 008), con una alerta `inline_sin_obtener`. Pasados `attachments_pipeline_timeout_min` minutos (60 por defecto), el reenvío se bloquea (`error`, `attempts = 99`) con una sola alerta `inline_bloqueado` por correo, con el modo estricto encendido o apagado (migración 021, #368). Probado en `tests/av/probar-inline-outlook.js` y `tests/sql/probar-bloqueo-inline-368.js`.
++
++**Cualquier `cid:` retiene el reenvío (#369).** Toda imagen inline retiene el `forward` de su correo hasta tener un veredicto limpio del antivirus, aunque sea un logo, un píxel o un icono, y con el modo estricto encendido o apagado: las reglas de esta tabla solo ponen el motivo. Es fail-closed a propósito, y un boletín con solo un logo no se reenvía hasta que 09 lo escanea. En Outlook y M365 con `hasAttachments: false`, 01 y 02 buscan `cid:` en todo el HTML, así que un `cid:` en texto visible, en un `href` o en un comentario HTML cuenta como imagen. Si no hay ninguna parte que le corresponda, el reenvío se retiene con la alerta `inline_sin_obtener` y se bloquea a los 60 minutos con `inline_bloqueado` (falso positivo: retiene de más, nunca reenvía sin escanear). En Gmail, el trigger ya entrega las imágenes como binarios y un `cid:` en el texto no cuenta. Las cuentas `m365` nunca reenvían (#333).

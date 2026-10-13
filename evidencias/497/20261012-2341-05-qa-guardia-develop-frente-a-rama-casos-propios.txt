@@ -1,0 +1,99 @@
+# Evidencia issue #497 paso 05
+# Comando: node %TEMP%\qa509\qa509-extra.js <guardia de develop e92996d> <repo en 8788274>
+# Fecha: 2026-10-12 23:41:35 -05:00
+# Rama: qa/497-evidencias  Commit: 8788274
+# Secretos y correos fuera de example.* enmascarados.
+
+## 1. Bordes del rango y caracteres plausibles (mojibake real, cp850 y cp1252)
+ok    U+2000, primer carácter del rango (U+2000) roto en cp850: la rama lo señala; develop señala
+ok    U+2000, primer carácter del rango (U+2000) roto en cp1252: la rama lo señala; develop señala
+ok    U+2BFF, último carácter del rango (U+2BFF) roto en cp850: la rama lo señala; develop señala
+ok    U+2BFF, último carácter del rango (U+2BFF) roto en cp1252: la rama lo señala; develop señala
+ok    guion largo (U+2014) roto en cp850: la rama lo señala; develop señala
+ok    guion largo (U+2014) roto en cp1252: la rama lo señala; develop señala
+ok    guion medio (U+2013) roto en cp850: la rama lo señala; develop señala
+ok    guion medio (U+2013) roto en cp1252: la rama lo señala; develop señala
+ok    comilla (U+201C) roto en cp850: la rama lo señala; develop señala
+ok    comilla (U+201C) roto en cp1252: la rama lo señala; develop señala
+ok    puntos suspensivos (U+2026) roto en cp850: la rama lo señala; develop señala
+ok    puntos suspensivos (U+2026) roto en cp1252: la rama lo señala; develop señala
+ok    viñeta (U+2022) roto en cp850: la rama lo señala; develop señala
+ok    viñeta (U+2022) roto en cp1252: la rama lo señala; develop señala
+ok    flecha (U+2192) roto en cp850: la rama lo señala; develop señala
+ok    flecha (U+2192) roto en cp1252: la rama lo señala; develop señala
+ok    flecha doble (U+21D2) roto en cp850: la rama lo señala; develop señala
+ok    flecha doble (U+21D2) roto en cp1252: la rama lo señala; develop señala
+ok    euro U+20AC (U+20AC) roto en cp850: la rama lo señala; develop señala
+ok    euro U+20AC (U+20AC) roto en cp1252: la rama lo señala; develop señala
+ok    marca (U+2122) roto en cp850: la rama lo señala; develop señala
+ok    marca (U+2122) roto en cp1252: la rama lo señala; develop señala
+ok    check U+2713 (U+2713) roto en cp850: la rama lo señala; develop señala
+ok    check U+2713 (U+2713) roto en cp1252: la rama lo señala; develop señala
+ok    aviso U+26A0 (U+26A0) roto en cp850: la rama lo señala; develop señala
+ok    aviso U+26A0 (U+26A0) roto en cp1252: la rama lo señala; develop señala
+ok    cuadrado U+25A0 (U+25A0) roto en cp850: la rama lo señala; develop señala
+ok    cuadrado U+25A0 (U+25A0) roto en cp1252: la rama lo señala; develop señala
+ok    borde de caja (U+2500) roto en cp850: la rama lo señala; develop señala
+ok    borde de caja (U+2500) roto en cp1252: la rama lo señala; develop señala
+ok    borde doble (U+256C) roto en cp850: la rama lo señala; develop señala
+ok    borde doble (U+256C) roto en cp1252: la rama lo señala; develop señala
+ok    cronómetro U+23F1 (U+23F1) roto en cp850: la rama lo señala; develop señala
+ok    cronómetro U+23F1 (U+23F1) roto en cp1252: la rama lo señala; develop señala
+ok    BOM U+FEFF (U+FEFF) roto en cp850: la rama lo señala; develop señala
+ok    BOM U+FEFF (U+FEFF) roto en cp1252: la rama lo señala; develop señala
+ok    emoji U+1F600 (U+1F600) roto en cp850: la rama lo señala; develop señala
+ok    emoji U+1F600 (U+1F600) roto en cp1252: la rama lo señala; develop señala
+ok    emoji U+1F9EA (U+1F9EA) roto en cp850: la rama lo señala; develop señala
+ok    emoji U+1F9EA (U+1F9EA) roto en cp1252: la rama lo señala; develop señala
+ok    emoji U+1FAE0 (U+1FAE0) roto en cp850: la rama lo señala; develop señala
+ok    emoji U+1FAE0 (U+1FAE0) roto en cp1252: la rama lo señala; develop señala
+ok    U+1F004, inicio de 1F000 (U+1F004) roto en cp850: la rama lo señala; develop señala
+ok    U+1F004, inicio de 1F000 (U+1F004) roto en cp1252: la rama lo señala; develop señala
+
+## 2. Falsos negativos aceptados (fuera de U+2000-U+2BFF, U+FEFF y 1F000-1FAFF)
+ok    U+1FFF, justo antes del rango roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    U+2C00, justo después del rango roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    CJK U+4E2D roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    ligadura U+FB01 roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    uso privado U+E000 roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    katakana U+30A2 roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    U+1FB00, después de 1FAFF roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    U+1EFFF, antes de 1F000 roto en cp850: la rama no lo señala (riesgo documentado); develop señala
+ok    U+FFFD roto en cp850: ninguna de las dos lo señala (exclusión que ya existía en develop)
+
+## 3. Falsos positivos: listas de acentos y mayúsculas (cp850 E0-EF + dos bytes 80-BF)
+ok    spike #90 línea 60 (translate): la rama no la señala; develop señala
+ok    "ÚÜÑ": la rama no lo señala; develop señala
+ok    "ÓÚÑ": la rama no lo señala; develop no señala
+ok    "ÞÚÑ": la rama no lo señala; develop no señala
+ok    "õúù": la rama no lo señala; develop señala
+ok    "µáé": la rama no lo señala; develop señala
+ok    "ßñ¿": la rama no lo señala; develop señala
+ok    "ÚÑ¿Á": la rama no lo señala; develop señala
+ok    "ÝÜÉ": la rama no lo señala; develop señala
+ok    "¯áé": la rama no lo señala; develop señala
+ok    "´¿¡": la rama no lo señala; develop señala
+ok    "ÕÑÁ": la rama no lo señala; develop señala
+ok    "ÛÜÑ": la rama no lo señala; develop señala
+ok    "ÙÁÉ": la rama no lo señala; develop señala
+ok    "translate(x, 'áàâäãéèêëíìîïóòôöõúùûüñç', 'aaaaaeeeeiiiiooooouuuunc')": la rama no lo señala; develop señala
+ok    "CAMPEÓN ÚNICO ÑANDÚ": la rama no lo señala; develop no señala
+ok    "«¿Qué?» ¡Sí!": la rama no lo señala; develop no señala
+      barrido: 3600 combinaciones (16 líderes x 15x15); develop señala 3375, la rama 210
+ok    en el barrido la rama solo señala combinaciones que empiezan por "Ô" (cp850 E2 -> U+20xx-U+2Bxx): 210, p. ej. \u00D4\u00E1\u00E1 \u00D4\u00E1\u00E9 \u00D4\u00E1\u00ED \u00D4\u00E1\u00F3
+
+## 4. Mensajes: secuencia rota con escapes y salida guardable como evidencia
+ok    mensaje con la secuencia rota en escapes y guardable como .txt: línea 2: "\u251C\u2502" es "ó" en UTF-8 leído como cp850 (mojibake)
+ok    mensaje con la secuencia rota en escapes y guardable como .txt: línea 2: "\u00D4\u00C7\u00F6" es "—" en UTF-8 leído como cp850 (mojibake)
+ok    mensaje con la secuencia rota en escapes y guardable como .txt: línea 2: "\u00E2\u2020\u2019" es "→" en UTF-8 leído como cp1252 (mojibake)
+ok    mensaje con la secuencia rota en escapes y guardable como .txt: línea 2: "\u00B4\u2557\u2510" es "\uFEFF" en UTF-8 leído como cp850 (mojibake)
+ok    mensaje con la secuencia rota en escapes y guardable como .txt: línea 2: "\u00AD\u0192\u00FF\u00C7" es "😀" en UTF-8 leído como cp850 (mojibake)
+ok    escapar: BMP con 4 dígitos y astral con su punto de código
+
+## 5. Sin regresión en lo que ya detectaba develop
+ok    BOM al inicio: las dos lo señalan
+ok    UTF-16 LE: las dos lo señalan
+ok    latin1: las dos lo señalan
+ok    bordes de tabla legítimos: la rama no los señala
+
+Resultado: ok

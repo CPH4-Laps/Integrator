@@ -1,0 +1,18 @@
+QA del PR #597 (#587)
+Sobre 359bade, sin max-turnos.txt ni MAILHUB_TURNOS_MAX (Test-Path C:\Code\Davi\turnos-prueba\max-turnos.txt = False). Solo lectura de los turnos reales.
+Comandos: scripts\turno-prueba.ps1 -Estado; node tests/lib/entorno-compartido.js estado
+
+slot-1.txt: ocupado desde 2026-10-13T16:58:41.635Z
+slot-2.txt: ocupado desde 2026-10-13T17:01:57.131Z
+slot-3.txt: ocupado desde 2026-10-13T17:03:23.478Z
+mailhub-pruebas-postgres-1: running/healthy mailhub-postgres:17-pgvector0.8.7
+mailhub-pruebas-freshclam-1: running/healthy clamav/clamav:1.5.4_base
+mailhub-pruebas-clamd-1: running/healthy clamav/clamav:1.5.4_base
+mailhub-pruebas-clamav-rest-1: running/healthy benzino77/clamav-rest-api:1.6.16
+mailhub-pruebas-tika-1: running/healthy apache/tika:3.3.1.0-full
+mailhub-pruebas-clamav-falso-1: ausente
+bases de prueba: t_migraciones_fdcfd830, t_probar_08_666d0122, t_probar_10c_99072e2f
+n8n de prueba: mailhub-pruebas-n8n-0b242a8e (Up 2 minutes), mailhub-pruebas-n8n-f92b40e7 (Up 5 minutes)
+slot-1.txt: ocupado desde 2026-10-13T16:58:41.635Z
+slot-2.txt: ocupado desde 2026-10-13T17:01:57.131Z
+slot-3.txt: ocupado desde 2026-10-13T17:03:23.478Z

@@ -1,0 +1,285 @@
+Prueba de #390: node tests/sql/probar-bootstrap-redirigido.js bajo scripts/turno-prueba.ps1 -Agente desarrollador-2 (*> archivo, Windows PowerShell 5.1)
+Base: entorno compartido mailhub-pruebas (crearBase con roles por base); n8n 2.42.6 y cliente de Postgres en el proyecto compose efimero mailhub-prueba-390-<hex>; .env fake; datos fake example.test.
+Develop: e92996d
+
+scripts/bootstrap.ps1 de esta rama (Invoke-Docker e Invoke-DockerCleanup de #229)
+
+node.exe : turno: esperando (slot-1.txt qa-mailhub-v2-probar-verificar, slot-2.txt desarrollador-ia-2, slot-3.txt 
+desarrollador-6)
+En C:\Code\Davi\Integrator-fix390\scripts\turno-prueba.ps1: 62 Carácter: 5
++     & node @nodeArgs
++     ~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: esperand...esarrollador-6):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+turno: esperando (slot-1.txt qa-mailhub-v2-probar-verificar, slot-2.txt desarrollador-ia-2, slot-3.txt desarrollador-6)
+turno: esperando (slot-1.txt qa-mailhub-v2-probar-verificar, slot-2.txt desarrollador-ia-2, slot-3.txt desarrollador-6)
+turno: esperando (slot-1.txt qa-mailhub-v2-probar-verificar, slot-2.txt desarrollador-ia-2, slot-3.txt desarrollador-6)
+turno: slot-1.txt tras 109.4 s
+healthz de localhost:5678 para la espera del bootstrap: el que ya escucha en el puerto
+Proyecto compose efimero mailhub-prueba-390-cd7ffc1a (cliente de Postgres y n8n 2.42.6); base t_bootstrap_390_31c291ec en el Postgres compartido
+Scripts: scripts; listo en 25 s
+
+## bootstrap.ps1 completo con la salida redirigida a un archivo (*> log)
+      > Container mailhub-prueba-390-cd7ffc1a-postgres-1  Running
+      >  Container mailhub-prueba-390-cd7ffc1a-n8n-1  Running
+      > Esperando a que n8n responda en http://localhost:5678 ...
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-0.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-0.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      > Migraciones pendientes: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 
+      > 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 010-aviso-reenvios-retenidos, 
+      > 012-lector-batch-runs
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-1.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-1.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-2.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-2.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-3.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-3.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\001-adjuntos.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\001-adjuntos.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 001-adjuntos
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-4.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-4.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\002-extracciones.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\002-extracciones.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 002-extracciones
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-5.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-5.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\004-antivirus-reenvios.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\004-antivirus-reenvios.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 004-antivirus-reenvios
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-6.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-6.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\005-modo-estricto-reenvios.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\005-modo-estricto-reenvios.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 005-modo-estricto-reenvios
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-7.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-7.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\006-extraccion-tika.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\006-extraccion-tika.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 006-extraccion-tika
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-8.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-8.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\007-escanear-inline-filtradas.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\007-escanear-inline-filtradas.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 007-escanear-inline-filtradas
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-9.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-9.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\008-inline-outlook-sin-obtener.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\008-inline-outlook-sin-obtener.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 008-inline-outlook-sin-obtener
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-10.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-10.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\010-aviso-reenvios-retenidos.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\010-aviso-reenvios-retenidos.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 010-aviso-reenvios-retenidos
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-11.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-455e9c527400-11.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\012-lector-batch-runs.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy 
+      > %TEMP%\...\sql\migrations\012-lector-batch-runs.sql to 
+      > mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-455e9c527400-1.sql Copied
+      > Aplicada 012-lector-batch-runs
+      >  mailhub-prueba-390-cd7ffc1a-n8n-1 copy 
+      > C:\Users\hilde\AppData\Local\Temp\mailhub-creds-ecdf642c-8b2a-4814-a5e8-bd559a2f78f4.json to 
+      > mailhub-prueba-390-cd7ffc1a-n8n-1:/tmp/mailhub-creds.json Copying
+      >  mailhub-prueba-390-cd7ffc1a-n8n-1 copy 
+      > C:\Users\hilde\AppData\Local\Temp\mailhub-creds-ecdf642c-8b2a-4814-a5e8-bd559a2f78f4.json to 
+      > mailhub-prueba-390-cd7ffc1a-n8n-1:/tmp/mailhub-creds.json Copied
+      > Acquiring database migration lock...
+      > Successfully imported 4 credentials.
+      > Acquiring database migration lock...
+      > Importing 15 workflows...
+      > Successfully imported 15 workflows.
+      > Acquiring database migration lock...
+      > Publishing workflow with ID: mhNormalizarGua2 (current version)
+      > Note: Changes will not take effect if n8n is running.
+      > Please restart n8n for changes to take effect if n8n is currently running.
+      > Acquiring database migration lock...
+      > Publishing workflow with ID: mhReglasCorreo03 (current version)
+      > Note: Changes will not take effect if n8n is running.
+      > Please restart n8n for changes to take effect if n8n is currently running.
+      > Acquiring database migration lock...
+      > Publishing workflow with ID: mhServidorMcp005 (current version)
+      > Note: Changes will not take effect if n8n is running.
+      > Please restart n8n for changes to take effect if n8n is currently running.
+      > Acquiring database migration lock...
+      > Publishing workflow with ID: mhAdjGuardar0008 (current version)
+      > Note: Changes will not take effect if n8n is running.
+      > Please restart n8n for changes to take effect if n8n is currently running.
+      > Acquiring database migration lock...
+      > Publishing workflow with ID: mhAntivirusAdj09 (current version)
+      > Note: Changes will not take effect if n8n is running.
+      > Please restart n8n for changes to take effect if n8n is currently running.
+      > Acquiring database migration lock...
+      > Publishing workflow with ID: mhRetencionAdj14 (current version)
+      > Note: Changes will not take effect if n8n is running.
+      > Please restart n8n for changes to take effect if n8n is currently running.
+      > Modo estricto de reenvio: on (bloqueo tras 60 min esperando a 08)
+      > 10 Extraer contenido de adjuntos (mhExtraerConte10) publicado: tika responde (Apache Tika 3.3.1).
+      > 13 Orquestador de lotes (mhOrquestaLote13) publicado: clamav-rest responde (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 
+      > 2026).
+      >  Container mailhub-prueba-390-cd7ffc1a-n8n-1  Restarting
+      >  Container mailhub-prueba-390-cd7ffc1a-n8n-1  Started
+      > Listo. Abre http://localhost:5678, crea tu usuario y sigue docs/setup-oauth.md para conectar las cuentas.
+ok    archivo: el bootstrap termina ("Listo.")
+ok    archivo: el progreso de docker compose (stderr) va al log y no es un error
+ok    credenciales importadas: mailhubMcpBearer,mailhubOllama001,mailhubPgApp0001,mailhubPgRead001
+ok    workflows importados: 15 (15 JSON en workflows/)
+ok    los 6 workflows que publica el bootstrap estan publicados
+ok    migrate.ps1 aplico las migraciones en la base de la prueba
+ok    no queda el JSON de credenciales ni en %TEMP% ni en /tmp de n8n
+
+## Solo credenciales (-SkipWorkflows) con 2>&1 | Tee-Object y con $x = ... 2>&1
+      > Acquiring database migration lock...
+      > Successfully imported 4 credentials.
+      >  Container mailhub-prueba-390-cd7ffc1a-postgres-1  Running
+      >  Container mailhub-prueba-390-cd7ffc1a-n8n-1  Running
+      > Esperando a que n8n responda en http://localhost:5678 ...
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-effc71dd970e-0.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-effc71dd970e-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-effc71dd970e-0.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-effc71dd970e-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-effc71dd970e-1.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-effc71dd970e-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-effc71dd970e-1.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-effc71dd970e-0.sql Copied
+      > Migraciones: ninguna pendiente (9 aplicadas).
+      >  mailhub-prueba-390-cd7ffc1a-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-creds-465f708b-572e-4671-8f90-55bcb146f056.json to mailhub-prueba-390-cd7ffc1a-n8n-1:/tmp/mailhub-creds.json Copying
+      >  mailhub-prueba-390-cd7ffc1a-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-creds-465f708b-572e-4671-8f90-55bcb146f056.json to mailhub-prueba-390-cd7ffc1a-n8n-1:/tmp/mailhub-creds.json Copied
+      > Listo. Abre http://localhost:5678, crea tu usuario y sigue docs/setup-oauth.md para conectar las cuentas.
+ok    tee: termina y el progreso de docker compose va a la salida sin ser un error
+ok    tee: no queda el JSON de credenciales ni en %TEMP% ni en /tmp de n8n
+      > Acquiring database migration lock...
+      > Successfully imported 4 credentials.
+      >  Container mailhub-prueba-390-cd7ffc1a-n8n-1  Running
+      >  Container mailhub-prueba-390-cd7ffc1a-postgres-1  Running
+      > Esperando a que n8n responda en http://localhost:5678 ...
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-ca22429f33c3-0.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-ca22429f33c3-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-ca22429f33c3-0.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-ca22429f33c3-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-ca22429f33c3-1.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-ca22429f33c3-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-ca22429f33c3-1.sql to mailhub-prueba-390-cd7ffc1a-postgres-1:/tmp/mailhub-mig-ca22429f33c3-0.sql Copied
+      > Migraciones: ninguna pendiente (9 aplicadas).
+      >  mailhub-prueba-390-cd7ffc1a-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-creds-65065cd9-004a-49a0-b6f6-cb87d44dc4dc.json to mailhub-prueba-390-cd7ffc1a-n8n-1:/tmp/mailhub-creds.json Copying
+      >  mailhub-prueba-390-cd7ffc1a-n8n-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-creds-65065cd9-004a-49a0-b6f6-cb87d44dc4dc.json to mailhub-prueba-390-cd7ffc1a-n8n-1:/tmp/mailhub-creds.json Copied
+      > Listo. Abre http://localhost:5678, crea tu usuario y sigue docs/setup-oauth.md para conectar las cuentas.
+ok    variable: termina y el progreso de docker compose va a la salida sin ser un error
+ok    variable: no queda el JSON de credenciales ni en %TEMP% ni en /tmp de n8n
+
+## Un docker que falla sigue deteniendo el bootstrap con "Fallo: docker ..." (redirigido o no)
+ok    directo: "compose up -d" falla (imagen inexistente) y el bootstrap se detiene ahi
+ok    archivo: "compose up -d" falla (imagen inexistente) y el bootstrap se detiene ahi
+
+## El finally borra el JSON de credenciales aunque falle import:credentials, sin tapar el error
+      > Container mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1  Creating
+      >  Container mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1  Creating
+      >  Container mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1  Created
+      >  Container mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1  Created
+      >  Container mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1  Starting
+      >  Container mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1  Starting
+      >  Container mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1  Started
+      >  Container mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1  Started
+      > Esperando a que n8n responda en http://localhost:5678 ...
+      >  mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-99eb2e7ce7db-0.sql 
+      > to mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1:/tmp/mailhub-mig-99eb2e7ce7db-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-99eb2e7ce7db-0.sql 
+      > to mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1:/tmp/mailhub-mig-99eb2e7ce7db-0.sql Copied
+      >  mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-99eb2e7ce7db-1.sql 
+      > to mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1:/tmp/mailhub-mig-99eb2e7ce7db-0.sql Copying
+      >  mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1 copy C:\Users\hilde\AppData\Local\Temp\mailhub-mig-99eb2e7ce7db-1.sql 
+      > to mailhub-prueba-390-cd7ffc1a-sin-base-postgres-1:/tmp/mailhub-mig-99eb2e7ce7db-0.sql Copied
+      > Migraciones: ninguna pendiente (9 aplicadas).
+      >  mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1 copy 
+      > C:\Users\hilde\AppData\Local\Temp\mailhub-creds-af0a1f65-5e42-4597-8242-0b98c5b43001.json to 
+      > mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1:/tmp/mailhub-creds.json Copying
+      >  mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1 copy 
+      > C:\Users\hilde\AppData\Local\Temp\mailhub-creds-af0a1f65-5e42-4597-8242-0b98c5b43001.json to 
+      > mailhub-prueba-390-cd7ffc1a-sin-base-n8n-1:/tmp/mailhub-creds.json Copied
+      > Initial database connection attempt 1 failed: database "t_bootstrap_390_31c291ec_no_existe" does not exist. Retrying in 1000ms
+      > Initial database connection attempt 2 failed: database "t_bootstrap_390_31c291ec_no_existe" does not exist. Retrying in 2000ms
+      > Initial database connection attempt 3 failed: database "t_bootstrap_390_31c291ec_no_existe" does not exist. Retrying in 4000ms
+      > Initial database connection attempt 4 failed: database "t_bootstrap_390_31c291ec_no_existe" does not exist. Retrying in 8000ms
+      > Initial database connection attempt 5 failed: database "t_bootstrap_390_31c291ec_no_existe" does not exist. Retrying in 16000ms
+      > There was an error initializing DB
+      > There was an error initializing DB
+      > Error: There was an error initializing DB
+      >     at ImportCredentialsCommand.exitWithCrash (/usr/local/lib/node_modules/n8n/src/commands/base-command.ts:359:28)
+      >     at /usr/local/lib/node_modules/n8n/src/commands/base-command.ts:184:18
+      >     at processTicksAndRejections (node:internal/process/task_queues:104:5)
+      >     at ImportCredentialsCommand.init (/usr/local/lib/node_modules/n8n/src/commands/base-command.ts:180:4)
+      >     at CommandRegistry.execute (/usr/local/lib/node_modules/n8n/src/command-registry.ts:96:4)
+      >     at /usr/local/lib/node_modules/n8n/bin/n8n:67:2
+      > database "t_bootstrap_390_31c291ec_no_existe" does not exist
+      > error: database "t_bootstrap_390_31c291ec_no_existe" does not exist
+      >     at parseErrorMessage (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/pg-protocol@1.15.0/node_modules/pg-protocol/dist/parser.js:305:11)
+      >     at Parser.handlePacket (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/pg-protocol@1.15.0/node_modules/pg-protocol/dist/parser.js:143:27)
+      >     at Parser.parse (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/pg-protocol@1.15.0/node_modules/pg-protocol/dist/parser.js:37:38)
+      >     at Socket.<anonymous> (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/pg-protocol@1.15.0/node_modules/pg-protocol/dist/index.js:12:42)
+      >     at Socket.emit (node:events:514:20)
+      >     at addChunk (node:internal/streams/readable:568:12)
+      >     at readableAddChunkPushByteMode (node:internal/streams/readable:519:3)
+      >     at Socket.Readable.push (node:internal/streams/readable:399:5)
+      >     at TCP.onStreamRead (node:internal/stream_base_commons:189:23)
+      > EXCEPCION: Fallo: docker compose exec -T n8n n8n import:credentials --input=/tmp/mailhub-creds.json
+ok    archivo: import:credentials falla (n8n sin base) y el error que llega es el suyo
+ok    antes del fallo, compose cp copio el JSON (su progreso tambien va al log)
+ok    el finally borra el JSON de %TEMP% y de /tmp del n8n
+ok    sin contenedores, volumenes ni redes de la prueba (5 contenedores con docker rm -f -v, 5 volumenes)
+ok    sin la base t_bootstrap_390_31c291ec ni sus roles
+
+Resultado: ok
+turno: slot-1.txt liberado (319.0 s)

@@ -1,0 +1,13 @@
+PS> .\tests\ia\probar-servicio-ollama.ps1   (PR #622, head 58b0e3d)
+# Servicio ollama (#334, #81) sin levantar nada: definicion en docker-compose.yml (docker compose config, .env fake)
+
+ok      imagen fijada por version y digest, sin latest, la misma en ollama-permisos: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+ok      user=1000:1000, read_only=True, cap_drop=ALL, security_opt=no-new-privileges:true, pids_limit=256, mem_limit=6442450944, puertos=0
+ok      ollama-permisos: sin red (network_mode=none), read_only=True; ollama espera a que termine (service_completed_successfully)
+ok      redes de ollama: ollama_net; ollama_net internal=True
+ok      servicios en ollama_net segun el compose: n8n,ollama (postgres solo en default)
+ok      sin nube y un modelo a la vez: OLLAMA_NO_CLOUD=1, OLLAMA_MAX_LOADED_MODELS=1, OLLAMA_NUM_PARALLEL=1, OLLAMA_KEEP_ALIVE=1m
+ok      sin contenedores ni volumenes nuevos: no se levanta ningun Ollama ni se monta mailhub_ollama_data (ninguno)
+info    imagen en ejecucion, propietario del volumen, red real y GPU solo con -Levantar (prohibido con el entorno unico activo)
+
+Resultado: ok

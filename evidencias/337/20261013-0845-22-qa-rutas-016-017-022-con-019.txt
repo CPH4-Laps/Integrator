@@ -1,0 +1,28 @@
+# QA de #337 hallazgo 3 (PR #531), commit evaluado f519e1b (rama fix/337-guardia-adjuntos-clean, contiene develop salvo 3 commits de evidencias de QA). Entorno compartido mailhub-pruebas con turno, solo datos fake example.test, stack real no tocado.
+# Comando: .\scripts\turno-prueba.ps1 -- node tests\sql\qa-337-rutas-016-017-022.js (script de QA, ver 22-...js.txt): finish_ocr, finish_vision, claim_ocr, claim_vision y retencion como mail_app con la 019 en orden real. Nota: la etiqueta "reserva el pending_vision" del caso claim_vision es imprecisa; el caso solo comprueba que no da error. Una primera pasada fallo por un extraction_method invalido del propio script de QA (igual sin la 019); corregido a glm_ocr/vlm.
+
+powershell : turno: slot-1.txt tras 0.0 s
+En C:\Users\hilde\AppData\Local\Temp\ps-script-9afa3c71-413d-42d2-be9a-85e2bf9191d2.ps1: 94 Carácter: 363
++ ... g $false)); powershell -NoProfile -ExecutionPolicy Bypass -File scrip ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.0 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+      base t_qa337_rutas_707c8348 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 20 migraciones en 8.7 s
+ok    orden real: 001,002,003,004,005,006,007,008,009,010,011,012,013,015,016,017,018,021,022,019
+ok    adjuntos fake preparados (3 en OCR, 2 en vision, 1 clean)
+ok    finish_ocr extracted (via finish_attachment de mail_av) como mail_app: extracted/-/true
+ok    finish_ocr vision -> clean/pending_vision: clean/pending_vision/true
+ok    finish_ocr vision de una inline pequena -> skipped/ocr_sin_texto (finish_attachment): skipped/ocr_sin_texto/true
+ok    finish_vision extracted (finish_attachment) como mail_app: extracted/-/true
+ok    finish_vision error (finish_attachment) como mail_app: error/vision_fallida/false
+ok    claim_ocr() como mail_app sin error (0)
+ok    claim_vision() como mail_app sin error (0; reserva el pending_vision)
+ok    expired_attachment_files() (022) como mail_app sin error (0)
+ok    attachment_file_purged (retencion) como mail_app vacia storage_path: 1 true/true
+ok    ninguna alerta antivirus espuria en estas rutas (0)
+      base t_qa337_rutas_707c8348 borrada con sus roles
+
+Resultado: ok
+turno: slot-1.txt liberado (18.0 s)
+EXIT=0

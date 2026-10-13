@@ -1,0 +1,25 @@
+# Evidencia issue #668 paso 02
+# Comando: .\scripts\semgrep.ps1
+# Fecha: 2026-10-13 13:32:38 -05:00
+# Rama: chore/668-semgrep-sast-local  Commit: e57a0ed
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+Extraidos 73 nodos Code y 0 consultas SQL con expresion a .semgrep-tmp\nodos
+Reglas locales en /reglas.yml: 112 (13 propias)
+Reglas locales en /secretos.yml: 41 (3 propias)
+Semgrep sin red (--network none) termino con codigo 0 en 63 s
+Semgrep: 0 ERROR (bloquea), 4 WARNING (avisa), 0 INFO; 11 descartados con motivo en .semgrep/excepciones.json.
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 6 del código
+        Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 7 del código
+        Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 6 del código
+        Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 7 del código
+        Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us...
+Aviso: 4 archivos con partes sin analizar (ver errors en semgrep.json).

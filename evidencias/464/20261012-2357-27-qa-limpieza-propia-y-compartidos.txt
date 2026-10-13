@@ -1,0 +1,42 @@
+# Evidencia issue #464 paso 27
+# Comando: Huellas antes/despues de cada suite (estado.js): recursos propios borrados y contenedores compartidos sin reiniciar
+# Fecha: 2026-10-12 23:57:49 -05:00
+# Rama: qa/464-367-evidencias  Commit: b240d66
+# Secretos y correos fuera de example.* enmascarados.
+
+# QA #474: limpieza propia de cada suite y contenedores compartidos (huellas antes/despues de estado.js)
+
+ok    probar-09: Resultado: ok (407.2 s)
+      recursos propios: t_probar_09_d7602344, mailhub-pruebas-t-02a9773b, mailhub-pruebas-n8n-f5dd755c; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: mailhub-pruebas-clamav-rest-1 (2026-10-12T23:47:17.580132211Z 0 -> 2026-10-13T03:59:48.676874691Z 0); mailhub-pruebas-postgres-1 (2026-10-13T03:14:32.766273041Z 0 -> 2026-10-13T03:59:47.767267565Z 0)
+ok    probar-10: Resultado: ok (264.5 s)
+      recursos propios: t_probar_10_ee2128c0, mailhub-pruebas-t-52acff41, mailhub-pruebas-n8n-9c1ebcb1; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    probar-91: Resultado: ok (195.8 s)
+      recursos propios: t_probar_91_1a489f7e, mailhub-pruebas-t-3cbebdf4, mailhub-pruebas-n8n-86e1bf91; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    probar-antivirus: Resultado: ok (225.8 s)
+      recursos propios: t_probar_antivirus_24f97133, mailhub-pruebas-t-829bcfc4; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    probar-entorno-compartido: Resultado: ok (74.4 s)
+      recursos propios: (la prueba de infraestructura los comprueba ella misma); quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    probar-verificar: Resultado: ok (164.4 s)
+      recursos propios: t_probar_verificar_707d2007, mailhub-pruebas-t-34af276d, mailhub-pruebas-n8n-7f3e0114; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    qa451: Resultado: 1 fallos (371.6 s)
+      recursos propios: t_qa_451_4b52dcb7, mailhub-pruebas-t-28ff1e43, mailhub-pruebas-n8n-e735d62e; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    v2-probar-09: Resultado: ok (346.8 s)
+      recursos propios: t_probar_09_495ae759, mailhub-pruebas-t-e9e00992, mailhub-pruebas-n8n-25718b80; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    v2-probar-10: Resultado: ok (223.3 s)
+      recursos propios: t_probar_10_e02d771a, mailhub-pruebas-t-8ec7a014, mailhub-pruebas-n8n-5bd0703f; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+ok    v2-probar-verificar: Resultado: 7 fallos (174.3 s)
+      recursos propios: t_probar_verificar_662e1fe8, mailhub-pruebas-t-88e8a8c4, mailhub-pruebas-n8n-b4e9e8db; quedan al terminar: ninguno
+      compartidos reiniciados durante la suite: ninguno
+
+Todo ok: 10 suites
+Nota: los restos que aparecen en las huellas con otros nombres (otras bases t_*, otras redes mailhub-pruebas-t-*) son de pruebas de otros agentes que se ejecutaban a la vez; no son de estas suites.
+Nota sobre probar-09: la huella 'antes' se tomo a las 03:59:34Z, pero la suite espero turno 176,1 s (slots ocupados por desarrollador-ia-4, qa-adicional, qa-mailhub-306 y qa-mailhub-502; ver probar-09.err) y empezo hacia las 04:02:30Z. El recreado de mailhub-pruebas-postgres-1 (03:59:47Z) y mailhub-pruebas-clamav-rest-1 (03:59:48Z) fue anterior, ajeno a la suite (recrear manual del entorno). Durante la ejecucion de la suite no se reinicio ningun contenedor compartido.

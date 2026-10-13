@@ -1,0 +1,76 @@
+# Evidencia issue #127 paso 32
+# Comando: node tests/av/probar-inline-outlook.js (QA, head 471f766)
+# Fecha: 2026-10-12 23:09:15 -05:00
+# Rama: qa/127-cp10-evidencias  Commit: 38694b4
+# Secretos y correos fuera de example.* enmascarados.
+
+# Prueba de #127 (inline de Outlook con hasAttachments = false): proyecto mailhub-prueba-inl-b757d9
+ok    proyecto sin puertos publicados
+
+## 01 en el repo
+ok    01: 2 nodos HTTP de Graph por fila Outlook/M365, con la credencial OAuth de Outlook (la elige el usuario, como en el trigger) y onError continueRegularOutput: Graph: lista de adjuntos [correo-oculto], Graph: descargar [correo-oculto], Graph: lista de adjuntos [correo-oculto], Graph: descargar [correo-oculto]
+ok    01: la lista pide solo id, name, contentType, size, isInline y contentId (sin contentBytes)
+ok    01: Outlook y M365 pasan por ¿Inline sin descargar? (no -> Normalizar y guardar; si -> Graph -> Juntar inline -> Normalizar y guardar); Gmail no cambia
+ok    01: los nodos Code de Graph no nombran otros nodos (la fila se puede copiar)
+
+## Arranque (postgres, n8n, freshclam, clamd, clamav-rest)
+ok    stack efimero healthy en 39.4 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica las migraciones hasta la 008
+
+## n8n: credencial de mail_app, 02, 03, 08 y 09 del repo, adjuntos fake y Graph simulado (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    02, 03, 08 y 09 importados del repo y publicados
+ok    archivos fake generados en el contenedor (/home/node/.n8n-files/fake-127)
+ok    Graph simulado escuchando en 127.0.0.1:8099 dentro del contenedor de n8n: {"error":{"code":"ErrorItemNotFound","message":"mensaje no simulado"}}
+
+## Lote 1: Outlook (pixel, sin cid:, EICAR, 1 de 2 partes, descarga 404, mas de 25 MiB, hasAttachments=true) y M365
+ok    el arnes de 01 termina sin error en 9.4 s
+ok    los 8 correos guardados
+ok    una peticion de lista a Graph por correo con cid: y hasAttachments=false (Outlook y M365), con $select: ["inl-solo-pixel","inl-eicar","inl-una-de-dos","inl-descarga-falla","inl-grande","inl-m365"]
+ok    Outlook sin cid: en el html: ninguna llamada extra a Graph (criterio 2)
+ok    Outlook con hasAttachments=true: ninguna llamada extra a Graph (criterio 7)
+ok    una descarga /$value por parte; la de mas de 25 MiB no se descarga: ["inl-solo-pixel/att-pixel","inl-eicar/att-eicar","inl-una-de-dos/att-icono","inl-descarga-falla/att-roto","inl-m365/att-logo"]
+ok    solo una imagen inline: has_attachments false (D2), 1 parte anunciada y la imagen llega a 08 como binario con inline y contentId de Graph (pending/tracking_pixel): {"id":3,"message_id":"inl-solo-pixel","account":"fake.outlook@example.test","has_attachments":false,"partes":1,"faltan":0,"alertas_inline":0,"alertas_av":0} {"part_index":0,"filename":"pixel.png","declared_mime":"image/png","size_bytes":67,"sha256":"a9d29f4a9ceffda7ff4d4f9f448a5d8974363b98b2c989e037a0ced53f843bba","is_inline":true,"content_id":"pixel127@example.test","status":"pending","status_reason":"tracking_pixel","av":false,"av_signature":null}
+ok    M365: la misma peticion en su fila, con su imagen registrada: {"part_index":0,"filename":"logo.png","declared_mime":"image/png","size_bytes":31808,"sha256":"62a39ad96733bd2e8e0610b1b02c95a7b3d235b42221c78bed8d8b63dedeefcf","is_inline":true,"content_id":"logo127@example.test","status":"pending","status_reason":null,"av":false,"av_signature":null}
+ok    la parte inline con contenido EICAR queda pending para 09 (no es una imagen real, no se filtra): {"part_index":0,"filename":"pixel.gif","declared_mime":"image/gif","size_bytes":68,"sha256":"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f","is_inline":true,"content_id":"eicar127@example.test","status":"pending","status_reason":null,"av":false,"av_signature":null}
+ok    2 cid: unicos (uno repetido) y Graph devuelve 1 parte: se registra esa parte y falta 1, con una alerta inline_sin_obtener: {"id":5,"message_id":"inl-una-de-dos","account":"fake.outlook@example.test","has_attachments":false,"partes":1,"faltan":1,"alertas_inline":1,"alertas_av":0} [{"part_index":0,"filename":"icono.png","declared_mime":"image/png","size_bytes":3923,"sha256":"c84d1adf8ee433fce442f718dfc6aedec157948c04493d314e57fe9a5aee20ea","is_inline":true,"content_id":"icono127@example.test","status":"pending","status_reason":"icon","av":false,"av_signature":null}]
+ok    parte listada que no se puede descargar (404): unscannable/missing_binary con alerta antivirus; no cuenta como inline sin obtener: {"part_index":0,"filename":"foto.png","declared_mime":"image/png","size_bytes":0,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","is_inline":true,"content_id":"foto127@example.test","status":"unscannable","status_reason":"missing_binary","av":false,"av_signature":null} {"id":6,"message_id":"inl-descarga-falla","account":"fake.outlook@example.test","has_attachments":false,"partes":1,"faltan":0,"alertas_inline":0,"alertas_av":1}
+ok    parte listada de 25 MiB mas 1 byte: no se descarga y queda unscannable/too_large con el tamano de Graph y alerta: {"part_index":0,"filename":"enorme.png","declared_mime":"image/png","size_bytes":26214401,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","is_inline":true,"content_id":"enorme127@example.test","status":"unscannable","status_reason":"too_large","av":false,"av_signature":null}
+ok    Outlook con hasAttachments=true sin binarios: igual que antes (has_attachments true, sin partes ni retencion nueva): {"id":2,"message_id":"inl-con-adjuntos","account":"fake.outlook@example.test","has_attachments":true,"partes":null,"faltan":null,"alertas_inline":0,"alertas_av":0}
+ok    Outlook sin cid: igual que antes (sin partes ni alertas): {"id":1,"message_id":"inl-sin-cid","account":"fake.outlook@example.test","has_attachments":false,"partes":null,"faltan":null,"alertas_inline":0,"alertas_av":0}
+ok    08 se llama una vez por cada correo con partes de Graph (6): {"success":6}
+
+## Lote 2: Graph falla (500), Graph devuelve una lista vacia y un correo en texto, sin ninguna descarga en el lote
+ok    el arnes termina sin error en 8.1 s
+ok    inl-graph-falla: el correo se guarda (aunque el lote no descargue nada), faltan 2 inline y hay una alerta inline_sin_obtener: {"id":10,"message_id":"inl-graph-falla","account":"fake.outlook@example.test","has_attachments":false,"partes":0,"faltan":2,"alertas_inline":1,"alertas_av":0}
+ok    inl-graph-vacio: el correo se guarda (aunque el lote no descargue nada), faltan 2 inline y hay una alerta inline_sin_obtener: {"id":11,"message_id":"inl-graph-vacio","account":"fake.outlook@example.test","has_attachments":false,"partes":0,"faltan":2,"alertas_inline":1,"alertas_av":0}
+ok    una peticion de lista por correo con cid:, ninguna para el de texto y ninguna descarga: [{"metodo":"GET","tipo":"lista","mensaje":"inl-graph-falla","parte":null,"select":"id,name,contentType,size,isInline,contentId"},{"metodo":"GET","tipo":"lista","mensaje":"inl-graph-vacio","parte":null,"select":"id,name,contentType,size,isInline,contentId"}]
+ok    el correo en texto sigue el flujo de siempre: {"id":9,"message_id":"inl-texto","account":"fake.outlook@example.test","has_attachments":false,"partes":null,"faltan":null,"alertas_inline":0,"alertas_av":0}
+ok    la alerta explica que hay imagenes inline que no se pudieron obtener: Reenvío RETENIDO: "Boletin fake inl-graph-falla" tiene 2 imagen(es) inline que no se pudieron obtener de Outlook. No se reenvía sin escanear.
+
+## Reenvios (cuenta outlook) antes y despues de 09
+ok    modo estricto apagado: antes de 09 no se reclama ningun forward con inline (pendientes, faltan partes o sin binario); el del correo sin cid: si: [8]
+ok    modo estricto encendido: antes de 09 no se reclama ningun forward con inline (pendientes, faltan partes o sin binario); el del correo sin cid: si: [8]
+ok    con el modo estricto y mas de 60 min, los forward a los que les faltan inline siguen retenidos sin una segunda alerta (adjuntos_sin_procesar): 3 pendientes, 0 alertas
+ok    09 termina sin error
+ok    el pixel inline se escanea (#291): skipped/tracking_pixel con av_scanned_at: {"part_index":0,"filename":"pixel.png","declared_mime":"image/png","size_bytes":67,"sha256":"a9d29f4a9ceffda7ff4d4f9f448a5d8974363b98b2c989e037a0ced53f843bba","is_inline":true,"content_id":"pixel127@example.test","status":"skipped","status_reason":"tracking_pixel","av":true,"av_signature":null}
+ok    la parte inline con EICAR sale infected y su forward pasa a error: bloqueado por antivirus: {"part_index":0,"filename":"pixel.gif","declared_mime":"image/gif","size_bytes":68,"sha256":"275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f","is_inline":true,"content_id":"eicar127@example.test","status":"infected","status_reason":"firma","av":true,"av_signature":"Eicar-Test-Signature"} {"status":"error","attempts":99,"last_error":"bloqueado por antivirus"}
+ok    con veredicto limpio, el forward del correo con solo el pixel inline se reclama: [1,8]
+ok    siguen sin reclamarse: 1 de 2 partes (aunque la que llego este limpia), Graph con error o vacio, la parte sin binario, la de mas de 25 MiB y la infectada: [1,8]
+ok    y tampoco con el modo estricto encendido: [1,8]
+ok    attachments_safe: false si faltan inline; true con el pixel escaneado
+
+## Lote 1 otra vez: el mismo correo procesado dos veces
+ok    sin filas, alertas ni partes nuevas (correos/adjuntos/alertas/partes 11/6/6/11): 11/6/6/11
+ok    un duplicado no llama a 08 y no se escribe nada en ~/.n8n-files (mismos archivos, tamanos y fechas)
+      01 vuelve a pedir la lista a Graph si el trigger entregara otra vez el correo (6 listas); 02 lo descarta como duplicado.
+
+## Sin errores en 02
+ok    ninguna ejecucion de 02 fallida ({"success":8})
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-inl-b757d9 (4 volumenes borrados)
+
+Resultado: ok (156.6 s)

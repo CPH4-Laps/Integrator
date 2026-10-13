@@ -1,0 +1,323 @@
+# Origen: https://semgrep.dev/c/p/dockerfile (descargado el 2026-10-13). Filtrado con filtrar.py: 7 de 7 reglas.
+# Licencia: Semgrep Rules License v1.0 (uso interno). No editar a mano: ajustes en .semgrep/mailhub/.
+rules:
+- id: dockerfile.security.last-user-is-root.last-user-is-root
+  languages:
+  - dockerfile
+  message: The last user in the container is 'root'. This is a security hazard because if an attacker gains control of the
+    container they will have root access. Switch back to another user after running commands as 'root'.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-269: Improper Privilege Management'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    owasp:
+    - A04:2021 - Insecure Design
+    - A06:2025 - Insecure Design
+    references:
+    - https://github.com/hadolint/hadolint/wiki/DL3002
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 20147
+        rule_id: ReU2n5
+        rv_id: 1262658
+        url: https://semgrep.dev/playground/r/6xT29Eg/dockerfile.security.last-user-is-root.last-user-is-root
+        version_id: 6xT29Eg
+    shortlink: https://sg.run/5Z43
+    source: https://semgrep.dev/r/dockerfile.security.last-user-is-root.last-user-is-root
+    source-rule-url: https://github.com/hadolint/hadolint/wiki/DL3002
+    subcategory:
+    - audit
+    technology:
+    - dockerfile
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern: USER root
+  - pattern-not-inside:
+      patterns:
+      - pattern: 'USER root
+
+          ...
+
+          USER $X
+
+          '
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+          - pattern-not: root
+  severity: ERROR
+- id: dockerfile.audit.dockerfile-pip-extra-index-url.dockerfile-pip-extra-index-url
+  languages:
+  - dockerfile
+  message: 'When `--extra-index-url` is used in a `pip install` command, this is usually meant to  install a package from
+    a package index other than the public one.  However, if a package is added with the same name to the public PyPi repository,
+    and if the version number is high enough, this package will be installed when building this docker image. This package
+    may be a malicious dependency. Such an attack is called a dependency confusion attack. If using a private package index,
+    prefer to use `--index-url` if possible. '
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-427: Uncontrolled Search Path Element'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    references:
+    - https://pip.pypa.io/en/stable/cli/pip_install/#cmdoption-extra-index-url
+    - https://github.com/semgrep/semgrep-rules/issues/3032
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 197112
+        rule_id: pKUkLD3
+        rv_id: 1039209
+        url: https://semgrep.dev/playground/r/1QTY5L3/dockerfile.audit.dockerfile-pip-extra-index-url.dockerfile-pip-extra-index-url
+        version_id: 1QTY5L3
+    shortlink: https://sg.run/qk4p8
+    source: https://semgrep.dev/r/dockerfile.audit.dockerfile-pip-extra-index-url.dockerfile-pip-extra-index-url
+    subcategory:
+    - audit
+    technology:
+    - docker
+    vulnerability_class:
+    - Other
+  patterns:
+  - pattern: 'RUN ... $PIP install ... --extra-index-url ...
+
+      '
+  - metavariable-regex:
+      metavariable: $PIP
+      regex: pip|pip3
+  severity: INFO
+- id: generic.dockerfile.missing-zypper-no-confirm-switch.missing-zypper-no-confirm-switch
+  languages:
+  - dockerfile
+  message: This 'zypper install' is missing the '-y' switch. This might stall builds because it requires human intervention.
+    Add the '-y' switch.
+  metadata:
+    category: best-practice
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    references:
+    - https://github.com/hadolint/hadolint/wiki/DL3034
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 20149
+        rule_id: BYUKJE
+        rv_id: 945287
+        url: https://semgrep.dev/playground/r/xyTqnqr/generic.dockerfile.missing-zypper-no-confirm-switch.missing-zypper-no-confirm-switch
+        version_id: xyTqnqr
+    shortlink: https://sg.run/R5vK
+    source: https://semgrep.dev/r/generic.dockerfile.missing-zypper-no-confirm-switch.missing-zypper-no-confirm-switch
+    source-rule-url: https://github.com/hadolint/hadolint/wiki/DL3034
+    technology:
+    - dockerfile
+  paths:
+    include:
+    - '*dockerfile*'
+    - '*Dockerfile*'
+  patterns:
+  - pattern: 'RUN ... zypper install ...
+
+      '
+  - pattern-not: 'RUN ... zypper install ... -y ...
+
+      '
+  - pattern-not: 'RUN ... zypper install ... --no-confirm ...
+
+      '
+  severity: WARNING
+- id: dockerfile.security.dockerd-socket-mount.dockerfile-dockerd-socket-mount
+  languages:
+  - dockerfile
+  - yaml
+  message: The Dockerfile(image) mounts docker.sock to the container which may allow an attacker already inside of the container
+    to escape container and execute arbitrary commands on the host machine.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-862: Missing Authorization'
+    - 'CWE-269: Improper Privilege Management'
+    impact: HIGH
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: MEDIUM
+    references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html
+    - https://redfoxsec.com/blog/insecure-volume-mounts-in-docker/
+    - https://blog.quarkslab.com/why-is-exposing-the-docker-socket-a-really-bad-idea.html
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 146566
+        rule_id: oqUgAAk
+        rv_id: 945266
+        url: https://semgrep.dev/playground/r/WrTEoEq/dockerfile.security.dockerd-socket-mount.dockerfile-dockerd-socket-mount
+        version_id: WrTEoEq
+    shortlink: https://sg.run/10AAQ
+    source: https://semgrep.dev/r/dockerfile.security.dockerd-socket-mount.dockerfile-dockerd-socket-mount
+    subcategory:
+    - audit
+    technology:
+    - dockerfile
+    vulnerability_class:
+    - Improper Authorization
+  pattern-either:
+  - patterns:
+    - pattern: VOLUME $X
+    - metavariable-regex:
+        metavariable: $X
+        regex: /var/run/docker.sock
+  - patterns:
+    - pattern-regex: '- "/var/run/docker.sock:.*"'
+    - pattern-inside: "volumes:\n  ...\n"
+  severity: ERROR
+- id: dockerfile.security.no-sudo-in-dockerfile.no-sudo-in-dockerfile
+  languages:
+  - dockerfile
+  message: Avoid using sudo in Dockerfiles. Running processes as a non-root user can help  reduce the potential impact of
+    configuration errors and security vulnerabilities.
+  metadata:
+    category: security
+    confidence: HIGH
+    cwe:
+    - 'CWE-250: Execution with Unnecessary Privileges'
+    impact: LOW
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A05:2021 - Security Misconfiguration
+    - A02:2025 - Security Misconfiguration
+    references:
+    - https://cwe.mitre.org/data/definitions/250.html
+    - https://docs.docker.com/develop/develop-images/dockerfile_best-practices/#user
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 66384
+        rule_id: kxUlx1
+        rv_id: 1262661
+        url: https://semgrep.dev/playground/r/pZT03zY/dockerfile.security.no-sudo-in-dockerfile.no-sudo-in-dockerfile
+        version_id: pZT03zY
+    shortlink: https://sg.run/80Q7
+    source: https://semgrep.dev/r/dockerfile.security.no-sudo-in-dockerfile.no-sudo-in-dockerfile
+    subcategory:
+    - audit
+    technology:
+    - dockerfile
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern: 'RUN sudo ...
+
+      '
+  severity: WARNING
+- fix: 'USER non-root
+
+    ENTRYPOINT $...VARS
+
+    '
+  id: dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
+  languages:
+  - dockerfile
+  message: By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker
+    can control a process running as root, they may have control over the container. Ensure that the last USER in a Dockerfile
+    is a USER other than 'root'.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-269: Improper Privilege Management'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A04:2021 - Insecure Design
+    - A06:2025 - Insecure Design
+    references:
+    - https://owasp.org/Top10/A04_2021-Insecure_Design
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 47272
+        rule_id: ReUW9E
+        rv_id: 1262659
+        url: https://semgrep.dev/playground/r/o5TbD21/dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
+        version_id: o5TbD21
+    shortlink: https://sg.run/k281
+    source: https://semgrep.dev/r/dockerfile.security.missing-user-entrypoint.missing-user-entrypoint
+    subcategory:
+    - audit
+    technology:
+    - dockerfile
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern: 'ENTRYPOINT $...VARS
+
+      '
+  - pattern-not-inside: 'USER $USER
+
+      ...
+
+      '
+  severity: ERROR
+- fix: 'USER non-root
+
+    CMD $...VARS
+
+    '
+  id: dockerfile.security.missing-user.missing-user
+  languages:
+  - dockerfile
+  message: By not specifying a USER, a program in the container may run as 'root'. This is a security hazard. If an attacker
+    can control a process running as root, they may have control over the container. Ensure that the last USER in a Dockerfile
+    is a USER other than 'root'.
+  metadata:
+    category: security
+    confidence: MEDIUM
+    cwe:
+    - 'CWE-250: Execution with Unnecessary Privileges'
+    impact: MEDIUM
+    license: Semgrep Rules License v1.0. For more details, visit semgrep.dev/legal/rules-license
+    likelihood: LOW
+    owasp:
+    - A04:2021 - Insecure Design
+    - A06:2025 - Insecure Design
+    references:
+    - https://owasp.org/Top10/A04_2021-Insecure_Design
+    semgrep.dev:
+      rule:
+        origin: community
+        r_id: 20148
+        rule_id: AbUN06
+        rv_id: 1262660
+        url: https://semgrep.dev/playground/r/zyTb2n2/dockerfile.security.missing-user.missing-user
+        version_id: zyTb2n2
+    shortlink: https://sg.run/Gbvn
+    source: https://semgrep.dev/r/dockerfile.security.missing-user.missing-user
+    subcategory:
+    - audit
+    technology:
+    - dockerfile
+    vulnerability_class:
+    - Improper Authorization
+  patterns:
+  - pattern: 'CMD $...VARS
+
+      '
+  - pattern-not-inside: 'USER $USER
+
+      ...
+
+      '
+  - pattern-not-inside: 'HEALTHCHECK ... CMD ...
+
+      '
+  severity: ERROR

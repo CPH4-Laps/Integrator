@@ -1,0 +1,116 @@
+# Evidencia issue #465 paso 15
+# Comando: QA #543: fuente de qa-543.js
+# Fecha: 2026-10-13 02:27:29 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: a6c540a
+# Secretos y correos fuera de example.* enmascarados.
+
+===== Fuente de los casos propios de QA (qa-543.js) =====
+#!/usr/bin/env node
+// QA de #543 (plantilla de n8n, #465): casos propios sobre el entorno compartido mailhub-pruebas. Solo datos fake.
+// Uso (con turno): node qa-543.js <raiz del worktree>   |   modo hijo: node qa-543.js <raiz> --hijo <caso>
+'use strict';
+const { execFile } = require('child_process');
+const path = require('path');
+const RAIZ = path.resolve(process.argv[2]);
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido.js'));
+const i = process.argv.indexOf('--hijo');
+
+const pg = async (base, sql) => {
+  const r = await new Promise((res) => execFile('docker', ['exec', '-i', E.contenedor('postgres'), 'psql', '-X', '-q', '-At', '-U', E.SUPERUSUARIO, '-d', base, '-c', sql],
+    { encoding: 'utf8', windowsHide: true }, (e, o, er) => res({ ok: !e, out: (o || '').trim(), err: (er || '').trim() })));
+  return r;
+};
+
+async function hijo(caso) {
+  const log = (t) => console.log(`   [${caso}] ${t}`);
+  const db = await E.crearBase(`qa543 ${caso}`, { migraciones: [], log });
+  const n8nTablas = await db.valor("SELECT count(*) FROM pg_tables WHERE schemaname = 'public';");
+  const mail = await db.valor("SELECT count(*) FROM pg_tables WHERE schemaname = 'mail';");
+  const duenos = await db.valor("SELECT coalesce(string_agg(DISTINCT tableowner, ','), '-') FROM pg_tables WHERE schemaname = 'public';");
+  console.log(`RESULTADO ${JSON.stringify({ base: db.base, plantilla: db.plantilla, n8nTablas: Number(n8nTablas), mail: Number(mail), duenos })}`);
+  await E.borrarBase(db);
+}
+
+function lanzarHijo(caso, env) {
+  return new Promise((res) => execFile(process.execPath, [__filename, RAIZ, '--hijo', caso], { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 24,
+    env: { ...process.env, ...env } }, (e, o, er) => {
+    const m = /RESULTADO (.*)/.exec(o || '');
+    res({ status: e ? (e.code ?? 1) : 0, out: `${o || ''}${er || ''}`, r: m ? JSON.parse(m[1]) : null });
+  }));
+}
+
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${d !== undefined ? `: ${String(d).trim().replace(/\n/g, '\n      ')}` : ''}`); };
+
+async function main() {
+  const actual = E.nombrePlantilla();
+  console.log(`# QA de #543: plantilla de n8n (casos propios) | plantilla de la rama ${actual.nombre}`);
+  await E.asegurarPlantillaN8n({ log: (t) => console.log(`   ${t}`) });
+
+  console.log('\n## Q1 La plantilla no admite conexiones y su rol no tiene login');
+  const meta = await pg('postgres', `SELECT d.datallowconn || ' ' || pg_get_userbyid(d.datdba) || ' ' || r.rolcanlogin || ' ' || (a.rolpassword IS NULL) || ' ' || r.rolsuper
+    FROM pg_database d JOIN pg_roles r ON r.rolname = '${actual.nombre}_n8n' JOIN pg_authid a ON a.rolname = r.rolname WHERE d.datname = '${actual.nombre}';`);
+  ok(meta.out === 'false prueba false true false', 'datallowconn false, dueño el superusuario, rol sin login, sin contraseña y sin superusuario', meta.out || meta.err);
+  const con = await pg(actual.nombre, 'SELECT 1;');
+  ok(!con.ok && /not currently accepting connections/.test(con.err), 'ni el superusuario se conecta a la plantilla', con.err);
+
+  console.log('\n## Q2 borrarPlantilla niega lo que no es una plantilla de n8n');
+  for (const n of ['t_qa543_x', 'mail', 'postgres', 'plantilla_n8n_x; DROP DATABASE postgres', 'plantilla_n8n_']) {
+    const r = await E.borrarPlantilla(n).then(() => 'borrada', (e) => e.message);
+    ok(/^negado/.test(r), `borrarPlantilla(${JSON.stringify(n)}) se niega`, r);
+  }
+
+  console.log('\n## Q3 limpiar nunca borra la plantilla de la rama, aunque sea vieja');
+  const b = await E.limpiarPlantillas({ edadMinMs: 0, nombres: [actual.nombre] });
+  const sigue = await pg('postgres', `SELECT count(*) FROM pg_database WHERE datname = '${actual.nombre}';`);
+  ok(b.length === 0 && sigue.out === '1', 'limpiarPlantillas({ edadMinMs: 0 }) no la toca', `${b.length} borradas, existe=${sigue.out}`);
+
+  console.log('\n## Q4 Tres bases clonadas a la vez de la misma plantilla');
+  const tres = await Promise.all(['a', 'b', 'c'].map((x) => lanzarHijo(`concurrente-${x}`, {})));
+  ok(tres.every((h) => h.status === 0 && h.r && h.r.plantilla === actual.nombre && h.r.n8nTablas > 100 && h.r.mail > 0 && h.r.duenos === `${h.r.base}_n8n`),
+    'las tres se crean de la plantilla, con las tablas de n8n de su propio rol', tres.map((h) => h.r ? JSON.stringify(h.r) : h.out.slice(-400)).join('\n'));
+
+  console.log('\n## Q5 Lo que escribe el n8n de una base no llega a la plantilla ni a la siguiente base');
+  const A = await E.crearBase('qa543 escribe', { migraciones: [] });
+  try {
+    await A.valor("INSERT INTO public.settings (key, value, \"loadOnStartup\") VALUES ('qa543.marca', 'fake', false);");
+    const B = await E.crearBase('qa543 siguiente', { migraciones: [] });
+    try {
+      const n = await B.valor("SELECT count(*) FROM public.settings WHERE key = 'qa543.marca';");
+      ok(n === '0' && B.plantilla === actual.nombre, 'la base siguiente, clonada de la misma plantilla, no tiene la fila de la anterior', `filas=${n}`);
+    } finally { await E.borrarBase(B); }
+  } finally { await E.borrarBase(A); }
+
+  console.log('\n## Q6 PRUEBAS_PLANTILLA_N8N=0 crea la base vacía con init.sql');
+  const h0 = await lanzarHijo('sin-plantilla', { PRUEBAS_PLANTILLA_N8N: '0' });
+  ok(h0.status === 0 && h0.r && h0.r.plantilla === null && h0.r.n8nTablas === 0 && h0.r.mail > 0, 'sin plantilla: 0 tablas de n8n y el esquema mail de init.sql', h0.r ? JSON.stringify(h0.r) : h0.out.slice(-400));
+
+  console.log('\n## Q7 Si la plantilla no se puede generar (imagen de n8n inexistente), la base se crea vacía y lo avisa');
+  const malo = E.nombrePlantilla({ imagen: 'docker.n8n.io/n8nio/n8n:0.0.0-qa543-inexistente' });
+  const h1 = await lanzarHijo('imagen-mala', { N8N_VERSION: '0.0.0-qa543-inexistente' });
+  const resto = await pg('postgres', `SELECT (SELECT count(*) FROM pg_database WHERE datname = '${malo.nombre}') || ' ' || (SELECT count(*) FROM pg_roles WHERE rolname = '${malo.nombre}_n8n');`);
+  ok(h1.status === 0 && h1.r && h1.r.plantilla === null && h1.r.n8nTablas === 0 && h1.r.mail > 0 && /aviso: sin plantilla de n8n/.test(h1.out),
+    'crearBase no falla: base sin plantilla, con init.sql y con aviso en el log', h1.r ? `${JSON.stringify(h1.r)} | ${(/aviso: [^\n]*/.exec(h1.out) || [''])[0].slice(0, 220)}` : h1.out.slice(-600));
+  ok(resto.out === '0 0', 'no queda la plantilla a medio crear ni su rol', resto.out || resto.err);
+
+  console.log('\n## Q8 Una plantilla a medio crear (proceso muerto) se rehace');
+  const SAL = 'qa543-media';
+  const media = E.nombrePlantilla({ sal: SAL });
+  await pg('postgres', `CREATE DATABASE ${media.nombre};`);
+  await pg('postgres', `COMMENT ON DATABASE ${media.nombre} IS '${JSON.stringify({ plantilla: 'n8n', huella: media.huella, lista: false, creada: new Date().toISOString() })}';`);
+  try {
+    const h2 = await lanzarHijo('media', { PRUEBAS_PLANTILLA_SAL: SAL });
+    const lista = (await E.leerPlantillas()).find((p) => p.nombre === media.nombre);
+    ok(h2.status === 0 && h2.r && h2.r.plantilla === media.nombre && h2.r.n8nTablas > 100 && /generando la plantilla/.test(h2.out) && lista && lista.lista === true,
+      'se regenera, queda lista y la base se clona de ella', h2.r ? `${JSON.stringify(h2.r)} | lista=${lista && lista.lista}` : h2.out.slice(-600));
+  } finally {
+    await E.borrarPlantilla(media.nombre);
+  }
+  const quedan = await pg('postgres', `SELECT count(*) FROM pg_database WHERE datname LIKE 't\\_qa543%' OR datname = '${media.nombre}';`);
+  ok(quedan.out === '0', 'no quedan bases de esta prueba ni la plantilla de la sal', quedan.out);
+
+  console.log(`\nResultado: ${fallos ? `${fallos} fallos` : 'ok'}`);
+  process.exitCode = fallos ? 1 : 0;
+}
+
+(i > 0 ? hijo(process.argv[i + 1]) : main()).catch((e) => { console.error(e.stack || e.message); process.exitCode = 2; });

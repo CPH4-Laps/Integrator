@@ -1,6 +1,6 @@
 # Correos fake: catálogo de escenarios y manifiesto
 
-Datos de prueba deterministas para probar ingesta, normalización, reglas y adjuntos **sin cuentas reales ni OAuth**. Todo usa dominios `example.test` (RFC 2606) y nombres inventados, también el remitente de `M365-FWD-01` (`alertas@banco.example.test`), que coincide con la regla de ejemplo `reenvio-ejemplo` de `03 Reglas` (#144).
+Datos de prueba deterministas para probar ingesta, normalización, reglas y adjuntos **sin cuentas reales ni OAuth**. Todo usa dominios `example.test` (RFC 2606) y nombres inventados, también el remitente de `M365-FWD-01` (`alertas@banco.example.test`), que coincide con la regla de ejemplo `reenvio-ejemplo` de `03 Reglas` (#144). Para probar «otro dominio», usa un subdominio de `example.test` (`noticias.example.test`) u otro dominio `.test`, nunca `.example`, `.com` ni un dominio real.
 
 | Archivo | Versionado | Qué es |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ Datos de prueba deterministas para probar ingesta, normalización, reglas y adju
 | `scripts/fake-mail/validar-binarios.mjs` | Sí | Abre los adjuntos con `pdfjs-dist` y SheetJS de la imagen de n8n (en un contenedor efímero). |
 | `scripts/fake-mail/eicar.ps1` y `eicar.js` | Sí | Generan `eicar.com` y `eicar.zip` dentro del contenedor de n8n, en el volumen `mail_files` (#18). Ningún archivo contiene la firma entera. |
 | `scripts/guardia-eicar.js` | Sí | Falla si algún archivo contiene la firma EICAR completa, en claro o en base64. La ejecuta también `validate-workflows.js`. |
+| `scripts/guardia-dominios.js` | Sí | Falla si una dirección de correo de `workflows/*.json` o `tests/fixtures/` no es de un dominio `.test` (#561). Las excepciones a propósito van en su lista `EXCEPCIONES`, con el motivo. La ejecuta también `validate-workflows.js`. |
 | `tests/fixtures/manifiesto.json` | Sí | Verdad conocida de cada escenario. |
 | `workflows/92-cargar-correos-fake.json` | Sí | Workflow `92 Cargar correos fake` (`mhCargaFake00092`) con los correos que se cargan, embebidos. |
 | `workflows/91-prueba-adjuntos.json` | Sí | Workflow `91 Prueba de adjuntos` (`mhPruebaAdjunt91`): inyecta los casos de adjuntos y da Pasa/Falla por caso (#53). Sin binarios. |
@@ -324,6 +325,7 @@ Cada caso tiene esta forma:
         "tags": ["factura"],
         "notificaciones": ["Factura de ...: ..."],
         "acciones": [{ "action": "add_labels", "payload": { "labelIds": ["IMPORTANT"] } }],
+        "alertas": ["inline_sin_obtener"],
         "adjuntos": [],
         "montos": [{ "concepto": "total", "valor": "1234567.89", "moneda": "COP", "texto": "1.234.567,89" }],
         "fechas": [{ "concepto": "emision", "valor": "2026-10-15", "texto": "15/10/2026" }],
@@ -337,6 +339,8 @@ Cada caso tiene esta forma:
 
 - `cargas`: cuántas veces lo envía `92` a `02` (`DUP-01` va dos veces).
 - `acciones`: lo que `03` encola en `mail.actions`, en orden. Un `forward` en una cuenta `m365` nunca debe aparecer.
+- `notificaciones`: texto de las notificaciones de las reglas de `03`. `verificar.js` las compara, pero si difieren solo informa la regla y el número, nunca el texto (lleva el asunto).
+- `alertas` (opcional): reglas de las alertas del pipeline que no salen de un adjunto descargado, por ejemplo `inline_sin_obtener` (#127, `ADJ-OUTLOOK-INLINE-01`). Se comparan solo por la regla. Las alertas `antivirus` no se declaran aquí: se deducen del estado de cada adjunto.
 - `montos.valor`: decimal con punto y como texto, para no perder precisión; `texto` es la forma literal del correo (la que debe citar `evidence_quote`).
 - `riesgos`: valores de `senales_riesgo` del esquema 6.1 del plan, más `texto_oculto` y `caracteres_ancho_cero`, que describen el contenido.
 - `filas`: `0` en los escenarios que no se cargan (`cargas: 0`).

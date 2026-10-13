@@ -3,7 +3,9 @@
 // (mailhub-prueba-estricto-<hex>) levantado desde el docker-compose.yml real, solo con postgres y n8n y sin puertos
 // publicados. Reclama acciones como mail_app con datos fake example.test, en los dos modos, y comprueba permisos y
 // la activación (solo con el pipeline completo). Al terminar elimina contenedores, redes y volúmenes del proyecto.
-// Uso (Windows, Docker Desktop): node tests/av/probar-estricto.js [--salida <archivo.txt>]
+// Por defecto usa el entorno de pruebas compartido (#396, tests/lib/stack-prueba.js): base propia en el Postgres
+// compartido y n8n propio con turno. Con --efimero levanta el proyecto efímero (postgres y n8n) como antes.
+// Uso (Windows, Docker Desktop): node tests/av/probar-estricto.js [--efimero] [--salida <archivo.txt>]
 'use strict';
 
 const { execFile, spawnSync } = require('child_process');
@@ -11,6 +13,9 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
+// Esta prueba reenvía: activa los reenvíos (D35, #659) como haría el usuario con scripts/reenvios.ps1 -Activar.
+const REENVIOS = require('../lib/reenvios');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
@@ -19,6 +24,9 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-estricto-'));
 const ENV = path.join(TMP, 'prueba.env');
 const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
 const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1` };
+const COMPARTIDO = !efimero();
+let S = null;
+let DB = 'prueba';
 const CUENTA = 'prueba.estricto@example.test';
 const BLOQUEO = 'bloqueado: adjuntos sin procesar (modo estricto)';
 
@@ -50,7 +58,7 @@ const compose = (args, opciones) => docker(['compose', '--project-directory', RA
   '--env-file', ENV, '-p', PROYECTO, ...args], opciones);
 
 async function sql(texto, rol) {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', 'prueba'],
+  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', DB],
     { entrada: (rol ? `SET ROLE ${rol};\n` : '') + texto });
   return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
 }
@@ -135,7 +143,8 @@ function carpetaWorkflows(nombre, { descarga, llama08, marca = descarga }) {
 const E = {};
 const pasos = {
   async preparar() {
-    log(`# Prueba del modo estricto de reenvio (#225): proyecto ${PROYECTO}`);
+    log(`# Prueba del modo estricto de reenvio (#225): ${COMPARTIDO ? 'entorno compartido mailhub-pruebas' : `proyecto ${PROYECTO}`}`);
+    if (COMPARTIDO) return;
     fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
       'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
       `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, ''].join('\n'));
@@ -146,6 +155,15 @@ const pasos = {
   },
 
   async levantar() {
+    if (COMPARTIDO) {
+      log('\n## Entorno compartido: base y n8n propios en mailhub-pruebas');
+      const t = Date.now();
+      S = await stackPrueba({ nombre: 'probar-estricto', agente: 'probar-estricto', log: (x) => log(`   ${x}`) });
+      DB = S.base;
+      Object.assign(C, S.C);
+      ok(true, `stack de la prueba listo en ${segundos(t)} s (base ${DB})`);
+      return;
+    }
     log('\n## Arranque (postgres y n8n)');
     const t = Date.now();
     const up = await compose(['up', '-d', '--wait', '--wait-timeout', '300', 'postgres', 'n8n'], { tiempo: 400000 });
@@ -160,6 +178,7 @@ const pasos = {
     ok(r.status === 0 && /Aplicada 005-modo-estricto-reenvios/.test(r.out), 'aplica 001, 004 y 005', r.status ? r.out + r.err : '');
     ok(await ajuste('attachments_pipeline') === 'off' && await ajuste('attachments_pipeline_timeout_min') === '60',
       'instalacion nueva: modo estricto apagado y bloqueo a los 60 min');
+    await valor(REENVIOS.ACTIVAR);
     await valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${CUENTA}', 'personal');`);
   },
 
@@ -202,7 +221,7 @@ const pasos = {
 
     const creds = path.join(TMP, 'creds.json');
     fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+      data: { host: 'postgres', port: 5432, database: DB, ...(S ? S.credencial('mail_app') : { user: 'mail_app', password: 'prueba-no-secreta-app' }), ssl: 'disable' } }]));
     await docker(['cp', creds, `${C.n8n}:/tmp/creds-estricto.json`]);
     await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-estricto.json']);
     await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-estricto.json']);
@@ -342,6 +361,12 @@ const pasos = {
 
 async function limpiar() {
   log('\n## Limpieza');
+  if (COMPARTIDO) {
+    const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+    ok(r.ok, 'sin contenedores, red, base ni roles de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    fs.rmSync(TMP, { recursive: true, force: true });
+    return;
+  }
   const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
   const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
   // Un volumen no se puede borrar mientras algún contenedor del proyecto siga existiendo: se reintenta un rato.

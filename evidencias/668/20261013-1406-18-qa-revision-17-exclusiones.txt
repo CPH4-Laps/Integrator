@@ -1,0 +1,31 @@
+# Evidencia issue #668 paso 18
+# Comando: QA PR 696 paso 18
+# Fecha: 2026-10-13 14:06:50 -05:00
+# Rama: HEAD  Commit: f8c1be9
+# Secretos y correos fuera de example.* enmascarados.
+
+QA #696 (commit f8c1be9). Revision de las 17 exclusiones (11 en .semgrep/excepciones.json + 6 nosemgrep), cada una
+contrastada con el codigo:
+
+.semgrep/excepciones.json (11; todas usadas en el analisis: el informe no avisa de "excepcion sin uso")
+ 1 04 «Construir peticion» detect-non-literal-regexp: l.27 new RegExp(`^${prefix}:`); withPrefix solo se llama con
+   'Fwd' (l.52) y 'Re' (l.57). RAZONABLE.
+ 2-7 09 «Preparar lectura», 09 «Preparar vaciado», 10 «Preparar lectura», 10 «Preparar lectura OCR»,
+   10 «Preparar lectura vision», 14 «Preparar vaciado» detect-redos: RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/
+   cada repeticion empieza por "/" que no esta en la clase anterior: sin ambiguedad. RAZONABLE.
+ 8 13 «Decidir» insecure-object-assign: l.28 Object.assign(st, { motivo, pendientes: disponibles }) con valores
+   calculados en el nodo. RAZONABLE.
+ 9 02 «Detectar texto oculto» detect-non-literal-regexp: l.61 RegExp con ${nombre}; atributo() solo se llama con
+   'class' (l.111), 'hidden' (l.114) y 'style' (l.115). RAZONABLE.
+10-11 prompts/ext-v2/entrada.js:54 y su copia en 11 «Construir entrada»: palabras.map(escapar).join('\\s+'),
+   cada palabra escapada. RAZONABLE; sin nosemgrep para no desincronizar el 11 (generar-workflow-11 --comprobar ok).
+
+nosemgrep (6, comentario en la misma linea, sin cambio de comportamiento)
+12 scripts/fake-mail/generar.js:572 mailhub.sql-concatenado: VALUES de la lista fija de cuentas fake. RAZONABLE.
+13 scripts/fake-mail/verificar-evaluacion.js:173 non-literal-regexp: texto fake escapado. RAZONABLE.
+14-15 verificar-evaluacion.js:256 y :259 detect-redos: ([\w-]+\.)* cada repeticion termina en "." fuera de la clase. RAZONABLE.
+16 verificar-evaluacion.js:279 non-literal-regexp: m de la lista fija REALES. RAZONABLE.
+17 scripts/qa/evidencia.ps1:103 ps-invoke-expression: [scriptblock]::Create del -Comando del operador de QA
+   (documentado en el propio script: nunca con texto no confiable). RAZONABLE.
+
+Diff del PR en archivos existentes: solo esos comentarios nosemgrep (git diff: 6 lineas cambiadas en 3 scripts).

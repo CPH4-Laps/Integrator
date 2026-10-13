@@ -1,0 +1,33 @@
+# Experimento: glm-ocr con stop ["```", "<|user|>"] (#75), 12-oct-2026
+# Modo suave: candado c:\Code\Davi\ollama-en-uso.txt, una petición a la vez, 6 s de pausa, keep_alive 30s y 0 en la
+# última, vigilancia de nvidia-smi y ollama ps cada 2 s (límites 5632 MiB y 85 C). Imágenes fake: el recibo de #13
+# (400x260) y recibo-grande.jpg de tests/tika/archivos-ocr.js reescalado por gm a 1200x1600, como hace 10.
+# Ollama 0.40.3, glm-ocr:latest (6effedd0dc8a), options {temperature 0, num_ctx 4096, num_predict 2048, stop}.
+# Desde un contenedor suelto en la red mailhub_default; nada sale de la máquina.
+
+## Sin stop (medición anterior, 20261012-medicion-glm-ocr-real-sin-stop.txt)
+400x260   /api/chat  137729 ms (carga 50685 ms)  salida 2048 tokens  done_reason length  (texto correcto + repetición en bloques ``` hasta num_predict)
+500x700   /api/chat  173309 ms (carga 56673 ms)  salida 2048 tokens  done_reason length  (igual)
+1200x1600 /api/chat  > 180000 ms                  timeout de 10, el adjunto vuelve a la cola
+
+## Con stop: tanda 1 (foto grande)
+ollama ps antes: (ninguno)
+1200x1600 /api/chat      12491 ms (carga 5644 ms)  entrada 2467 tokens en 3678 ms  salida 185 tokens a 64.3 tokens/s  done_reason stop
+1200x1600 /api/generate   3350 ms (carga 3 ms)     entrada 2467 tokens en 199 ms   salida 185 tokens a 64.1 tokens/s  done_reason stop
+texto (igual en las dos): MINIMERCADO EJEMPLO | RECIBO NO. 5120 | FECHA: 11/10/2026 09:15 | ARROZ 1 KG ¥ 4.900 | CAFE 500 G ¥ 21.900 | AZUCAR 1 KG ¥ 5.600 | TOTAL ¥ 32.400 | GRACIAS POR SU COMPRA
+ollama ps despues: (ninguno)
+GPU maximo 3074 MiB, 62 C; modelos vistos: glm-ocr:latest; parada: no
+
+## Con stop: tanda 2 (recibo pequeño)
+ollama ps antes: (ninguno)
+400x260   /api/chat       6371 ms (carga 3497 ms)  entrada 142 tokens en 475 ms    salida 154 tokens a 67.7 tokens/s  done_reason stop
+400x260   /api/generate   2535 ms (carga 2 ms)     entrada 142 tokens en 109 ms    salida 154 tokens a 67.7 tokens/s  done_reason stop
+texto (igual en las dos): TIENDA LA 14 FICTICIA | RECIBO DE CAJA NO. 0815 | FECHA: 15/10/2026 18:42 | CAFE 500 G $ 21.900 | PAN TAJADO $ 8.500 | LECHE 1 L $ 15.500 | TOTAL $ 45.900
+ollama ps despues: (ninguno)
+GPU maximo 2925 MiB, 61 C; modelos vistos: glm-ocr:latest; parada: no
+
+## Conclusión
+Con stop, glm-ocr termina solo (done_reason stop) y la página tarda de 2,5 a 3,4 s con el modelo cargado; sin stop
+gasta los 2048 tokens de num_predict en cada página. /api/chat y /api/generate dan el mismo texto. 10 sigue en
+/api/chat y añade stop ["```", "<|user|>"] (ollama/ollama#17113, zai-org/GLM-OCR#220). En la foto grande lee el
+símbolo $ de la fuente sintética como ¥; los montos y la fecha salen bien.

@@ -5,11 +5,15 @@
 # Con -Gpu copia qwen3-embedding:0.6b del volumen mailhub_ollama_data (solo lectura) y hace UNA peticion de
 # embeddings pequena con keep_alive corto para ver la GPU sin root.
 # Ollama detecta la GPU al arrancar: no lo lances si otro Ollama tiene un modelo cargado (el script lo comprueba).
-# Uso: .\tests\ia\probar-servicio-ollama.ps1 [-Gpu] [-Salida evidencias\<N>\<archivo>.txt]
-param([string]$Salida, [switch]$Gpu)
+# Todo lo anterior solo con -Levantar (o -Gpu). Por defecto (#611) no levanta ni toca ningun Ollama ni volumen:
+# comprueba con docker compose config (.env fake) la imagen fijada, el endurecimiento, los limites y las redes.
+# -Levantar se niega mientras exista ENTORNO-UNICO-ACTIVO.txt en la carpeta de turnos (un solo Ollama en la maquina).
+# Uso: .\tests\ia\probar-servicio-ollama.ps1 [-Levantar] [-Gpu] [-Salida evidencias\<N>\<archivo>.txt]
+param([string]$Salida, [switch]$Gpu, [switch]$Levantar)
 $ErrorActionPreference = 'Continue'
 if ($Salida) { $Salida = [IO.Path]::GetFullPath((Join-Path (Get-Location) $Salida)) }
 Set-Location (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+if ($Gpu) { $Levantar = $true }
 $IMG = 'ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99'
 $N8N = 'docker.n8n.io/n8nio/n8n:2.42.6'
 $EMB = 'qwen3-embedding:0.6b'
@@ -24,6 +28,48 @@ function L([string]$s) { $log.Add($s); Write-Host $s }
 function Ok($cond) { if ($cond) { 'ok  ' } else { 'FALLO' } }
 function C { & docker compose -p $p --env-file $envFake --profile ai @args 2>&1 | Where-Object { "$_" -notmatch 'variable is not set|already exists but was not created' } }
 function Una([object]$s) { ("$s".Trim() -replace '\s+', ' ') }
+function Terminar {
+    $fallos = @($log | Where-Object { $_ -like 'FALLO*' }).Count
+    L ''; L ("Resultado: {0}" -f $(if ($fallos -eq 0) { 'ok' } else { "$fallos fallos" }))
+    Remove-Item $envFake, $copiar -ErrorAction SilentlyContinue
+    if ($Salida) { [IO.File]::WriteAllText($Salida, ($log -join "`n") + "`n", $u8) }
+    exit $(if ($fallos -eq 0) { 0 } else { 1 })
+}
+$turnos = if ($env:MAILHUB_TURNOS_DIR) { $env:MAILHUB_TURNOS_DIR } else { 'C:\Code\Davi\turnos-prueba' }
+$unico = Join-Path $turnos 'ENTORNO-UNICO-ACTIVO.txt'
+
+if (-not $Levantar) {
+    L '# Servicio ollama (#334, #81) sin levantar nada: definicion en docker-compose.yml (docker compose config, .env fake)'
+    L ''
+    $antes = @(docker ps -aq --filter 'name=mailhub-prueba-ollama-') | Where-Object { $_ }
+    $vAntes = @(docker volume ls -q --filter 'name=mailhub-prueba-ollama-') | Where-Object { $_ }
+    $cfg = & docker compose -p $p --env-file $envFake --profile '*' config --format json 2>$null | Out-String | ConvertFrom-Json
+    $s = $cfg.services.ollama
+    $perm = $cfg.services.'ollama-permisos'
+    L ("{0}    imagen fijada por version y digest, sin latest, la misma en ollama-permisos: {1}" -f (Ok ($s.image -eq $IMG -and $s.image -notmatch 'latest' -and $perm.image -eq $IMG)), $s.image)
+    $okc = $s.user -eq '1000:1000' -and $s.read_only -eq $true -and @($s.cap_drop) -contains 'ALL' -and @($s.security_opt) -contains 'no-new-privileges:true' -and
+        $s.pids_limit -eq 256 -and "$($s.mem_limit)" -eq '6442450944' -and "$($s.memswap_limit)" -eq '6442450944' -and -not $s.ports
+    L ("{0}    user={1}, read_only={2}, cap_drop={3}, security_opt={4}, pids_limit={5}, mem_limit={6}, puertos={7}" -f (Ok $okc),
+        $s.user, $s.read_only, (@($s.cap_drop) -join ','), (@($s.security_opt) -join ','), $s.pids_limit, $s.mem_limit, @($s.ports | Where-Object { $_ }).Count)
+    $dep = $s.depends_on.'ollama-permisos'.condition
+    L ("{0}    ollama-permisos: sin red (network_mode={1}), read_only={2}; ollama espera a que termine ({3})" -f (Ok ($perm.network_mode -eq 'none' -and $perm.read_only -eq $true -and $dep -eq 'service_completed_successfully')), $perm.network_mode, $perm.read_only, $dep)
+    $redesOllama = @($s.networks | Get-Member -MemberType NoteProperty | ForEach-Object { $_.Name }) -join ','
+    L ("{0}    redes de ollama: {1}; ollama_net internal={2}" -f (Ok ($redesOllama -eq 'ollama_net' -and $cfg.networks.ollama_net.internal -eq $true)), $redesOllama, $cfg.networks.ollama_net.internal)
+    $conOllama = @($cfg.services.PSObject.Properties | Where-Object { $_.Value.networks -and ($_.Value.networks | Get-Member -Name ollama_net) } | ForEach-Object { $_.Name } | Sort-Object) -join ','
+    $pgRedes = @($cfg.services.postgres.networks | Get-Member -MemberType NoteProperty | ForEach-Object { $_.Name }) -join ','
+    L ("{0}    servicios en ollama_net segun el compose: {1} (postgres solo en {2})" -f (Ok ($conOllama -eq 'n8n,ollama' -and $pgRedes -notmatch 'ollama_net')), $conOllama, $pgRedes)
+    $ev = $s.environment
+    L ("{0}    sin nube y un modelo a la vez: OLLAMA_NO_CLOUD={1}, OLLAMA_MAX_LOADED_MODELS={2}, OLLAMA_NUM_PARALLEL={3}, OLLAMA_KEEP_ALIVE={4}" -f (Ok ($ev.OLLAMA_NO_CLOUD -eq '1' -and $ev.OLLAMA_MAX_LOADED_MODELS -eq '1' -and $ev.OLLAMA_NUM_PARALLEL -eq '1')), $ev.OLLAMA_NO_CLOUD, $ev.OLLAMA_MAX_LOADED_MODELS, $ev.OLLAMA_NUM_PARALLEL, $ev.OLLAMA_KEEP_ALIVE)
+    $nuevos = @(@(docker ps -aq --filter 'name=mailhub-prueba-ollama-') | Where-Object { $_ -and $antes -notcontains $_ }) +
+        @(@(docker volume ls -q --filter 'name=mailhub-prueba-ollama-') | Where-Object { $_ -and $vAntes -notcontains $_ })
+    L ("{0}    sin contenedores ni volumenes nuevos: no se levanta ningun Ollama ni se monta mailhub_ollama_data ({1})" -f (Ok ($nuevos.Count -eq 0)), $(if ($nuevos) { $nuevos -join ' ' } else { 'ninguno' }))
+    L 'info    imagen en ejecucion, propietario del volumen, red real y GPU solo con -Levantar (prohibido con el entorno unico activo)'
+    Terminar
+}
+if (Test-Path $unico) {
+    L "FALLO    -Levantar (o -Gpu) no se permite con el entorno de pruebas unico activo ($unico): solo puede haber un Ollama. Ejecuta la prueba sin -Levantar."
+    Terminar
+}
 L "# Servicio ollama (#334, #81) en un proyecto efimero $p (ollama + postgres, .env fake)$(if ($Gpu) { ', con GPU' })"
 L ''
 try {

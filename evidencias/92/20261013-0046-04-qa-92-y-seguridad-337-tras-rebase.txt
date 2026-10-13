@@ -1,0 +1,181 @@
+# Tras rebasar sobre origin/develop f8f52a1 (con 009 de #363, 016 de #502 y 018 de #517), rama feat/92-consultas-entidad-mcp, head 4a91d65.
+# Resolución de conflictos más un ajuste de permisos en la 013: normalizar_entidad sin EXECUTE para PUBLIC, para que mail_ai (018) no la herede.
+# Entorno compartido mailhub-pruebas (base propia t_*, borrada al terminar), turno con scripts/turno-prueba.ps1, datos fake example.test.
+
+## Turno
+turno: slot-3.txt tras 1.7 s
+### qa-91.js (QA de #437) sobre feat/91-entidades-menciones
+head c9ba5be
+exit=0
+### tests/sql/probar-seguridad-337.js (018 de develop) sobre feat/91-entidades-menciones, con 013
+exit=0
+### validate-workflows sobre feat/92-consultas-entidad-mcp
+exit=0
+### qa-92.js (QA de #452) sobre feat/92-consultas-entidad-mcp
+head 4a91d65
+exit=0
+### tests/sql/probar-seguridad-337.js (018 de develop) sobre feat/92-consultas-entidad-mcp, con 013 y 015
+exit=0
+turno: slot-3.txt liberado (261.6 s)
+
+
+## node scripts/validate-workflows.js
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 10 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 50 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    sin la firma EICAR en 1215 archivos del repo
+ok    679 evidencias .txt en UTF-8 sin BOM ni mojibake
+
+## node qa-92.js <worktree> <05 de la rama> (script de QA de evidencias/92/20261012-2311-02-qa-452-prueba-qa-92.js.txt)
+base t_qa_92_b590b98c: 001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 009-politica-m365.sql, 010-aviso-reenvios-retenidos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql, 015-consultas-entidad.sql, 016-ocr-glm.sql, 018-rol-ia-y-borradores-m365.sql
+
+## Conjunto con verdad conocida
+
+## Volumen: 30 000 correos más con entidades
+      30 000 + 411 correos cargados y derivados en 7 lotes, 76.1 s
+ok    todos derivados (30 409 correos con extracción valid/partial; p-6 rejected fuera)
+
+## Criterio 1: montos por mes de «Proveedor Ficticio S.A.S.» = verdad conocida
+ok    2026-07 COP 1 500 000 (2 correos), 2026-08 COP 2 000 000, 2026-09 COP 3 000 000 y USD 100; sin el 5 reprocesado ni el 999 999 999 rejected: 2026-09 COP total 1 3000000 | 2026-09 USD total 1 100 | 2026-08 COP total 1 2000000 | 2026-07 COP total 2 1500000
+ok    encuentra la entidad por cualquier variante, con 6 correos
+
+## Criterio 4: montos por entity_mentions.extraction_id, sin mail.v_montos
+ok    el código de entity_info no usa la vista mail.v_montos y une por m.extraction_id
+
+## Criterio 2: correos, montos y relacionadas hasta 2 saltos, con mail_reader
+ok    6 correos con id, cuenta, asunto y fecha
+ok    Contadora a 1 salto y Cliente Ficticio a 2 saltos (a través de la Contadora)
+ok    Transportes Ficticios (3 saltos) no aparece
+
+## Criterio 5: el hub no se atraviesa y como mucho 25 relacionadas
+ok    umbral de hub = max(200, 1 % de 30 409) = 304
+ok    Banco Ficticio (hub, 402 correos) sale a 1 salto, pero Lejano Ficticio, solo alcanzable a través del banco, no
+ok    25 relacionadas aunque hay más de 40 a 1 salto
+ok    consultar el propio hub funciona y lo marca es_hub
+
+## Criterio 3: la salida va etiquetada como dato no confiable y sin cuerpo
+ok    todo el texto de correos va dentro de datos_no_confiables, con aviso
+ok    el asunto con inyección sale solo como dato dentro de datos_no_confiables
+ok    nunca sale el cuerpo de los correos
+ok    ni las citas (evidence_quote)
+
+## Criterio 7: entrada como parámetro de una función STABLE con límites
+ok    entity_info es STABLE y SECURITY INVOKER
+ok    el nodo entidad del 05 ejecuta SELECT mail.entity_info($1::jsonb) con el JSON como parámetro
+ok    un nombre con SQL, pasado como parámetro, solo es un nombre no encontrado
+ok    nombre de 101 caracteres: error
+ok    nombre en blanco: error
+ok    tipo desconocido: error
+ok    entrada que no es objeto: error
+ok    limit 999 se acota a 30
+ok    limit -3 se acota a 1 y "2" como texto vale 2
+ok    una referencia se encuentra por su valor sin el tipo
+ok    un remitente se encuentra por su dirección en cualquier capitalización (5 correos: p-6 rejected no cuenta)
+ok    sin coincidencia exacta sugiere nombres parecidos (pg_trgm)
+ok    solo mail_reader (no PUBLIC) ejecuta entity_info
+
+## Criterio 6: < 500 ms con más de 30 000 correos
+ok    Proveedor Ficticio (30 correos): mediana 56.4 ms, máximo 89.7 ms
+ok    hub Banco Ficticio: mediana 108.7 ms, máximo 133.6 ms
+ok    Org Volumen 7 (muy conectada): mediana 69.4 ms, máximo 72.1 ms
+ok    no encontrada (pg_trgm): mediana 148.9 ms, máximo 188.2 ms
+
+## Herramienta MCP `entidad` de extremo a extremo (n8n de prueba con el 05 del PR)
+      n8n de prueba mailhub-pruebas-n8n-fe9f90ae listo en 34.9 s (slot-3.txt heredado)
+ok    credencial Bearer de prueba importada
+ok    05 del PR importado y publicado (mhServidorMcp005)
+ok    sin token (403) o con otro token (403): rechazado
+ok    tools/list incluye entidad (9 herramientas)
+ok    tools/call entidad «PROVEEDOR FICTICIO, S.A.S.» (limit 5): entidad, 5 correos, 4 filas de montos y 25 relacionadas
+ok    la respuesta MCP lleva el aviso y no incluye el cuerpo
+      n8n de prueba borrado
+
+base t_qa_92_b590b98c borrada
+
+Resultado: 38 comprobaciones, ok
+
+## node tests/sql/probar-seguridad-337.js (018 de develop, con la 013 y la 015)
+      base t_seguridad_337_34ef3809 creada con init.sql y 14 migraciones en 4.1 s
+      base t_seguridad_337_antes_52a444ee creada con init.sql y 13 migraciones en 3.9 s
+ok    base t_seguridad_337_34ef3809 con init.sql y 14 migraciones (001, 002, 004, 005, 006, 007, 008, 009, 010, 012, 013, 015, 016, 018), 018 registrada
+
+## Rol mail_ai y funciones
+ok    mail_ai existe sin login ni atributos especiales y no es miembro de mail_app ni de mail_reader (login super inherit createrole createdb bypassrls app reader: false false true false false false false false)
+ok    mail.apply_ai_result(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    mail.request_draft(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    funciones de mail que puede ejecutar mail_ai: mail.apply_ai_result(jsonb), mail.attachments_incomplete(bigint)
+ok    tablas y vistas de mail con algún permiso de mail_ai (S columnas, I insertar; sin UPDATE, DELETE, TRUNCATE ni tabla entera): attachment_parts:S, attachments:S, emails:S, extractions:S/I
+
+## El workflow 11 funciona como mail_ai (copia de las consultas de los PR #393 y #434)
+ok    "Seleccionar correos": correos 1, 2 (el 3 tiene un adjunto sin escanear y se queda fuera)
+ok    "Ya extraídos": ninguno todavía
+ok    "Guardar extracción": inserta y devuelve id, correo, estado y etiquetas (1|1|valid|["ia:factura"])
+ok    "Guardar extracción" con la misma entrada: ON CONFLICT DO NOTHING, sin duplicado
+ok    "Ya extraídos": ahora devuelve el correo 1
+ok    "Aplicar resultado": aplica y devuelve actions_ignored = 1 ({"actions": 0, "email_id": 1, "notifications": 1, "actions_ignored": 1})
+ok      el correo lleva la etiqueta ia:factura y hay una alerta con regla ia
+ok      mail.actions no cambia (0 filas): la acción pedida se ignora
+ok    apply_ai_result sigue rechazando etiquetas que no son ia:*
+ok    lee las columnas de mail.attachments que usa 11
+
+## Lo que mail_ai no puede hacer
+ok    encolar un reenvío en mail.actions: ERROR:  permission denied for table actions
+ok    reenviar con apply_rule_result: ERROR:  permission denied for function apply_rule_result
+ok    crear borradores con request_draft: ERROR:  permission denied for function request_draft
+ok    reclamar acciones con claim_actions: ERROR:  permission denied for function claim_actions
+ok    cambiar etiquetas de un correo directamente: ERROR:  permission denied for table emails
+ok    borrar correos: ERROR:  permission denied for table emails
+ok    marcar un adjunto como limpio: ERROR:  permission denied for table attachments
+ok    registrar adjuntos: ERROR:  permission denied for function register_attachments
+ok    modificar extracciones: ERROR:  permission denied for table extractions
+ok    borrar extracciones: ERROR:  permission denied for table extractions
+ok    fijar created_at al insertar (decide qué se reprocesa): ERROR:  permission denied for table extractions
+ok    leer raw_output: ERROR:  permission denied for table extractions
+ok    crear alertas directamente: ERROR:  permission denied for table notifications
+ok    leer las cuentas: ERROR:  permission denied for table accounts
+ok    leer columnas no usadas de mail.emails (to_addrs): ERROR:  permission denied for table emails
+ok    leer storage_path de los adjuntos: ERROR:  permission denied for table attachments
+
+## mail_app y mail_reader no cambian
+ok    mail_app sigue ejecutando apply_ai_result (workflow 11 actual)
+ok    mail_reader no ejecuta apply_ai_result: ERROR:  permission denied for function apply_ai_result
+ok    mail_reader no inserta extracciones: ERROR:  permission denied for table extractions
+
+## request_draft: m365 solo crea borradores nuevos para su dominio (hallazgo 5)
+ok    un destinatario externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    uno interno y otro externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    subdominio de la cuenta (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    cuenta en mayúsculas (llamada directa como mail_reader): se rechaza sin encolar nada
+      mensaje: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook
+ok    consulta de crear_borrador_respuesta (05) sin reply_to_email_id y con destinatario externo: ahora se rechaza
+ok    consulta de crear_borrador_nuevo (05): sigue devolviendo su error en JSON, sin cambios
+ok    m365 con destinatarios de su dominio (sin distinguir mayúsculas): encola draft_new
+ok    cuenta personal con destinatario externo: encola draft_new como antes
+ok    crear_borrador_respuesta (05) en m365 a un remitente externo: encola draft_reply como antes
+ok    to que no es una lista: el mismo error de antes
+ok    dirección no válida: el mismo error de antes (antes que la regla m365)
+ok    cuenta inexistente: el mismo error de antes
+      mail.actions (mcp): draft_new:fake.m365@example.test draft_new:fake.gmail@example.test draft_reply:fake.m365@example.test
+
+## Reproducción del hallazgo en una base sin la 018
+ok    sin la 018, la consulta de crear_borrador_respuesta sin reply_to_email_id encolaba un borrador externo desde m365
+ok    sin la 018, apply_ai_result era SECURITY INVOKER del superusuario: 11 necesitaba mail_app (false prueba)
+
+## La 018 se puede volver a ejecutar (el rol ya existe)
+ok    segunda ejecución sin errores y con el mismo resultado
+      base t_seguridad_337_34ef3809 borrada con sus roles
+      base t_seguridad_337_antes_52a444ee borrada con sus roles
+
+Resultado: ok (23.4 s)

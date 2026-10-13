@@ -1,0 +1,50 @@
+QA PR #695 (Closes #694) - commit evaluado ee4e8e7 (rama chore/694-versionado-despliegues), base develop
+
+## gh release list --repo CPH4-Laps/Integrator --limit 50
+v0.12.0 - OCR sin repeticiones, diagnóstico y resumen diario	Latest	v0.12.0	2026-10-13T18:22:40Z
+v0.11.0 - MVP en el stack real		v0.11.0	2026-10-13T18:22:36Z
+v0.10.0 - Postgres con pgvector e imágenes inline		v0.10.0	2026-10-13T18:22:32Z
+v0.9.1 - Ollama endurecido		v0.9.1	2026-10-13T18:22:28Z
+v0.9.0 - Aviso de reenvíos retenidos y 05 endurecido		v0.9.0	2026-10-13T18:22:25Z
+v0.8.0 - Tika, workflows 10 y 13		v0.8.0	2026-10-13T18:22:22Z
+v0.7.0 - Orquestación de adjuntos y modo estricto		v0.7.0	2026-10-13T18:22:19Z
+v0.6.0 - Migración 006 de Tika		v0.6.0	2026-10-13T18:22:15Z
+v0.5.0 - Workflow 08 y migración 002		v0.5.0	2026-10-13T18:22:12Z
+v0.4.0 - Migración 004 de antivirus y reenvíos		v0.4.0	2026-10-13T18:22:09Z
+v0.3.0 - Servicios de antivirus aislados		v0.3.0	2026-10-13T18:22:06Z
+v0.2.0 - Migración 001 de adjuntos y lotes		v0.2.0	2026-10-13T18:22:03Z
+v0.1.0 - Instalación inicial del stack		v0.1.0	2026-10-13T18:21:59Z
+
+## git ls-remote --tags origin (solo nombres)
+v0.1.0
+v0.10.0
+v0.11.0
+v0.12.0
+v0.2.0
+v0.3.0
+v0.4.0
+v0.5.0
+v0.6.0
+v0.7.0
+v0.8.0
+v0.9.0
+v0.9.1
+total etiquetas remotas: 13
+etiquetas antiguas (v0.0.x, v0.1.1) presentes: 0
+
+## Cadena: tipo de objeto, first-parent de origin/develop, anterior es ancestro (git merge-base --is-ancestor; 0 = si)
+v0.1.0   0fd4518 tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=- fechaEtiqueta=2026-10-11 14:54:00 -0500 fechaCommit=2026-10-11 14:32:56 -0500 etiquetador=Hilder Arrieta
+v0.2.0   1b685fe tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-11 17:09:45 -0500 fechaCommit=2026-10-11 17:16:01 -0500 etiquetador=Hilder Arrieta
+v0.3.0   412796d tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 03:23:44 -0500 fechaCommit=2026-10-12 03:15:37 -0500 etiquetador=Hilder Arrieta
+v0.4.0   69e2bdb tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 12:21:40 -0500 fechaCommit=2026-10-12 12:37:34 -0500 etiquetador=Hilder Arrieta
+v0.5.0   cbb8c9c tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 13:35:00 -0500 fechaCommit=2026-10-12 13:23:52 -0500 etiquetador=Hilder Arrieta
+v0.6.0   188b853 tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 14:36:00 -0500 fechaCommit=2026-10-12 14:39:20 -0500 etiquetador=Hilder Arrieta
+v0.7.0   93a76ac tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 15:30:00 -0500 fechaCommit=2026-10-12 15:33:21 -0500 etiquetador=Hilder Arrieta
+v0.8.0   a1dc345 tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 17:38:00 -0500 fechaCommit=2026-10-12 17:33:02 -0500 etiquetador=Hilder Arrieta
+v0.9.0   2e6c553 tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 20:48:00 -0500 fechaCommit=2026-10-12 20:46:44 -0500 etiquetador=Hilder Arrieta
+v0.9.1   5cadf4e tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 21:48:34 -0500 fechaCommit=2026-10-12 21:59:23 -0500 etiquetador=Hilder Arrieta
+v0.10.0  54d01fd tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-12 23:05:00 -0500 fechaCommit=2026-10-12 23:02:24 -0500 etiquetador=Hilder Arrieta
+v0.11.0  8674ed3 tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-13 07:21:00 -0500 fechaCommit=2026-10-13 07:09:50 -0500 etiquetador=Hilder Arrieta
+v0.12.0  c95803f tipo=tag enDevelop=0 firstParent=True anteriorEsAncestro=0 fechaEtiqueta=2026-10-13 11:06:00 -0500 fechaCommit=2026-10-13 10:58:32 -0500 etiquetador=Hilder Arrieta
+
+Nota: en v0.2.0, v0.4.0, v0.6.0, v0.7.0 y v0.9.1 el commit es posterior a la hora de la etiqueta porque se aplico desde la rama del PR y la etiqueta va sobre su merge en develop (docs/flujo-de-ramas.md:24).

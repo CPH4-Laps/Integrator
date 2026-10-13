@@ -1,30 +1,28 @@
 #!/usr/bin/env node
-// Prueba del aviso de reenvíos retenidos (#335, tarea #70): migración 010 y workflow 14 en un proyecto efímero
-// (mailhub-prueba-335-<hex>) levantado desde el docker-compose.yml real, solo con postgres y n8n y sin puertos
-// publicados. Siembra correos, adjuntos y forward fake (example.test) con fechas simuladas y ejecuta 14 con la CLI de
+// Prueba del aviso de reenvíos retenidos (#335, tarea #70): migración 010 y workflow 14 sobre una base y un n8n de
+// prueba sin puertos publicados (tests/sql/base-prueba.js): por defecto, base propia en el Postgres compartido de
+// mailhub-pruebas y n8n de tests/lib (#396); con --efimero, Postgres y n8n propios en una red interna.
+// Siembra correos, adjuntos y forward fake (example.test) con fechas simuladas y ejecuta 14 con la CLI de
 // n8n. Comprueba: una alerta con la cuenta y el correo, visible con la consulta de alertas_recientes (05) como
 // mail_reader y sin el cuerpo ni los adjuntos; que no avisa de los retenidos hace menos de 1 h, los enviados, los de
 // correos aptos, los de cuentas desactivadas ni los ya bloqueados; que no repite el aviso antes de 24 h; que 30
 // retenidos dan una sola alerta con 20 correos listados; que ningún forward cambia; y que 90 sigue pasando sin que
 // 14 avise de sus cuentas demo (desactivadas). Al terminar elimina
-// contenedores, redes y volúmenes del proyecto.
-// Uso (Windows, Docker Desktop): node tests/sql/probar-aviso-retenidos.js [--salida <archivo.txt>]
+// el n8n, la base y los contenedores de la prueba.
+// Uso (Windows, Docker Desktop): node tests/sql/probar-aviso-retenidos.js [--efimero] [--salida <archivo.txt>]
 //   [--workflow-05 <05-servidor-mcp.json>]  consulta de alertas_recientes alternativa (p. ej. la de otra rama)
 'use strict';
 
 const { execFile, spawnSync } = require('child_process');
-const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const P = require('./base-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
-const PROYECTO = `mailhub-prueba-335-${crypto.randomBytes(3).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-335-'));
-const ENV = path.join(TMP, 'prueba.env');
-const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
-const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1` };
+let pg = null;
+let n8n = null;
 const ID14 = 'mhRetencionAdj14';
 const NODO = 'Avisar reenvíos retenidos';
 const W14 = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '14-retencion-adjuntos.json'), 'utf8'));
@@ -63,14 +61,11 @@ function ejecutar(cmd, args, { entrada, tiempo = 0 } = {}) {
   });
 }
 const docker = (args, opciones) => ejecutar('docker', args, opciones);
-const compose = (args, opciones) => docker(['compose', '--project-directory', RAIZ, '-f', COMPOSE, '-f', OVERRIDE,
-  '--env-file', ENV, '-p', PROYECTO, ...args], opciones);
 
 async function valor(texto, rol) {
-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', 'prueba', '-d', 'prueba'],
-    { entrada: (rol ? `SET ROLE ${rol};\n` : '') + texto });
+  const r = pg.psql(texto, rol);
   if (r.status !== 0) throw new Error(`SQL (${rol || 'prueba'}): ${r.err}\n${texto}`);
-  return r.out.trim();
+  return r.out;
 }
 const filas = async (texto, rol) => JSON.parse(await valor(`SELECT coalesce(json_agg(x), '[]') FROM (${texto}) x;`, rol));
 async function falla(texto, rol) {
@@ -78,12 +73,8 @@ async function falla(texto, rol) {
 }
 
 async function ejecutar14() {
-  const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', `--id=${ID14}`, '--rawOutput'], { tiempo: 300000 });
-  const i = r.out.indexOf('{');
-  let datos = null;
-  try { datos = i >= 0 ? JSON.parse(r.out.slice(i)) : null; } catch { datos = null; }
-  const error = datos?.data?.resultData?.error?.message ?? (datos ? null : (r.err || r.out).trim().slice(-800));
-  const salida = datos?.data?.resultData?.runData?.[NODO]?.[0]?.data?.main?.[0]?.[0]?.json?.aviso ?? null;
+  const { error, runData } = await n8n.ejecutarWorkflow(ID14, { tiempo: 300000 });
+  const salida = runData?.[NODO]?.[0]?.data?.main?.[0]?.[0]?.json?.aviso ?? null;
   return { error, aviso: typeof salida === 'string' ? JSON.parse(salida) : salida };
 }
 
@@ -126,14 +117,7 @@ const nuevas = (antes, despues) => despues.filter((n) => !antes.some((a) => a.id
 const E = {};
 const pasos = {
   async preparar() {
-    log(`# Prueba del aviso de reenvíos retenidos (#335, #70): proyecto ${PROYECTO}`);
-    fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
-      'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
-      `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, 'EXECUTIONS_DATA_SAVE_ON_SUCCESS=all', ''].join('\n'));
-    fs.writeFileSync(OVERRIDE, 'services:\n  postgres:\n    ports: !reset []\n  n8n:\n    ports: !reset []\n');
-    const config = await compose(['config', '--format', 'json']);
-    const publicados = Object.entries(JSON.parse(config.out).services).filter(([, s]) => (s.ports || []).length).map(([n]) => n);
-    ok(config.status === 0 && publicados.length === 0, 'proyecto sin puertos publicados', publicados.join(', '));
+    log(`# Prueba del aviso de reenvíos retenidos (#335, #70): modo ${P.MODO}`);
   },
 
   async estructura() {
@@ -152,17 +136,16 @@ const pasos = {
   },
 
   async levantar() {
-    log('\n## Arranque (postgres y n8n)');
+    log('\n## Base de la prueba');
     const t = Date.now();
-    const up = await compose(['up', '-d', '--wait', '--wait-timeout', '300', 'postgres', 'n8n'], { tiempo: 400000 });
-    ok(up.status === 0, `stack efimero healthy en ${segundos(t)} s`, up.status === 0 ? '' : up.err.slice(-1500));
-    if (up.status !== 0) throw new Error('no arranco');
+    pg = await P.prepararBase('aviso-335');
+    ok(true, `${pg.descripcion}, con sql/init.sql, en ${segundos(t)} s`);
   },
 
   async migrar() {
     log('\n## Migraciones con scripts/migrate.ps1 -Container');
     const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
-      '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
+      '-Container', pg.contenedor, '-NoBackup'], { tiempo: 180000 });
     const aplicadas = r.out.split('\n').filter((l) => l.startsWith('Aplicada')).map((l) => l.trim());
     ok(r.status === 0 && aplicadas.some((l) => l.includes('010-aviso-reenvios-retenidos')), 'migraciones del repo aplicadas, la 010 incluida',
       r.status ? r.out + r.err : aplicadas.join(', '));
@@ -182,17 +165,12 @@ const pasos = {
   },
 
   async prepararN8n() {
-    log('\n## n8n: credencial de mail_app y workflow 14 del repo');
-    const creds = path.join(TMP, 'creds.json');
-    fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
-    await docker(['cp', creds, `${C.n8n}:/tmp/creds-335.json`]);
-    let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-335.json']);
-    ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
-    await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-335.json']);
-    r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', '--input=/import/workflows/14-retencion-adjuntos.json']);
-    ok(r.status === 0, '14 importado del repo (se publica al final, para que el Schedule no corra a mitad de la prueba)', r.status ? r.err : '');
-    if (r.status !== 0) throw new Error('import 14');
+    log('\n## n8n: credenciales fijas de mail_app y mail_reader y workflow 14 del repo');
+    const t = Date.now();
+    n8n = await P.arrancarN8n(pg, { env: { EXECUTIONS_DATA_SAVE_ON_SUCCESS: 'all' }, workflows: ['14-retencion-adjuntos.json'] });
+    ok(true, `n8n ${n8n.contenedor} listo en ${segundos(t)} s; 14 importado del repo (se publica al final, para que el Schedule no corra a mitad de la prueba)`);
+    const puertos = (await docker(['inspect', '-f', '{{json .HostConfig.PortBindings}}', n8n.contenedor])).out.trim();
+    ok(['{}', 'null'].includes(puertos), 'n8n sin puertos publicados', puertos);
     const vacio = await ejecutar14();
     ok(!vacio.error && vacio.aviso?.held === 0 && (await avisos()).length === 0, 'sin reenvíos en la base, 14 termina sin alertas',
       vacio.error || JSON.stringify(vacio.aviso));
@@ -297,16 +275,15 @@ const pasos = {
     log('\n## 90 Prueba sin cuentas');
     const errores = [];
     for (const archivo of ['02-normalizar-y-guardar.json', '03-reglas.json', '90-prueba-sin-cuentas.json']) {
-      const r = await docker(['exec', C.n8n, 'n8n', 'import:workflow', `--input=/import/workflows/${archivo}`]);
-      if (r.status !== 0) errores.push(`${archivo}: ${r.err}`);
+      await n8n.importarWorkflow(archivo).catch((e) => errores.push(e.message));
     }
     for (const id of ['mhNormalizarGua2', 'mhReglasCorreo03']) {
-      const r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${id}`]);
+      const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${id}`], { tiempo: 120000 });
       if (r.status !== 0) errores.push(`${id}: ${r.err}`);
     }
-    const r = await docker(['exec', '-e', 'N8N_RUNNERS_BROKER_PORT=5690', C.n8n, 'n8n', 'execute', '--id=mhPruebaSinCta90', '--rawOutput'], { tiempo: 300000 });
+    const r = await n8n.ejecutarWorkflow('mhPruebaSinCta90', { tiempo: 300000 });
     const demo = await valor(`SELECT count(*) FROM mail.emails WHERE account LIKE 'demo.%@example.test';`);
-    ok(errores.length === 0 && r.status === 0 && Number(demo) > 0, `90 sin errores: ${demo} correos de ejemplo guardados`, errores.join('\n') || (r.status ? r.err.slice(-800) : ''));
+    ok(errores.length === 0 && !r.error && Number(demo) > 0, `90 sin errores: ${demo} correos de ejemplo guardados`, errores.join('\n') || r.error || '');
     await valor(`UPDATE mail.actions SET created_at = now() - interval '3 hours' WHERE account LIKE 'demo.%@example.test';`);
     const antes = await avisos();
     const a = await ejecutar14();
@@ -316,38 +293,28 @@ const pasos = {
 
   async publicar() {
     log('\n## Publicación de 14 (como en bootstrap.ps1)');
-    const r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID14}`]);
-    const lista = await docker(['exec', C.n8n, 'n8n', 'list:workflow', '--active=true']);
+    const r = await n8n.exec(['n8n', 'publish:workflow', `--id=${ID14}`], { tiempo: 120000 });
+    const lista = await n8n.exec(['n8n', 'list:workflow', '--active=true'], { tiempo: 120000 });
     ok(r.status === 0 && lista.out.includes(ID14), '14 se publica con la CLI y queda activo', r.status ? r.err : lista.out.trim());
-    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
-    ok(/\$autoPublishIds = [^\n]*\n?[^\n]*'mhRetencionAdj14'/.test(boot), 'bootstrap.ps1 lo incluye en $autoPublishIds');
+    // La lista esta en publicar-workflows.ps1 desde #367; antes, en bootstrap.ps1.
+    const reglas = ['publicar-workflows.ps1', 'bootstrap.ps1'].find((s) => fs.existsSync(path.join(RAIZ, 'scripts', s)));
+    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', reglas), 'utf8');
+    ok(/\$autoPublishIds = [^\n]*\n?[^\n]*'mhRetencionAdj14'/.test(boot), `${reglas} lo incluye en $autoPublishIds`);
   },
 };
 
 async function limpiar() {
   log('\n## Limpieza');
-  const contenedores = (await docker(['ps', '-aq', '--filter', `name=${PROYECTO}`])).out.split('\n').filter(Boolean);
-  const montados = new Set();
-  for (const c of contenedores) {
-    const r = await docker(['inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', c]);
-    for (const v of r.out.trim().split(/\s+/).filter(Boolean)) montados.add(v);
+  if (n8n) {
+    const nombre = n8n.contenedor;
+    const parado = await n8n.parar();
+    const queda = (await docker(['ps', '-aq', '--filter', `name=^${nombre}$`])).out.trim();
+    ok(parado && !queda, `n8n ${nombre} borrado con docker rm -f -v`, queda);
   }
-  if (contenedores.length) await docker(['rm', '-f', '-v', ...contenedores]);
-  const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
-  const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n')
-    .filter((v) => v.startsWith(`${PROYECTO}_`));
-  for (const v of vols) await docker(['volume', 'rm', v]);
-  const existentes = new Set((await docker(['volume', 'ls', '-q'])).out.split('\n').filter(Boolean));
-  const anonimos = [...montados].filter((v) => !v.startsWith(`${PROYECTO}_`) && existentes.has(v));
-  const quedan = [
-    ...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
-    ...(await docker(['volume', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
-    ...(await docker(['network', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
-    ...anonimos,
-  ].filter(Boolean);
-  ok(down.status === 0 && quedan.length === 0,
-    `sin contenedores, redes ni volumenes de ${PROYECTO} (${vols.length} volumenes con nombre borrados; ${montados.size - vols.length} anonimos montados, ninguno queda)`,
-    quedan.join(', '));
+  if (pg) {
+    const r = await pg.retirar();
+    ok(r.quedan.length === 0, 'sin restos de la base de la prueba ni de su contenedor', r.quedan.join(', '));
+  }
   fs.rmSync(TMP, { recursive: true, force: true });
 }
 

@@ -1,0 +1,313 @@
+QA 4 - PR #406 head 6929d7b sobre develop a6c540a, entorno compartido mailhub-pruebas, un turno por suite
+
+==== node tests/sql/probar-trozos-003.js
+
+Migraciones: 001-adjuntos.sql, 002-extracciones.sql, 003-trozos-pgvector.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 009-politica-m365.sql, 010-aviso-reenvios-retenidos.sql, 011-retencion-adjuntos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql, 015-consultas-entidad.sql, 016-ocr-glm.sql, 017-vision-qwen.sql, 018-rol-ia-y-borradores-m365.sql
+
+## Numeración: base nueva (la 003 antes de la 004) y base existente (la 003 después de la 004 en adelante)
+      nueva: base t_003_nueva_fe13a108 (roles t_003_nueva_fe13a108_app, t_003_nueva_fe13a108_reader, t_003_nueva_fe13a108_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-49634221
+ok    base nueva: migrate.ps1 aplica en orden 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 017-vision-qwen, 018-rol-ia-y-borradores-m365
+      existente: base t_003_existente_26ca38d8 (roles t_003_existente_26ca38d8_app, t_003_existente_26ca38d8_reader, t_003_existente_26ca38d8_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-8c4f9f18
+ok    base existente sin la 003: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 017-vision-qwen, 018-rol-ia-y-borradores-m365
+ok    -List muestra la 003 pendiente aunque las posteriores estén aplicadas
+ok    aplica solo la 003 después de las demás
+ok    segunda ejecución: no reaplica nada
+ok    mismo esquema (pg_dump --schema-only, 148548 caracteres) en los dos órdenes de aplicación
+
+## Imagen sin pgvector: la 003 se niega con un aviso y no deja nada a medias
+      omitido: el Postgres compartido tiene pgvector y no se puede levantar otro sin la extensión (solo con --efimero)
+
+## Criterio 1: mail.chunks con halfvec(1024), HNSW halfvec_cosine_ops, account, received_at y tsvector spanish + unaccent
+ok    embedding: halfvec(1024) not null
+ok    account: text not null; received_at: timestamp with time zone not null
+ok    tsv: tsvector generated to_tsvector('mail.es_unaccent'::regconfig, content)
+ok    configuración mail.es_unaccent: asciiword=spanish_stem hword=unaccent+spanish_stem hword_part=unaccent+spanish_stem word=unaccent+spanish_stem
+ok    índices:
+      chunks_account_received_idx: btree (account, received_at DESC)
+      chunks_attachment_idx: btree (attachment_id) WHERE (attachment_id IS NOT NULL)
+      chunks_email_id_source_attachment_id_chunk_index_model_key: btree (email_id, source, attachment_id, chunk_index, model) NULLS NOT DISTINCT
+      chunks_embedding_hnsw: hnsw (embedding halfvec_cosine_ops)
+      chunks_pkey: btree (id)
+      chunks_sha_model_idx: btree (content_sha256, model)
+      chunks_tsv_idx: gin (tsv)
+ok    extensión vector 0.8.7 instalada
+
+## Trozos fake (como mail_app) y el trigger
+ok    mail_app inserta 5 trozos (5)
+ok    el trigger copia account y received_at del correo y calcula content_sha256, aunque lleguen otros valores
+ok    un adjunto de otro correo se rechaza
+ok    un trozo de cuerpo con attachment_id se rechaza
+ok    un vector de otra dimensión se rechaza
+
+## Criterio 2: «facturación» y «facturacion» encuentran los mismos trozos
+ok    facturación -> 0:attachment,0:body,1:body; facturacion -> 0:attachment,0:body,1:body; FACTURACIÓN -> 0:attachment,0:body,1:body
+ok    también con otras palabras: reunion/Reunión y electronica
+ok    las consultas pueden usar el índice GIN y el HNSW
+ok    el vecino más cercano del vector del adjunto es el adjunto (0:attachment)
+
+## Criterio 3: el mismo trozo y modelo no se duplica
+ok    ON CONFLICT DO NOTHING: el trozo de cuerpo (attachment_id NULL) y el del adjunto no se insertan otra vez (5 trozos)
+ok    sin ON CONFLICT, la clave única lo rechaza
+ok    con otro modelo sí es otro trozo
+ok    content_sha256 + modelo localiza el trozo ya vectorizado (índice chunks_sha_model_idx, para #85)
+
+## Criterio 4: mail_reader no lee mail.chunks directamente
+ok    mail_reader: SELECT * FROM mail.chunks -> permiso denegado
+ok    mail_reader: SELECT count(*) -> permiso denegado
+ok    mail_reader: INSERT -> permiso denegado
+ok    mail_reader sin ningún privilegio de tabla ni de columna sobre mail.chunks
+ok    mail_app: SELECT, INSERT y DELETE; sin UPDATE
+ok    mail_app: UPDATE -> permiso denegado
+ok    nadie ejecuta mail.chunks_fill() fuera del trigger
+
+## Copia y restauración con la 003 aplicada (backup.ps1 y restore.ps1)
+ok    backup.ps1 termina bien
+ok    restore.ps1 devuelve los mismos trozos, vectores y tsvector (6)
+ok    y el texto completo sigue funcionando tras restaurar (0:attachment,0:body,1:body)
+
+## Borrado en cascada
+ok    al borrar el correo se borran sus trozos (los del adjunto incluidos)
+ok    sin restos de la prueba (2 bases con su contenedor, volúmenes, bases y roles)
+
+Resultado: ok
+
+==== node tests/sql/probar-migraciones.js
+
+base t_migraciones_d730053c (roles t_migraciones_d730053c_app, t_migraciones_d730053c_reader, t_migraciones_d730053c_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-f5535279
+Datos fake antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
+
+## Mecanismo de migraciones (scripts/migrate.ps1)
+ok    -List muestra 001-adjuntos pendiente
+ok    una migración que falla corta la ejecución
+ok    y se deshace entera: ni mail.prueba_rota ni fila en mail.schema_migrations
+ok    rechaza nombres que no siguen NNN-slug.sql
+      > Migraciones pendientes: 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 017-vision-qwen, 018-rol-ia-y-borradores-m365
+      > Copia de seguridad: <temp>\mailhub-prueba-mig-Ari0cT\backups\mailhub-20261013-023009-antes-de-001-adjuntos.sql (30507 bytes, sha256 906a7e27f84474ac344d6faf7f6152fa39dbfc25aee11199f7b7275930e7c45d)
+      > Para volver atras: .\scripts\restore.ps1 -Path "<temp>\mailhub-prueba-mig-Ari0cT\backups\mailhub-20261013-023009-antes-de-001-adjuntos.sql"
+      > Aplicada 001-adjuntos
+      > Aplicada 002-extracciones
+      > Aplicada 003-trozos-pgvector
+      > Aplicada 004-antivirus-reenvios
+      > Aplicada 005-modo-estricto-reenvios
+      > Aplicada 006-extraccion-tika
+      > Aplicada 007-escanear-inline-filtradas
+      > Aplicada 008-inline-outlook-sin-obtener
+      > psql:/tmp/mailhub-mig-8976065aa821-1.sql:108: NOTICE:  trigger "actions_m365_guard" for relation "mail.actions" does not exist, skipping
+      > psql:/tmp/mailhub-mig-8976065aa821-1.sql:113: NOTICE:  trigger "actions_m365_close" for relation "mail.actions" does not exist, skipping
+      > psql:/tmp/mailhub-mig-8976065aa821-1.sql:171: NOTICE:  trigger "accounts_kind_guard" for relation "mail.accounts" does not exist, skipping
+      > psql:/tmp/mailhub-mig-8976065aa821-1.sql:176: NOTICE:  trigger "accounts_kind_changed" for relation "mail.accounts" does not exist, skipping
+      >  cancel_m365_forwards 
+      > ----------------------
+      > (0 rows)
+      > 
+      > Aplicada 009-politica-m365
+      > Aplicada 010-aviso-reenvios-retenidos
+      > Aplicada 011-retencion-adjuntos
+      > Aplicada 012-lector-batch-runs
+      > Aplicada 013-grafo-entidades
+      > Aplicada 015-consultas-entidad
+      > Aplicada 016-ocr-glm
+      > Aplicada 017-vision-qwen
+      > Aplicada 018-rol-ia-y-borradores-m365
+ok    aplica 001-adjuntos sobre una base con datos fake
+ok    copia de seguridad previa (scripts/backup.ps1, SQL UTF-8): mailhub-20261013-023009-antes-de-001-adjuntos.sql (30507 bytes)
+ok    sin perder filas: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones
+ok    objetos creados: mail.attachments, mail.attachments_safe(bigint), mail.batch_runs, mail.claim_attachments(text,text,integer), mail.finish_attachment(jsonb), mail.register_attachments(jsonb), mail.schema_migrations, mail.try_lease(text,integer)
+ok    segunda ejecución: no reaplica nada
+ok    mail.schema_migrations tiene una fila por migración (001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 011-retencion-adjuntos, 012-lector-batch-runs, 013-grafo-entidades, 015-consultas-entidad, 016-ocr-glm, 017-vision-qwen, 018-rol-ia-y-borradores-m365) y no se hizo otra copia
+ok    -List muestra 001-adjuntos aplicada
+
+## Registro de adjuntos (mail_app)
+ok    registra un PDF pending y un píxel skipped
+ok    registrar otra vez el mismo correo no duplica (idempotente)
+ok    un adjunto blocked genera una alerta
+ok    texto de la alerta: extensión engañosa
+ok    y el forward pendiente de ese correo pasa a error
+ok    registrar un adjunto como clean falla
+ok    storage_path con ".." falla
+ok    sha256 no hexadecimal falla
+ok    correo inexistente falla
+
+## Transiciones (criterio 3) y antivirus (criterio 7)
+ok    claim_attachments('pending','scanning') reserva el PDF
+ok    finish_attachment scanning -> extracted falla con «transición no permitida»
+ok    finish_attachment infected guarda la firma y la fecha de escaneo
+ok    hay una alerta 'antivirus'
+ok    el forward pendiente pasa a error con 'bloqueado por antivirus'
+ok    las demás acciones del correo no cambian
+ok    infected -> clean por finish_attachment falla
+ok    infected -> clean con UPDATE directo también falla (trigger)
+ok    blocked -> pending con UPDATE directo falla (trigger)
+ok    claim_attachments('pending','clean') falla
+
+## Atascados (criterio 5)
+ok    un scanning de hace 31 min se recupera; el de hace 29 min no
+ok    pending -> clean con UPDATE directo falla (sin veredicto)
+
+## Ciclo limpio y attachments_safe
+ok    claim_attachments('clean','extracting')
+ok    attachments_safe: correo sin adjuntos -> true
+ok    attachments_safe: imagen inline sin veredicto (has_attachments = false) -> false
+ok    attachments_safe: con un adjunto infected -> false
+ok    attachments_safe: con un adjunto aún en scanning -> false
+ok    attachments_safe: has_attachments sin adjuntos registrados -> false
+ok    attachments_safe: todos clean/extracted -> true
+ok    attachments_safe: correo inexistente -> false
+
+## try_lease (criterio 4)
+ok    secuencial: la primera llamada gana y la segunda no
+ok    minutos fuera de rango falla
+ok    dos llamadas simultáneas (lease nuevo): t en 1619 ms, f en 3111 ms
+ok    dos llamadas simultáneas (lease vencido): t en 1632 ms, f en 3127 ms
+
+## Permisos (criterio 6)
+ok    mail_reader no lee storage_path
+ok    mail_reader no lee extracted_text
+ok    mail_reader no puede SELECT *
+ok    mail_reader sí lee los metadatos (7 adjuntos)
+ok    mail_reader no ejecuta finish_attachment
+ok    mail_app no lee mail.schema_migrations
+ok    PUBLIC no puede ejecutar ninguna función nueva (001 y 004)
+ok    mail_reader no lee mail.av_service
+
+## Inline filtradas: antivirus antes de reenviar (#291, migración 007)
+ok    el píxel se registra pending con su motivo y su binario
+ok    forward con inline filtradas sin escanear: no se reclama (modo estricto apagado y encendido) y attachments_safe -> false
+ok    escaneado limpio -> skipped/tracking_pixel con av_scanned_at y av_engine, no clean
+ok    un reintento (scanning -> pending) conserva el motivo icon
+ok    y el siguiente escaneo limpio lo deja skipped/icon
+ok    con veredicto limpio: el forward se reclama (apagado y encendido) y attachments_safe -> true
+ok    una inline ya skipped no vuelve a clean
+ok    attachment_neutralized anota el binario vaciado de una inline filtrada ya escaneada (D8)
+ok    inline filtrada infectada: infected, alerta antivirus y forward bloqueado, como cualquier adjunto
+ok    logo repetido con un escaneo limpio < 24 h: skipped/repeated_logo con av_scanned_at copiado, no clean/dedupe_24h
+ok    un adjunto no filtrado con el mismo sha256: clean/dedupe_24h, como antes
+ok    skipped sin av_scanned_at (como lo dejaba 08 antes de #291): el forward no se reclama (apagado y encendido) y attachments_safe -> false
+ok    la consulta de CP-48-10 ampliada (forward reclamado con un skipped sin av_scanned_at) no devuelve filas
+ok    attachment_neutralized no toca un skipped sin veredicto
+ok    un skipped sin av_scanned_at no sirve de origen para reutilizar el veredicto
+ok    skipped de la extracción (archive), que ya pasó el antivirus: el forward se reclama como antes (apagado y encendido)
+ok    attachment_neutralized no vacía un skipped de la extracción
+ok    funciones de la 007: las ejecuta mail_app; ni PUBLIC ni mail_reader
+
+## Inline de Outlook que Graph no devolvió (#127, migración 008)
+ok    antes de anunciar nada, el forward de un correo sin adjuntos se reclama (apagado y encendido)
+ok    con 2 inline sin obtener: una alerta inline_sin_obtener, el forward no se reclama (apagado y encendido) y attachments_safe -> false
+ok    la alerta explica qué falta
+ok    anunciar otra vez (1 o 0) no baja el número ni repite la alerta, y el forward sigue retenido
+ok    inline_missing 0: sin alerta
+ok    inline_missing fuera de rango falla
+ok    dos anuncios simultáneos del mismo correo: una sola alerta (sesiones en 1111 ms y en 2113 ms)
+ok    funciones de la 008: las ejecuta mail_app; ni PUBLIC ni mail_reader
+ok    mail_reader no lee mail.attachment_parts
+
+## mail_reader lee mail.batch_runs (012, #366)
+ok    mail_app toma el lease de orquestador_lotes
+ok    el README da la consulta de last_stats con el rol mail_reader
+ok    mail_reader ejecuta la consulta del README: last_started, last_finished y last_stats del lote
+ok    mail_reader no inserta en mail.batch_runs
+ok    mail_reader no modifica mail.batch_runs
+ok    mail_reader no borra de mail.batch_runs
+ok    mail_reader no toma el lease (try_lease)
+ok    el lease y last_finished no cambian y no hay filas nuevas
+ok    permisos sobre mail.batch_runs: mail_app:INSERT,mail_app:SELECT,mail_app:UPDATE,mail_reader:SELECT
+ok    la 012 aplicada por segunda vez con migrate.ps1 no falla
+ok    y los permisos son los mismos (idempotente), con una sola fila en mail.schema_migrations
+
+## Regresión de lo existente
+ok    claim_actions sigue igual (solo el mark_read; los forward bloqueados no salen)
+ok    search_emails (mail_reader) sigue funcionando
+
+## Restaurar la copia previa (scripts/restore.ps1)
+ok    restore.ps1 sin errores
+ok    la base vuelve a como estaba antes de migrar: 3 cuentas, 6 correos, 3 acciones, 1 notificaciones, sin mail.attachments ni migraciones registradas
+ok    y se puede volver a migrar
+
+## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)
+base t_migraciones_f1d9c312 (roles t_migraciones_f1d9c312_app, t_migraciones_f1d9c312_reader, t_migraciones_f1d9c312_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-038e1ce9
+ok    aplica 001-adjuntos sin copia de seguridad (bandeja vacía)
+
+## La 007 con inline skipped sin veredicto ya existentes (#291)
+ok    aplica la 007 sobre una base con inline skipped sin veredicto
+ok    los forward pendientes (o en error reintentable) de esos correos pasan a error (fail-closed); el ya bloqueado, el mark_read y el del skipped de la extracción no cambian
+ok    una alerta antivirus por correo bloqueado que explica que hay adjuntos sin escanear
+ok    la 007 es idempotente: aplicarla otra vez no cambia nada ni repite alertas
+ok    quedan registradas en mail.schema_migrations
+ok    sin restos de la prueba: 2 bases (t_migraciones_d730053c, t_migraciones_f1d9c312) con su contenedor, volúmenes, bases y roles retirados
+
+Resultado: ok
+
+==== node tests/sql/probar-seguridad-337.js
+
+      base t_seguridad_337_7e8690b9 creada con init.sql y 17 migraciones en 3.5 s
+      base t_seguridad_337_antes_f352aed9 creada con init.sql y 16 migraciones en 3.4 s
+ok    base t_seguridad_337_7e8690b9 con init.sql y 17 migraciones (001, 002, 003, 004, 005, 006, 007, 008, 009, 010, 011, 012, 013, 015, 016, 017, 018), 018 registrada
+
+## Rol mail_ai y funciones
+ok    mail_ai existe sin login ni atributos especiales y no es miembro de mail_app ni de mail_reader (login super inherit createrole createdb bypassrls app reader: false false true false false false false false)
+ok    mail.apply_ai_result(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    mail.request_draft(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    funciones de mail que puede ejecutar mail_ai: mail.apply_ai_result(jsonb), mail.attachments_incomplete(bigint)
+ok    tablas y vistas de mail con algún permiso de mail_ai (S columnas, I insertar; sin UPDATE, DELETE, TRUNCATE ni tabla entera): attachment_parts:S, attachments:S, emails:S, extractions:S/I
+
+## El workflow 11 funciona como mail_ai (copia de las consultas de los PR #393 y #434)
+ok    "Seleccionar correos": correos 1, 2 (el 3 tiene un adjunto sin escanear y se queda fuera)
+ok    "Ya extraídos": ninguno todavía
+ok    "Guardar extracción": inserta y devuelve id, correo, estado y etiquetas (1|1|valid|["ia:factura"])
+ok    "Guardar extracción" con la misma entrada: ON CONFLICT DO NOTHING, sin duplicado
+ok    "Ya extraídos": ahora devuelve el correo 1
+ok    "Aplicar resultado": aplica y devuelve actions_ignored = 1 ({"actions": 0, "email_id": 1, "notifications": 1, "actions_ignored": 1})
+ok      el correo lleva la etiqueta ia:factura y hay una alerta con regla ia
+ok      mail.actions no cambia (0 filas): la acción pedida se ignora
+ok    apply_ai_result sigue rechazando etiquetas que no son ia:*
+ok    lee las columnas de mail.attachments que usa 11
+
+## Lo que mail_ai no puede hacer
+ok    encolar un reenvío en mail.actions: ERROR:  permission denied for table actions
+ok    reenviar con apply_rule_result: ERROR:  permission denied for function apply_rule_result
+ok    crear borradores con request_draft: ERROR:  permission denied for function request_draft
+ok    reclamar acciones con claim_actions: ERROR:  permission denied for function claim_actions
+ok    cambiar etiquetas de un correo directamente: ERROR:  permission denied for table emails
+ok    borrar correos: ERROR:  permission denied for table emails
+ok    marcar un adjunto como limpio: ERROR:  permission denied for table attachments
+ok    registrar adjuntos: ERROR:  permission denied for function register_attachments
+ok    modificar extracciones: ERROR:  permission denied for table extractions
+ok    borrar extracciones: ERROR:  permission denied for table extractions
+ok    fijar created_at al insertar (decide qué se reprocesa): ERROR:  permission denied for table extractions
+ok    leer raw_output: ERROR:  permission denied for table extractions
+ok    crear alertas directamente: ERROR:  permission denied for table notifications
+ok    leer las cuentas: ERROR:  permission denied for table accounts
+ok    leer columnas no usadas de mail.emails (to_addrs): ERROR:  permission denied for table emails
+ok    leer storage_path de los adjuntos: ERROR:  permission denied for table attachments
+
+## mail_app y mail_reader no cambian
+ok    mail_app sigue ejecutando apply_ai_result (workflow 11 actual)
+ok    mail_reader no ejecuta apply_ai_result: ERROR:  permission denied for function apply_ai_result
+ok    mail_reader no inserta extracciones: ERROR:  permission denied for table extractions
+
+## request_draft: m365 solo crea borradores nuevos para su dominio (hallazgo 5)
+ok    un destinatario externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    uno interno y otro externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    subdominio de la cuenta (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    cuenta en mayúsculas (llamada directa como mail_reader): se rechaza sin encolar nada
+      mensaje: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook
+ok    consulta de crear_borrador_respuesta (05) sin reply_to_email_id y con destinatario externo: ahora se rechaza
+ok    consulta de crear_borrador_nuevo (05): sigue devolviendo su error en JSON, sin cambios
+ok    m365 con destinatarios de su dominio (sin distinguir mayúsculas): encola draft_new
+ok    cuenta personal con destinatario externo: encola draft_new como antes
+ok    crear_borrador_respuesta (05) en m365 a un remitente externo: encola draft_reply como antes
+ok    to que no es una lista: el mismo error de antes
+ok    dirección no válida: el mismo error de antes (antes que la regla m365)
+ok    cuenta inexistente: el mismo error de antes
+      mail.actions (mcp): draft_new:fake.m365@example.test draft_new:fake.gmail@example.test draft_reply:fake.m365@example.test
+
+## Reproducción del hallazgo en una base sin la 018
+ok    sin la 018, la consulta de crear_borrador_respuesta sin reply_to_email_id encolaba un borrador externo desde m365
+ok    sin la 018, apply_ai_result era SECURITY INVOKER del superusuario: 11 necesitaba mail_app (false prueba)
+
+## La 018 se puede volver a ejecutar (el rol ya existe)
+ok    segunda ejecución sin errores y con el mismo resultado
+      base t_seguridad_337_7e8690b9 borrada con sus roles
+      base t_seguridad_337_antes_f352aed9 borrada con sus roles
+
+Resultado: ok (16.9 s)

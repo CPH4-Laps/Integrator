@@ -1,0 +1,27 @@
+# #561 guardia de dominios fake (sin Docker)
+# Comando: node tests/qa/probar-guardia-dominios.js
+# Rama: fix/561-dominios-fake-example-test (desde develop 3cce37c)
+# Codigo de salida: 0
+
+## Pasan
+ok    example.test, subdominios de example.test, otro .test, URL de una API y claves @odata pasan
+ok    los cid de Outlook (dominio con números) no cuentan como direcciones
+ok    las filas de ejemplo de 01 pasan en 01 (excepción documentada)
+ok    el ejemplo de formato del comentario de 02 pasa en 02
+ok    los binarios no se revisan
+
+## Fallan
+ok    news.example (reservado, pero no .test) falla en un workflow
+ok    dominios reales en un fixture .eml fallan (remitente, destinatario y Message-ID)
+ok    .invalid falla en un fixture
+ok    una fila de ejemplo de 01 fuera de 01 y 04 falla
+ok    sin distinguir mayúsculas
+ok    el mensaje da archivo, línea, dirección, la política y cómo añadir una excepción
+
+## Repo, 90 de develop anterior a #561 y validate-workflows
+ok    el repo pasa (37 workflows y fixtures)
+ok    el 90 de develop 3cce37c (antes de #561) falla: demo-2@news.example, newsletter@news.example
+ok    la guardia por línea de órdenes sale con 1 y una línea ERROR por dirección
+ok    validate-workflows.js ejecuta la guardia y pasa
+
+Resultado: ok

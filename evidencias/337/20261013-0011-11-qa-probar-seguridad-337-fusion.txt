@@ -1,0 +1,85 @@
+# Evidencia issue #337 paso 11
+# Comando: node tests/sql/probar-seguridad-337.js (QA, sobre la fusion local develop b240d66 + f078a33 = d1bf6ef, entorno compartido con turno)
+# Fecha: 2026-10-13 00:11:37 -05:00
+# Rama: qa/337-evidencias-517  Commit: f078a33
+# Secretos y correos fuera de example.* enmascarados.
+
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt desarrollador-3, slot-3.txt git-devops-363)
+ 
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt desarrollador-3, slot-3.txt git-devops-363)
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt desarrollador-3, slot-3.txt git-devops-363)
+turno: esperando (slot-1.txt desarrollador-ia-2, slot-2.txt desarrollador-3, slot-3.txt git-devops-363)
+turno: slot-3.txt tras 110.4 s
+      base t_seguridad_337_38adc894 creada con init.sql y 10 migraciones en 3.2 s
+      base t_seguridad_337_antes_1dbf3b8b creada con init.sql y 9 migraciones en 5.0 s
+ok    base t_seguridad_337_38adc894 con init.sql y 10 migraciones (001, 002, 004, 005, 006, 007, 008, 010, 012, 018), 018 registrada
+
+## Rol mail_ai y funciones
+ok    mail_ai existe sin login ni atributos especiales y no es miembro de mail_app ni de mail_reader (login super inherit createrole createdb bypassrls app reader: false false true false false false false false)
+ok    mail.apply_ai_result(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    mail.request_draft(jsonb): SECURITY DEFINER, dueño mail_app y search_path fijo (true mail_app search_path=mail, pg_temp)
+ok    funciones de mail que puede ejecutar mail_ai: mail.apply_ai_result(jsonb), mail.attachments_incomplete(bigint)
+ok    tablas y vistas de mail con algún permiso de mail_ai (S columnas, I insertar; sin UPDATE, DELETE, TRUNCATE ni tabla entera): attachment_parts:S, attachments:S, emails:S, extractions:S/I
+
+## El workflow 11 funciona como mail_ai (copia de las consultas de los PR #393 y #434)
+ok    "Seleccionar correos": correos 1, 2 (el 3 tiene un adjunto sin escanear y se queda fuera)
+ok    "Ya extraídos": ninguno todavía
+ok    "Guardar extracción": inserta y devuelve id, correo, estado y etiquetas (1|1|valid|["ia:factura"])
+ok    "Guardar extracción" con la misma entrada: ON CONFLICT DO NOTHING, sin duplicado
+ok    "Ya extraídos": ahora devuelve el correo 1
+ok    "Aplicar resultado": aplica y devuelve actions_ignored = 1 ({"actions": 0, "email_id": 1, "notifications": 1, "actions_ignored": 1})
+ok      el correo lleva la etiqueta ia:factura y hay una alerta con regla ia
+ok      mail.actions no cambia (0 filas): la acción pedida se ignora
+ok    apply_ai_result sigue rechazando etiquetas que no son ia:*
+ok    lee las columnas de mail.attachments que usa 11
+
+## Lo que mail_ai no puede hacer
+ok    encolar un reenvío en mail.actions: ERROR:  permission denied for table actions
+ok    reenviar con apply_rule_result: ERROR:  permission denied for function apply_rule_result
+ok    crear borradores con request_draft: ERROR:  permission denied for function request_draft
+ok    reclamar acciones con claim_actions: ERROR:  permission denied for function claim_actions
+ok    cambiar etiquetas de un correo directamente: ERROR:  permission denied for table emails
+ok    borrar correos: ERROR:  permission denied for table emails
+ok    marcar un adjunto como limpio: ERROR:  permission denied for table attachments
+ok    registrar adjuntos: ERROR:  permission denied for function register_attachments
+ok    modificar extracciones: ERROR:  permission denied for table extractions
+ok    borrar extracciones: ERROR:  permission denied for table extractions
+ok    fijar created_at al insertar (decide qué se reprocesa): ERROR:  permission denied for table extractions
+ok    leer raw_output: ERROR:  permission denied for table extractions
+ok    crear alertas directamente: ERROR:  permission denied for table notifications
+ok    leer las cuentas: ERROR:  permission denied for table accounts
+ok    leer columnas no usadas de mail.emails (to_addrs): ERROR:  permission denied for table emails
+ok    leer storage_path de los adjuntos: ERROR:  permission denied for table attachments
+
+## mail_app y mail_reader no cambian
+ok    mail_app sigue ejecutando apply_ai_result (workflow 11 actual)
+ok    mail_reader no ejecuta apply_ai_result: ERROR:  permission denied for function apply_ai_result
+ok    mail_reader no inserta extracciones: ERROR:  permission denied for table extractions
+
+## request_draft: m365 solo crea borradores nuevos para su dominio (hallazgo 5)
+ok    un destinatario externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    uno interno y otro externo (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    subdominio de la cuenta (llamada directa como mail_reader): se rechaza sin encolar nada
+ok    cuenta en mayúsculas (llamada directa como mail_reader): se rechaza sin encolar nada
+      mensaje: ERROR:  las cuentas m365 solo pueden crear borradores nuevos para destinatarios de su mismo dominio (@example.test); para escribir fuera, responde a un correo recibido (reply_to_email_id) o redacta el correo en Outlook
+ok    consulta de crear_borrador_respuesta (05) sin reply_to_email_id y con destinatario externo: ahora se rechaza
+ok    consulta de crear_borrador_nuevo (05): sigue devolviendo su error en JSON, sin cambios
+ok    m365 con destinatarios de su dominio (sin distinguir mayúsculas): encola draft_new
+ok    cuenta personal con destinatario externo: encola draft_new como antes
+ok    crear_borrador_respuesta (05) en m365 a un remitente externo: encola draft_reply como antes
+ok    to que no es una lista: el mismo error de antes
+ok    dirección no válida: el mismo error de antes (antes que la regla m365)
+ok    cuenta inexistente: el mismo error de antes
+      mail.actions (mcp): draft_new:fake.m365@example.test draft_new:fake.gmail@example.test draft_reply:fake.m365@example.test
+
+## Reproducción del hallazgo en una base sin la 018
+ok    sin la 018, la consulta de crear_borrador_respuesta sin reply_to_email_id encolaba un borrador externo desde m365
+ok    sin la 018, apply_ai_result era SECURITY INVOKER del superusuario: 11 necesitaba mail_app (false prueba)
+
+## La 018 se puede volver a ejecutar (el rol ya existe)
+ok    segunda ejecución sin errores y con el mismo resultado
+      base t_seguridad_337_38adc894 borrada con sus roles
+      base t_seguridad_337_antes_1dbf3b8b borrada con sus roles
+
+Resultado: ok (20.6 s)
+turno: slot-3.txt liberado (131.3 s)

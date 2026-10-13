@@ -1,0 +1,82 @@
+QA 4 (qa-mailhub) - PR #406 (#84 migracion 003 + bug #475), segunda pasada tras el rebase
+Head validado: 91e99c3846e344bcaecf9580ee8d11d35b13a3cd (base del autor: develop 070feaa)
+Arbol integrado: develop 541142e + #406 (merge local sin push); develop puro para comparar: e4f8de0
+Entorno: ENTORNO-UNICO activo; Postgres compartido mailhub-pruebas (mailhub-postgres:17-pgvector0.8.7), bases t_* propias,
+turnos con scripts/turno-prueba.ps1 -Agente qa-mailhub-406. Datos fake example.test. Stack real mailhub: no tocado.
+
+Resumen de la serie (un turno): 
+probar-trozos-003: salida 0, 37 ok, 0 FALLO, 36 s
+_qa-borrador-m365-05-compartido: salida 1, 20 ok, 1 FALLO, 14 s
+probar-migraciones: salida 0, 102 ok, 0 FALLO, 70 s
+FIN
+
+==== node tests/sql/probar-trozos-003.js
+
+Migraciones: 001-adjuntos.sql, 002-extracciones.sql, 003-trozos-pgvector.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 009-politica-m365.sql, 010-aviso-reenvios-retenidos.sql, 012-lector-batch-runs.sql, 016-ocr-glm.sql, 018-rol-ia-y-borradores-m365.sql
+
+## Numeración: base nueva (la 003 antes de la 004) y base existente (la 003 después de la 004 en adelante)
+      nueva: base t_003_nueva_4cf4312d (roles t_003_nueva_4cf4312d_app, t_003_nueva_4cf4312d_reader, t_003_nueva_4cf4312d_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-a2cc6f0c
+ok    base nueva: migrate.ps1 aplica en orden 001-adjuntos, 002-extracciones, 003-trozos-pgvector, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 016-ocr-glm, 018-rol-ia-y-borradores-m365
+      existente: base t_003_existente_80843e03 (roles t_003_existente_80843e03_app, t_003_existente_80843e03_reader, t_003_existente_80843e03_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-04adad8a
+ok    base existente sin la 003: 001-adjuntos, 002-extracciones, 004-antivirus-reenvios, 005-modo-estricto-reenvios, 006-extraccion-tika, 007-escanear-inline-filtradas, 008-inline-outlook-sin-obtener, 009-politica-m365, 010-aviso-reenvios-retenidos, 012-lector-batch-runs, 016-ocr-glm, 018-rol-ia-y-borradores-m365
+ok    -List muestra la 003 pendiente aunque las posteriores estén aplicadas
+ok    aplica solo la 003 después de las demás
+ok    segunda ejecución: no reaplica nada
+ok    mismo esquema (pg_dump --schema-only, 113327 caracteres) en los dos órdenes de aplicación
+
+## Imagen sin pgvector: la 003 se niega con un aviso y no deja nada a medias
+      omitido: el Postgres compartido tiene pgvector y no se puede levantar otro sin la extensión (solo con --efimero)
+
+## Criterio 1: mail.chunks con halfvec(1024), HNSW halfvec_cosine_ops, account, received_at y tsvector spanish + unaccent
+ok    embedding: halfvec(1024) not null
+ok    account: text not null; received_at: timestamp with time zone not null
+ok    tsv: tsvector generated to_tsvector('mail.es_unaccent'::regconfig, content)
+ok    configuración mail.es_unaccent: asciiword=spanish_stem hword=unaccent+spanish_stem hword_part=unaccent+spanish_stem word=unaccent+spanish_stem
+ok    índices:
+      chunks_account_received_idx: btree (account, received_at DESC)
+      chunks_attachment_idx: btree (attachment_id) WHERE (attachment_id IS NOT NULL)
+      chunks_email_id_source_attachment_id_chunk_index_model_key: btree (email_id, source, attachment_id, chunk_index, model) NULLS NOT DISTINCT
+      chunks_embedding_hnsw: hnsw (embedding halfvec_cosine_ops)
+      chunks_pkey: btree (id)
+      chunks_sha_model_idx: btree (content_sha256, model)
+      chunks_tsv_idx: gin (tsv)
+ok    extensión vector 0.8.7 instalada
+
+## Trozos fake (como mail_app) y el trigger
+ok    mail_app inserta 5 trozos (5)
+ok    el trigger copia account y received_at del correo y calcula content_sha256, aunque lleguen otros valores
+ok    un adjunto de otro correo se rechaza
+ok    un trozo de cuerpo con attachment_id se rechaza
+ok    un vector de otra dimensión se rechaza
+
+## Criterio 2: «facturación» y «facturacion» encuentran los mismos trozos
+ok    facturación -> 0:attachment,0:body,1:body; facturacion -> 0:attachment,0:body,1:body; FACTURACIÓN -> 0:attachment,0:body,1:body
+ok    también con otras palabras: reunion/Reunión y electronica
+ok    las consultas pueden usar el índice GIN y el HNSW
+ok    el vecino más cercano del vector del adjunto es el adjunto (0:attachment)
+
+## Criterio 3: el mismo trozo y modelo no se duplica
+ok    ON CONFLICT DO NOTHING: el trozo de cuerpo (attachment_id NULL) y el del adjunto no se insertan otra vez (5 trozos)
+ok    sin ON CONFLICT, la clave única lo rechaza
+ok    con otro modelo sí es otro trozo
+ok    content_sha256 + modelo localiza el trozo ya vectorizado (índice chunks_sha_model_idx, para #85)
+
+## Criterio 4: mail_reader no lee mail.chunks directamente
+ok    mail_reader: SELECT * FROM mail.chunks -> permiso denegado
+ok    mail_reader: SELECT count(*) -> permiso denegado
+ok    mail_reader: INSERT -> permiso denegado
+ok    mail_reader sin ningún privilegio de tabla ni de columna sobre mail.chunks
+ok    mail_app: SELECT, INSERT y DELETE; sin UPDATE
+ok    mail_app: UPDATE -> permiso denegado
+ok    nadie ejecuta mail.chunks_fill() fuera del trigger
+
+## Copia y restauración con la 003 aplicada (backup.ps1 y restore.ps1)
+ok    backup.ps1 termina bien
+ok    restore.ps1 devuelve los mismos trozos, vectores y tsvector (6)
+ok    y el texto completo sigue funcionando tras restaurar (0:attachment,0:body,1:body)
+
+## Borrado en cascada
+ok    al borrar el correo se borran sus trozos (los del adjunto incluidos)
+ok    sin restos de la prueba (2 bases con su contenedor, volúmenes, bases y roles)
+
+Resultado: ok

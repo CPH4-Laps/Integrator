@@ -2012,7 +2012,10 @@
         "regla": null,
         "tags": [],
         "notificaciones": [],
-        "acciones": []
+        "acciones": [],
+        "alertas": [
+          "inline_sin_obtener"
+        ]
       }
     },
     {

@@ -1,0 +1,184 @@
+QA 4 - PR #406 head 6929d7b sobre develop a6c540a, entorno compartido mailhub-pruebas, un turno por suite
+Resumen de la cola:
+564-probar-verificar: salida 0, 31 ok, 0 FALLO, 162 s
+406-probar-entidades: salida 0, 61 ok, 0 FALLO, 33 s
+406-probar-entidad-mcp: salida 0, 55 ok, 0 FALLO, 54 s
+406-probar-trozos-003: salida 0, 37 ok, 0 FALLO, 35 s
+406-probar-migraciones: salida 0, 102 ok, 0 FALLO, 70 s
+406-probar-seguridad-337: salida 0, 50 ok, 0 FALLO, 17 s
+FIN
+
+==== node tests/sql/probar-entidades.js
+
+base t_entidades_260f4da2 (roles t_entidades_260f4da2_app, t_entidades_260f4da2_reader, t_entidades_260f4da2_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-25222e77, con sql/init.sql y correos fake
+
+## Migración 013 con scripts/migrate.ps1
+ok    aplica 013-grafo-entidades junto con las anteriores
+ok    segunda ejecución: no reaplica nada
+ok    existen las tablas, las dos vistas materializadas y mail.derive_entities(int)
+ok    la 013 no añade extensiones: solo pg_trgm (init.sql), plpgsql y las de otras migraciones (pg_trgm,plpgsql,unaccent,vector)
+
+## Permisos
+ok    mail_reader lee las tablas y vistas nuevas
+ok    mail_reader no tiene INSERT, UPDATE, DELETE ni TRUNCATE en ninguna
+ok    mail_reader no lee la cola interna de cambios
+ok    mail_app no escribe directamente: solo a través de derive_entities
+ok    mail_app ejecuta derive_entities
+ok    ni mail_reader ni PUBLIC ejecutan derive_entities
+ok    mail_reader no puede derivar
+ok    mail_app no inserta entidades a mano
+ok    mail_reader puede normalizar (para buscar por nombre en #92)
+
+## Criterio 2: normalización
+ok    «ACME S.A.S.» y «Acme SAS» dan «acme sas»
+ok    tildes, eñe, comas y espacios: «distribuidora nandu ltda»
+ok    formas de ancho completo (NFKC): «cafe ficticio»
+ok    FE-123 y fe-123 dan fe-123 (el guion se conserva)
+ok    solo signos o NULL dan NULL (no se crea entidad)
+
+## Datos fake
+
+## Criterios 1, 3 y del remitente: primera derivación
+      derive_entities: {"correos":6,"menciones":16,"pendientes":0,"refrescado":true,"refresco_ms":15,"entidades_nuevas":13,"entidades_purgadas":0}
+ok    6 correos derivados (la rejected no cuenta), 0 pendientes y aristas refrescadas
+ok    correo valid: organización, persona, referencia y remitente: organizacion:acme sas/extraccion,persona:ana ficticia/extraccion,referencia:factura:fe-123/extraccion,remitente:facturacion@acme.example.test/cabecera
+ok    correo partial: también deriva: organizacion:acme sas/extraccion,referencia:factura:fe-123/extraccion,remitente:cartera@acme.example.test/cabecera
+ok    «ACME S.A.S.» y «Acme SAS» son una sola entidad con 3 menciones (a, b y e)
+ok      y conserva para mostrar la forma de la primera extracción
+ok    FE-123 y fe-123 (tipo factura) son una sola entidad factura:fe-123 con 2 menciones
+ok    la mención de la referencia guarda su cita (evidence_quote)
+ok    la extracción rejected no genera entidades ni menciones (tampoco el remitente)
+ok    cada mención guarda el extraction_id de la última extracción valid/partial de su correo (también la del remitente)
+ok    el remitente de la cabecera es una entidad remitente con origen = cabecera
+ok    datos mal formados (no texto, vacíos, de más de 120, personas que no es lista, tipo en mayúsculas, valor numérico) se ignoran sin error: organizacion:formato ficticio/extraccion,referencia:pedido:ped-9/extraccion,remitente:raro@formatos.example.test/cabecera
+ok    un remitente que no es una dirección no crea entidad
+
+## Aristas y grados (entity_edges y entity_degree)
+ok    ACME y FE-123 comparten 2 correos: arista de peso 2 en los dos sentidos
+ok    grado de ACME: 3 correos
+ok    las dos vistas tienen índice único (necesario para REFRESH ... CONCURRENTLY)
+
+## Sin cambios: no rehace nada ni refresca
+ok    segunda derivación sin cambios: {"correos":0,"menciones":0,"pendientes":0,"refrescado":false,"refresco_ms":null,"entidades_nuevas":0,"entidades_purgadas":0}
+ok    una rejected más reciente no sustituye a la última valid: no se rederiva
+
+## Criterio de reproceso: la última extracción sustituye las menciones
+ok    antes del reproceso: «Viejo Proveedor Ficticio» suma 5
+ok    rederiva 1 correo y purga la entidad que se queda sin menciones: {"correos":1,"menciones":2,"pendientes":0,"refrescado":true,"refresco_ms":20,"entidades_nuevas":1,"entidades_purgadas":1}
+ok    las menciones del correo son las de la última extracción, todas con su extraction_id
+ok    «Viejo Proveedor Ficticio» ya no existe (sin menciones)
+ok    el total por extraction_id es 2 500 000: el monto viejo (5) no cuenta dos veces
+ok    el remitente no se duplica al rederivar
+
+## Criterio 4: borrar un correo borra sus menciones en cascada; la derivación purga y refresca
+ok    antes: «Borrable Ficticia» tiene 2 aristas (ACME y su remitente)
+ok    tras el DELETE no queda ninguna mención ni derivación del correo (ON DELETE CASCADE)
+ok      y el borrado deja constancia del cambio para el siguiente refresco
+ok    la siguiente derivación purga «Borrable Ficticia» y su remitente y refresca: {"correos":0,"menciones":0,"pendientes":0,"refrescado":true,"refresco_ms":18,"entidades_nuevas":0,"entidades_purgadas":2}
+ok    no quedan nombres del correo borrado
+ok    grado de ACME baja a 2 y ninguna arista apunta a una entidad borrada
+ok    la cola de cambios queda vacía
+
+## Lotes: p_limit y pendientes
+ok    derive_entities(2): 2 correos y 3 pendientes: {"correos":2,"menciones":4,"pendientes":3,"refrescado":true,"refresco_ms":16,"entidades_nuevas":4,"entidades_purgadas":0}
+ok    p_limit 0 se ajusta a 1
+ok    p_limit enorme se acota (5000) y termina los pendientes
+ok    «Lote Ficticio 0» aparece en 3 correos
+
+## Copia y restauración (scripts/backup.ps1 y restore.ps1) con las vistas materializadas
+ok    backup.ps1 guarda la copia
+ok    después de la copia se borra un correo y se rederiva: el grafo cambia
+ok    restore.ps1 restaura
+ok    entidades, menciones, aristas y grados vuelven a ser idénticos (md5 7aad6c0b1bda...)
+ok    mail_reader sigue leyendo las aristas restauradas
+ok    tras restaurar, derive_entities sigue derivando y refrescando (dueño y permisos intactos): {"correos":1,"menciones":3,"pendientes":0,"refrescado":true,"refresco_ms":16,"entidades_nuevas":1,"entidades_purgadas":0}
+
+## Regresión
+ok    mail.v_montos no cambia (sigue dando la última extracción)
+ok    search_emails (mail_reader) sigue funcionando
+ok    sin restos de la prueba (compartido): ni contenedor, ni volúmenes, ni base, ni roles
+
+Resultado: ok
+
+==== node tests/sql/probar-entidad-mcp.js
+
+base t_entidad_mcp_29b0e744 (roles t_entidad_mcp_29b0e744_app, t_entidad_mcp_29b0e744_reader, t_entidad_mcp_29b0e744_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-311bf96e, con sql/init.sql y 30000 correos fake del spike #90
+
+## Migración 015 con scripts/migrate.ps1
+ok    aplica 015-consultas-entidad junto con las anteriores
+ok    segunda ejecución: no reaplica nada
+
+## Permisos y seguridad de la función
+ok    mail.entity_info es STABLE y SECURITY INVOKER (lee con los permisos de mail_reader)
+ok    solo mail_reader la ejecuta (ni mail_app ni PUBLIC)
+ok    la función no lee body_text, snippet, cita, raw ni raw_output
+ok    índice trigram entities_clave_trgm_idx para nombres parecidos y referencias por valor
+
+## Datos fake y derivación (mail.derive_entities por lotes de 5000)
+      carga: 30054 correos, 30055 extracciones en 6257 ms
+      derivación: 6 lotes en 27701 ms; 25117 entidades, 98937 menciones, 209382 aristas
+ok    no quedan correos pendientes de derivar
+
+## Criterio: montos por mes de un proveedor, por el extraction_id de la mención
+ok    encuentra «Proveedor Ficticio S.A.S.» con 49 correos (24 facturas, 24 recordatorios y la cadena): {"tipo":"organizacion","es_hub":false,"nombre":"Proveedor Ficticio S.A.S.","correos":49}
+ok    24 meses (2024-11 a 2026-10), uno por factura, con 1 000 000 + 10 000·m COP: 2026-10=1230000, 2026-09=1220000, 2026-08=1210000...
+ok    suma 26 760 000 COP (sin el 5 de la extracción reprocesada ni el 999 999 999 de la rejected): 26760000
+ok    cada mes cuenta 1 correo con monto (los recordatorios no tienen monto)
+
+## Criterio: variantes del nombre
+ok    «PROVEEDOR FICTICIO SAS» resuelve a la misma entidad y los mismos montos
+ok    «proveedor ficticio s.a.s» resuelve a la misma entidad y los mismos montos
+ok    «  Proveedor   Fíctício, S.A.S. » resuelve a la misma entidad y los mismos montos
+ok    la referencia «FE-PF-5» se encuentra por su valor (factura y recordatorio)
+ok    un remitente se encuentra por su dirección (sin distinguir mayúsculas) con sus 24 facturas; la rejected no cuenta
+ok    el filtro tipo se respeta: «Contadora Ficticia» no es una organización
+ok    sin coincidencia exacta sugiere nombres parecidos: ["Proveedor Ficticio S.A.S.","cartera@proveedor-ficticio.example.test","facturacion@proveedor-ficticio.example.test","contabilidad@proveedor-ficticio.example.test"]
+
+## Criterio: relaciones a 2 saltos, como mucho 25, sin atravesar entidades muy frecuentes
+ok    25 relacionadas de 30 posibles (28 directas y 2 a 2 saltos): 25
+ok    Contadora Ficticia a 1 salto
+ok    Cliente Ficticio Ltda. y el remitente de la contadora a 2 saltos (a través de la contadora)
+ok    Transportes Aislados S.A. (3 saltos) no aparece
+ok    Intrusa Ficticia (solo en una extracción rejected) no aparece
+ok    las directas van primero, con la persona y los remitentes antes que los 24 números de factura: ["cartera@proveedor-ficticio.example.test","facturacion@proveedor-ficticio.example.test","Contadora Ficticia","contabilidad@proveedor-ficticio.example.test","FE-PF-0"]
+ok    «Empresa Fake 00001 S.A.S.» es hub: 1715 correos > umbral 291 (max(200, 1 %))
+ok    el hub devuelve 25 relacionadas (máximo 25)
+ok    Aislada → hub → Lejana: el hub sale a 1 salto pero no se atraviesa (Lejana no aparece): ["EMPRESA FAKE 00001 SAS/1","uno@aislada-ficticia.example.test/1"]
+
+## Criterio: sin datos del cuerpo y con aviso de datos no confiables
+ok    ninguna respuesta contiene el cuerpo, el extracto ni las citas (marcas ausentes)
+ok    los correos solo traen id, cuenta, remitente, asunto, fecha y categoría (limit 5 → 5): {"id":10000123,"fecha":"2026-10-15T15:00:00+00:00","asunto":"Recordatorio FE-PF-23","cuenta":"fake.gmail@example.test","categoria":"pago_o_cobro","remitente":"cartera@proveedor-ficticio.example.test"}
+ok    cada respuesta trae el aviso de datos no confiables
+
+## Límites de entrada
+ok    nombre vacío: error
+ok    nombre de 101 caracteres: error
+ok    nombre que no es texto: error
+ok    sin nombre: error
+ok    p que no es un objeto: error
+ok    tipo inválido: error
+ok    limit 1000 se acota a 30 correos
+ok    limit negativo se acota a 1
+ok    limit no numérico usa 10
+ok    tipo vacío (el valor por defecto del nodo) busca en todos
+ok    un nombre con SQL se trata como dato: no encuentra nada y mail.emails sigue ahí
+ok    «%» no actúa como comodín de LIKE
+
+## Herramienta MCP «entidad» del workflow 05
+ok    nodo postgresTool «entidad» con la credencial de solo lectura (mail_reader)
+ok    conectado al MCP Server como herramienta
+ok    las instrucciones del servidor MCP mencionan entidad
+ok    el parámetro que arma n8n: {"nombre":"Proveedor Ficticio S.A.S.","tipo":"","limit":5}
+ok    la consulta del nodo con $1 (\bind, como hace n8n) devuelve lo mismo que la función
+ok      y tampoco contiene datos del cuerpo
+
+## Rendimiento (EXPLAIN ANALYZE con mail_reader, tras calentar caché; objetivo < 500 ms)
+ok    proveedor («Proveedor Ficticio S.A.S.», encontrada: true): 87.4 ms
+ok    entidad media («EMPRESA FAKE 00043 SAS», encontrada: true): 89.8 ms
+ok    hub («Empresa Fake 00001 S.A.S.», encontrada: true): 105.9 ms
+ok    referencia («FE-PF-5», encontrada: true): 134.5 ms
+ok    remitente («facturacion@proveedor-ficticio.example.test», encontrada: true): 82.3 ms
+ok    sin coincidencia («Proveedr Ficticio», encontrada: false): 68.9 ms
+ok    sin restos de la prueba (compartido): ni contenedor, ni volúmenes, ni base, ni roles
+
+Resultado: ok

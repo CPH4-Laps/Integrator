@@ -4,7 +4,7 @@ Desde #83 el servicio `postgres` usa `mailhub-postgres:17-pgvector0.8.7`: la mis
 [pgvector](https://github.com/pgvector/pgvector) v0.8.7 compilado encima (`docker/postgres/Dockerfile`, opción A de la
 sección 3.4 del [plan de adjuntos](plan-adjuntos-ia.md)). `docker compose` la construye la primera vez que la necesita
 (unos 30 s; es el único momento en que hace falta Internet). La extensión no se instala en la base hasta la migración
-003 (#84).
+003 (#84, [más abajo](#la-migración-003-mailchunks)).
 
 Las dos imágenes son Postgres 17 sobre Alpine (musl): el directorio de datos y las collations son los mismos, así que el
 volumen `pg_data` se reutiliza tal cual, sin volcar ni restaurar. Cambiar de imagen solo recrea el contenedor.
@@ -63,18 +63,50 @@ Quítalo para volver a pgvector, con `.\scripts\pasar-a-pgvector.ps1`.
 `-VueltaAtras` se niega antes de tocar nada. `postgres:17-alpine` no puede abrir las tablas con columnas `halfvec`, ni
 siquiera para hacer una copia. Hay dos caminos:
 
-- **Restaurar la copia previa a la 003.** `migrate.ps1` la guarda en `backups\mailhub-<fecha>-antes-de-003-<slug>.sql`.
-  Ejecuta `.\scripts\restore.ps1 -Path <esa copia>` y después `.\scripts\pasar-a-pgvector.ps1 -VueltaAtras`. Se pierde
-  lo posterior a la copia.
-- **Quitar la extensión.** Como superusuario, `DROP EXTENSION vector CASCADE;` borra las columnas `halfvec` y sus
-  índices. Los embeddings se regeneran desde el texto. Después, `-VueltaAtras`. Para volver a pgvector más tarde, borra
-  también la fila de la 003 en `mail.schema_migrations` y vuelve a aplicarla con `migrate.ps1`.
+- **Restaurar la copia previa a la 003.** `migrate.ps1` la guarda en
+  `backups\mailhub-<fecha>-antes-de-003-trozos-pgvector.sql`. Ejecuta `.\scripts\restore.ps1 -Path <esa copia>` y
+  después `.\scripts\pasar-a-pgvector.ps1 -VueltaAtras`. Se pierde lo posterior a la copia.
+- **Deshacer la 003.** Conserva todo menos `mail.chunks`, cuyos trozos y embeddings se regeneran desde los correos y
+  adjuntos. Con el stack en marcha:
+
+  ```powershell
+  docker compose cp sql/deshacer/003-trozos-pgvector.sql postgres:/tmp/deshacer-003.sql
+  docker compose exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB -f /tmp/deshacer-003.sql'
+  .\scripts\pasar-a-pgvector.ps1 -VueltaAtras
+  ```
+
+  [`sql/deshacer/003-trozos-pgvector.sql`](../sql/deshacer/003-trozos-pgvector.sql) borra, en una transacción,
+  `mail.chunks`, su trigger, la configuración `mail.es_unaccent`, la extensión `vector` y la fila de la 003 en
+  `mail.schema_migrations`. `migrate.ps1` no lo aplica nunca. Para volver a pgvector más tarde basta con
+  `.\scripts\pasar-a-pgvector.ps1` y `.\scripts\migrate.ps1`, que aplica otra vez la 003.
 
 ### Si el volumen quedara inservible
 
 Nunca ha ocurrido en las pruebas. Como último recurso, la copia `...-cluster.sql` contiene roles y bases, y se
 restaura con `psql -X -U <POSTGRES_USER> -d postgres -f <copia>` en un Postgres con el volumen vacío. El único error
 esperado es que el superusuario ya existe.
+
+## La migración 003: `mail.chunks`
+
+`sql/migrations/003-trozos-pgvector.sql` (#84) instala `vector` y `unaccent` y crea la tabla de trozos para la
+búsqueda semántica (decisiones D17–D20 de #2). Solo SQL: no llama a ningún modelo. Si el servicio sigue con
+`postgres:17-alpine`, `migrate.ps1` se detiene en la 003 sin crear nada y pide ejecutar antes `pasar-a-pgvector.ps1`.
+
+- `embedding halfvec(1024)` con índice HNSW `halfvec_cosine_ops` (`qwen3-embedding:0.6b` da 1024 dimensiones).
+- `tsv`: `tsvector` generado con `mail.es_unaccent` (la configuración `spanish` con `unaccent` antes del stem), con
+  índice GIN. «facturación», «facturacion» y «FACTURACIÓN» encuentran lo mismo.
+- `account` y `received_at`, copiados del correo por el trigger `mail.chunks_fill()` (D20), para filtrar sin JOIN. El
+  trigger también calcula `content_sha256` e ignora lo que llegue en esas tres columnas.
+- `source`: `body`, `attachment` (con `attachment_id`, que debe ser del mismo correo) o `extraction`.
+- Clave única `(email_id, source, attachment_id, chunk_index, model)` con `NULLS NOT DISTINCT`: `ON CONFLICT DO
+  NOTHING` no duplica un trozo, tampoco los del cuerpo. `content_sha256` + `model` (indexados) permiten a #85 no
+  recalcular un embedding que ya existe.
+- Borrar un correo o un adjunto borra sus trozos.
+- Permisos: `mail_app` lee, inserta y borra (sin `UPDATE`: un trozo cambiado es otro trozo). `mail_reader` no tiene
+  ningún permiso sobre la tabla; leerá los resultados mediante las funciones de búsqueda de #86.
+
+`backup.ps1` y `restore.ps1` la copian y restauran como el resto (con la imagen con pgvector). Para quitarla, ver
+[Deshacer la 003](#después-de-la-migración-003-la-extensión-está-instalada).
 
 ## Cómo está probado
 
@@ -87,9 +119,18 @@ esperado es que el superusuario ya existe.
   credenciales descifradas, y 92 y 90 después del cambio.
 - **Restauraciones:** la copia del esquema actual hecha con la imagen vieja, restaurada en la nueva; y la copia del
   cluster, en un volumen vacío.
-- **Vuelta atrás:** con y sin la extensión instalada, siguiendo los dos caminos de arriba.
-- **Volumen vacío:** con cada imagen, `init.sql` y `migrate.ps1` dan el mismo `pg_dump --schema-only`.
+- **Vuelta atrás:** sin la 003; con la 003 aplicada por `migrate.ps1` y trozos fake (`-VueltaAtras` se niega), y por
+  los dos caminos de arriba: la copia previa de `migrate.ps1` y los comandos de «Deshacer la 003», que la prueba lee de
+  este documento y ejecuta tal cual. Después la 003 se aplica otra vez.
+- **Volumen vacío:** con cada imagen, `init.sql` y `migrate.ps1` (sin la 003) dan el mismo `pg_dump --schema-only`; en
+  la imagen nueva, `migrate.ps1` aplica después la 003.
 
 Al terminar borra contenedores, redes y volúmenes del proyecto. Tarda unos 10 minutos.
-`node tests/sql/probar-migraciones.js` usa la imagen del servicio `postgres` (`tests/sql/imagen-postgres.js`, que la
-construye si falta).
+
+`node tests/sql/probar-trozos-003.js` prueba la 003 con contenedores sueltos de las dos imágenes: el orden de
+aplicación en una base nueva y en una existente (mismo esquema), la negativa con `postgres:17-alpine`, los criterios
+de #84 con trozos fake (columnas, índices y planes, acentos, duplicados, permisos y trigger), la copia y restauración
+con `backup.ps1` y `restore.ps1`, y el borrado en cascada. Tarda menos de un minuto.
+
+`node tests/sql/probar-migraciones.js`, `probar-extracciones.js` y `probar-alertas-05.js` usan la imagen del servicio
+`postgres` (`tests/sql/imagen-postgres.js`, que la construye si falta), porque aplican todas las migraciones.

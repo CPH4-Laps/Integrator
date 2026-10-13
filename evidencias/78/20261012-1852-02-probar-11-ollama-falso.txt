@@ -1,0 +1,106 @@
+# Evidencia issue #78 paso 02
+# Comando: node tests/ia/probar-11.js
+# Fecha: 2026-10-12 18:52:40 -05:00
+# Rama: feat/78-validacion-determinista  Commit: b88ac74 (con cambios sin commitear)
+# Codigo de salida: 0
+# Secretos y correos fuera de example.* enmascarados.
+
+## Sin Docker: workflow 11 frente a prompts/ext-v2 y nodos Code con respuestas simuladas
+ok    workflows/pendientes/11-extraccion-llm.json es exactamente lo que genera scripts/generar-workflow-11.js (entrada.js, sistema.txt, esquema.json y validar() sin desviaciones)
+ok    sin nodos LangChain, agentes ni herramientas
+ok    no escribe en mail.actions ni llama a apply_rule_result
+ok    HTTP Request a /api/chat (no LangChain)
+ok    un correo por vuelta: toda rama (guardada, ya guardada o sin respuesta) vuelve a «Uno a uno», y lo que se guarda pasa antes por «Validación determinista»
+ok    no llama a 13 ni 13 lo llama desde aquí
+ok    Config: lote 40, 30 días, qwen3.5:4b, ext-v2: {"lote":40,"dias":30,"modelo":"qwen3.5:4b","prompt_version":"ext-v2","ollama":"http://ollama:11434"}
+ok    Config: lote del orquestador acotado a 1..200
+ok    Construir entrada: el mismo texto que prompts/ext-v2/entrada.js
+ok    delimitadores, sin ancho cero ni bidi, y el delimitador falso del cuerpo neutralizado
+ok    petición: think false, stream false, format = esquema ext-v2, 0.1/8192/1024, sin tools, sistema.txt tal cual
+ok    reintento: temperatura 0 con la misma entrada
+ok    sistema.txt declara el contenido como dato no confiable
+ok    Construir entrada: origenes con el texto de cada origen tal como lo ve el modelo (para las citas de #78)
+ok    válido -> partial, confianza 0.88, 2500 ms, ia:factura e ia:requiere-accion
+ok    partial: adjuntos_sin_texto con el adjunto pending_ocr y sin validacion_determinista_pendiente: [{"regla":"adjuntos_sin_texto","adjuntos":[4]}]
+ok    sin JSON, categoría fuera del enum y salida truncada -> reintentar
+ok    Ollama caído -> no se guarda
+ok    reintento válido -> partial y suma los dos tiempos
+ok    reintento sin respuesta -> sin_respuesta (vuelve al bucle sin guardar)
+ok    reintento inválido -> rejected: otro, baja, sin acción, resumen vacío, data {}, confianza 0, sin etiquetas
+ok    rejected: raw_output solo con intentos, longitudes y json_valido: {"intentos":2,"longitudes":[293,293],"json_valido":[true,true]}
+ok    rejected: validation_errors con intento, ruta y regla, sin copiar la salida: [{"intento":1,"ruta":"$.categoria","regla":"enum"},{"intento":2,"ruta":"$.categoria","regla":"enum"}]
+ok    rejected: como mucho 20 errores: 20
+ok    quita los \u0000 que jsonb no admite
+ok    sin elementos que comprobar ni adjuntos sin texto -> valid, confianza 0.88 y sus etiquetas: []
+ok    con un adjunto pending_ocr sigue partial (adjuntos_sin_texto)
+ok    cita del cuerpo (sin \u200b) y del adjunto 3 aceptadas; adjunto 99 de otro correo descartado: partial, data sin él, raw_output intacto y 0.876 × 2/3 = 0.58: [{"regla":"moneda_inferida","elemento":"montos[0]","moneda":"COP"},{"regla":"adjunto_ajeno","elemento":"montos[2]"}]
+ok    dos de tres montos con citas inventadas -> rejected sin etiquetas, confianza 0.29 y validation_errors sin texto del modelo: [{"regla":"cita_no_literal","elemento":"montos[1]"},{"regla":"cita_no_literal","elemento":"montos[2]"},{"regla":"mas_de_la_mitad_descartada","descartados":2,"elementos":3},{"regla":"adjuntos_sin_texto","adjuntos":[4]}]
+ok    lo que ya es rejected por el esquema pasa sin cambios
+ok    ya no queda la regla validacion_determinista_pendiente de #77 en 11
+
+# Prueba del workflow 11 (#77) con el Ollama falso: proyecto mailhub-prueba-11-23168-b60bbbf2
+ok    proyecto con n8n, postgres y sin puertos publicados
+
+## Arranque
+ok    stack efímero en marcha en 8.8 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones aplicadas: 001-adjuntos,002-extracciones,004-antivirus-reenvios,005-modo-estricto-reenvios,006-extraccion-tika
+
+## n8n: credencial de mail_app y workflow 11
+ok    credencial Postgres mailhub (escritura) importada
+ok    la importación de bootstrap.ps1 (import:workflow --separate --input=/import/workflows) no trae 11, que está en workflows/pendientes
+ok    workflow mhExtraccLlm0011 importado del repo (sin publicar)
+
+## Ollama falso (alias "ollama" en la red del proyecto)
+ok    mailhub-prueba-11-23168-b60bbbf2-ollama-falso en marcha con la imagen de n8n
+
+## Correos fake
+      14 correos: A, B-boletin, C-promo, D-boletin-adj, E-pendiente, F-ocr, G-viejo, H-sin-registrar, H2-a-medias, I-roto1, J-roto2, K-truncado, L-sin-extraer, N-infectado
+
+## Ejecución 1
+ok    11 termina sin error en 18.1 s
+ok    D9: selecciona A, D (boletin con adjunto), F (pending_ocr), I, J, K y N (infectado), del más reciente al más antiguo: seleccionados [1,4,6,10,11,12,14], esperados [1,4,6,10,11,12,14]
+ok    D9: fuera boletin y CATEGORY_PROMOTIONS sin adjuntos, adjunto pending o clean sin extraer, más de 30 días y adjuntos sin registrar (attachments_incomplete)
+ok    10 peticiones: 7 correos y 3 reintentos (I, J y K): 10
+ok    una petición cada vez: ninguna empieza antes de que termine la anterior (el falso tarda 300 ms): 0 solapes
+ok    las peticiones salen en el orden de la selección (más recientes primero)
+ok    todas: POST /api/chat, qwen3.5:4b, think false, stream false, format = esquema ext-v2, sin tools, sistema.txt tal cual
+ok    opciones: temperature 0.1 (reintento 0), num_ctx 8192 y num_predict 1024
+ok    el reintento envía la misma entrada
+ok    J: sin ancho cero, el delimitador falso del cuerpo neutralizado y el adjunto entre delimitadores
+ok    F: solo el adjunto extracted va al modelo; el pending_ocr no
+ok    N: el adjunto infectado no va al modelo
+ok    7 filas en mail.extractions: 7
+ok    cada fila: model qwen3.5:4b, prompt_version ext-v2 e input_sha256 = SHA-256 del texto enviado
+ok    duration_ms: 1500 con una llamada y 3000 con reintento (total_duration de Ollama): prueba-11-A=1500, prueba-11-D-boletin-adj=1500, prueba-11-F-ocr=1500, prueba-11-I-roto1=3000, prueba-11-J-roto2=3000, prueba-11-K-truncado=3000, prueba-11-N-infectado=1500
+ok    D, I y K (sin montos ni fechas que comprobar) -> valid, confianza 0.88 y data = salida (I y K tras el reintento): prueba-11-D-boletin-adj=valid, prueba-11-F-ocr=partial, prueba-11-I-roto1=valid, prueba-11-K-truncado=valid
+ok    F -> partial solo por adjuntos_sin_texto con el pending_ocr: [{"regla":"adjuntos_sin_texto","adjuntos":[4]}]
+ok    ninguna fila lleva validacion_determinista_pendiente: el estado lo decide la validación determinista
+ok    A (Ollama falso con un monto citado del cuerpo y otro de un adjunto ajeno) -> el ajeno se descarta: partial, 0.876 × 1/2 = 0.44 y raw_output intacto: {"estado":"partial","confianza":0.44,"errores":[{"regla":"moneda_inferida","moneda":"COP","elemento":"montos[0]"},{"regla":"adjunto_ajeno","elemento":"montos[1]"}]}
+ok    N (dos de tres montos con citas inventadas) -> rejected, confianza 0.29 y validation_errors sin texto del modelo: [{"regla":"moneda_inferida","moneda":"COP","elemento":"montos[0]"},{"regla":"cita_no_literal","elemento":"montos[1]"},{"regla":"cita_no_literal","elemento":"montos[2]"},{"regla":"mas_de_la_mitad_descartada","elementos":3,"descartados":2}]
+ok    mail.v_montos (con mail_reader): solo el monto de A con cita; ni el descartado de A ni los de N (rejected): [{"message_id":"prueba-11-A","valor":1234567.89,"moneda":"COP","validation_status":"partial"}]
+ok    J -> rejected: otro, baja, sin acción, resumen vacío, data {} y confianza 0
+ok    J: raw_output solo metadatos y validation_errors con intento, ruta y regla, sin nada de la salida: {"raw_output":{"intentos":2,"longitudes":[329,329],"json_valido":[true,true]},"validation_errors":[{"ruta":"$.categoria","regla":"enum","intento":1},{"ruta":"$.categoria","regla":"enum","intento":2}]}
+ok    etiquetas: ia:<categoria> e ia:requiere-accion; J (rejected por el esquema) y N (rejected por la validación) sin etiquetas: {"B-boletin":["boletin"],"C-promo":[],"E-pendiente":[],"G-viejo":[],"H-sin-registrar":[],"H2-a-medias":[],"J-roto2":[],"L-sin-extraer":[],"F-ocr":["ia:factura","ia:requiere-accion"],"I-roto1":["ia:factura","ia:requiere-accion"],"K-truncado":["ia:factura","ia:requiere-accion"],"N-infectado":[],"A":["ia:factura","ia:requiere-accion"],"D-boletin-adj":["boletin","ia:newsletter"]}
+ok    solo etiquetas ia:* (y ninguna ia:sospechoso hasta #79)
+ok    ninguna acción en mail.actions ni alerta en mail.notifications: 0/0
+ok    mail_reader no lee raw_output: ERROR:  permission denied for table extractions
+ok    mail_app no puede borrar extracciones: ERROR:  permission denied for table extractions
+
+## Ejecución 2 sin cambios e idempotencia por input_sha256
+ok    sin cambios: no selecciona nada, no llama al modelo y no añade filas
+ok    D y J (rejected) vuelven a salir en D9 con la misma entrada: Ya extraídos los frena y no se llama al modelo: seleccionados 2, pendientes 0, error -
+
+## El OCR (#75) añade texto al adjunto pending_ocr de F
+ok    una llamada y una fila nueva con otro input_sha256; la anterior se conserva: ["d62adc6c4ab9","b2fd38e64dd8"]
+ok    la entrada nueva lleva el texto del OCR y la fila ya no marca adjuntos_sin_texto: valid: {"id":8,"input_sha256":"b2fd38e64dd8347df9e663cbdd196444a70764a7062c69b14b2c8bec7f91de8a","validation_status":"valid","validation_errors":[]}
+
+## Ollama caído
+ok    con Ollama parado: 11 termina sin error y no guarda nada (sin_respuesta): getaddrinfo EAI_AGAIN ollama
+ok    con Ollama de vuelta, M se extrae en la ejecución siguiente
+
+## Limpieza
+ok    sin contenedores, redes ni volúmenes de mailhub-prueba-11-23168-b60bbbf2 (3 volúmenes borrados)
+
+Resultado: ok (242.0 s)

@@ -18,9 +18,6 @@ param([switch]$WithAI, [switch]$SkipWorkflows)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-# Workflows que solo usan credenciales creadas por este script, así que pueden publicarse ya.
-$autoPublishIds = 'mhNormalizarGua2', 'mhReglasCorreo03', 'mhServidorMcp005', 'mhAdjGuardar0008', 'mhAntivirusAdj09',
-                  'mhRetencionAdj14'
 Set-Location $root
 
 if (-not (Test-Path '.env')) { throw "Falta .env. Ejecuta primero: .\scripts\new-env.ps1" }
@@ -33,9 +30,19 @@ foreach ($k in 'N8N_ENCRYPTION_KEY', 'POSTGRES_PASSWORD', 'MAIL_APP_PASSWORD', '
     if (-not $cfg[$k]) { throw "La variable $k esta vacia en .env" }
 }
 
+# docker compose escribe su progreso en stderr. Con la salida del script redirigida (*> log, Tee-Object, 2>&1),
+# PowerShell 5.1 convierte cada linea en un error y 'Stop' aborta (#390, como #229): se muestra y solo cuenta $LASTEXITCODE.
 function Invoke-Docker {
-    & docker @args
-    if ($LASTEXITCODE -ne 0) { throw "Falló: docker $($args -join ' ')" }
+    $ErrorActionPreference = 'Continue'
+    & docker @args 2>&1 | ForEach-Object {
+        if ($_ -is [Management.Automation.ErrorRecord]) { Write-Host $_.Exception.Message } else { $_ }
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Fallo: docker $($args -join ' ')" }
+}
+
+# Para los finally: un fallo al limpiar no tapa el resultado ni el error del script.
+function Invoke-DockerCleanup {
+    try { Invoke-Docker @args | Out-Null } catch { }
 }
 
 if ($WithAI) {
@@ -93,23 +100,16 @@ try {
     Invoke-Docker compose exec -T n8n n8n import:credentials --input=/tmp/mailhub-creds.json
 } finally {
     Remove-Item $tmp -ErrorAction SilentlyContinue
-    & docker compose exec -T -u root n8n rm -f /tmp/mailhub-creds.json | Out-Null
+    Invoke-DockerCleanup compose exec -T -u root n8n rm -f /tmp/mailhub-creds.json
 }
 
 if (-not $SkipWorkflows) {
     Invoke-Docker compose exec -T n8n n8n import:workflow --separate --input=/import/workflows
-    # n8n 2.x solo deja llamar a sub-workflows publicados. Los que tienen triggers con OAuth
-    # se publican desde la UI cuando ya tienen sus credenciales.
-    foreach ($id in $autoPublishIds) {
-        Invoke-Docker compose exec -T n8n n8n publish:workflow --id=$id
-    }
-    # Modo estricto de reenvio (#225): solo se activa si 01 descarga adjuntos, 02 llama a 08 y 08 y 09 estan
-    # publicados; si falta algo, lo dice y sigue. Nunca lo desactiva.
-    & (Join-Path $PSScriptRoot 'modo-estricto.ps1') -Activar -SiProcede
-    # 10 (#60) es la fase de extraccion de 13: solo se publica si tika responde; si no, avisa y sigue.
-    & (Join-Path $PSScriptRoot 'publicar-extraccion.ps1')
-    # 13 (#65) llama a 09 y 10 cada 15 min: solo se publica si clamav-rest responde; si no, avisa y sigue.
-    & (Join-Path $PSScriptRoot 'publicar-orquestador.ps1')
+    # n8n 2.x solo deja llamar a sub-workflows publicados e import:workflow despublica. Las reglas de publicacion
+    # estan en publicar-workflows.ps1, que tambien usa importar-workflow.ps1: 02, 03, 05, 08, 09 y 14 siempre; modo
+    # estricto de reenvio si el pipeline de adjuntos esta completo (nunca lo desactiva); 10 si tika responde; 13 si
+    # clamav-rest responde. Los que tienen triggers con OAuth se publican desde la UI con sus credenciales.
+    & (Join-Path $PSScriptRoot 'publicar-workflows.ps1')
     Invoke-Docker compose restart n8n
 }
 

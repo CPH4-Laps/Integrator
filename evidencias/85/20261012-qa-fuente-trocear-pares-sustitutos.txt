@@ -1,0 +1,30 @@
+'use strict';
+// Ejecuta el jsCode real del nodo «Trocear» de workflows/12-embeddings.json con entradas fake y busca pares sustitutos
+// sueltos (lo que Postgres rechaza en $1::jsonb). Sin stack, sin red.
+const fs = require('fs');
+const wf = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const code = wf.nodes.find((n) => n.name === 'Trocear').parameters.jsCode;
+const cfg = { trozo_max: 1200, solape: 150, max_trozos_fuente: 200, lote: 500, modelo: 'qwen3-embedding:0.6b' };
+const solitario = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const E = '\u{1F600}';
+const casos = [
+  ['asunto de 199 letras + emoji (corte del titulo en 200)', 'x'.repeat(199) + E + ' resto', 'Cuerpo normal de example.test.'],
+  ['asunto «a» + 150 emojis', 'a' + E.repeat(150), 'Cuerpo normal.'],
+  ['asunto de 150 emojis (alineado)', E.repeat(150), 'Cuerpo normal.'],
+  ['cuerpo «a» + 1500 emojis sin espacios', 'Asunto normal', 'a' + E.repeat(1500)],
+  ['cuerpo de 1500 emojis sin espacios (alineado)', 'Asunto normal', E.repeat(1500)],
+  ['cuerpo con emojis separados por espacios', 'Asunto normal', ('hola ' + E + ' ').repeat(500)],
+  ['asunto de 250 caracteres con acentos (BMP)', 'ñ'.repeat(250), 'Cuerpo normal.'],
+];
+const out = [];
+for (const [nombre, title, content] of casos) {
+  const $ = () => ({ first: () => ({ json: cfg }) });
+  const $input = { all: () => [{ json: { email_id: '1', attachment_id: null, source: 'body', title, content } }] };
+  const r = new Function('$', '$input', code)($, $input)[0].json;
+  const malos = r.trozos.filter((t) => solitario.test(t.content));
+  let pg = 'ok';
+  try { JSON.parse(JSON.stringify(r)); } catch (e) { pg = e.message; }
+  out.push(`${malos.length ? 'SUELTO' : 'ok    '} ${nombre}: ${r.trozos.length} trozos, ${malos.length} con un par sustituto suelto`
+    + (malos.length ? ` (JSON.stringify da ${JSON.stringify(malos[0].content.match(solitario)[0])}, que Postgres rechaza en ::jsonb)` : ''));
+}
+console.log(out.join('\n'));

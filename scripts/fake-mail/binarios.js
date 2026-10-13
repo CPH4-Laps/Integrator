@@ -400,6 +400,40 @@ function pdfImagen(l, opciones) {
   ], opciones);
 }
 
+// Escaneo de varias páginas A4: una imagen en escala de grises por página, sin capa de texto.
+function pdfImagenes(lienzos, opciones) {
+  const n = lienzos.length;
+  const pagina = (i) => 3 + i * 3;
+  return pdf([
+    { dic: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { dic: `<< /Type /Pages /Kids [${lienzos.map((_, i) => `${pagina(i)} 0 R`).join(' ')}] /Count ${n} >>` },
+    ...lienzos.flatMap((l, i) => [
+      { dic: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im1 ${pagina(i) + 1} 0 R >> >> /Contents ${pagina(i) + 2} 0 R >>` },
+      { dic: `<< /Type /XObject /Subtype /Image /Width ${l.ancho} /Height ${l.alto} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ? >>`, flujo: zlibFijo(Buffer.from(l.px)) },
+      { dic: '<< /Length ? >>', flujo: Buffer.from('q 595 0 0 842 0 0 cm /Im1 Do Q', 'latin1') },
+    ]),
+  ], opciones);
+}
+
+// TIFF baseline en escala de grises de 8 bits, sin comprimir (una tira).
+function tiffGris(l) {
+  const entradas = [[256, 3, l.ancho], [257, 3, l.alto], [258, 3, 8], [259, 3, 1], [262, 3, 1], [273, 4, 0], [277, 3, 1],
+    [278, 3, l.alto], [279, 4, l.ancho * l.alto]];
+  const ifd = Buffer.alloc(2 + entradas.length * 12 + 4);
+  const inicioDatos = 8 + ifd.length;
+  ifd.writeUInt16LE(entradas.length, 0);
+  entradas.forEach(([etiqueta, tipo, valor], i) => {
+    const p = 2 + i * 12;
+    ifd.writeUInt16LE(etiqueta, p);
+    ifd.writeUInt16LE(tipo, p + 2);
+    ifd.writeUInt32LE(1, p + 4);
+    if (tipo === 3) ifd.writeUInt16LE(valor, p + 8);
+    else ifd.writeUInt32LE(etiqueta === 273 ? inicioDatos : valor, p + 8);
+  });
+  const cabecera = Buffer.from([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0]);
+  return Buffer.concat([cabecera, ifd, Buffer.from(l.px)]);
+}
+
 // ---------------------------------------------------------------------------
 // ZIP (sin compresión) con cifrado tradicional PKWARE opcional
 // ---------------------------------------------------------------------------
@@ -519,5 +553,5 @@ function ics({ uid, inicio, fin, resumen, lugar, descripcion }) {
 }
 
 module.exports = {
-  crc32, zlibFijo, lienzo, rectangulo, texto, ruido, png, jpegGris, pdfTexto, pdfImagen, zip, docx, xlsx, ics,
+  crc32, zlibFijo, lienzo, rectangulo, texto, ruido, png, jpegGris, pdfTexto, pdfImagen, pdfImagenes, tiffGris, zip, docx, xlsx, ics,
 };

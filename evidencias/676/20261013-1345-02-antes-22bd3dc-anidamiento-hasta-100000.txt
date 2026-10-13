@@ -1,0 +1,15 @@
+# Nodo anterior (develop 22bd3dc), medido con el mismo HTML que probar-676 (node, fuera de n8n)
+# #676: «Detectar texto oculto» de workflows\02-normalizar-y-guardar.json (tope 600000 ms por caso)
+| Caso | Tamaño | Tiempo | Resultado |
+| --- | --- | --- | --- |
+| <div> anidado 1000 niveles | 11 KiB | 35 ms | sin texto_oculto |
+| <div> anidado 10000 niveles | 107 KiB | 1.4 s | sin texto_oculto |
+| <div> anidado 50000 niveles | 537 KiB | 49.8 s | sin texto_oculto |
+| <div> anidado 100000 niveles | 1074 KiB | 186.0 s | sin texto_oculto |
+| <div> anidado 1000 niveles con display:none delante | 11 KiB | 50 ms | display:none |
+| <div> anidado 10000 niveles con display:none delante | 107 KiB | 337 ms | display:none |
+| <div> anidado 50000 niveles con display:none delante | 537 KiB | 39.6 s | display:none |
+| <div> anidado 100000 niveles con display:none delante | 1074 KiB | 216.1 s | display:none |
+| <div> x 100 000 y </span> x 100 000 (cierres sin pareja) | 1172 KiB | 570.9 s | sin texto_oculto |
+
+Resultado: ok

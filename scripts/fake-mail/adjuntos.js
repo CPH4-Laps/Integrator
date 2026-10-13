@@ -503,7 +503,7 @@ function escenariosAdjuntos(azar, CUENTAS) {
         nombre: 'image001.png', mime: 'image/png', datos: firmaEmpresa, inline: true, cid: 'image001.png@01DC3F00.6A2B1C40',
         dimensiones: '240x80', descargado: false, estado: null, motivo: null, ruta: null,
       }],
-      esperado: { has_attachments: false, ...SIN_REGLA },
+      esperado: { has_attachments: false, ...SIN_REGLA, alertas: ['inline_sin_obtener'] },
     },
     {
       id: 'ADJ-OUTLOOK-INCOH-01',

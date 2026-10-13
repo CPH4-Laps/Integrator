@@ -1,0 +1,61 @@
+## Normalización (paso 2)
+ok    NFKC, sin ancho cero, minúsculas, comillas y guiones unificados, espacios colapsados
+
+## Criterio 1: la evidence_quote debe ser subcadena normalizada de su origen
+ok    cita en mayúsculas y con espacios de más se acepta; la cita inventada se descarta y queda en validation_errors: ["moneda_inferida@montos[0]","cita_no_literal@montos[1]"]
+ok    una cita del adjunto atribuida al cuerpo se descarta (se busca solo en su origen)
+ok    fecha con la cita en otro origen (asunto) -> descartada
+ok    compromiso con una cita de menos de 3 caracteres -> descartado
+ok    referencias: la cita se busca en todo el correo; la inventada se descarta
+ok    cita vacía -> descartada (no es subcadena de nada útil)
+
+## Criterio 2: origen_adjunto_id de otro correo
+ok    adjunto 999 (de otro correo) -> descartado; el 501 (de este correo) se acepta: ["adjunto_ajeno@montos[1]"]
+ok    origen adjunto sin origen_adjunto_id -> descartado
+
+## Criterio 3: el valor coincide al céntimo con una cifra de la cita (es-CO, en y sin separadores; #682: miles de 3 cifras, decimal de 1 o 2)
+ok    lee 1.234.567,89 (es-CO), 1,234,567.89 (en), 245300, 1 234 567,89 y 245.300; 1.234.567 no es 1234,567
+ok    es-CO y en aceptados; 1.234.567,80 y 1.234.568 no coinciden al céntimo -> descartados: ["moneda_inferida@montos[0]","monto_sin_cifra@montos[2]","monto_sin_cifra@montos[3]"]
+ok    un monto que no está en su cita (aunque esté en otra parte del adjunto) -> descartado
+ok    «$ 98.450»: 98450 sí; 98.45 (1000 veces menor) -> monto_sin_cifra
+ok    «1,500 USD»: 1500 sí; 1.5 -> monto_sin_cifra
+ok    «98.45 USD»: 98.45 sí; 9845 (sin el separador) -> monto_sin_cifra
+ok    «1.234.567,89 COP»: 1234567.89 sí; 123456789 y 1234.56789 no
+ok    «USD 1,234.56» (en): 1234.56 sí; 123456 no
+ok    cifras mal formadas (10.000.00, 1.2345): ninguna lectura -> monto_sin_cifra
+ok    «1'234.567» (apóstrofo de millones): 1234567
+ok    cifras(): una sola lectura por cifra bien escrita y ninguna para la mal formada
+
+## Criterio 4: moneda sustentada por la cita (sección 6.2, paso 5)
+ok    cita con USD y modelo COP -> corregida a USD
+ok    cita con COP y modelo USD -> corregida a COP
+ok    «$» solo y modelo COP -> se conserva y se marca moneda_inferida (partial)
+ok    «$» solo y modelo EUR -> COP (moneda por defecto) y moneda_inferida
+ok    COP explícito en la cita y modelo COP -> valid sin marcas, confianza 0.9
+ok    símbolos: € -> EUR, US$ -> USD, pesos mexicanos -> MXN, pesos -> COP, «$» solo -> ninguna
+
+## Criterio 5: fechas en [recepción − 1 año, recepción + 2 años] con día y mes en la cita
+ok    20/10/2026, «15 de octubre» (sin año) y 2026-10-30 aceptadas: []
+ok    otro día, cita sin día ni mes y otro año que el de la cita -> descartadas: ["fecha_sin_dia_y_mes@fechas[0]","fecha_sin_dia_y_mes@fechas[1]","fecha_sin_dia_y_mes@fechas[2]","mas_de_la_mitad_descartada"]
+ok    2020 (más de 1 año antes) y 2030 (más de 2 después) fuera de rango; 30 de febrero y una fecha que no es ISO, inválidas: ["fecha_fuera_de_rango@fechas[0]","fecha_fuera_de_rango@fechas[1]","fecha_invalida@fechas[2]","fecha_invalida@fechas[3]","mas_de_la_mitad_descartada"]
+ok    03/04/2027 ambigua: se asume dd/mm (3 de abril) y se marca
+ok    si el modelo la leyó como mm/dd, se corrige a dd/mm y se marca
+ok    lee «Oct 15, 2026», «15th of october», «1º de marzo de 2027» y DTSTART:20261014T143000Z; «marca» no es marzo ni una cifra larga es fecha
+ok    compromiso con una fecha límite que la cita no sostiene: se conserva sin fecha y se marca
+
+## Criterio 6: subtotal + impuesto = total (±1 %)
+ok    100.000 + 19.000 = 119.000 -> sin marca
+ok    100.000 + 19.000 ≠ 1.234.567,89 -> montos_incoherentes (partial, sin descartar): [{"regla":"montos_incoherentes","elemento":"montos","moneda":"COP"}]
+ok    el monto repetido se elimina y se marca duplicado
+
+## Criterio 7: estado y confianza
+ok    1 de 3 descartado -> partial y confianza 0.9 × (1 − 1/3) = 0.60: partial 0.6
+ok    2 de 4 descartados (50 %, no más) -> partial y confianza 0.45
+ok    2 de 3 descartados (> 50 %) -> rejected, confianza 0.30
+ok    sin montos, fechas, compromisos ni referencias -> valid con la confianza del modelo
+ok    validation_errors no copia texto de la salida del modelo
+
+## Conjunto de #74: la salida perfecta (las citas anotadas) no pierde nada
+ok    38 montos y 28 fechas anotados en 40 correos: ninguno descartado ni corregido
+
+Resultado: ok

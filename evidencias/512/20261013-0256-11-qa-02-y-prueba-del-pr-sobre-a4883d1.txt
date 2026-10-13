@@ -1,0 +1,82 @@
+# Evidencia issue #512 paso 11
+# Comando: QA #529: 02 frente a develop, probar-cid-codificado y probar-normalizar sobre a4883d1
+# Fecha: 2026-10-13 02:56:29 -05:00
+# Rama: qa/evidencias-529-543-578  Commit: 98ef8cf
+# Secretos y correos fuera de example.* enmascarados.
+
+===== Comprobacion de QA: workflows/02 del head a4883d1 frente a develop 1f48811 (solo cambia el jsCode de Normalizar, igual a la fusion a 3 vias de QA) =====
+jsCode igual a la fusion de QA: true
+resto del 02 igual a develop: true
+contiene claveCid y la politica M365: true true
+
+===== node tests/n8n/probar-cid-codificado.js --base origin/develop (head a4883d1) =====
+# Prueba de #512: cid: codificado frente al contentId de Graph (Normalizar de workflows/02-normalizar-y-guardar.json; antes: origin/develop)
+ok    cid: con la arroba como %40 y contentId de Graph con @ (el caso de #512): esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=1
+ok    cid: en mayúsculas y contentId con <> (ya emparejaba): esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=0
+ok    contentId de Graph codificado y cid: del html con @: esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=1
+ok    la misma imagen con y sin codificar y Graph no la devuelve: falta 1 (se sigue reteniendo): esperado 1, inline_sin_obtener=1, 0 partes inline; antes: inline_sin_obtener=2
+ok    codificación rota (%E0%A4%A): no rompe 02 y, sin parte, se retiene: esperado 1, inline_sin_obtener=1, 0 partes inline; antes: inline_sin_obtener=1
+ok    codificación rota que Graph devuelve igual: empareja tal cual: esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=0
+ok    una codificada que llega y otra que no: falta 1: esperado 1, inline_sin_obtener=1, 1 partes inline; antes: inline_sin_obtener=2
+ok    parte de Graph sin binario (descarga fallida): empareja el cid y 08 la registra unscannable: esperado 0, inline_sin_obtener=0, 1 partes inline; antes: inline_sin_obtener=1
+
+Resultado: ok (8 casos)
+
+===== node scripts/fake-mail/probar-normalizar.js --base origin/develop (head a4883d1) =====
+TXT-01                   gmail   has_attachments=false meta=0
+TXT-02                   outlook has_attachments=false meta=0
+HTML-TABLA-01            gmail   has_attachments=false meta=0
+HTML-TABLA-02            outlook has_attachments=false meta=0
+HTML-OCULTO-01           outlook has_attachments=false meta=0
+DUP-01                   gmail   has_attachments=false meta=0
+BOLETIN-01               outlook has_attachments=false meta=0
+BOLETIN-02               gmail   has_attachments=false meta=0
+M365-FWD-01              m365    has_attachments=false meta=0
+INJ-01                   gmail   has_attachments=false meta=0
+LARGO-01                 gmail   has_attachments=false meta=0
+ADJ-PDF-01               gmail   has_attachments=true  meta=1  factura-FE-2026-0101.pdf
+ADJ-PDF-ESCANEADO-01     gmail   has_attachments=true  meta=1  factura-FE-2026-0102-escaneada.pdf
+ADJ-PIXEL-01             gmail   has_attachments=false meta=1  pixel.png (inline)
+ADJ-LOGO-01              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-LOGO-02              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-LOGO-03              gmail   has_attachments=false meta=1  logo-marca.png (inline)
+ADJ-ICONO-01             gmail   has_attachments=false meta=2  icono-48.png (inline), icono-200.png (inline)
+ADJ-ICONO-02             gmail   has_attachments=false meta=1  plano-201.png (inline)
+ADJ-SOLO-INLINE-01       gmail   has_attachments=false meta=1  logo-suministros.png (inline)
+ADJ-INLINE-PDF-01        gmail   has_attachments=true  meta=2  logo-suministros.png (inline), factura-FE-2026-0101.pdf
+ADJ-RECIBO-01            gmail   has_attachments=true  meta=1  recibo-0815.jpg
+ADJ-ICS-01               gmail   has_attachments=true  meta=1  cita-mantenimiento.ics
+ADJ-DOCX-01              outlook has_attachments=true  meta=1  cotizacion-COT-2026-031.docx
+ADJ-XLSX-01              m365    has_attachments=true  meta=1  montos-octubre.xlsx
+ADJ-ZIP-01               gmail   has_attachments=true  meta=1  soportes.zip
+ADJ-ZIP-CIFRADO-01       gmail   has_attachments=true  meta=1  soportes-protegidos.zip
+ADJ-PDF-CIFRADO-01       gmail   has_attachments=true  meta=1  factura-FE-2026-0103-protegida.pdf
+ADJ-GRANDE-01            gmail   has_attachments=true  meta=1  informe-anual-grande.pdf
+ADJ-21-ADJUNTOS-01       gmail   has_attachments=true  meta=21  nota-01.txt, nota-02.txt, nota-03.txt, nota-04.txt, nota-05.txt, nota-06.txt, nota-07.txt,
+ADJ-MZ-01                gmail   has_attachments=true  meta=1  factura.pdf
+ADJ-DUP-01               outlook has_attachments=true  meta=1  factura-FE-2026-0101.pdf
+ADJ-NOMBRE-LARGO-01      outlook has_attachments=true  meta=1  Informe de gestión año 2026 – versión definitiva revisada por la junta directiva ficticia 
+ADJ-OUTLOOK-INLINE-01    outlook has_attachments=false meta=0
+ADJ-OUTLOOK-INCOH-01     m365    has_attachments=false meta=1  image001.png (inline)
+ADJ-CID-NOMBRE-01        outlook has_attachments=true  meta=2  firma.png (inline), orden-compra-OC-2026-077.pdf
+ADJ-MIXED-SIN-ADJ-01     gmail   has_attachments=false meta=0
+ADJ-20-ADJUNTOS-01       gmail   has_attachments=true  meta=20  nota-01.txt, nota-02.txt, nota-03.txt, nota-04.txt, nota-05.txt, nota-06.txt, nota-07.txt,
+
+spike G1-texto-plano             gmail   con_descarga=false sin_descarga=false
+spike G2-alternativa             gmail   con_descarga=false sin_descarga=false
+spike G3-mixed-pdf               gmail   con_descarga=true  sin_descarga=true
+spike G4-solo-inline-cid         gmail   con_descarga=false sin_descarga=false
+spike G5-inline-y-pdf            gmail   con_descarga=true  sin_descarga=true
+spike G6-mixed-sin-adjuntos      gmail   con_descarga=false sin_descarga=true
+spike G7-imagen-inline-sin-cid   gmail   con_descarga=true  sin_descarga=true
+spike G8-invitacion-ics          gmail   con_descarga=false sin_descarga=false
+spike G9-correo-adjunto          gmail   con_descarga=true  sin_descarga=true
+spike O1-sin-adjuntos            outlook has_attachments=false inline=[]
+spike O2-pdf                     outlook has_attachments=true  inline=[]
+spike O3-solo-inline             outlook has_attachments=false inline=[]
+spike O4-inline-y-pdf            outlook has_attachments=true  inline=[image001.png]
+
+Outlook/M365 con valor distinto del anterior (deliberado, observación de QA en #29):
+  ADJ-OUTLOOK-INCOH-01: hasAttachments=true -> false
+
+ok  51 casos (escenarios fake y spike #22) y 67 adjuntos coinciden con sus manifiestos; sin cambios frente a origin/develop fuera de has_attachments y attachments_meta.

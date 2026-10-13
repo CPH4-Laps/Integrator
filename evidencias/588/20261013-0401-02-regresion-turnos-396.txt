@@ -1,0 +1,30 @@
+# Prueba del entorno de pruebas compartido (#396)
+
+## Turnos: 6 procesos a la vez con 3 turnos (carpeta temporal)
+ok    los 6 terminan con codigo 0 en 7.3 s: 0,0,0,0,0,0
+ok    nunca mas de 3 dentro a la vez (maximo observado: 3)
+ok    con 6 esperando, entran 3 en paralelo (el semaforo no serializa de mas): 3
+ok    cada candado guarda el agente, el PID y la hora: agente: proceso-2 | pid: 11548 | hora: 2026-10-13T09:01:32.175Z
+ok    al terminar, los 3 turnos quedan libres
+
+## Candados huerfanos: PID muerto y mas de 45 minutos se reclaman; vivo y reciente, no
+ok    PID 27340 de un proceso ya terminado
+ok    reclama el del PID muerto y el de mas de 45 min: slot-1.txt <- muerto (pid muerto), slot-2.txt <- viejo (mas de 45 min)
+ok    el cuarto espera: el candado vivo y reciente no se reclama (sin turno tras 4.0 s): SIN_TURNO
+ok    slot-3 (vivo) intacto
+ok    liberar borra solo los candados propios
+ok    escrito a mano en texto libre "<agente> PID <n> desde <hora local>" de mas de 45 min: se reclama por antiguedad: slot-3.txt mas de 45 min (candado escrito a mano)
+ok    escritos a mano y recientes (texto libre o clave: valor) con el PID muerto: no se reclaman: SIN_TURNO
+
+## scripts/turno-prueba.ps1: espera turno, ejecuta, libera aunque falle y devuelve el codigo
+ok    devuelve el codigo de salida del comando (7): 7 turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.2 s)
+ok    una prueba envuelta que pide turno reutiliza el del envoltorio (no pide un segundo): heredado=true slot-1.txt
+ok    informa del turno tomado y liberado: turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.2 s)
+ok    turno liberado aunque el comando fallara
+ok    con 2>&1 en la misma sesion: ejecuta el comando, devuelve su codigo (7) y libera el turno: codigo 7; heredado=true slot-1.txt |  | turno: slot-1.txt tras 0.0 s | turno: slot-1.txt liberado (0.1 s) | turno: slot-1.txt tras 0.0 s
+      turno: slot-1.txt liberado (0.1 s)
+ok    con *> en la misma sesion: ejecuta el comando, devuelve su codigo (7) y libera el turno: codigo 7; ��node.exe : turno: slot-1.txt tras 0.0 s | En <repo>\scripts\turno-prueba.ps1: 63 Car�cter: 5 | +     & node @nodeArgs | +     ~~~~~~~~~~~~~~~~
+
+Resultado: ok (17.1 s)

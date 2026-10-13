@@ -1,0 +1,4 @@
+nodos: develop 72, PR 72; iguales 67; cambiados 5: Config, Instrucciones OCR, Reservar escaneos, Preparar OCR, Juntar texto
+conexiones iguales: true
+nodos de Tika sin cambios: Versión de Tika, Tika disponible, ¿Tika responde?, Avisar sin Tika, Extraer con Tika, Leer respuesta de Tika
+nodos de visión sin cambios: Instrucciones visión, Modelos para visión, Visión disponible, ¿Visión disponible?, Avisar sin visión, Preparar lectura visión, Preparar visión, Visión con qwen, Cerrar visión

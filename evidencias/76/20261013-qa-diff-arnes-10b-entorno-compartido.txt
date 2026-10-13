@@ -1,0 +1,193 @@
+diff --git a/tests/tika/probar-10b-ocr.js b/tests/tika/qa-probar-10b-compartido.tmp.js
+index 41d01a8..9dd0583 100644
+--- a/tests/tika/probar-10b-ocr.js
++++ b/tests/tika/qa-probar-10b-compartido.tmp.js
+@@ -20,6 +20,7 @@ const fs = require('fs');
+ const os = require('os');
+ const path = require('path');
+ const { archivos } = require('./archivos-ocr');
++const EC = require('../lib/entorno-compartido');
+ 
+ const RAIZ = path.resolve(__dirname, '..', '..');
+ const COMPOSE = path.join(RAIZ, 'docker-compose.yml');
+@@ -28,7 +29,11 @@ const PROYECTO = `mailhub-prueba-10b-${crypto.randomBytes(3).toString('hex')}`;
+ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-10b-'));
+ const ENV = path.join(TMP, 'prueba.env');
+ const OVERRIDE = path.join(TMP, 'sin-puertos.yml');
+-const C = { pg: `${PROYECTO}-postgres-1`, n8n: `${PROYECTO}-n8n-1`, tika: `${PROYECTO}-tika-1`, falso: `${PROYECTO}-ollama-falso` };
++const SUFIJO = crypto.randomBytes(3).toString('hex');
++const C = { n8n: null, tika: EC.contenedor('tika'), falso: `qa511-ollama-falso-${SUFIJO}` };
++const RED_FALSO = `qa511-ollama-${SUFIJO}`;
++let DB = null;
++let N8N = null;
+ const ID10 = 'mhExtraerConte10';
+ const IDP = 'mhPrueba10bOcr01';
+ const BASE = '/home/node/.n8n-files';
+@@ -69,8 +74,7 @@ const compose = (args, opciones) => docker(['compose', '--project-directory', RA
+   '--env-file', ENV, '-p', PROYECTO, '--profile', 'tika', ...args], opciones);
+ 
+ async function sql(texto, usuario = 'prueba') {
+-  const r = await docker(['exec', '-i', C.pg, 'psql', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-U', usuario, '-d', 'prueba'], { entrada: texto });
+-  return { ok: r.status === 0, out: r.out.trim(), err: r.err.trim() };
++  return DB.sql(texto, usuario);
+ }
+ async function valor(texto, usuario) {
+   const r = await sql(texto, usuario);
+@@ -210,7 +214,7 @@ const configFalso = () => ({
+ 
+ const pasos = {
+   async preparar() {
+-    log(`# Prueba de la fase de OCR de 10 y la migracion 016 (#75): proyecto ${PROYECTO}${REAL ? ' (medicion con glm-ocr real)' : ''}`);
++    log(`# Prueba de la fase de OCR de 10 y la migracion 016 (#75): entorno compartido ${EC.PROYECTO}${REAL ? ' (medicion con glm-ocr real)' : ''}`);
+     if (!fs.existsSync(path.join(FIXTURES, 'ADJ-PDF-ESCANEADO-01'))) {
+       const g = spawnSync('node', [path.join(RAIZ, 'scripts', 'fake-mail', 'generar.js')], { cwd: RAIZ, encoding: 'utf8' });
+       ok(g.status === 0, 'fixtures generados con scripts/fake-mail/generar.js', g.stderr);
+@@ -224,44 +228,37 @@ const pasos = {
+     fs.mkdirSync(dir);
+     for (const [n, x] of Object.entries(OCR)) fs.writeFileSync(path.join(dir, n), x.datos);
+     ok(true, `${Object.keys(OCR).length} adjuntos fake de archivos-ocr.js: ${Object.entries(OCR).map(([n, x]) => `${n} (${x.datos.length} B)`).join(', ')}`);
+-    fs.writeFileSync(ENV, ['POSTGRES_USER=prueba', 'POSTGRES_PASSWORD=prueba-no-secreta', 'POSTGRES_DB=prueba',
+-      'MAIL_APP_PASSWORD=prueba-no-secreta-app', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
+-      `N8N_ENCRYPTION_KEY=${'0'.repeat(32)}`, ''].join('\n'));
+-    fs.writeFileSync(OVERRIDE, 'services:\n  postgres:\n    ports: !reset []\n  n8n:\n    ports: !reset []\n');
+-    const cfg = await compose(['config', '--format', 'json']);
+-    const servicios = JSON.parse(cfg.out).services;
+-    const publicados = Object.entries(servicios).filter(([, s]) => (s.ports || []).length).map(([n]) => n);
+-    ok(cfg.status === 0 && publicados.length === 0 && servicios.tika && !servicios.ollama, 'proyecto con tika, sin ollama real y sin puertos publicados', publicados.join(', '));
+-    imagenN8n = servicios.n8n.image;
++    imagenN8n = `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`;
+   },
+ 
+   async levantar() {
+-    log('\n## Arranque (postgres, n8n, tika) y Ollama falso con el alias "ollama"');
++    log('\n## Entorno compartido mailhub-pruebas: base propia, n8n de prueba y Ollama falso con el alias "ollama" en una red privada');
+     const t = Date.now();
+-    const up = await compose(['up', '-d', '--wait', '--wait-timeout', '600'], { tiempo: 700000 });
+-    ok(up.status === 0, `stack efimero healthy en ${segundos(t)} s`, up.status === 0 ? '' : up.err.slice(-1500));
+-    if (up.status !== 0) throw new Error('no arranco');
+-    const crear = ['create', '--name', C.falso, '--label', `com.docker.compose.project=${PROYECTO}`, '--network', `${PROYECTO}_default`,
+-      '--network-alias', 'ollama', '--entrypoint', 'node', '--memory', '256m'];
+-    if (REAL) crear.push('-e', `OLLAMA_UPSTREAM=http://${OLLAMA_REAL}:11434`);
+-    let r = await docker([...crear, imagenN8n, '/tmp/ollama-falso.js']);
++    const nota = (m) => log(`      ${m}`);
++    await EC.asegurarEntorno({ servicios: ['postgres', 'tika'], log: nota });
++    DB = await EC.crearBase('qa-511-10b', { migraciones: 'todas', log: nota });
++    N8N = await EC.arrancarN8n({ base: DB, servicios: ['postgres', 'tika'], agente: 'qa-mailhub-511', log: nota });
++    C.n8n = N8N.contenedor;
++    ok(true, `base ${DB.base} y n8n de prueba ${C.n8n} listos en ${segundos(t)} s (Postgres y Tika de ${EC.PROYECTO})`);
++    const dns = "require('dns').lookup(process.argv[1],(e,a)=>{console.log(e?e.code:a);process.exit(e?1:0)})";
++    const ajeno = await docker(['exec', C.n8n, 'node', '-e', dns, 'ollama']);
++    ok(ajeno.status !== 0, 'en mailhub-pruebas-net nadie responde al nombre "ollama" (sin Ollama propio ni ajeno)', ajeno.out.trim());
++    const tika = await docker(['exec', C.n8n, 'node', '-e', dns, 'tika']);
++    ok(tika.status === 0, `"tika" resuelve al Tika compartido (${tika.out.trim()})`);
++    let r = await docker(['network', 'create', '--internal', RED_FALSO]);
++    if (r.status === 0) r = await docker(['create', '--name', C.falso, '--network', RED_FALSO, '--network-alias', 'ollama', '--entrypoint', 'node',
++      '--memory', '256m', imagenN8n, '/tmp/ollama-falso.js']);
+     if (r.status === 0) r = await docker(['cp', path.join(__dirname, 'ollama-falso.js'), `${C.falso}:/tmp/ollama-falso.js`]);
+-    if (r.status === 0 && REAL) {
+-      // Ollama solo está en su red interna mailhub_ollama_net; en stacks anteriores a #405, en mailhub_default.
+-      const redes = await docker(['inspect', OLLAMA_REAL, '--format', '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}']);
+-      const red = redes.out.trim().split(/\s+/).find((n) => /ollama_net$/.test(n)) || 'mailhub_default';
+-      r = redes.status === 0 ? await docker(['network', 'connect', red, C.falso]) : redes;
+-    }
+     if (r.status === 0) r = await docker(['start', C.falso]);
+-    ok(r.status === 0, `Ollama ${REAL ? 'proxy hacia mailhub-ollama-1' : 'falso'} arrancado (${C.falso})`, r.err);
++    if (r.status === 0) r = await docker(['network', 'connect', RED_FALSO, C.n8n]);
++    ok(r.status === 0, `Ollama falso ${C.falso} en la red interna ${RED_FALSO}, unida solo al n8n de la prueba`, r.err);
++    if (r.status !== 0) throw new Error('no arranco el Ollama falso');
+     for (let i = 0; i < 30; i++) { try { await falso('/__registro'); break; } catch { await dormir(500); } }
+   },
+ 
+   async migrar() {
+-    log('\n## Migraciones con scripts/migrate.ps1 -Container');
+-    const r = await ejecutar('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(RAIZ, 'scripts', 'migrate.ps1'),
+-      '-Container', C.pg, '-NoBackup'], { tiempo: 180000 });
+-    ok(r.status === 0 && /Aplicada 016-ocr-glm/.test(r.out), 'aplica 016-ocr-glm', r.out.trim());
++    log('\n## Migraciones (tests/lib/entorno-compartido.js: init.sql y todas las de sql/migrations)');
++    ok(DB.migraciones.includes('016-ocr-glm.sql'), 'aplica 016-ocr-glm', DB.migraciones.join(', '));
+     const n = await valor("SELECT count(*) FROM pg_proc WHERE pronamespace = 'mail'::regnamespace AND proname IN ('claim_ocr', 'finish_ocr', 'ocr_outage_alert');");
+     ok(n === '3', '016 crea claim_ocr, finish_ocr y ocr_outage_alert', n);
+     for (const f of ['mail.claim_ocr(1, 1, 1, 1)', "mail.finish_ocr('{}'::jsonb)", "mail.ocr_outage_alert('x')"]) {
+@@ -274,13 +271,8 @@ const pasos = {
+   async prepararN8n() {
+     log('\n## n8n: credencial de mail_app, workflow 10 publicado y adjuntos fake');
+     await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', BASE]);
+-    const creds = path.join(TMP, 'creds.json');
+-    fs.writeFileSync(creds, JSON.stringify([{ id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)', type: 'postgres',
+-      data: { host: 'postgres', port: 5432, database: 'prueba', user: 'mail_app', password: 'prueba-no-secreta-app', ssl: 'disable' } }]));
+-    await docker(['cp', creds, `${C.n8n}:/tmp/creds-10b.json`]);
+-    let r = await docker(['exec', C.n8n, 'n8n', 'import:credentials', '--input=/tmp/creds-10b.json']);
+-    ok(r.status === 0, 'credencial Postgres mailhub (escritura) importada', r.status ? r.err : '');
+-    await docker(['exec', C.n8n, 'rm', '-f', '/tmp/creds-10b.json']);
++    let r;
++    ok(true, 'credenciales Postgres mailhub (escritura y solo lectura) importadas por entorno-compartido.js');
+     await restaurar10();
+     ok(true, `${ID10} importado del repo y publicado (como en bootstrap.ps1)`);
+ 
+@@ -505,6 +497,39 @@ const pasos = {
+     log(`      estado final: ${resumen.map((x) => `${x.status}/${x.motivo || '-'}/${x.metodo || '-'}=${x.n}`).join(', ')}`);
+   },
+ 
++  async qaPropios() {
++    if (REAL) return;
++    log('\n## QA (casos propios): comodin en storage_path, archivo ausente, tamano distinto y ejecutable con nombre .jpg');
++    await valor("UPDATE mail.attachments SET status = 'skipped', status_reason = 'prueba-qa' WHERE status = 'clean' AND status_reason = 'pending_ocr';");
++    await falso('/__config', configFalso());
++    const base = F['logo.png'];
++    const mz = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(1022, 0x41)]);
++    fs.writeFileSync(path.join(TMP, 'qa-recibo.jpg'), mz);
++    await docker(['cp', path.join(TMP, 'qa-recibo.jpg'), `${C.n8n}:${BASE}/prueba-10b/ocr/qa-recibo.jpg`]);
++    await docker(['exec', '-u', 'root', C.n8n, 'chown', 'node:node', `${BASE}/prueba-10b/ocr/qa-recibo.jpg`]);
++    await registrar('qa_comodin', { ...base, storage_path: 'prueba-10b/ocr/*.png' });
++    await registrar('qa_ausente', { ...base, storage_path: 'prueba-10b/ocr/no-existe.png' });
++    await registrar('qa_integridad', { ...base, bytes: base.bytes + 1 });
++    await registrar('qa_mz', { filename: 'recibo.jpg', bytes: mz.length, sha256: crypto.createHash('sha256').update(mz).digest('hex'),
++      storage_path: 'prueba-10b/ocr/qa-recibo.jpg' });
++    const r = await ocr({ lote: 20, pausa_ms: 0 });
++    ok(!r.error, `10 (modo ocr) termina sin error con los 4 adjuntos raros en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
++    const { registro } = await falso('/__registro');
++    const chats = registro.filter((x) => x.ruta === '/api/chat');
++    ok(chats.length === 0, 'ninguno de los 4 llega a glm-ocr', `${chats.length} peticiones`);
++    for (const [k, texto, esperado] of [
++      ['qa_comodin', 'storage_path con comodin (prueba-10b/ocr/*.png, la CHECK de 001 lo admite)', (f) => f.status === 'error'],
++      ['qa_ausente', 'archivo que no existe en disco', (f) => f.status === 'error'],
++      ['qa_integridad', 'tamano en disco distinto del registrado', (f) => f.status === 'error'],
++      ['qa_mz', 'ejecutable (MZ) con nombre recibo.jpg', (f) => f.status !== 'extracted' && f.status !== 'extracting' && f.extraction_method !== 'glm_ocr'],
++    ]) {
++      const f = await adjunto(k);
++      ok(esperado(f), `${texto} -> ${f.status}/${f.status_reason || '-'}`, corto(f));
++    }
++    const enCurso = await valor("SELECT count(*) FROM mail.attachments WHERE status IN ('extracting', 'ocr_en_curso') OR status_reason = 'ocr_en_curso';");
++    ok(enCurso === '0', 'no queda nada en curso tras el lote raro', enCurso);
++  },
++
+   async medicionReal() {
+     if (!REAL) return;
+     log('\n## Medicion con glm-ocr real (modo suave: 3 escaneos fake, una peticion a la vez, pausa 6 s, keep_alive 30 s y 0 al final)');
+@@ -598,17 +623,17 @@ async function limpiar() {
+   log('\n## Limpieza');
+   soltarCandado();
+   await docker(['rm', '-f', '-v', C.falso]);
+-  const down = await compose(['down', '--remove-orphans', '--timeout', '10'], { tiempo: 300000 });
+-  const quedanC = (await docker(['ps', '-a', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+-  if (quedanC.length) await docker(['rm', '-f', '-v', ...quedanC]);
+-  const vols = (await docker(['volume', 'ls', '-q', '--filter', `label=com.docker.compose.project=${PROYECTO}`])).out.split('\n').filter(Boolean);
+-  for (const v of vols) await docker(['volume', 'rm', v]);
++  if (N8N) await N8N.parar();
++  if (DB) await EC.borrarBase(DB);
++  await docker(['network', 'rm', RED_FALSO]);
+   const quedan = [
+-    ...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+-    ...(await docker(['volume', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
+-    ...(await docker(['network', 'ls', '--format', '{{.Name}}', '--filter', `name=${PROYECTO}`])).out.split('\n'),
++    ...(await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${C.falso}`])).out.split('\n'),
++    ...(await docker(['network', 'ls', '--format', '{{.Name}}', '--filter', `name=${RED_FALSO}`])).out.split('\n'),
++    ...(C.n8n ? (await docker(['ps', '-a', '--format', '{{.Names}}', '--filter', `name=${C.n8n}`])).out.split('\n') : []),
+   ].filter(Boolean);
+-  ok(down.status === 0 && quedan.length === 0, `sin contenedores, redes ni volumenes de ${PROYECTO} (${vols.length} volumenes borrados)`, quedan.join(', '));
++  const bases = DB ? (await docker(['exec', EC.contenedor('postgres'), 'psql', '-X', '-At', '-U', 'prueba', '-d', 'postgres', '-c',
++    `SELECT count(*) FROM pg_database WHERE datname = '${DB.base}'`])).out.trim() : '0';
++  ok(quedan.length === 0 && bases === '0', `sin la base ${DB ? DB.base : '-'}, el n8n de prueba, el Ollama falso ni su red (el entorno compartido sigue en marcha)`, quedan.join(', '));
+   fs.rmSync(TMP, { recursive: true, force: true });
+ }
+ 
