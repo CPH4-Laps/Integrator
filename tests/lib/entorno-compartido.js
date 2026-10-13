@@ -525,8 +525,10 @@ const LISTO = "const u='http://127.0.0.1:5678/healthz';fetch(u+'/readiness').the
 const ID_WORKFLOW = /^[A-Za-z0-9]{16}$/;
 // Publica los ids de publicar.json en una transacción con el rol de n8n del contenedor, igual que n8n publish:workflow
 // (WorkflowRepository.publishVersion de n8n 2.42.6: existe, no está archivado, su versión actual está en workflow_history
-// y queda active = true y activeVersionId = versionId), sin arrancar la CLI una vez por id. Si falta alguno, no publica
-// ninguno. tests/lib/probar-importar-n8n.js compara el resultado con publish:workflow: repítela al cambiar N8N_VERSION.
+// y queda active = true y activeVersionId = versionId; updatedAt = CURRENT_TIMESTAMP lo añade TypeORM por ser
+// @UpdateDateColumn), sin arrancar la CLI una vez por id. Si falta alguno, no publica ninguno. Como la CLI, no escribe
+// workflow_published_version: lo hace el reconciliador del n8n en marcha. tests/lib/probar-importar-n8n.js compara las
+// columnas que cambian con las de publish:workflow: repítela al cambiar N8N_VERSION.
 // (--activeState=fromJson de import:workflow no sirve: exige modo cola, con Redis, y activa los triggers.)
 const PUBLICAR_JS = `'use strict';
 const { Client } = require(require.resolve('pg', { paths: ['/usr/local/lib/node_modules/n8n'] }));
@@ -538,7 +540,7 @@ const c = new Client({ host: e.DB_POSTGRESDB_HOST, port: Number(e.DB_POSTGRESDB_
   await c.connect();
   try {
     await c.query('BEGIN');
-    const r = await c.query(\`UPDATE workflow_entity w SET active = true, "activeVersionId" = w."versionId"
+    const r = await c.query(\`UPDATE workflow_entity w SET active = true, "activeVersionId" = w."versionId", "updatedAt" = CURRENT_TIMESTAMP
       WHERE w.id = ANY($1) AND NOT w."isArchived"
         AND EXISTS (SELECT 1 FROM workflow_history h WHERE h."workflowId" = w.id AND h."versionId" = w."versionId") RETURNING w.id\`, [ids]);
     const faltan = ids.filter((id) => !r.rows.some((x) => x.id === id));
@@ -812,7 +814,7 @@ async function cli([orden, ...resto]) {
 module.exports = {
   asegurarEntorno, crearBase, borrarBase, arrancarN8n, limpiarHuerfanas, imagenPostgres, estadoContenedores, usuariosActivos, protegido,
   nombrePlantilla, asegurarPlantillaN8n, leerPlantillas, limpiarPlantillas, borrarPlantilla,
-  PROYECTO, RED, contenedor, DIR_ENTORNO, VOLUMEN_FIRMAS, IMAGEN_N8N, SUPERUSUARIO, CLAVE_SUPERUSUARIO,
+  PROYECTO, RED, contenedor, DIR_ENTORNO, VOLUMEN_FIRMAS, IMAGEN_N8N, SUPERUSUARIO, CLAVE_SUPERUSUARIO, PUBLICAR_JS,
 };
 
 if (require.main === module) cli(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e.message || e); process.exit(1); });
