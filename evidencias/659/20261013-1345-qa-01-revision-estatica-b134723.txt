@@ -1,0 +1,88 @@
+QA #659 / PR #688: revision estatica del head rebasado
+Fecha: 2026-10-13. Head evaluado: b1347231fd1b033b3edbd09b0750616e751c91e5 (rebase de git-devops sobre 22bd3dc). develop al evaluar: ffc1d5bb4d5933b2a894f3f4ff65fbf24ccc2f86
+
+1. sha256 de sql/migrations/023-reenvios-desactivados.sql (contenido del repositorio, finales de linea LF)
+   b0fcf9f95b52a4784dded4eb4a4b25e413ea103a874baec38ca9f53abac30c98
+   Coincide con el ensayado por el preparador de la ventana (b0fcf9f9...0c98). Nota: en un checkout de Windows con
+   core.autocrlf=true la copia de trabajo tiene CRLF y su sha256 es otro (9580d97e...); el contenido es el mismo.
+
+2. git range-diff 907a42a~7..907a42a 22bd3dc..b134723 (antes y despues del rebase)
+1:  495dd72 = 1:  d1cfcad feat(sql): migracion 023, reenvios automaticos desactivados por defecto (D35)
+2:  e9b22dc = 2:  9b31ce0 feat(workflows): 03 solo encola forward con los reenvios activados; reenvio-ejemplo ya no reenvia
+3:  b8788ce ! 3:  170d87d feat(scripts): reenvios.ps1 con confirmacion interactiva y fila de reenvios automaticos en el diagnostico
+    @@ sql/diagnostico.sql: SELECT 'Alertas', translate(a.rule, '|', '/'),
+             CASE WHEN a.rule IN ('antivirus', 'antivirus_no_disponible', 'antivirus_firmas_desactualizadas', 'adjuntos_sin_procesar',
+                                  'inline_sin_obtener', 'inline_bloqueado', 'politica_m365', 'reenvios_retenidos',
+     +                            'reenvios_desactivados', 'reenvios_cancelados',
+    -                             'tika_no_disponible', 'ocr_no_disponible', 'vision_no_disponible') THEN 'AVISO' ELSE 'INFO' END,
+    +                             'tika_no_disponible', 'ocr_no_disponible', 'vision_no_disponible', 'adjunto_formato_bloqueado') THEN 'AVISO' ELSE 'INFO' END,
+             'R-2, A-3'
+        FROM (SELECT rule, count(*) AS n, extract(epoch FROM now() - max(created_at)) / 60 AS m
+     @@ sql/diagnostico.sql: SELECT 'Lotes', 'ultimo lote de 13', '-', 'NO INSTALADO', 'falta la migracion 01
+4:  45fbee1 = 4:  14525bd test: suite de reenvios desactivados y pruebas que reenvian activan el ajuste en su base
+5:  6a2a92e = 5:  0a34e52 docs: reenvios automaticos desactivados por defecto (D35)
+6:  c00972c = 6:  e2280ee test(evidencias): suite de reenvios desactivados y regresion SQL (#659)
+7:  907a42a = 7:  b134723 test(evidencias): regresion de politica M365, modo estricto, diagnostico y aviso de retenidos (#659)
+
+   Solo cambia el commit 3: la lista de alertas AVISO de sql/diagnostico.sql une la de develop
+   (adjunto_formato_bloqueado) con las dos nuevas (reenvios_desactivados, reenvios_cancelados). La 023, 03, el script,
+   la suite y la documentacion son identicos byte a byte.
+
+3. git merge-tree --write-tree --name-only origin/develop b134723 (sin conflictos si solo sale el arbol)
+fadef1bf8d514b5c9987bf4b640dd416c6a461b7
+
+4. Archivos del PR (base develop):
+README.md
+docs/guia-prueba-real.md
+evidencias/659/probar-aviso-retenidos.txt
+evidencias/659/probar-bloqueo-inline-368.txt
+evidencias/659/probar-diagnostico.txt
+evidencias/659/probar-estricto.txt
+evidencias/659/probar-migraciones.txt
+evidencias/659/probar-politica-m365.txt
+evidencias/659/probar-reenvios-desactivados.txt
+evidencias/659/probar-veredicto-337.txt
+scripts/diagnostico.ps1
+scripts/reenvios.ps1
+sql/deshacer/023-reenvios-desactivados.sql
+sql/diagnostico.sql
+sql/migrations/023-reenvios-desactivados.sql
+tests/av/probar-02-08.js
+tests/av/probar-08.js
+tests/av/probar-09.js
+tests/av/probar-91.js
+tests/av/probar-estricto.js
+tests/av/probar-inline-outlook.js
+tests/lib/reenvios.js
+tests/sql/probar-bloqueo-inline-368.js
+tests/sql/probar-diagnostico.js
+tests/sql/probar-migraciones.js
+tests/sql/probar-politica-m365.js
+tests/sql/probar-reenvios-desactivados.js
+tests/sql/probar-veredicto-337.js
+tests/tika/probar-10.js
+workflows/03-reglas.json
+
+5. Secretos (AIza, sk-, -----BEGIN, client_secret, N8N_ENCRYPTION_KEY) en el diff: 0 coincidencias.
+   .cursor/ o .env en el diff: 0 archivos.
+
+6. node scripts/validate-workflows.js (b134723):
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 24 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 11 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 9 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 12 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 15 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 72 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 10 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    pendientes/11-extraccion-llm.json (mhExtraccLlm0011, 18 nodos)
+ok    sin la firma EICAR en 1702 archivos del repo
+ok    997 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok    solo dominios .test en las direcciones de 39 workflows y fixtures
