@@ -207,6 +207,33 @@ const pasos = {
     ok(red === 'true', `${E.RED} es interna (sin salida a Internet)`);
   },
 
+  async limiteAntivirus() {
+    if (SOLO_TURNOS) return;
+    log('\n## Tope del clamav-rest compartido igual que el del stack (#500)');
+    const limites = ['docker-compose.yml', 'docker-compose.pruebas.yml', 'tests/lib/stack-prueba.js']
+      .filter((f) => fs.existsSync(path.join(RAIZ, f)))
+      .map((f) => [f, [...fs.readFileSync(path.join(RAIZ, f), 'utf8').matchAll(/APP_MAX_FILE_SIZE(?:: "|=)(\d+)/g)].map((m) => m[1])]);
+    const valores = new Set(limites.flatMap(([, v]) => v));
+    ok(valores.size === 1 && limites.every(([, v]) => v.length > 0), 'mismo APP_MAX_FILE_SIZE en el stack y en las pruebas',
+      limites.map(([f, v]) => `${f}=${v.join(',') || 'ausente'}`).join(' '));
+    const limite = Number([...valores][0]);
+    const rest = E.contenedor('clamav-rest');
+    const env = (await docker(['inspect', '-f', '{{range .Config.Env}}{{println .}}{{end}}', rest])).out;
+    ok(env.includes(`APP_MAX_FILE_SIZE=${limite}\n`), `${rest} arrancado con APP_MAX_FILE_SIZE=${limite} (si no, aplicalo con "entorno-compartido.js recrear")`,
+      (env.match(/APP_MAX_FILE_SIZE=\d+/) || ['sin APP_MAX_FILE_SIZE'])[0]);
+    // Archivos fake de texto generados en memoria, desde un contenedor cliente aparte en la red de pruebas: dentro del
+    // clamav-rest compartido (256 MiB) el cliente le quitaría la memoria. El máximo aceptado es el límite menos 1.
+    const enviar = "const f=async(n)=>{const d=new FormData();d.append('FILES',new Blob([Buffer.alloc(n,97)]),'adjunto-fake.txt');"
+      + "const r=await fetch('http://clamav-rest:8080/api/v1/scan',{method:'POST',body:d});return r.status;};"
+      + "(async()=>{for(const n of process.argv.slice(1))console.log(n+'='+await f(Number(n)));})().catch((e)=>{console.log(e.message);process.exit(1);});";
+    const imagen = (await docker(['inspect', '-f', '{{.Config.Image}}', rest])).out.trim();
+    const r = await docker(['run', '--rm', '--network', E.RED, '--memory', '512m', '--cap-drop', 'ALL', '--label', 'mailhub.pruebas=prueba',
+      '--label', `mailhub.pruebas.pid=${process.pid}`, '--label', `mailhub.pruebas.creado=${Date.now()}`,
+      '--entrypoint', 'node', imagen, '-e', enviar, String(limite - 1), String(limite)], { tiempo: 300000 });
+    ok(r.status === 0 && r.out.includes(`${limite - 1}=200`) && r.out.includes(`${limite}=413`),
+      `${limite - 1} bytes -> 200 y ${limite} bytes -> 413`, (r.out || r.err).trim().replace(/\n/g, ', '));
+  },
+
   async arranqueConcurrente() {
     if (SOLO_TURNOS) return;
     log('\n## Arranque idempotente y concurrente');
