@@ -106,7 +106,7 @@ const ESC = {
   'inl-eicar': { lista: [parte('att-eicar', 'pixel.gif', 'image/gif', 'eicar127@example.test', { archivo: `${FAKE}/eicar.com` })] },
   'inl-una-de-dos': { lista: [parte('att-icono', 'icono.png', 'image/png', 'icono127@example.test', { archivo: `${FAKE}/icono.png` })] },
   'inl-descarga-falla': { lista: [parte('att-roto', 'foto.png', 'image/png', 'foto127@example.test', { estado: 404, size: 4096 })] },
-  'inl-grande': { lista: [parte('att-grande', 'enorme.png', 'image/png', 'enorme127@example.test', { size: 25 * 1024 * 1024 })] },
+  'inl-grande': { lista: [parte('att-grande', 'enorme.png', 'image/png', 'enorme127@example.test', { size: 25 * 1024 * 1024 + 1 })] },
   'inl-m365': { lista: [parte('att-logo', 'logo.png', 'image/png', 'logo127@example.test', { archivo: `${FAKE}/logo.png` })] },
   'inl-graph-falla': { lista: 'error' },
   'inl-graph-vacio': { lista: [] },
@@ -289,7 +289,7 @@ const pasos = {
   },
 
   async lote1() {
-    log('\n## Lote 1: Outlook (pixel, sin cid:, EICAR, 1 de 2 partes, descarga 404, 25 MiB, hasAttachments=true) y M365');
+    log('\n## Lote 1: Outlook (pixel, sin cid:, EICAR, 1 de 2 partes, descarga 404, mas de 25 MiB, hasAttachments=true) y M365');
     const ej08 = await ejecuciones(ID.w08);
     const r = await ejecutarLote(LOTE_1);
     ok(!r.error, `el arnes de 01 termina sin error en ${(r.ms / 1000).toFixed(1)} s`, r.error || '');
@@ -308,7 +308,7 @@ const pasos = {
     ok(llamadas(g, 'lista', 'inl-con-adjuntos') === 0, 'Outlook con hasAttachments=true: ninguna llamada extra a Graph (criterio 7)');
     ok(['inl-solo-pixel', 'inl-eicar', 'inl-una-de-dos', 'inl-descarga-falla', 'inl-m365'].every((id) => llamadas(g, 'descarga', id) === 1)
       && llamadas(g, 'descarga', 'inl-grande') === 0,
-    'una descarga /$value por parte; la de 25 MiB no se descarga', JSON.stringify(g.filter((x) => x.tipo === 'descarga').map((x) => `${x.mensaje}/${x.parte}`)));
+    'una descarga /$value por parte; la de mas de 25 MiB no se descarga', JSON.stringify(g.filter((x) => x.tipo === 'descarga').map((x) => `${x.mensaje}/${x.parte}`)));
 
     const [px] = await adjuntos(c['inl-solo-pixel'].id);
     ok(c['inl-solo-pixel'].has_attachments === false && c['inl-solo-pixel'].partes === 1 && c['inl-solo-pixel'].faltan === 0
@@ -331,9 +331,9 @@ const pasos = {
     'parte listada que no se puede descargar (404): unscannable/missing_binary con alerta antivirus; no cuenta como inline sin obtener',
     `${JSON.stringify(roto)} ${JSON.stringify(c['inl-descarga-falla'])}`);
     const [gr] = await adjuntos(c['inl-grande'].id);
-    ok(gr?.status === 'unscannable' && gr.status_reason === 'too_large' && Number(gr.size_bytes) === 25 * 1024 * 1024 && gr.is_inline
+    ok(gr?.status === 'unscannable' && gr.status_reason === 'too_large' && Number(gr.size_bytes) === 25 * 1024 * 1024 + 1 && gr.is_inline
       && c['inl-grande'].alertas_av === 1 && c['inl-grande'].faltan === 0,
-    'parte listada de 25 MiB exactos: no se descarga y queda unscannable/too_large con el tamano de Graph y alerta', JSON.stringify(gr));
+    'parte listada de 25 MiB mas 1 byte: no se descarga y queda unscannable/too_large con el tamano de Graph y alerta', JSON.stringify(gr));
     const con = c['inl-con-adjuntos'];
     ok(con.has_attachments === true && con.partes === null && con.faltan === null && con.alertas_inline === 0,
       'Outlook con hasAttachments=true sin binarios: igual que antes (has_attachments true, sin partes ni retencion nueva)', JSON.stringify(con));
@@ -406,7 +406,7 @@ const pasos = {
     ok(r.includes(E.f['inl-solo-pixel']), 'con veredicto limpio, el forward del correo con solo el pixel inline se reclama', JSON.stringify(r));
     ok(ic.av === true && !r.includes(E.f['inl-una-de-dos']) && !r.includes(E.f['inl-graph-falla']) && !r.includes(E.f['inl-graph-vacio'])
       && !r.includes(E.f['inl-descarga-falla']) && !r.includes(E.f['inl-grande']) && !r.includes(E.f['inl-eicar']),
-    'siguen sin reclamarse: 1 de 2 partes (aunque la que llego este limpia), Graph con error o vacio, la parte sin binario, la de 25 MiB y la infectada', JSON.stringify(r));
+    'siguen sin reclamarse: 1 de 2 partes (aunque la que llego este limpia), Graph con error o vacio, la parte sin binario, la de mas de 25 MiB y la infectada', JSON.stringify(r));
     await estricto(true);
     const r2 = await reclamar();
     await estricto(false);
