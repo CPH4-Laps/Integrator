@@ -54,7 +54,9 @@ const workflow = JSON.parse(fs.readFileSync(path.join(RAIZ, 'workflows', '05-ser
 const consulta = (nombre) => workflow.nodes.find((n) => n.name === nombre).parameters.query.trim().replace(/;$/, '');
 const NUEVO = consulta('crear_borrador_nuevo');
 const RESPUESTA = consulta('crear_borrador_respuesta');
-// Antes de #337, crear_borrador_nuevo llamaba a request_draft sin mas, igual que crear_borrador_respuesta.
+// Antes de #337, crear_borrador_nuevo llamaba a request_draft sin mas, igual que crear_borrador_respuesta. Desde la
+// migracion 018 (#337) la regla de m365 tambien esta en request_draft; el hallazgo sin la 018 lo reproduce
+// tests/sql/probar-seguridad-337.js.
 const ANTERIOR = 'SELECT mail.request_draft($1::jsonb) AS resultado';
 
 // Como el nodo Postgres de n8n: el parametro $1 llega como texto y la consulta lo convierte a jsonb.
@@ -100,8 +102,8 @@ function main() {
   console.log(`      mensaje: ${mensaje}`);
   const antes = acciones();
   const viejo = herramienta(ANTERIOR, rechazos[0][1]);
-  ok(viejo.resultado && Number.isInteger(viejo.resultado.action_id) && acciones() === antes + 1,
-    'con la consulta anterior (solo request_draft) se encolaba el borrador externo desde m365: reproduce el hallazgo', JSON.stringify(viejo));
+  ok(!viejo.resultado && /m365/.test(viejo.error || '') && /@example\.test/.test(viejo.error || '') && acciones() === antes,
+    'con la 018, la consulta anterior (solo request_draft) tambien rechaza el borrador externo desde m365 y no encola nada', JSON.stringify(viejo));
 
   console.log('\n## Lo que sigue funcionando');
   const interno = herramienta(NUEVO, { account: M365, to: ['colega@example.test', 'Otro.Colega@EXAMPLE.TEST'], subject: 'Interno', body: 'Texto fake' });
