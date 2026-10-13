@@ -22,7 +22,7 @@ mailhub usa [versionado semántico](https://semver.org/lang/es/) y **una versió
   - Antes de `1.0.0`, un cambio incompatible (por ejemplo, una migración que obliga a pasos manuales) sube también la MENOR y se avisa en las notas.
   - Si la ventana se cancela o se revierte entera, no hay versión y el número se usa en la siguiente.
 - **Qué commit.** El de `develop` que estaba en el checkout del stack al desplegar. Si algo se aplicó desde la rama de un PR antes de fusionarse, la etiqueta va sobre su merge en `develop` (el primer commit de `develop` que lo contiene) y la release lo explica. Cada etiqueta es ancestro de la siguiente en la línea de `develop`.
-- **Al terminar cada ventana**, el coordinador (o git-devops a petición suya) crea la etiqueta y la release:
+- **Al terminar cada ventana**, el coordinador (o quien él designe) crea la etiqueta y la release:
   1. Etiqueta anotada con la hora de fin de la ventana como fecha del etiquetador, y subida de esa sola etiqueta (nunca `git push --tags`):
 
      ```powershell

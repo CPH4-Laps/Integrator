@@ -8,7 +8,12 @@ Cada versión indica la ventana de despliegue, lo aplicado en el stack (migracio
 
 ## [Sin publicar]
 
-Lo fusionado en `develop` después de `v0.13.0` y aún no desplegado en el stack real. Nada todavía.
+Lo fusionado en `develop` después de `v0.13.0` y aún no desplegado en el stack real.
+
+### Corregido
+
+- Workflow 10: un BigTIFF sigue el camino del TIFF hasta `formato_bloqueado` en vez de quedarse `skipped/unsupported` sin alerta. [#687](https://github.com/CPH4-Laps/Integrator/issues/687), PR [#702](https://github.com/CPH4-Laps/Integrator/pull/702).
+- Evidencias de QA: PR [#708](https://github.com/CPH4-Laps/Integrator/pull/708).
 
 ## [0.13.0] - 2026-10-13
 
@@ -37,6 +42,10 @@ Reenvíos automáticos desactivados por defecto en la base (D35, historia #659, 
 - [#665](https://github.com/CPH4-Laps/Integrator/issues/665) versionado SemVer con etiquetas, releases, CHANGELOG y VERSION (PR [#667](https://github.com/CPH4-Laps/Integrator/pull/667))
 - [#694](https://github.com/CPH4-Laps/Integrator/issues/694) Versionado por despliegue en el stack real: CHANGELOG, VERSION y flujo de ramas (PR [#695](https://github.com/CPH4-Laps/Integrator/pull/695))
 
+### PR sin issue enlazado
+
+- [#495](https://github.com/CPH4-Laps/Integrator/pull/495) test: Fase B del entorno de pruebas compartido (sql, n8n, fixtures) (#396)
+
 ## [0.12.0] - 2026-10-13
 
 Corrección del OCR en bucle de glm-ocr (#602), diagnóstico de solo lectura (#626), veredicto del antivirus protegido (migración 019) y workflow 06 publicado con el resumen diario. Despliegue en el stack real: 13-oct-2026, 10:59–11:06 (ventana 2), MENOR; commit `c95803f`.
@@ -56,6 +65,10 @@ Corrección del OCR en bucle de glm-ocr (#602), diagnóstico de solo lectura (#6
 - [#510](https://github.com/CPH4-Laps/Integrator/issues/510) Fase B (2): probar-08, probar-13, probar-estricto y probar-borrador-m365-05 en el entorno compartido (PR [#527](https://github.com/CPH4-Laps/Integrator/pull/527))
 - [#563](https://github.com/CPH4-Laps/Integrator/issues/563) probar-10b-ocr (y probar-10c-vision) en el entorno de pruebas compartido (PR [#567](https://github.com/CPH4-Laps/Integrator/pull/567))
 - [#611](https://github.com/CPH4-Laps/Integrator/issues/611) Fase B (3): probar-politica-m365, probar-retencion-adjuntos y las pruebas de servicio de Tika y Ollama sin servicios propios (PR [#622](https://github.com/CPH4-Laps/Integrator/pull/622))
+
+### PR sin issue enlazado
+
+- [#531](https://github.com/CPH4-Laps/Integrator/pull/531) fix(sql): veredicto del antivirus solo por sus funciones (#337, hallazgo 3)
 
 ## [0.11.0] - 2026-10-13
 
@@ -94,6 +107,11 @@ MVP: OCR local con glm-ocr, visión con qwen3.5:4b, trozos con halfvec, grafo de
 - [#464](https://github.com/CPH4-Laps/Integrator/issues/464) chore(pruebas): Fase B, suites de tests/av y tests/tika en el entorno de pruebas compartido (#396) (PR [#474](https://github.com/CPH4-Laps/Integrator/pull/474))
 - [#465](https://github.com/CPH4-Laps/Integrator/issues/465) chore(pruebas): base plantilla con las migraciones de n8n aplicadas para arrancar el n8n de prueba en segundos (PR [#543](https://github.com/CPH4-Laps/Integrator/pull/543))
 - [#554](https://github.com/CPH4-Laps/Integrator/issues/554) el orquestador 13 encadena OCR (10b) y visión (10c) y no cuenta sus colas como trabajo de Tika (PR [#566](https://github.com/CPH4-Laps/Integrator/pull/566))
+
+### PR sin issue enlazado
+
+- [#332](https://github.com/CPH4-Laps/Integrator/pull/332) docs: guía de la prueba final con cuentas reales (#21)
+- [#517](https://github.com/CPH4-Laps/Integrator/pull/517) fix(sql): migración 018 con rol mail_ai y regla m365 en request_draft (#337)
 
 ## [0.10.0] - 2026-10-12
 
@@ -156,6 +174,10 @@ Workflow 14 con el aviso horario de reenvíos retenidos (migración 010), PDF da
 - [#70](https://github.com/CPH4-Laps/Integrator/issues/70) aviso de reenvíos retenidos más de 1 hora (PR [#361](https://github.com/CPH4-Laps/Integrator/pull/361))
 - [#90](https://github.com/CPH4-Laps/Integrator/issues/90) ¿hace falta Apache AGE o Neo4j para el grafo de entidades? (PR [#403](https://github.com/CPH4-Laps/Integrator/pull/403))
 - [#143](https://github.com/CPH4-Laps/Integrator/issues/143) Verificar que n8n borra los binarios de ejecuciones no guardadas en ~/.n8n/storage (PR [#344](https://github.com/CPH4-Laps/Integrator/pull/344))
+
+### PR sin issue enlazado
+
+- [#412](https://github.com/CPH4-Laps/Integrator/pull/412) fix(mcp): borradores m365 solo al propio dominio, texto de terceros y rotacion del token (#337)
 
 ## [0.8.0] - 2026-10-12
 
@@ -294,6 +316,10 @@ Primera migración en el stack: tablas de adjuntos y lotes con el mecanismo de m
 - [#25](https://github.com/CPH4-Laps/Integrator/issues/25) descargar modelos y medir rendimiento y VRAM (PR [#141](https://github.com/CPH4-Laps/Integrator/pull/141))
 - [#146](https://github.com/CPH4-Laps/Integrator/issues/146) advertir en el README que docker compose down -v borra los volúmenes (PR [#154](https://github.com/CPH4-Laps/Integrator/pull/154))
 - [#157](https://github.com/CPH4-Laps/Integrator/issues/157) README: limpieza de los datos de 92 explícita tras el cambio de patrones de #148 (PR [#161](https://github.com/CPH4-Laps/Integrator/pull/161))
+
+### PR sin issue enlazado
+
+- [#149](https://github.com/CPH4-Laps/Integrator/pull/149) chore(n8n): regla de reenvio de ejemplo con dominios example.test (#144)
 
 ## [0.1.0] - 2026-10-11
 
