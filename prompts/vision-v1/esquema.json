@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "descripcion",
+    "texto_visible"
+  ],
+  "properties": {
+    "descripcion": {
+      "type": "string",
+      "maxLength": 600
+    },
+    "texto_visible": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  }
+}
