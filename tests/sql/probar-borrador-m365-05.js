@@ -1,19 +1,26 @@
 #!/usr/bin/env node
 // Prueba de #337 (hallazgo 5): la consulta de la herramienta MCP crear_borrador_nuevo (workflows/05-servidor-mcp.json),
 // tal cual esta en el workflow y como mail_reader, rechaza en las cuentas m365 los destinatarios de otro dominio y
-// sigue encolando el resto; crear_borrador_respuesta sigue funcionando en m365. Postgres efimero (docker run --rm,
-// sin red, datos en tmpfs) con sql/init.sql, las migraciones y datos fake example.test. No toca el stack.
-// Uso (Windows, Docker Desktop): node tests/sql/probar-borrador-m365-05.js
+// sigue encolando el resto; crear_borrador_respuesta sigue funcionando en m365. Con sql/init.sql, las migraciones y
+// datos fake example.test. No toca el stack.
+// Por defecto usa una base propia en el Postgres del entorno de pruebas compartido (#396, tests/lib/stack-prueba.js,
+// sin n8n). Con --efimero levanta su Postgres efimero como antes (docker run --rm, sin red, datos en tmpfs).
+// Uso (Windows, Docker Desktop): node tests/sql/probar-borrador-m365-05.js [--efimero]
 'use strict';
 
 const { spawnSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { stackPrueba, efimero } = require('../lib/stack-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
 const IMAGEN = require('./imagen-postgres')();
 const NOMBRE = `mailhub-prueba-borrador-${crypto.randomBytes(4).toString('hex')}`;
+const COMPARTIDO = !efimero();
+let S = null;
+// Contenedor con psql, superusuario y base: el Postgres efimero o, en modo compartido, la pasarela de la prueba.
+let PG = { contenedor: NOMBRE, usuario: 'n8n', base: 'n8n' };
 let fallos = 0;
 
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -25,7 +32,7 @@ function ok(condicion, texto, detalle) {
 }
 
 function psql(sql, rol) {
-  return docker(['exec', '-i', NOMBRE, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n', '-At', '-f', '-'],
+  return docker(['exec', '-i', PG.contenedor, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', PG.usuario, '-d', PG.base, '-At', '-f', '-'],
     { input: (rol ? `SET ROLE ${rol};\n` : '') + sql });
 }
 
@@ -69,11 +76,17 @@ const acciones = () => Number(valor('SELECT count(*) FROM mail.actions;'));
 const M365 = 'fake.m365@example.test';
 const GMAIL = 'fake.gmail@example.test';
 
-function main() {
-  console.log(`Postgres efimero ${IMAGEN} (${NOMBRE}, --network none, datos en tmpfs) con sql/init.sql`);
-  arrancar();
+async function main() {
+  if (COMPARTIDO) {
+    S = await stackPrueba({ nombre: 'borrador-m365-05', n8n: false, agente: 'probar-borrador-m365-05', log: (x) => console.log(`   ${x}`) });
+    PG = { contenedor: S.C.pg, usuario: 'prueba', base: S.base };
+    console.log(`Entorno compartido mailhub-pruebas: base ${S.base} con sql/init.sql, sin n8n`);
+  } else {
+    console.log(`Postgres efimero ${IMAGEN} (${NOMBRE}, --network none, datos en tmpfs) con sql/init.sql`);
+    arrancar();
+  }
   const m = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(RAIZ, 'scripts', 'migrate.ps1'), '-Container', NOMBRE, '-NoBackup'], { encoding: 'utf8' });
+    path.join(RAIZ, 'scripts', 'migrate.ps1'), '-Container', PG.contenedor, '-NoBackup'], { encoding: 'utf8' });
   ok(m.status === 0, `migraciones aplicadas con migrate.ps1: ${(m.stdout.match(/Aplicada \S+/g) || []).map((x) => x.slice(9)).join(', ')}`, `${m.stdout}${m.stderr}`);
 
   valor(`INSERT INTO mail.accounts (provider, address, kind) VALUES ('outlook', '${M365}', 'm365'), ('gmail', '${GMAIL}', 'personal');`);
@@ -124,16 +137,23 @@ function main() {
   ok(sinCuenta.error && /no existe/.test(sinCuenta.error), 'cuenta inexistente: sigue fallando la validacion de request_draft', JSON.stringify(sinCuenta));
 }
 
-try {
-  main();
-} catch (error) {
-  fallos++;
-  console.log(`FALLO ${error.message}`);
-} finally {
-  const vols = (docker(['inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', NOMBRE]).stdout || '').trim().split(/\s+/).filter(Boolean);
-  docker(['rm', '-f', '-v', NOMBRE]);
-  const queda = docker(['ps', '-aq', '--filter', `name=^${NOMBRE}$`]).stdout.trim();
-  ok(!queda && vols.length === 0, 'contenedor retirado con docker rm -f -v, sin volumenes (datos en tmpfs)', `queda: ${queda}; volumenes: ${vols.join(', ')}`);
-  console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
-  process.exitCode = fallos ? 1 : 0;
-}
+(async () => {
+  try {
+    await main();
+  } catch (error) {
+    fallos++;
+    console.log(`FALLO ${error.message}`);
+  } finally {
+    if (COMPARTIDO) {
+      const r = S ? await S.limpiar() : { ok: true, quedan: [] };
+      ok(r.ok, 'sin contenedores, red, base ni roles de la prueba en el entorno compartido (el entorno sigue en marcha)', r.quedan.join(', '));
+    } else {
+      const vols = (docker(['inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}', NOMBRE]).stdout || '').trim().split(/\s+/).filter(Boolean);
+      docker(['rm', '-f', '-v', NOMBRE]);
+      const queda = docker(['ps', '-aq', '--filter', `name=^${NOMBRE}$`]).stdout.trim();
+      ok(!queda && vols.length === 0, 'contenedor retirado con docker rm -f -v, sin volumenes (datos en tmpfs)', `queda: ${queda}; volumenes: ${vols.join(', ')}`);
+    }
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();

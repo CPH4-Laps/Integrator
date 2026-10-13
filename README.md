@@ -393,7 +393,7 @@ No uses `docker compose down -v`, `docker volume rm` ni `docker system prune` pa
 
 ### Suites en modo compartido
 
-`tests/av/probar-09.js`, `probar-91.js`, `probar-antivirus.js`, `probar-verificar.js` y `tests/tika/probar-10.js` usan el entorno compartido por defecto. Con `--efimero` (o `MAILHUB_PRUEBAS_EFIMERAS=1`) levantan su proyecto efímero completo como antes; ese modo se mantiene mientras haya PR abiertos que lo usen. `probar-02-08`, `probar-08`, `probar-estricto` y `probar-13` se migran cuando se fusionen los PR abiertos que los tocan.
+`tests/av/probar-02-08.js`, `probar-08.js`, `probar-09.js`, `probar-13.js`, `probar-91.js`, `probar-antivirus.js`, `probar-estricto.js`, `probar-inline-outlook.js`, `probar-verificar.js`, `tests/tika/probar-10.js` y `tests/sql/probar-borrador-m365-05.js` usan el entorno compartido por defecto. Con `--efimero` (o `MAILHUB_PRUEBAS_EFIMERAS=1`) levantan su proyecto efímero completo como antes; ese modo se mantiene mientras haya PR abiertos que lo usen.
 
 Estas suites usan `tests/lib/stack-prueba.js`, que sustituye al `docker compose up` de cada prueba sin cambiar los nombres de contenedor que ya usaban:
 
