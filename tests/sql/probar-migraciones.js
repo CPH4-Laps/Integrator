@@ -1,22 +1,21 @@
 #!/usr/bin/env node
-// Prueba scripts/migrate.ps1 y sql/migrations en un Postgres efímero (docker run --rm, sin red), con
-// sql/init.sql y datos fake example.test. No toca el stack de docker compose ni sus volúmenes.
-// Uso (Windows, Docker Desktop): node tests/sql/probar-migraciones.js
+// Prueba scripts/migrate.ps1 y sql/migrations con sql/init.sql y datos fake example.test (tests/sql/base-prueba.js): por
+// defecto, en una base propia de crearBase en el Postgres compartido de mailhub-pruebas (#396, con roles por base);
+// con --efimero, en un Postgres propio en tmpfs. No toca el stack de docker compose ni sus volúmenes.
+// Uso (Windows, Docker Desktop): node tests/sql/probar-migraciones.js [--efimero]
 'use strict';
 
 const { spawn, spawnSync } = require('child_process');
-const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const P = require('./base-prueba');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const IMAGEN = require('./imagen-postgres')();
-let NOMBRE = `mailhub-prueba-mig-${crypto.randomBytes(4).toString('hex')}`;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mailhub-prueba-mig-'));
+let pg = null;
 let fallos = 0;
 
-const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const sha = (c) => c.repeat(64);
 const MIGRACIONES = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) => f.endsWith('.sql')).map((f) => f.slice(0, -4)).sort();
 
@@ -29,9 +28,10 @@ function docker(args, opciones = {}) {
   return spawnSync('docker', args, { encoding: 'utf8', ...opciones });
 }
 
-const argsPsql = (tuplas) => ['exec', '-i', NOMBRE, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-U', 'n8n', '-d', 'n8n',
+// El contenedor de base-prueba.js tiene PGUSER y PGDATABASE de la base de la prueba.
+const argsPsql = (tuplas) => ['exec', '-i', pg.contenedor, 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1',
   ...(tuplas ? ['-At'] : []), '-f', '-'];
-const conRol = (sql, rol) => (rol ? `SET ROLE ${rol};\n` : '') + sql;
+const conRol = (sql, rol) => (rol ? `SET ROLE ${pg.rolDe(rol)};\n` : '') + sql;
 
 function psql(sql, rol) {
   const r = docker(argsPsql(true), { input: conRol(sql, rol) });
@@ -51,7 +51,7 @@ function esperaError(texto, sql, rol, patron) {
 
 function ps(script, ...args) {
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    path.join(RAIZ, 'scripts', script), '-Container', NOMBRE, ...args], { encoding: 'utf8' });
+    path.join(RAIZ, 'scripts', script), '-Container', pg.contenedor, ...args], { encoding: 'utf8' });
   return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
 const migrate = (...args) => ps('migrate.ps1', ...args);
@@ -69,31 +69,18 @@ function carrera(sql) {
   return Promise.all([uno(), uno()]);
 }
 
-// docker rm -f sin -v deja el volumen anónimo de /var/lib/postgresql/data (#284): se anotan los volúmenes del
-// contenedor, se borra con -v y se quita lo que quede (si el autoborrado de --rm gana la carrera).
+// Cada base retirada: su descripción y lo que quede de ella (contenedor, volúmenes, bases o roles).
 const retirados = [];
-function retirar(nombre) {
-  const montajes = (docker(['inspect', '-f', '{{range .Mounts}}{{.Type}}={{.Name}} {{end}}', nombre]).stdout || '').trim().split(/\s+/);
-  const vols = montajes.filter((m) => m.startsWith('volume=')).map((m) => m.slice('volume='.length)).filter(Boolean);
-  docker(['rm', '-f', '-v', nombre]);
-  for (const v of vols) if (docker(['volume', 'inspect', v]).status === 0) docker(['volume', 'rm', '-f', v]);
-  retirados.push({ nombre, vols, quedan: [...(docker(['ps', '-aq', '--filter', `name=^${nombre}$`]).stdout || '').trim().split(/\s+/).filter(Boolean),
-    ...vols.filter((v) => docker(['volume', 'inspect', v]).status === 0)] });
+async function retirar() {
+  if (!pg) return;
+  const { quedan } = await pg.retirar();
+  retirados.push({ base: pg.base, quedan });
+  pg = null;
 }
 
-function arrancar() {
-  const r = docker(['run', '-d', '--rm', '--name', NOMBRE, '--network', 'none',
-    '-e', 'POSTGRES_USER=n8n', '-e', 'POSTGRES_PASSWORD=prueba-no-secreta', '-e', 'POSTGRES_DB=n8n',
-    '-e', 'MAIL_APP_PASSWORD=prueba-no-secreta-app', '-e', 'MAIL_READER_PASSWORD=prueba-no-secreta-reader',
-    '-v', `${path.join(RAIZ, 'sql', 'init.sql')}:/docker-entrypoint-initdb.d/10-init.sql:ro`, IMAGEN]);
-  if (r.status !== 0) throw new Error(`docker run falló: ${r.stderr}`);
-  const limite = Date.now() + 90000;
-  while (Date.now() < limite) {
-    const logs = docker(['logs', NOMBRE]);
-    if (/PostgreSQL init process complete/.test(`${logs.stdout}${logs.stderr}`) && psql('SELECT 1;').out === '1') return;
-    dormir(1000);
-  }
-  throw new Error('Postgres efímero no arrancó en 90 s');
+async function arrancar() {
+  pg = await P.prepararBase('migraciones');
+  console.log(pg.descripcion);
 }
 
 const SEMILLA = `
@@ -118,8 +105,7 @@ const fin = (mid, parte, extra) => `SELECT mail.finish_attachment(jsonb_build_ob
 const accion = (mid) => `SELECT status || ' | ' || coalesce(last_error, '') FROM mail.actions WHERE email_id = ${id(mid)} AND action = 'forward';`;
 
 async function main() {
-  console.log(`Postgres efímero ${IMAGEN} (${NOMBRE}, --network none) con sql/init.sql`);
-  arrancar();
+  await arrancar();
   valor(SEMILLA, 'mail_app');
   const antes = valor(CONTEOS);
   console.log(`Datos fake antes de migrar: ${antes}`);
@@ -427,9 +413,8 @@ async function main() {
   ok(r.status === 0 && /Aplicada 001-adjuntos/.test(r.out), 'y se puede volver a migrar', r.out);
 
   console.log('\n## Instalación nueva (volumen vacío, como bootstrap.ps1 tras init.sql)');
-  retirar(NOMBRE);
-  NOMBRE = `mailhub-prueba-mig-${crypto.randomBytes(4).toString('hex')}`;
-  arrancar();
+  await retirar();
+  await arrancar();
   const copiasNueva = path.join(TMP, 'backups-nueva');
   const anteriores = path.join(TMP, 'antes-de-007');
   fs.mkdirSync(anteriores);
@@ -476,12 +461,11 @@ async function main() {
 
 main()
   .catch((error) => { fallos++; console.log(`FALLO ${error.message}`); })
-  .finally(() => {
-    retirar(NOMBRE);
+  .finally(async () => {
+    await retirar();
     const quedan = retirados.flatMap((r) => r.quedan);
-    ok(quedan.length === 0 && retirados.every((r) => r.vols.length === 1),
-      `sin contenedores ni volúmenes de la prueba (${retirados.length} contenedores y ${retirados.flatMap((r) => r.vols).length} volúmenes anónimos borrados)`,
-      `quedan: ${quedan.join(', ')}; volúmenes: ${JSON.stringify(retirados)}`);
+    ok(quedan.length === 0, `sin restos de la prueba: ${retirados.length} bases (${retirados.map((r) => r.base).join(', ')}) con su contenedor, `
+      + 'volúmenes, bases y roles retirados', `quedan: ${quedan.join(', ')}`);
     fs.rmSync(TMP, { recursive: true, force: true });
     console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`}`);
     process.exitCode = fallos ? 1 : 0;
