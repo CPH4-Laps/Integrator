@@ -8,8 +8,8 @@
     1. Comprueba el archivo (existe y es el JSON de un workflow con id) antes de tocar n8n.
     2. Lo importa con n8n import:workflow. Con el mismo id sobrescribe el de n8n, incluidos los cambios hechos en la
        UI: exportalos antes si quieres conservarlos.
-    3. Lo publica con scripts\publicar-workflows.ps1 -Ids <id>, las reglas del bootstrap: 02, 03, 05, 08 y 09
-       siempre; 10 solo si tika responde; 13 solo si clamav-rest responde; el resto queda sin publicar y avisa de
+    3. Lo publica con scripts\publicar-workflows.ps1 -Ids <id>, las reglas del bootstrap: 02, 03, 05, 08, 09 y
+       14 siempre; 10 solo si tika responde; 13 solo si clamav-rest responde; el resto queda sin publicar y avisa de
        como publicarlo desde la UI. Con 01, 02, 08 o 09 ejecuta modo-estricto.ps1 -Activar -SiProcede, que nunca
        desactiva el modo estricto.
     4. Reinicia n8n, como bootstrap.ps1, para que los triggers y schedules tomen el estado nuevo, y espera a que
