@@ -1,0 +1,6 @@
+QA del PR #640 (#588): commit propio 9260c67 aplicado con cherry-pick sobre origin/develop 8daa11d (sin conflictos), equivalente al rebase pendiente del PR
+Comando: scripts\turno-prueba.ps1 -Estado (solo lectura de los turnos reales; los candados actuales son de turnos.js sin latido)
+
+slot-1.txt: ocupado desde 2026-10-13T17:32:21.880Z
+slot-2.txt: ocupado desde 2026-10-13T17:32:54.075Z
+slot-3.txt: libre
