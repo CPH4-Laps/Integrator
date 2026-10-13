@@ -1,0 +1,95 @@
+node tests/av/probar-13.js --semilla mailhub-prueba-firmas (rama chore/367-importar-workflow rebasada sobre origin/develop a7403b4; comprobaciones estaticas sobre publicar-workflows.ps1)
+
+# Prueba del workflow 13 (#65): proyecto mailhub-prueba-13-f6f3ea
+
+## 13 en el repo
+ok    mhOrquestaLote13: schedule cada 15 min y Ejecutar ahora: {"field":"minutes","minutesInterval":15}
+ok    Config: lease de 20 min, presupuesto de 12 min, fase 09 con rondas de 50 hasta 200 y despues fase 10 con 50 documentos (plan, seccion 8.1)
+ok    Contar trabajo cuenta como claim_extraction (006): clean sin pending_ocr, y como antes en 09
+ok    Tras la fase reconoce la salida de 10 sin Tika (Avisar sin Tika) y Decidir para la fase como tika_no_disponible
+ok    Ejecutar fase espera al sub-workflow y sigue si falla (onError continueRegularOutput)
+ok    los 3 nodos Postgres usan mail_app (mailhubPgApp0001)
+ok    13 no llama a av_wait_state (la alerta horaria de la caida es de 09)
+ok    proyecto sin puertos publicados
+ok    firmas copiadas de mailhub-prueba-firmas (sin descarga)
+
+## Arranque (postgres, n8n, freshclam, clamd, clamav-rest, tika)
+ok    stack efimero healthy en 35.4 s
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    aplica 001 y 004 (y las siguientes)
+
+## n8n: credencial de mail_app, 09 publicado, 10 y 13 importados y adjuntos fake (dentro del contenedor)
+ok    credencial Postgres mailhub (escritura) importada
+ok    09, 10 y 13 importados del repo; 09 publicado como en bootstrap.ps1 (10 lo publica publicar-extraccion.ps1; 13 se ejecuta sin publicar)
+ok    360 textos y 3 RTF fake distintos en /home/node/.n8n-files/prueba-13
+
+## scripts/publicar-extraccion.ps1 (lo llama bootstrap.ps1): publica 10 solo si tika responde
+ok    bootstrap.ps1 publica con publicar-workflows.ps1 antes de reiniciar n8n; este llama a publicar-extraccion.ps1 antes que a publicar-orquestador.ps1 y 10 no esta en $autoPublishIds
+ok    10 importado y sin publicar
+ok    tika parado: avisa, no publica y termina sin error (sin esperar: 5.9 s): ADVERTENCIA: 10 Extraer contenido de adjuntos (mhExtraerConte10) queda SIN PUBLICAR: tika no responde (EAI_AGAIN). Levanta el perfil tika (docker compose --profile tika up -d), espera a que este healthy y ejecuta scripts\publicar-extraccion.ps1; despues, docker compose restart n8n. Hasta entonces, 13 anota el fallo de la fase 10 y sigue. Si 10 ya estaba publicado, sigue publicado.
+ok    tika arrancado de nuevo y healthy: healthy
+ok    tika existe pero no contesta (pausado): reintenta durante -EsperaSeg 15, avisa y no publica (16.1 s): ADVERTENCIA: 10 Extraer contenido de adjuntos (mhExtraerConte10) queda SIN PUBLICAR: tika no responde (TimeoutError). Levanta el perfil tika (docker compose --profile tika up -d), espera a que este healthy y ejecuta scripts\publicar-extraccion.ps1; despues, docker compose restart n8n. Hasta entonces, 13 anota el fallo de la fase 10 y sigue. Si 10 ya estaba publicado, sigue publicado.
+ok    tika responde: publica 10: 10 Extraer contenido de adjuntos (mhExtraerConte10) publicado: tika responde (Apache Tika 3.3.1).
+ok    repetirlo es idempotente: 10 Extraer contenido de adjuntos (mhExtraerConte10) publicado: tika responde (Apache Tika 3.3.1).
+ok    tika parado para los lotes siguientes (Tika caido no debe parar 13)
+
+## Lease ocupado: 13 termina sin hacer nada
+ok    otra ejecucion toma el lease orquestador_lotes (20 min)
+ok    try_lease devuelve false y 13 termina en ¿Lease tomado? sin contar ni llamar a 09: [{"tomado":false,"inicio":"2026-10-13 01:25:47.821943+00"}]
+ok    los 230 adjuntos siguen pending, ni 09 ni 10 se ejecutan y batch_runs no cambia: {"antes":{"last_started":"2026-10-13 01:25:40.544368+00","last_finished":null,"libre":false,"last_stats":null},"despues":{"last_started":"2026-10-13 01:25:40.544368+00","last_finished":null,"libre":false,"last_stats":null}}
+
+## Dos ejecuciones a la vez con 230 pendientes y Tika parado: una trabaja (09 en rondas de 50 hasta 200, despues 10) y la otra no hace nada
+ok    exactamente una toma el lease; la otra termina sin hacer nada
+ok    la segunda intento tomar el lease mientras la primera trabajaba: gana 1791854756184-1791854770854, pierde 1791854756448
+ok    09 se llama 4 veces con lote 50 y despues 10 una vez con lote 50: mhAntivirusAdj09:50,mhAntivirusAdj09:50,mhAntivirusAdj09:50,mhAntivirusAdj09:50,mhExtraerConte10:50
+ok    limite de 09: 200 clean y 30 siguen pending para el siguiente lote; 10 sin Tika no reserva nada: {"clean":200,"pending":30}
+ok    batch_runs: last_finished, lease suelto y last_stats por fase (en 22.4 s): {"last_started":"2026-10-13 01:25:56.284548+00","last_finished":"2026-10-13 01:26:10.874153+00","libre":true,"last_stats":{"fases":{"10":{"motivo":"tika_no_disponible","rondas":1,"pedidos":50,"pendientes":200,"pendientes_al_empezar":200},"09":{"motivo":"limite_fase","rondas":4,"pedidos":200,"pendientes":30,"veredictos":{"clean":200},"pendientes_al_empezar":230}},"inicio":"2026-10-13T01:25:56.284548+00:00","duracion_s":15}}
+ok    Tika parado: la fase 10 para tras una ronda (tika_no_disponible), 13 cierra el lote y 10 crea una alerta tika_no_disponible: {"motivo":"tika_no_disponible","rondas":1,"pedidos":50,"pendientes":200,"pendientes_al_empezar":200} alertas 1
+
+## Siguiente lote (Tika sigue parado): toma lo que quedo
+ok    una ronda de 30 de 09, despues 10, y los 230 quedan clean: mhAntivirusAdj09:30,mhExtraerConte10:50
+ok    last_stats del lote nuevo: 1 ronda, 30 pedidos, sin_trabajo (veredictos solo de este lote): {"fases":{"10":{"motivo":"tika_no_disponible","rondas":1,"pedidos":50,"pendientes":230,"pendientes_al_empezar":230},"09":{"motivo":"sin_trabajo","rondas":1,"pedidos":30,"pendientes":0,"veredictos":{"clean":30},"pendientes_al_empezar":30}},"inicio":"2026-10-13T01:26:18.557692+00:00","duracion_s":6}
+ok    Tika parado otra vez: 10 no gasta intentos de los 200 clean anteriores y no repite la alerta (una cada 24 h): {"motivo":"tika_no_disponible","rondas":1,"pedidos":50,"pendientes":230,"pendientes_al_empezar":230} alertas 1 intentos 200 200 -> 200 200
+
+## Presupuesto agotado (copia de 13 con 3 s de presupuesto y una fase 10 de prueba detras)
+ok    fase 10 de prueba (mhPruebaFase10x1) publicada: no reserva nada
+ok    la ronda empezada termina (50 clean) y no empieza otra: 10 siguen pending: mhAntivirusAdj09:50 {"clean":280,"pending":10}
+ok    last_stats: 09 y la fase 10 paran por presupuesto; la fase 10 no se llama: {"fases":{"10":{"motivo":"presupuesto","rondas":0,"pedidos":0},"09":{"motivo":"presupuesto","rondas":1,"pedidos":50,"pendientes":10,"veredictos":{"clean":50},"pendientes_al_empezar":60}},"inicio":"2026-10-13T01:26:51.491208+00:00","duracion_s":6}
+
+## Fases en orden y parada sin avance (copia de 13 con la fase 10 de prueba)
+ok    primero 09 (10 pendientes) y despues la fase 10 (lote 50): mhAntivirusAdj09:10,mhPruebaFase10x1:50
+ok    la fase 10 recibe {lote: 50}: [{},{"fase10":true,"lote":50}]
+ok    la fase 10 no reduce lo pendiente (y no es Tika caido): para tras una ronda (sin_avance) en vez de repetir: {"fases":{"10":{"motivo":"sin_avance","rondas":1,"pedidos":50,"pendientes":290,"pendientes_al_empezar":290},"09":{"motivo":"sin_trabajo","rondas":1,"pedidos":10,"pendientes":0,"veredictos":{"clean":10},"pendientes_al_empezar":10}},"inicio":"2026-10-13T01:27:10.635075+00:00","duracion_s":2}
+
+## Tika responde: 09 -> 10 en orden y 10 con su tope de 50 documentos por lote (13 del repo)
+ok    tika arrancado y healthy: healthy
+ok    09 en dos rondas (50 y 10) y despues 10 con lote 50: mhAntivirusAdj09:50,mhAntivirusAdj09:10,mhExtraerConte10:50
+ok    10 empieza cuando ha terminado la ultima ronda de 09 (execution_entity): [{"w":"mhAntivirusAdj09","inicio":"2026-10-13T01:27:29.242+00:00","fin":"2026-10-13T01:27:31.385+00:00","status":"success"},{"w":"mhAntivirusAdj09","inicio":"2026-10-13T01:27:31.504+00:00","fin":"2026-10-13T01:27:32.053+00:00","status":"success"},{"w":"mhExtraerConte10","inicio":"2026-10-13T01:27:32.146+00:00","fin":"2026-10-13T01:27:33.345+00:00","status":"success"}]
+ok    los 3 RTF los extrae Tika (extracted, tika): [{"filename":"r001.rtf","status":"extracted","extraction_method":"tika","texto":"Factura fake RTF-13-1 de Proveedor Ficticio (example.test). "},{"filename":"r002.rtf","status":"extracted","extraction_method":"tika","texto":"Factura fake RTF-13-2 de Proveedor Ficticio (example.test). "},{"filename":"r003.rtf","status":"extracted","extraction_method":"tika","texto":"Factura fake RTF-13-3 de Proveedor Ficticio (example.test). "}]
+ok    tope de 10: 50 documentos (3 RTF extraidos y 47 textos skipped/unsupported); 10 siguen clean para el siguiente lote: {"clean":10,"extracted":3,"skipped":337}
+ok    last_stats: 09 sin_trabajo y 10 para por limite_fase (50) con 10 pendientes: {"fases":{"10":{"motivo":"limite_fase","rondas":1,"pedidos":50,"pendientes":10,"pendientes_al_empezar":60},"09":{"motivo":"sin_trabajo","rondas":2,"pedidos":60,"pendientes":0,"veredictos":{"clean":10,"skipped":47,"extracted":3},"pendientes_al_empezar":60}},"inicio":"2026-10-13T01:27:29.111973+00:00","duracion_s":4}
+ok    siguiente lote: 09 sin trabajo y 10 toma los 10 que quedaron (sin_trabajo al terminar): {"fases":{"10":{"motivo":"sin_trabajo","rondas":1,"pedidos":10,"pendientes":0,"pendientes_al_empezar":10},"09":{"motivo":"sin_trabajo","rondas":0,"pedidos":0,"pendientes":0,"veredictos":{},"pendientes_al_empezar":0}},"inicio":"2026-10-13T01:27:40.75039+00:00","duracion_s":2}
+
+## Antivirus caido (clamav-rest parado): 09 lo anota y 13 no insiste
+ok    clamav-rest parado
+ok    una ronda: 09 marca el antivirus caido y 13 para (antivirus_en_espera): {"fases":{"10":{"motivo":"sin_trabajo","rondas":0,"pedidos":0,"pendientes":0,"pendientes_al_empezar":0},"09":{"motivo":"antivirus_en_espera","rondas":1,"pedidos":5,"pendientes":5,"veredictos":{},"pendientes_al_empezar":5}},"inicio":"2026-10-13T01:27:50.991634+00:00","duracion_s":6}
+ok    los 5 siguen pending sin gastar intentos y hay una alerta antivirus_no_disponible
+ok    dentro de la espera: una ronda (09 sale sin consultar) y sin alerta nueva: {"fases":{"10":{"motivo":"sin_trabajo","rondas":0,"pedidos":0,"pendientes":0,"pendientes_al_empezar":0},"09":{"motivo":"antivirus_en_espera","rondas":1,"pedidos":5,"pendientes":5,"veredictos":{},"pendientes_al_empezar":5}},"inicio":"2026-10-13T01:28:04.058317+00:00","duracion_s":1}
+
+## Cerrar lote no pisa el lease de otra ejecucion
+ok    con un inicio que no es el last_started actual no actualiza nada
+
+## scripts/publicar-orquestador.ps1 (lo llama bootstrap.ps1): publica 13 solo si clamav-rest responde
+ok    publicar-workflows.ps1 (lo llama bootstrap.ps1 antes de reiniciar n8n) llama a publicar-orquestador.ps1 y 13 no esta en $autoPublishIds
+ok    13 importado y sin publicar
+ok    clamav-rest parado: avisa, no publica y termina sin error (sin esperar: 5.6 s): ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (EAI_AGAIN). Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13 ya estaba publicado, sigue publicado.
+ok    clamav-rest arrancado de nuevo y healthy: healthy
+ok    clamav-rest existe pero no contesta (pausado): reintenta durante -EsperaSeg 20, avisa y no publica (20.8 s): ADVERTENCIA: 13 Orquestador de lotes (mhOrquestaLote13) queda SIN PUBLICAR: clamav-rest no responde (TimeoutError). Levanta el perfil av (docker compose --profile av up -d), espera a que los tres servicios esten healthy y ejecuta scripts\publicar-orquestador.ps1; despues, docker compose restart n8n. Hasta entonces, 09 solo se ejecuta a mano. Si 13 ya estaba publicado, sigue publicado.
+ok    clamav-rest responde: publica 13: 13 Orquestador de lotes (mhOrquestaLote13) publicado: clamav-rest responde (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026).
+ok    repetirlo es idempotente: 13 Orquestador de lotes (mhOrquestaLote13) publicado: clamav-rest responde (ClamAV 1.5.4/28151/Mon Oct 12 06:24:02 2026).
+
+## Limpieza
+ok    sin contenedores, redes ni volumenes de mailhub-prueba-13-f6f3ea (4 volumenes borrados)
+
+Resultado: ok (393.4 s)

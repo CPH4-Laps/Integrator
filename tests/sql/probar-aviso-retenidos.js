@@ -319,8 +319,10 @@ const pasos = {
     const r = await docker(['exec', C.n8n, 'n8n', 'publish:workflow', `--id=${ID14}`]);
     const lista = await docker(['exec', C.n8n, 'n8n', 'list:workflow', '--active=true']);
     ok(r.status === 0 && lista.out.includes(ID14), '14 se publica con la CLI y queda activo', r.status ? r.err : lista.out.trim());
-    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', 'bootstrap.ps1'), 'utf8');
-    ok(/\$autoPublishIds = [^\n]*\n?[^\n]*'mhRetencionAdj14'/.test(boot), 'bootstrap.ps1 lo incluye en $autoPublishIds');
+    // La lista esta en publicar-workflows.ps1 desde #367; antes, en bootstrap.ps1.
+    const reglas = ['publicar-workflows.ps1', 'bootstrap.ps1'].find((s) => fs.existsSync(path.join(RAIZ, 'scripts', s)));
+    const boot = fs.readFileSync(path.join(RAIZ, 'scripts', reglas), 'utf8');
+    ok(/\$autoPublishIds = [^\n]*\n?[^\n]*'mhRetencionAdj14'/.test(boot), `${reglas} lo incluye en $autoPublishIds`);
   },
 };
 
