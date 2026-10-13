@@ -1,0 +1,88 @@
+# Tras rebasar sobre origin/develop 22bcfce (resolución de conflictos, sin cambios funcionales)
+# Rama feat/91-entidades-menciones, head b3e497c. Entorno compartido mailhub-pruebas (base propia t_*, borrada al terminar), turno con scripts/turno-prueba.ps1, datos fake example.test.
+# node qa-91.js <worktree> (script de QA de evidencias/91/20261012-2311-02-qa-437-prueba-qa-91.js.txt)
+
+base t_qa_91_023a4abd con 10 migraciones: 001-adjuntos.sql, 002-extracciones.sql, 004-antivirus-reenvios.sql, 005-modo-estricto-reenvios.sql, 006-extraccion-tika.sql, 007-escanear-inline-filtradas.sql, 008-inline-outlook-sin-obtener.sql, 010-aviso-reenvios-retenidos.sql, 012-lector-batch-runs.sql, 013-grafo-entidades.sql
+
+## Migración, objetos y extensiones
+ok    013 aplicada por crearBase junto con las de develop (001-012)
+ok    sin extensiones nuevas (pg_trgm de init.sql y plpgsql)
+ok    existen las vistas materializadas entity_edges y entity_degree
+ok    derive_entities usa REFRESH MATERIALIZED VIEW CONCURRENTLY
+ok    derive_entities es SECURITY DEFINER con search_path fijo
+
+## Permisos (mail_reader solo SELECT; mail_app solo vía derive_entities)
+ok    mail_reader sin INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER en las 5 tablas y vistas nuevas
+ok    mail_reader con SELECT en las 5
+ok    mail_reader no puede UPDATE (error real de permisos)
+ok    mail_reader no puede ejecutar derive_entities
+ok    mail_app no borra menciones a mano
+ok    mail_app no refresca las vistas a mano
+
+## Datos fake
+
+## Criterio 1: valid/partial crean entidades y menciones
+      derive_entities: {"correos":6,"menciones":19,"pendientes":0,"refrescado":true,"refresco_ms":23,"entidades_nuevas":16,"entidades_purgadas":0}
+ok    6 correos derivados (qa-3 rejected fuera), 0 pendientes, refrescado
+ok    qa-1 (valid): organización, persona, referencia y remitente
+ok    qa-2 (partial): 4 menciones (globex, 2 referencias, remitente)
+ok    la mención de referencia guarda la cita
+
+## Criterio 2: «GLOBEX S.A.S.», «Globex, S.A.S», «globex  sas», «GLÓBEX SAS» son la misma entidad
+ok    una sola organización «globex sas»
+ok    en 3 correos (qa-1, qa-2, qa-6), sin menciones duplicadas por las tres variantes de qa-2
+ok    conserva la forma de la primera extracción para mostrar
+
+## Referencias: misma clave tipo:valor y tipos distintos separados
+ok    FV-0042 y fv-0042 (factura): una entidad con 2 menciones
+ok    pedido:FV-0042 es otra entidad (el tipo forma parte de la clave)
+
+## Criterio 3: rejected no genera nada
+ok    qa-3 sin menciones ni entidades (tampoco el remitente)
+ok    una rejected más reciente no sustituye a la valid anterior
+
+## Remitente de cabecera
+ok    remitente en minúsculas como entidad remitente (Cobros@Globex → cobros@globex)
+ok    todas las menciones de remitente tienen origen = cabecera
+ok    una extracción sin entidades solo da el remitente
+
+## Entradas hostiles y límites (dato no confiable)
+ok    un nombre con SQL se guarda literal y no ejecuta nada
+ok    un nombre con HTML se guarda literal (lo escapa quien lo muestre)
+ok    ancho completo e ideográfico (NFKC) se normaliza a «acme ficticia»
+ok    un nombre solo con emoji no crea entidad (normaliza a NULL)
+ok    una persona de 250 caracteres (clave > 120) se ignora sin error
+ok    una cita de 400 caracteres se recorta a 300
+ok    tipos de referencia inválidos («FACTURA», «a b») se ignoran
+
+## Reproceso: la última extracción sustituye las menciones; montos sin duplicar
+ok    rederiva 1 correo y purga «Initech Vieja»
+ok    solo quedan las menciones de la extracción nueva
+ok    todas con el extraction_id de la última
+ok    el monto por extraction_id es 900: el viejo (7) no cuenta
+
+## Criterio 4: borrado en cascada y purga
+ok    borrar el correo borra sus menciones y su derivación
+ok    la siguiente derivación purga «Temporal Ficticia» y su remitente, y refresca
+ok    no quedan nombres del correo borrado
+ok    el grado de Globex baja a 2
+
+## Borrar una extracción (no está en los criterios)
+ok    borrar la extracción derivada borra sus menciones (cascada)
+ok    el correo vuelve a derivarse de la valid anterior
+
+## Idempotencia y concurrencia
+ok    sin cambios: no deriva ni refresca
+ok    3 derivaciones simultáneas de 25: reparten los 40 correos sin error ni duplicados (0+25+15)
+ok    ninguna mención duplicada
+
+## Volumen: 3000 correos con 2 entidades y remitente
+ok    3000 correos en un lote en 1.7 s (refresco 158 ms)
+ok    150 proveedores y 300 remitentes distintos
+
+## Regresión
+ok    search_emails sigue funcionando como mail_reader
+
+base t_qa_91_023a4abd borrada
+
+Resultado: 48 comprobaciones, ok
