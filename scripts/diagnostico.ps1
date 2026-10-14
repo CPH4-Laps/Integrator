@@ -18,7 +18,9 @@
   nombres de regla o etiqueta y las cuentas como #id, proveedor, tipo y dominio.
   Despues, sql/diagnostico-n8n.sql (#755) revisa en las tablas de n8n, tambien en una transaccion READ ONLY y con el
   usuario de psql, el 00 Mailhub Gmail completo importado: credencial en Gmail y en 04 HTTP Gmail y si _account sigue
-  siendo de ejemplo (AVISO), sin mostrar la direccion ni la credencial.
+  siendo de ejemplo (AVISO), sin mostrar la direccion ni la credencial. Por ultimo, sql/diagnostico-historico.sql (#759)
+  saca el progreso de la importacion del historico de Gmail (estado, espera, importados, pendientes, omitidos, ultimo
+  error tecnico y acciones de reglas de la cuenta), solo conteos y tambien en una transaccion READ ONLY.
   Codigo de salida: 0 sin FALLO, 1 con algun FALLO, 2 si no se pudo ejecutar.
   La cabecera de la tabla muestra la version de mailhub del archivo VERSION (#665).
 
@@ -40,7 +42,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $sql = ''
-foreach ($name in 'diagnostico.sql', 'diagnostico-n8n.sql') {
+foreach ($name in 'diagnostico.sql', 'diagnostico-n8n.sql', 'diagnostico-historico.sql') {
     $sqlPath = Join-Path $root "sql\$name"
     if (-not (Test-Path $sqlPath)) { Write-Error "Falta $sqlPath"; exit 2 }
     $text = [IO.File]::ReadAllText($sqlPath, [Text.Encoding]::UTF8)

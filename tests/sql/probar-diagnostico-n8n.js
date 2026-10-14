@@ -93,8 +93,8 @@ INSERT INTO public.workflow_entity (id, active, "activeVersionId", nodes) VALUES
     d = diagnostico(pg);
     comun(d, '00 del repo');
     ok(fila(d, /publicado$/)?.valor === 'importado, sin publicar' && fila(d, /publicado$/)?.estado === 'INFO', '00 del repo: INFO importado, sin publicar', texto(d.n8n));
-    ok(fila(d, /credencial/)?.estado === 'AVISO' && fila(d, /credencial/)?.valor === 'sin credencial en: Gmail, 04 HTTP Gmail',
-      '00 del repo: AVISO sin credencial en Gmail ni en 04 HTTP Gmail', texto(d.n8n));
+    ok(fila(d, /credencial/)?.estado === 'AVISO' && fila(d, /credencial/)?.valor === 'sin credencial en: Gmail, 04 HTTP Gmail, Historico Listar pagina, Historico Obtener mensaje',
+      '00 del repo: AVISO sin credencial en Gmail, 04 HTTP Gmail ni los dos nodos del historico (#759)', texto(d.n8n));
     ok(fila(d, /_account/)?.estado === 'AVISO' && /^de ejemplo \(@example\.test\)/.test(fila(d, /_account/)?.valor ?? ''),
       '00 del repo: AVISO _account de ejemplo (@example.test)', texto(d.n8n));
     ok(huella() === antes, 'workflow_entity no cambia (solo lectura)');
@@ -102,14 +102,24 @@ INSERT INTO public.workflow_entity (id, active, "activeVersionId", nodes) VALUES
     poner(variante({ credEn: ['Gmail'] }));
     d = diagnostico(pg);
     comun(d, 'credencial solo en Gmail');
-    ok(fila(d, /credencial/)?.estado === 'AVISO' && fila(d, /credencial/)?.valor === 'sin credencial en: 04 HTTP Gmail',
-      'credencial solo en el trigger: AVISO sin credencial en 04 HTTP Gmail (el caso del 00 importado sin tocar el nodo HTTP)', texto(d.n8n));
+    ok(fila(d, /credencial/)?.estado === 'AVISO' && fila(d, /credencial/)?.valor === 'sin credencial en: 04 HTTP Gmail, Historico Listar pagina, Historico Obtener mensaje',
+      'credencial solo en el trigger: AVISO sin credencial en 04 HTTP Gmail ni en el historico (el caso del 00 importado sin tocar el nodo HTTP)', texto(d.n8n));
 
-    poner(variante({ credEn: ['Gmail', '04 · HTTP: Gmail'], cuenta: CONFIGURADA, salida: CONFIGURADA }), { publicado: true });
+    poner(variante({ credEn: ['Gmail', '04 · HTTP: Gmail'], cuenta: CONFIGURADA, salida: CONFIGURADA }));
+    d = diagnostico(pg);
+    comun(d, 'sin credencial en el historico');
+    ok(fila(d, /credencial/)?.estado === 'AVISO' && fila(d, /credencial/)?.valor === 'sin credencial en: Historico Listar pagina, Historico Obtener mensaje',
+      'credencial en Gmail y 04 pero no en el historico: AVISO (#759)', texto(d.n8n));
+    poner(W00.nodes.filter((x) => !x.name.startsWith('Hist')).map((x) => (['Gmail', '04 · HTTP: Gmail'].includes(x.name) ? { ...x, credentials: { gmailOAuth2: CRED } } : x)));
+    d = diagnostico(pg);
+    ok(fila(d, /credencial/)?.estado === 'OK' && fila(d, /credencial/)?.valor === 'todas con credencial',
+      'un 00 importado antes de #759 (sin nodos del historico) con las dos credenciales: OK', texto(d.n8n));
+
+    poner(variante({ credEn: ['Gmail', '04 · HTTP: Gmail', 'Histórico · Listar página', 'Histórico · Obtener mensaje'], cuenta: CONFIGURADA, salida: CONFIGURADA }), { publicado: true });
     d = diagnostico(pg);
     comun(d, 'configurado y publicado');
     ok(fila(d, /publicado$/)?.valor === 'publicado', 'configurado: INFO publicado', texto(d.n8n));
-    ok(fila(d, /credencial/)?.estado === 'OK' && fila(d, /credencial/)?.valor === 'las dos con credencial', 'configurado: OK las dos con credencial', texto(d.n8n));
+    ok(fila(d, /credencial/)?.estado === 'OK' && fila(d, /credencial/)?.valor === 'todas con credencial', 'configurado: OK todas con credencial', texto(d.n8n));
     ok(fila(d, /_account/)?.estado === 'OK' && fila(d, /_account/)?.valor === 'configurada y con su salida en 04 Por cuenta',
       'configurado: OK _account con su salida en 04 Por cuenta', texto(d.n8n));
 

@@ -1,0 +1,56 @@
+turno: slot-1.txt tras 0.0 s
+
+## sql/diagnostico-n8n.sql en el repo
+ok    solo ASCII (se pasa por stdin)
+ok    una transaccion READ ONLY que acaba en ROLLBACK
+ok    ninguna sentencia de escritura ni DDL
+
+## Base de prueba sin plantilla de n8n, con todas las migraciones
+      base t_diag_n8n_755_0ad55b75 creada con init.sql y 25 migraciones en 5.0 s
+      base t_diag_n8n_755_0ad55b75 (roles t_diag_n8n_755_0ad55b75_app, t_diag_n8n_755_0ad55b75_reader, t_diag_n8n_755_0ad55b75_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-336466f5
+ok    sin tablas de n8n: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    sin tablas de n8n: sin la direccion configurada ni el nombre o el id de la credencial
+ok    sin tablas de n8n: filas n8n solo OK, AVISO o INFO
+ok    sin tablas de n8n: una fila INFO
+ok    sin el 00: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    sin el 00: sin la direccion configurada ni el nombre o el id de la credencial
+ok    sin el 00: filas n8n solo OK, AVISO o INFO
+ok    sin el 00: INFO no importado
+ok    00 del repo: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    00 del repo: sin la direccion configurada ni el nombre o el id de la credencial
+ok    00 del repo: filas n8n solo OK, AVISO o INFO
+ok    00 del repo: INFO importado, sin publicar
+ok    00 del repo: AVISO sin credencial en Gmail, 04 HTTP Gmail ni los dos nodos del historico (#759)
+ok    00 del repo: AVISO _account de ejemplo (@example.test)
+ok    workflow_entity no cambia (solo lectura)
+ok    credencial solo en Gmail: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    credencial solo en Gmail: sin la direccion configurada ni el nombre o el id de la credencial
+ok    credencial solo en Gmail: filas n8n solo OK, AVISO o INFO
+ok    credencial solo en el trigger: AVISO sin credencial en 04 HTTP Gmail ni en el historico (el caso del 00 importado sin tocar el nodo HTTP)
+ok    sin credencial en el historico: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    sin credencial en el historico: sin la direccion configurada ni el nombre o el id de la credencial
+ok    sin credencial en el historico: filas n8n solo OK, AVISO o INFO
+ok    credencial en Gmail y 04 pero no en el historico: AVISO (#759)
+ok    un 00 importado antes de #759 (sin nodos del historico) con las dos credenciales: OK
+ok    configurado y publicado: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    configurado y publicado: sin la direccion configurada ni el nombre o el id de la credencial
+ok    configurado y publicado: filas n8n solo OK, AVISO o INFO
+ok    configurado: INFO publicado
+ok    configurado: OK todas con credencial
+ok    configurado: OK _account con su salida en 04 Por cuenta
+ok    salida de 04 sin cambiar: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    salida de 04 sin cambiar: sin la direccion configurada ni el nombre o el id de la credencial
+ok    salida de 04 sin cambiar: filas n8n solo OK, AVISO o INFO
+ok    cuenta configurada pero 04 · Por cuenta con la de ejemplo: AVISO
+ok    expresion: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    expresion: sin la direccion configurada ni el nombre o el id de la credencial
+ok    expresion: filas n8n solo OK, AVISO o INFO
+ok    _account con una expresion: INFO, no se comprueba
+ok    sin direccion: diagnostico.ps1 sale con 0 (ningun FALLO)
+ok    sin direccion: sin la direccion configurada ni el nombre o el id de la credencial
+ok    sin direccion: filas n8n solo OK, AVISO o INFO
+ok    _account vacio: AVISO sin direccion
+ok    sin restos (contenedor cliente, base y roles)
+
+Todo correcto
+turno: slot-1.txt liberado (24.9 s)
