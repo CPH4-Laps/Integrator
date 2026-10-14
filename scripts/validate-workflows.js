@@ -5,13 +5,15 @@
 // Además falla si algún archivo del repo contiene la firma EICAR completa (scripts/guardia-eicar.js) o si alguna
 // evidencia .txt no está en UTF-8 sin BOM o tiene acentos rotos (scripts/guardia-evidencias.js), y si un workflow o
 // un fixture tiene una dirección de correo fuera de un dominio .test (scripts/guardia-dominios.js), y si
-// config/reglas-correo.json no es válido o no está copiado en 03 Reglas (scripts/reglas-config.js).
+// config/reglas-correo.json no es válido o no está copiado en 03 Reglas (scripts/reglas-config.js), o si 00 Mailhub Gmail
+// completo no coincide con lo que genera scripts/generar-workflow-00.js a partir de los workflows separados.
 const fs = require('fs');
 const path = require('path');
 const guardiaEicar = require('./guardia-eicar');
 const guardiaEvidencias = require('./guardia-evidencias');
 const guardiaDominios = require('./guardia-dominios');
 const reglasConfig = require('./reglas-config');
+const workflow00 = require('./generar-workflow-00');
 
 const raiz = path.join(__dirname, '..', 'workflows');
 const listar = (sub) => {
@@ -88,5 +90,12 @@ const reglas = reglasConfig.revisar();
 for (const e of reglas.errores) fail('config/reglas-correo.json', e);
 if (reglas.cambia) fail('03-reglas.json', '«Preparar datos» no coincide con config/reglas-correo.json: ejecuta node scripts/reglas-config.js');
 if (!reglas.errores.length && !reglas.cambia) console.log('ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03');
+
+try {
+  if (workflow00.desactualizado()) fail('00-mailhub-gmail-completo.json', 'no coincide con los workflows separados: ejecuta node scripts/generar-workflow-00.js');
+  else console.log('ok    00 Mailhub Gmail completo coincide con los workflows separados');
+} catch (error) {
+  fail('00-mailhub-gmail-completo.json', `scripts/generar-workflow-00.js no puede generarlo: ${error.message}`);
+}
 
 process.exit(problems ? 1 : 0);

@@ -9,13 +9,6 @@
       "revision": "2026-10-13 #668"
     },
     {
-      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
-      "workflow": "workflows/04g-ejecutor-gmail.json",
-      "nodo": "Construir petición",
-      "motivo": "Mismo código que «Construir petición» de 04: new RegExp(`^${prefix}:`) solo recibe las constantes 'Re' y 'Fwd' de withPrefix().",
-      "revision": "2026-10-13 #748"
-    },
-    {
       "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
       "workflow": "workflows/09-antivirus-adjuntos.json",
       "nodo": "Preparar lectura",
@@ -84,6 +77,97 @@
       "nodo": "Construir entrada",
       "motivo": "Copia de prompts/ext-v2/entrada.js. quitarOcultos() escapa cada palabra del texto oculto con escapar() y las une con \\s+: la expresión es un literal sin cuantificadores anidados, así que no hay retroceso exponencial (#156).",
       "revision": "2026-10-13 #668"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "04 · Construir petición",
+      "motivo": "Copia de «Construir petición» de 04 (scripts/generar-workflow-00.js). new RegExp(`^${prefix}:`) solo recibe las constantes 'Re' y 'Fwd' de withPrefix(); el asunto del correo es el texto que se prueba, no el patrón.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "09 · Preparar lectura",
+      "motivo": "Copia de «Preparar lectura» de 09 (scripts/generar-workflow-00.js). RUTA = ^[A-Za-z0-9_][A-Za-z0-9._-]*(/[A-Za-z0-9_][A-Za-z0-9._-]*)*$: cada repetición empieza por una / obligatoria que no está en la clase anterior, así que no hay ambigüedad ni retroceso exponencial; además storage_path lo genera 08, no el correo.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "09 · Preparar vaciado",
+      "motivo": "Copia de «Preparar vaciado» de 09 (scripts/generar-workflow-00.js). Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "10 · Preparar lectura",
+      "motivo": "Copia de «Preparar lectura» de 10 (scripts/generar-workflow-00.js). Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "10 · Preparar lectura OCR",
+      "motivo": "Copia de «Preparar lectura OCR» de 10 (scripts/generar-workflow-00.js). Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "10 · Preparar lectura visión",
+      "motivo": "Copia de «Preparar lectura visión» de 10 (scripts/generar-workflow-00.js). Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-redos.detect-redos",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "14 · Preparar vaciado",
+      "motivo": "Copia de «Preparar vaciado» de 14 (scripts/generar-workflow-00.js). Misma expresión RUTA que «Preparar lectura» de 09: sin retroceso exponencial y storage_path generado por 08.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.insecure-object-assign.insecure-object-assign",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "13 · Decidir 09",
+      "motivo": "Copia de «Decidir» de 13 (scripts/generar-workflow-00.js). Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.insecure-object-assign.insecure-object-assign",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "13 · Decidir 10",
+      "motivo": "Copia de «Decidir» de 13 (scripts/generar-workflow-00.js). Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.insecure-object-assign.insecure-object-assign",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "13 · Decidir 10b",
+      "motivo": "Copia de «Decidir» de 13 (scripts/generar-workflow-00.js). Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.insecure-object-assign.insecure-object-assign",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "13 · Decidir 10c",
+      "motivo": "Copia de «Decidir» de 13 (scripts/generar-workflow-00.js). Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.insecure-object-assign.insecure-object-assign",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "13 · Decidir 12",
+      "motivo": "Copia de «Decidir» de 13 (scripts/generar-workflow-00.js). Object.assign(st, { motivo, pendientes }) copia dos campos calculados por el propio nodo en su estado interno; no hay datos de terceros ni respuesta web.",
+      "revision": "2026-10-13 #751"
+    },
+    {
+      "regla": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "workflow": "workflows/00-mailhub-gmail-completo.json",
+      "nodo": "02 · Detectar texto oculto",
+      "motivo": "Copia de «Detectar texto oculto» de 02 (scripts/generar-workflow-00.js). atributo(attrs, nombre) solo se llama con las constantes 'class', 'hidden' y 'style'; el HTML del correo es el texto que se prueba, no el patrón.",
+      "revision": "2026-10-13 #751"
     }
   ]
 }
