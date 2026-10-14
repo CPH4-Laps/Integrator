@@ -124,6 +124,23 @@ function generar() {
   const GMAIL = agregar({ ...trigger, name: 'Gmail', position: [-760, 0] });
   const CUENTA_NODO = agregar({ ...cuenta, name: 'Cuenta: Gmail', position: [-540, 0] });
   conectar(GMAIL, CUENTA_NODO);
+  // Ninguna prueba ejecuta el 00 con datos fake: aquí se rechaza cualquier dominio reservado, no solo CUENTA.
+  const GUARDA = code('Comprobar cuenta', [-320, 0], [
+    '// Para antes de guardar nada si «Cuenta: Gmail» sigue con la dirección de ejemplo o con un dominio reservado para',
+    '// ejemplos y pruebas (RFC 2606 y 6761): mail.upsert_email crearía una cuenta que no es la tuya con tu correo dentro (#755).',
+    'const RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;',
+    'for (const { json } of $input.all()) {',
+    "  const dominio = /^[^@\\s]+@([^@\\s]+)$/.exec(String(json._account ?? '').trim().toLowerCase())?.[1];",
+    '  if (!dominio) {',
+    "    throw new Error('«Cuenta: Gmail» no tiene una dirección válida en _account: escribe la tuya, en minúsculas. No se ha guardado nada.');",
+    '  }',
+    '  if (RESERVADO.test(dominio)) {',
+    '    throw new Error(`«Cuenta: Gmail» sigue con una dirección de ejemplo (@${dominio}) en _account: escribe tu dirección de Gmail, en minúsculas, en _account y en la salida de «04 · Por cuenta» (condición y nombre). No se ha guardado nada.`);',
+    '  }',
+    '}',
+    'return $input.all();',
+  ].join('\n'));
+  conectar(CUENTA_NODO, GUARDA);
 
   // 02 con 08 (una ejecución por correo en 02: aquí todos los correos a la vez; 08 ya los separa por email_id) y 03.
   const n02 = copiar('02-normalizar-y-guardar.json', '02', {
@@ -236,9 +253,9 @@ function generar() {
   for (const nombre of aislados) conectar(nombre, FALLOS, { salida: 1 });
 
   // Disparadores. Los hermanos se ejecutan de arriba abajo: la ingesta, luego lo que sigue y por último COMPROBAR.
-  conectar(CUENTA_NODO, n02('Llamado desde ingesta'));
-  conectar(CUENTA_NODO, DESPUES);
-  conectar(CUENTA_NODO, COMPROBAR);
+  conectar(GUARDA, n02('Llamado desde ingesta'));
+  conectar(GUARDA, DESPUES);
+  conectar(GUARDA, COMPROBAR);
   conectar(DESPUES, n04('Entrada'));
   conectar(DESPUES, n13('Config'));
   conectar(MINUTO, n04('Entrada'));
@@ -256,11 +273,12 @@ function generar() {
     'Todo mailhub en un solo workflow, sin subworkflows. Cada tramo es una copia de su workflow (scripts/generar-workflow-00.js).',
     '',
     `- **Configurar:** credencial **Gmail OAuth2** en \`Gmail\` y en \`04 · HTTP: Gmail\`; tu dirección, en minúsculas, en \`_account\` de \`Cuenta: Gmail\` y en la salida \`${CUENTA}\` de \`04 · Por cuenta\` (condición y nombre).`,
+    `- **Comprobar cuenta (#755):** para la ejecución sin guardar nada si \`_account\` sigue siendo \`${CUENTA}\` o es de otro dominio reservado (\`.test\`, \`.example\`, \`.invalid\`, \`.localhost\`, \`example.com\`). \`scripts\\diagnostico.ps1\` avisa si \`Gmail\` o \`04 · HTTP: Gmail\` no tienen credencial.`,
     '- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).',
     '- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).',
     '- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).',
     `- Un fallo en 04, 08, 09, 10, 12, 13, 14 o 06 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`.`,
-  ].join('\n'), 1100, 300);
+  ].join('\n'), 1100, 340);
 
   const workflow = {
     id: 'mhGmailCompleto0',
@@ -271,7 +289,7 @@ function generar() {
     connections: conexiones,
   };
   comprobarEstructura(workflow, [
-    [CUENTA_NODO, [n02('Llamado desde ingesta'), DESPUES, COMPROBAR]],
+    [GUARDA, [n02('Llamado desde ingesta'), DESPUES, COMPROBAR]],
     [DESPUES, [n04('Entrada'), n13('Config')]],
     [AHORA, [n04('Entrada'), n13('Config'), COMPROBAR]],
     [MINUTO, [n04('Entrada'), COMPROBAR]],
