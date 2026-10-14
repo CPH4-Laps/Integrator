@@ -21,17 +21,32 @@ Ruta corta para conectar **una** cuenta real a un stack ya desplegado con `devel
    - **Diagnóstico en un vistazo:** `.\scripts\diagnostico.ps1` hace solo lecturas con `mail_reader` y saca una fila por comprobación: ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados (también las imágenes inline sin obtener), adjuntos por estado, alertas de las últimas 24 h, último lote de `13` y si los reenvíos automáticos están desactivados (`OK`) o activados (`AVISO`). Cada fila lleva `OK`, `AVISO` (mira la consulta indicada entre corchetes, de la sección 4), `FALLO` (se rompió una invariante: duplicados, un reenvío de una cuenta `m365` o con adjuntos no aptos) o `NO INSTALADO` (falta esa migración). No muestra asuntos, cuerpos, remitentes ni nombres de archivo. Úsalo después de cada paso.
 7. **Desactivar:** despublica `01` (no entra más correo) y `04` (no se ejecuta ninguna acción en el buzón). Para que `04` tampoco ejecute las acciones pendientes de esa cuenta si lo vuelves a publicar, desactívala como hace `90` con las cuentas demo: `docker compose exec -T postgres psql -U n8n -d n8n -c "UPDATE mail.accounts SET enabled = false WHERE address = '<dirección>';"`. Para retirar el acceso del todo, borra la credencial y revoca el permiso de la app (sección 5.5).
 
-### Probar con una sola cuenta Gmail
+### Modo todo en uno (una cuenta Gmail)
 
-Para una sola cuenta Gmail no hace falta editar las filas de ejemplo de Outlook y M365 de `01` y `04`: usa `01g Ingesta Gmail` (`workflows/01g-ingesta-gmail.json`) y `04g Ejecutor Gmail` (`workflows/04g-ejecutor-gmail.json`). Son `01` y `04` con solo la parte de Gmail: el mismo trigger (cada 2 min, hasta 25, `-in:sent -in:chats`, con *Download Attachments*), la misma llamada a `02` y, en `04g`, la misma reserva de acciones y el mismo `Construir petición`, así que siguen los reenvíos desactivados (D35), el modo estricto, las retenciones por adjuntos y el bloqueo de reenvíos m365. El simulacro, el límite y el freno de las reglas (#670) están en `03` y valen igual. `bootstrap.ps1` los importa sin publicar, como `01` y `04`.
+Para una sola cuenta Gmail puedes usar `00 Mailhub Gmail completo` (`workflows/00-mailhub-gmail-completo.json`) en lugar de los workflows separados: hace todo en un solo workflow, sin llamar a subworkflows. Cada tramo es una **copia tal cual** de los nodos y el SQL de su workflow, con el nombre prefijado por su número (`09 · Config`), así que valen las mismas protecciones: reenvíos desactivados (D35), modo estricto y retenciones por adjuntos (en `mail.claim_actions`), bloqueo de reenvíos m365 (`04 · Construir petición`) y simulacro, límite y freno de las reglas (#670, en `03`). Lo genera `node scripts/generar-workflow-00.js` a partir de los separados, y `validate-workflows.js` falla si no coincide. `bootstrap.ps1` lo importa sin publicar.
 
-1. **Credencial:** crea una credencial **Gmail OAuth2 API** (sección 3.1, paso 2).
-2. **Elígela en los dos:** en `01g`, en el trigger `Gmail`; en `04g`, en el nodo `HTTP: Gmail`.
-3. **La dirección, en minúsculas:** en `01g`, en `_account` del nodo `Cuenta: Gmail` (deja `_account_kind` = `personal`); en `04g`, en la salida `tu.cuenta@example.test` del Switch `Por cuenta`, en la condición y en el nombre de la salida. Tiene que ser la misma en los dos.
-4. **Publica primero `04g` y después `01g`.** Solo entra el correo que llegue a partir de ese momento: no hay histórico.
-5. **`01` y `04` se quedan sin publicar.** Usa `01g` y `04g` o `01` y `04`, **nunca los dos juegos a la vez** con la misma cuenta: el buzón se leería dos veces y cada acción la ejecutaría el ejecutor que la reserve antes; si es el que no tiene la cuenta, acaba en error `sin nodo HTTP`. Para volver a `01` y `04`, despublica antes `01g` y `04g`.
+**Con cada correo nuevo** (trigger `Gmail`: cada 2 min, hasta 25, `-in:sent -in:chats`, con *Download Attachments*), en este orden y en la misma ejecución:
 
-El resto de la ruta corta (pasos 6 y 7) es igual, cambiando `01` y `04` por `01g` y `04g`.
+| Tramo | Qué hace |
+|---|---|
+| `Cuenta: Gmail` | La fila de Gmail de `01`: `_account`, `_account_kind` = `personal` y `_attachments_downloaded` = `true` |
+| `02` | Normaliza, detecta texto oculto y guarda en la bandeja (`upsert_email`); solo sigue con los correos nuevos y anota las partes de los que traen adjuntos |
+| `08` | Guarda los adjuntos en disco y en `mail.attachments` |
+| `03` | Aplica las reglas fase A y encola las acciones |
+| `04` | Reserva acciones (`claim_actions`) y las ejecuta en Gmail con `04 · HTTP: Gmail` |
+| `13` | Toma el lease `orquestador_lotes` y hace una ronda de cada fase: `09` (antivirus), `10` (Tika), `10b` (OCR con glm-ocr), `10c` (visión) y `12` (embeddings); al final guarda el lote (lo que lee `diagnostico.ps1`) y suelta el lease |
+
+**Programados**, en el mismo workflow: cada minuto, la cola de acciones (`04 · Cada minuto`, para lo que estaba retenido); cada 15 minutos, el lote de `13` (`13 · Cada 15 minutos`); cada hora, el aviso de reenvíos retenidos, y a las 03:00, la retención de binarios (`14`); a las 07:00, el resumen diario con Ollama (`06 · Cada día 07:00`). `Ejecutar ahora` lanza `04` y el lote de `13` a mano.
+
+Un fallo en `04`, `08`, `09`, `10`, `12`, `13`, `14` o `06` (por ejemplo, Ollama u OCR caídos) no frena a los demás tramos: su error va a `Fallos de los tramos` y la ejecución termina en error en `Comprobar fallos`, cuando ya ha corrido todo, para que quede en *Executions*. OCR, visión y embeddings ya tienen sus tiempos máximos (180 s y 120 s). Un fallo en `02` o `03` sí para la ejecución, como en los separados: si `02` no puede anotar las partes, no se aplican reglas.
+
+1. **Despublica los separados:** `02`, `03`, `04`, `08`, `09`, `10`, `12`, `13` y `14`, y **no publiques `01`**. Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`), así que no se ejecutaría nada dos veces si se te olvida alguno, pero se repartiría el trabajo y cada acción la tomaría el ejecutor que llegue antes. `05` y `06` pueden seguir publicados (el servidor MCP y el chat), pero si `06` está publicado el resumen de las 07:00 se haría dos veces: despublica `06` o desactiva `06 · Cada día 07:00` en el `00`. `.\scripts\modo-estricto.ps1 -Activar` dirá que faltan `08` y `09` publicados: el modo que ya está activo se queda activo, y los hace el `00`.
+2. **Credencial:** crea una credencial **Gmail OAuth2 API** (sección 3.1, paso 2) y elígela en el trigger `Gmail` y en `04 · HTTP: Gmail`.
+3. **La dirección, en minúsculas:** en `_account` del nodo `Cuenta: Gmail` y en la salida `tu.cuenta@example.test` del Switch `04 · Por cuenta`, en la condición y en el nombre de la salida. Tiene que ser la misma en los dos; si no, las acciones acaban en error `sin nodo HTTP`.
+4. **Publica el `00`.** Solo entra el correo que llegue a partir de ese momento: no hay histórico.
+5. **Prueba:** envíate un correo inocuo, con y sin un PDF, y sigue con los pasos 6 y 7 de esta sección (en el paso 7, despublica el `00`).
+
+**Volver al modo separado:** despublica el `00` y vuelve a publicar `02`, `03`, `08`, `09`, `10`, `12`, `13` y `14` (y `06` si lo despublicaste): desde la UI, o con `.\scripts\publicar-workflows.ps1` (publica `02`, `03`, `05`, `08`, `09`, `12` y `14`, y `10` y `13` si Tika y el antivirus responden) seguido de `docker compose restart n8n`. Después configura `01` y `04` (paso 3) y publica primero `04` y después `01` (paso 5). Nunca tengas publicados a la vez el `00` y `01` con la misma cuenta: el buzón se leería dos veces.
 
 ## Índice
 
