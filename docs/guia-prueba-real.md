@@ -21,6 +21,18 @@ Ruta corta para conectar **una** cuenta real a un stack ya desplegado con `devel
    - **Diagnóstico en un vistazo:** `.\scripts\diagnostico.ps1` hace solo lecturas con `mail_reader` y saca una fila por comprobación: ingesta por cuenta, reglas, acciones, reenvíos retenidos y bloqueados (también las imágenes inline sin obtener), adjuntos por estado, alertas de las últimas 24 h, último lote de `13` y si los reenvíos automáticos están desactivados (`OK`) o activados (`AVISO`). Cada fila lleva `OK`, `AVISO` (mira la consulta indicada entre corchetes, de la sección 4), `FALLO` (se rompió una invariante: duplicados, un reenvío de una cuenta `m365` o con adjuntos no aptos) o `NO INSTALADO` (falta esa migración). No muestra asuntos, cuerpos, remitentes ni nombres de archivo. Úsalo después de cada paso.
 7. **Desactivar:** despublica `01` (no entra más correo) y `04` (no se ejecuta ninguna acción en el buzón). Para que `04` tampoco ejecute las acciones pendientes de esa cuenta si lo vuelves a publicar, desactívala como hace `90` con las cuentas demo: `docker compose exec -T postgres psql -U n8n -d n8n -c "UPDATE mail.accounts SET enabled = false WHERE address = '<dirección>';"`. Para retirar el acceso del todo, borra la credencial y revoca el permiso de la app (sección 5.5).
 
+### Probar con una sola cuenta Gmail
+
+Para una sola cuenta Gmail no hace falta editar las filas de ejemplo de Outlook y M365 de `01` y `04`: usa `01g Ingesta Gmail` (`workflows/01g-ingesta-gmail.json`) y `04g Ejecutor Gmail` (`workflows/04g-ejecutor-gmail.json`). Son `01` y `04` con solo la parte de Gmail: el mismo trigger (cada 2 min, hasta 25, `-in:sent -in:chats`, con *Download Attachments*), la misma llamada a `02` y, en `04g`, la misma reserva de acciones y el mismo `Construir petición`, así que siguen los reenvíos desactivados (D35), el modo estricto, las retenciones por adjuntos y el bloqueo de reenvíos m365. El simulacro, el límite y el freno de las reglas (#670) están en `03` y valen igual. `bootstrap.ps1` los importa sin publicar, como `01` y `04`.
+
+1. **Credencial:** crea una credencial **Gmail OAuth2 API** (sección 3.1, paso 2).
+2. **Elígela en los dos:** en `01g`, en el trigger `Gmail`; en `04g`, en el nodo `HTTP: Gmail`.
+3. **La dirección, en minúsculas:** en `01g`, en `_account` del nodo `Cuenta: Gmail` (deja `_account_kind` = `personal`); en `04g`, en la salida `tu.cuenta@example.test` del Switch `Por cuenta`, en la condición y en el nombre de la salida. Tiene que ser la misma en los dos.
+4. **Publica primero `04g` y después `01g`.** Solo entra el correo que llegue a partir de ese momento: no hay histórico.
+5. **`01` y `04` se quedan sin publicar.** Usa `01g` y `04g` o `01` y `04`, **nunca los dos juegos a la vez** con la misma cuenta: el buzón se leería dos veces y cada acción la ejecutaría el ejecutor que la reserve antes; si es el que no tiene la cuenta, acaba en error `sin nodo HTTP`. Para volver a `01` y `04`, despublica antes `01g` y `04g`.
+
+El resto de la ruta corta (pasos 6 y 7) es igual, cambiando `01` y `04` por `01g` y `04g`.
+
 ## Índice
 
 0. [MVP: conectar una cuenta real](#0-mvp-conectar-una-cuenta-real)
