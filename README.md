@@ -140,7 +140,7 @@ Las filas de ejemplo (`tu.cuenta@gmail.com`, `tu@outlook.com`, `tu@empresa.com`)
 
 Detalles de la ingesta:
 
-- Solo entra correo que llegue **después** de publicar `01`. No hay importación del histórico.
+- Solo entra correo que llegue **después** de publicar `01`. El modo separado no importa el histórico; el `00` de una cuenta Gmail sí, por lotes de 20, reanudable y sin hacer saltar el freno de las reglas (#759, [guía](docs/guia-prueba-real.md#modo-todo-en-uno-una-cuenta-gmail)).
 - Gmail excluye enviados y chats (`-in:sent -in:chats`). Outlook vigila solo la **Bandeja de entrada**. Ambos consultan cada 2 minutos.
 - Un mismo correo nunca se duplica: hay una clave única por proveedor, cuenta e id de mensaje.
 - `has_attachments` no cuenta las imágenes inline (D2). Gmail: es `true` si algún binario no aparece como imagen `data:` en el HTML; sin binarios descargados, solo si la cabecera es `multipart/mixed`. Outlook/M365: con binarios, `true` si alguno no es inline (por su `cid:` en el HTML o, en las partes que 01 pide a Graph, por su `isInline`); sin binarios, el `hasAttachments` de Graph. `Normalizar` conserva `binary` y añade `attachments_meta` (`clave`, `nombre`, `mime_declarado`, `bytes`, `inline`, `cid`, `es_cuerpo`), que no se guarda en la tabla.
@@ -507,7 +507,7 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 
 ## Limitaciones conocidas
 
-- Sin importación del histórico: solo entra el correo recibido después de activar la ingesta.
+- Sin importación del histórico en el modo separado ni en Outlook: solo entra el correo recibido después de activar la ingesta. El `00` de Gmail sí lo importa (#759).
 - Outlook solo vigila la Bandeja de entrada. Lo que tus reglas de Outlook muevan a otras carpetas no entra; ajústalo en `Folders to Include` del trigger.
 - mailhub no reenvía correos por su cuenta (D35): con los reenvíos desactivados, que es el valor por defecto, las reglas con `forward_to` no reenvían nada. Los `forward` cerrados mientras estaban desactivados no se envían al activarlos.
 - Si activas los reenvíos, el reenvío desde Gmail se envía como texto plano sin adjuntos. Desde Outlook se usa el reenvío nativo de Graph, que sí incluye adjuntos.

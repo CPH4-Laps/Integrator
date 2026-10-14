@@ -230,6 +230,20 @@ SELECT 'gmail', '${CTA}', ${idTrigger}, 'add_labels', 'rule', 'fake-759', 'done'
     ok(error.status !== 0 && /permission denied/.test(error.err), 'mail_app no puede borrar ids del historico', error.err);
     error = pg.psql(`SELECT mail.history_step(${lit(CFG)}::jsonb);`, 'mail_reader');
     ok(error.status !== 0 && /permission denied/.test(error.err), 'mail_reader no ejecuta history_step', error.err);
+
+    console.log('\n## sql/deshacer/026 y volver a aplicar');
+    const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'sql', ...p), 'utf8');
+    const emails = n(`SELECT count(*) FROM mail.emails WHERE account = '${CTA}'`);
+    error = pg.psql(leer('deshacer', '026-historico-gmail.sql'));
+    const quedan = pg.valor(`SELECT concat_ws(' ', to_regclass('mail.history_import')::text, to_regclass('mail.history_import_ids')::text,
+      to_regprocedure('mail.history_step(jsonb)')::text, to_regprocedure('mail.history_listed(jsonb)')::text,
+      to_regprocedure('mail.history_failed(jsonb)')::text,
+      (SELECT version FROM mail.schema_migrations WHERE version = '026-historico-gmail'));`);
+    ok(error.status === 0 && quedan === '', 'el deshacer quita tablas, funciones y la fila de schema_migrations', error.err || quedan);
+    ok(n(`SELECT count(*) FROM mail.emails WHERE account = '${CTA}'`) === emails, 'los correos importados se quedan en la bandeja');
+    error = pg.psql(`BEGIN;\nINSERT INTO mail.schema_migrations (version) VALUES ('026-historico-gmail');\n${leer('migrations', '026-historico-gmail.sql')}\n;COMMIT;\n`);
+    ok(error.status === 0 && pg.valor(`SELECT mail.history_step(${lit(CFG)}::jsonb)->>'accion';`, 'mail_app') === 'listar',
+      'la 026 se vuelve a aplicar y el historico empieza de cero', error.err);
   } catch (e) {
     ok(false, e.message.split('\n')[0], e.stack);
   } finally {
