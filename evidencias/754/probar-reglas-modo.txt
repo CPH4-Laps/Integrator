@@ -1,0 +1,34 @@
+node tests/sql/probar-reglas-modo.js (Windows PowerShell 5.1, entorno compartido mailhub-pruebas, datos fake example.test)
+
+turno: slot-1.txt tras 0.0 s
+
+## reglas-modo.ps1 en el repo
+ok    el separador del informe va en el SQL (\pset fieldsep), no en la linea de sh -c
+ok    el script es solo ASCII (PowerShell 5.1)
+
+## Base de prueba con todas las migraciones
+      base t_reglas_modo_754_093c28ff creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 24 migraciones en 4.7 s
+      base t_reglas_modo_754_093c28ff (roles t_reglas_modo_754_093c28ff_app, t_reglas_modo_754_093c28ff_reader, t_reglas_modo_754_093c28ff_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-f18f8df0
+
+## -Informe en PowerShell 5.1 (#754)
+ok    -Informe termina con codigo 0
+ok    sin "psql: option requires an argument: F"
+ok    el \pset no escribe nada (psql -q)
+ok    salen las tres secciones del informe
+ok    cabecera de la primera seccion con las columnas separadas por " | "
+ok    banco en simulacro: 2 correos, 1 con acciones, 1 accion
+ok    promociones en activo: 1 correo, 1 con acciones, 2 acciones
+ok    dominios de remitente por regla con sus conteos
+ok    sin asuntos, cuerpos ni direcciones de remitente
+
+## Sin regresion: estado, -Simulacro y -Pausar
+ok    sin parametros: activas (sin fila rules_mode)
+ok    -Simulacro -Dias 2: SIMULACRO
+ok    rules_mode = simulacro en mail.settings
+ok    -Pausar: PAUSADAS
+ok    mail.rules_mode() = pausado
+ok    -Informe con las reglas pausadas
+ok    sin restos (contenedor cliente, base y roles)
+
+Todo correcto
+turno: slot-1.txt liberado (11.2 s)

@@ -239,9 +239,9 @@ const pasos = {
       '01: la lista pide solo id, name, contentType, size, isInline y contentId (sin contentBytes)');
     const sig = (n, i = 0) => (w.connections[n]?.main?.[i] ?? []).map((x) => x.node).join(',');
     const filas01 = ['tu@outlook.com', 'tu@empresa.com'].map((c) => sig(`Cuenta: ${c}`) === `¿Inline sin descargar? ${c}`
-      && sig(`¿Inline sin descargar? ${c}`, 1) === 'Normalizar y guardar' && sig(`Juntar inline: ${c}`) === 'Normalizar y guardar');
-    ok(filas01.every(Boolean) && sig('Cuenta: tu.cuenta@gmail.com') === 'Normalizar y guardar',
-      '01: Outlook y M365 pasan por ¿Inline sin descargar? (no -> Normalizar y guardar; si -> Graph -> Juntar inline -> Normalizar y guardar); Gmail no cambia');
+      && sig(`¿Inline sin descargar? ${c}`, 1) === 'Comprobar cuenta' && sig(`Juntar inline: ${c}`) === 'Comprobar cuenta');
+    ok(filas01.every(Boolean) && sig('Cuenta: tu.cuenta@gmail.com') === 'Comprobar cuenta' && sig('Comprobar cuenta') === 'Normalizar y guardar',
+      '01: Outlook y M365 pasan por ¿Inline sin descargar? (no -> Comprobar cuenta; si -> Graph -> Juntar inline -> Comprobar cuenta); Gmail va directo a Comprobar cuenta (#755) y de ahi a Normalizar y guardar');
     const codigo = w.nodes.filter((n) => /^(Partes|Juntar) inline/.test(n.name)).map((n) => n.parameters.jsCode);
     ok(codigo.length === 4 && codigo.every((c) => !/\$\(['"]/.test(c)), '01: los nodos Code de Graph no nombran otros nodos (la fila se puede copiar)');
   },

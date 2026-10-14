@@ -1,0 +1,44 @@
+node tests/qa/probar-guarda-cuenta.js (sin Docker, datos fake)
+
+## 00 Mailhub Gmail completo
+ok    el 00 del repo coincide con lo que genera scripts/generar-workflow-00.js
+ok    Comprobar cuenta es un nodo Code sin salida de error (un fallo para la ejecución)
+ok    Cuenta: Gmail solo va a Comprobar cuenta
+ok    Comprobar cuenta reparte, de arriba abajo, a 02 · Llamado desde ingesta, Después de la ingesta y Comprobar fallos
+ok    a 02 solo se llega a través de Comprobar cuenta
+ok    el 00 del repo trae la dirección de ejemplo (tu.cuenta@example.test)
+ok    las instrucciones explican la guarda y el aviso de diagnostico.ps1
+ok    00 para con "tu.cuenta@example.test" (sin repetir la parte local de la dirección)
+ok    00 para con "TU.CUENTA@EXAMPLE.TEST" (sin repetir la parte local de la dirección)
+ok    00 para con "alguien@correo.example.test" (sin repetir la parte local de la dirección)
+ok    00 para con "a@b.test" (sin repetir la parte local de la dirección)
+ok    00 para con "a@ejemplo.example" (sin repetir la parte local de la dirección)
+ok    00 para con "a@x.invalid" (sin repetir la parte local de la dirección)
+ok    00 para con "a@localhost" (sin repetir la parte local de la dirección)
+ok    00 para con "a@example.com" (sin repetir la parte local de la dirección)
+ok    00 para con "a@sub.example.org" (sin repetir la parte local de la dirección)
+ok    00 para con "" (sin repetir la parte local de la dirección)
+ok    00 para con "   " (sin repetir la parte local de la dirección)
+ok    00 para con "sin-arroba" (sin repetir la parte local de la dirección)
+ok    00 para con null (sin repetir la parte local de la dirección)
+ok    00: el error dice qué cambiar (_account y la salida de 04 · Por cuenta)
+ok    00 deja pasar los ítems sin cambios (con sus binarios) con una dirección de un dominio no reservado
+ok    00 para si cualquier ítem del lote trae la dirección de ejemplo
+
+## 01 Ingesta de correo
+ok    Comprobar cuenta es un nodo Code sin salida de error
+ok    Normalizar y guardar solo recibe de Comprobar cuenta
+ok    las tres filas llegan a Comprobar cuenta (Gmail directa; Outlook y M365 por sus dos caminos)
+ok    las instrucciones de 01 mencionan la guarda
+ok    01 para con "tu.cuenta@gmail.com"
+ok    01 para con "tu@outlook.com"
+ok    01 para con "TU@EMPRESA.COM"
+ok    01 para con " tu@outlook.com "
+ok    01 para con ""
+ok    01 para con "sin-arroba"
+ok    01 para con null
+ok    01 deja pasar fake.outlook@example.test sin cambios (pruebas fake y cuentas configuradas)
+ok    01 deja pasar fake.m365@example.test sin cambios (pruebas fake y cuentas configuradas)
+ok    01 deja pasar buzon.propio@correo-propio.mailhub sin cambios (pruebas fake y cuentas configuradas)
+
+Todo correcto
