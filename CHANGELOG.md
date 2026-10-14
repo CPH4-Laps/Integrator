@@ -10,6 +10,12 @@ Cada versión indica la ventana de despliegue, lo aplicado en el stack (migracio
 
 Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack real.
 
+### Issues resueltos
+
+- [#748](https://github.com/CPH4-Laps/Integrator/issues/748) workflows 01g y 04g para probar con una sola cuenta Gmail (PR [#749](https://github.com/CPH4-Laps/Integrator/pull/749)); los sustituye el 00 de #751, que los quita
+- [#751](https://github.com/CPH4-Laps/Integrator/issues/751) workflow 00 todo en uno para una sola cuenta Gmail (PR [#752](https://github.com/CPH4-Laps/Integrator/pull/752))
+- [#754](https://github.com/CPH4-Laps/Integrator/issues/754) `reglas-modo.ps1 -Informe` falla en PowerShell 5.1: `psql: option requires an argument: F` (PR [#756](https://github.com/CPH4-Laps/Integrator/pull/756))
+
 ### PR sin issue enlazado
 
 - [#741](https://github.com/CPH4-Laps/Integrator/pull/741) test(sql): base-prueba admite plantillaN8n: false para probar-entidades y probar-trozos-003 (#396)
