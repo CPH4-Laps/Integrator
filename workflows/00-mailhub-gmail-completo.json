@@ -5860,12 +5860,257 @@
       "onError": "continueErrorOutput"
     },
     {
+      "name": "Tramo histórico",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        11680
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 120,
+        "content": "## Histórico de Gmail (#759)\nCada 2 min, un paso de `mail.history_step` (026): listar una página, pedir hasta 20 correos o esperar (reglas no activas, lote en curso, reintento o tope de 24 h del freno)."
+      },
+      "id": "769fc419-a486-4b35-825a-a25e3e9d404c"
+    },
+    {
+      "name": "Histórico · Cada 2 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        11840
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "fca0faa2-263d-498d-832a-feea9083c421"
+    },
+    {
+      "name": "Histórico · Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        11840
+      ],
+      "parameters": {
+        "jsCode": "// La cuenta es la de «Cuenta: Gmail» (sus parámetros: este tramo no pasa por ese nodo antes de llamar a la API). Con\n// la dirección de ejemplo, un dominio reservado, una expresión o sin dirección no hace nada: ni API ni base (#755).\n// lote: como mucho 20 (con más, la regla del 50 % del freno podría saltar). reserva y acciones_por_correo: el margen\n// para no llegar nunca al tope de 300 acciones de reglas en 24 h (mail.history_step, 026).\nconst RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;\nconst asignaciones = $('Cuenta: Gmail').params?.assignments?.assignments ?? [];\nconst cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();\nconst dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];\nif (!dominio || RESERVADO.test(dominio)) return [];\nreturn [{ json: { provider: 'gmail', account: cuenta, lote: 20, reserva: 40, acciones_por_correo: 3, q: '-in:sent -in:chats -in:drafts', por_pagina: 500 } }];"
+      },
+      "id": "213d8c9b-9e16-4e02-8ac5-332782f276eb"
+    },
+    {
+      "name": "Histórico · Siguiente paso",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        11840
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Concilia y decide: listar, obtener (ids), esperar (motivo) o terminado (026).\nSELECT mail.history_step($1::jsonb) AS paso;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "b5266962-0629-477e-84cc-e237b2ea3087"
+    },
+    {
+      "id": "32d3ae8e-7f55-42c8-8af7-df63fa2878b5",
+      "name": "Histórico · ¿Listar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        11840
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7b30ed62-f6dc-4b8c-83b0-60b0a4b9d053",
+              "leftValue": "={{ $json.paso.accion === 'listar' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Histórico · Listar página",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        11740
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://gmail.googleapis.com/gmail/v1/users/me/messages?q=' + encodeURIComponent($json.paso.q) + '&maxResults=' + $json.paso.por_pagina + ($json.paso.page_token ? '&pageToken=' + encodeURIComponent($json.paso.page_token) : '') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "95f5a072-7da5-499c-8164-b907a4a41e3a"
+    },
+    {
+      "name": "Histórico · Leer página",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        11740
+      ],
+      "parameters": {
+        "jsCode": "// Solo los ids (nunca asuntos ni remitentes: users.messages.list no los da). Un 429, 5xx o token caducado va a la\n// salida de error: mail.history_failed espera 2, 4, 8... hasta 60 min sin perder el cursor.\nconst cfg = $('Histórico · Config').first().json;\nconst r = $input.first().json;\nconst estado = Number(r.statusCode);\nif (estado !== 200) throw new Error(`listar: HTTP ${estado || 'sin respuesta'}`);\nconst b = typeof r.body === 'object' && r.body ? r.body : {};\nconst ids = (Array.isArray(b.messages) ? b.messages : []).map((m) => String(m?.id ?? '')).filter((id) => /^[A-Za-z0-9]{1,64}$/.test(id));\nreturn [{ json: { ...cfg, ids, next_page_token: b.nextPageToken ?? null, estimate: Number.isSafeInteger(b.resultSizeEstimate) ? b.resultSizeEstimate : null } }];"
+      },
+      "id": "0b365356-f30b-49e2-86df-07f0909a7881",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Histórico · Guardar página",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1100,
+        11740
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Guarda los ids de la página y el cursor, y devuelve el siguiente paso (026).\nSELECT mail.history_listed($1::jsonb) AS paso;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "9c50d646-a6d3-46c6-8d78-55c0e2d6d95f"
+    },
+    {
+      "name": "Histórico · Ids del lote",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        11840
+      ],
+      "parameters": {
+        "jsCode": "// Un ítem por id que pedir (como mucho 20); con cualquier otro paso (esperar, terminado, listar otra vez) nada.\nconst paso = $input.first()?.json?.paso ?? {};\nif (paso.accion !== 'obtener' || !Array.isArray(paso.ids)) return [];\nreturn paso.ids.filter((id) => /^[A-Za-z0-9]{1,64}$/.test(id)).map((id) => ({ json: { id } }));"
+      },
+      "id": "cf1ef192-b1b0-4ee7-8a25-f416738dbe44"
+    },
+    {
+      "name": "Histórico · Obtener mensaje",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        11840
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ $json.id }}",
+        "simple": false,
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
+      },
+      "id": "91cce24f-8749-4f25-8f3e-dcfe3582370c"
+    },
+    {
+      "name": "Histórico · Resumir fallo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        12040
+      ],
+      "parameters": {
+        "jsCode": "// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo).\nconst cfg = $('Histórico · Config').first().json;\nconst j = $input.first()?.json ?? {};\nconst texto = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ').slice(0, 200);\nreturn [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: $input.all().length } }];"
+      },
+      "id": "31ec4c56-1a7f-4d94-8cbf-91a6dce25d4a"
+    },
+    {
+      "name": "Histórico · Anotar fallo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1980,
+        12040
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Espera exponencial y devuelve a pendiente lo pedido que no llegó (026). message: para «Comprobar fallos».\nSELECT mail.history_failed($1::jsonb) AS fallo, 'Histórico de Gmail: ' || ($1::jsonb->>'error') AS message;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "9a58a8b3-66b5-4809-878f-3f28cb9eb2f1"
+    },
+    {
       "name": "Fallos de los tramos",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         -760,
-        11840
+        12440
       ],
       "parameters": {},
       "id": "cfa5f530-72bc-4e29-81d4-ec2573575667"
@@ -5876,7 +6121,7 @@
       "typeVersion": 2,
       "position": [
         -540,
-        11840
+        12440
       ],
       "parameters": {
         "jsCode": "// Los tramos 04, 08, 09, 10, 12, 13, 14 y 06 llevan sus errores a «Fallos de los tramos» para no frenar a los demás. Si alguno\n// falló, la ejecución termina en error aquí, cuando ya ha corrido todo, para que quede en Executions.\nif (!$('Fallos de los tramos').isExecuted) return [];\nconst j = $('Fallos de los tramos').first()?.json ?? {};\nconst mensaje = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').slice(0, 300);\nthrow new Error(`Falló algún tramo (los demás siguieron). Busca en esta ejecución los nodos con salida de error. Primer error: ${mensaje}`);"
@@ -5893,8 +6138,8 @@
       ],
       "parameters": {
         "width": 1100,
-        "height": 340,
-        "content": "## 00 Mailhub Gmail completo (una sola cuenta Gmail)\nTodo mailhub en un solo workflow, sin subworkflows. Cada tramo es una copia de su workflow (scripts/generar-workflow-00.js).\n\n- **Configurar:** credencial **Gmail OAuth2** en `Gmail` y en `04 · HTTP: Gmail`; tu dirección, en minúsculas, en `_account` de `Cuenta: Gmail` y en la salida `tu.cuenta@example.test` de `04 · Por cuenta` (condición y nombre).\n- **Comprobar cuenta (#755):** para la ejecución sin guardar nada si `_account` sigue siendo `tu.cuenta@example.test` o es de otro dominio reservado (`.test`, `.example`, `.invalid`, `.localhost`, `example.com`). `scripts\\diagnostico.ps1` avisa si `Gmail` o `04 · HTTP: Gmail` no tienen credencial.\n- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).\n- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).\n- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).\n- Un fallo en 04, 08, 09, 10, 12, 13, 14 o 06 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`."
+        "height": 420,
+        "content": "## 00 Mailhub Gmail completo (una sola cuenta Gmail)\nTodo mailhub en un solo workflow, sin subworkflows. Cada tramo es una copia de su workflow (scripts/generar-workflow-00.js).\n\n- **Configurar:** credencial **Gmail OAuth2** en `Gmail`, `04 · HTTP: Gmail`, `Histórico · Listar página` y `Histórico · Obtener mensaje`; tu dirección, en minúsculas, en `_account` de `Cuenta: Gmail` y en la salida `tu.cuenta@example.test` de `04 · Por cuenta` (condición y nombre).\n- **Comprobar cuenta (#755):** para la ejecución sin guardar nada si `_account` sigue siendo `tu.cuenta@example.test` o es de otro dominio reservado (`.test`, `.example`, `.invalid`, `.localhost`, `example.com`). `scripts\\diagnostico.ps1` avisa si `Gmail` o `04 · HTTP: Gmail` no tienen credencial.\n- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).\n- **Histórico (#759, migración 026):** cada 2 min, `Histórico · Cada 2 minutos` lista los ids del buzón (`-in:sent -in:chats -in:drafts`, cursor en `mail.history_import`) y pide hasta 20 correos por ejecución, que siguen el mismo camino desde `Cuenta: Gmail`. Solo con las reglas activas, un lote a la vez y por debajo del tope de 300 acciones en 24 h del freno (espera, no descarta nada). Al terminar ya no llama a la API. La credencial de Gmail también va en `Histórico · Listar página` y `Histórico · Obtener mensaje`. Progreso: `scripts\\diagnostico.ps1`; para pararlo: `scripts\\reglas-modo.ps1 -Pausar`.\n- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).\n- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).\n- Un fallo en 04, 08, 09, 10, 12, 13, 14 o 06 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`."
       },
       "id": "4d44e2c7-efdf-4eac-8a92-decfe7f04b28"
     }
@@ -8826,6 +9071,181 @@
         ]
       ]
     },
+    "Histórico · Cada 2 minutos": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Config",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Comprobar fallos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Config": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Siguiente paso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Siguiente paso": {
+      "main": [
+        [
+          {
+            "node": "Histórico · ¿Listar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · ¿Listar?": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Listar página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Ids del lote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Listar página": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Leer página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Leer página": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Guardar página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Guardar página": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Ids del lote",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Ids del lote": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Obtener mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Obtener mensaje": {
+      "main": [
+        [
+          {
+            "node": "Cuenta: Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Resumir fallo": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Anotar fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Anotar fallo": {
+      "main": [
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "08 · Registrar adjunto": {
       "main": [
         [],
@@ -9037,6 +9457,11 @@
           },
           {
             "node": "13 · Config",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Histórico · Config",
             "type": "main",
             "index": 0
           },
