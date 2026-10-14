@@ -1,0 +1,94 @@
+# #745 ollama-permisos sobre cuda-cache (700, propietario 1000): antes y despues
+# imagen: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+
+## Servicio ollama-permisos segun docker compose config (rama fix/745)
+  name: mh745
+  services:
+    ollama-permisos:
+      profiles:
+        - ai
+      cap_add:
+        - CHOWN
+        - DAC_READ_SEARCH
+      cap_drop:
+        - ALL
+      entrypoint:
+        - chown
+        - -R
+        - 1000:1000
+        - /datos
+      image: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+      mem_limit: "67108864"
+      memswap_limit: "67108864"
+      network_mode: none
+      pids_limit: 10
+      read_only: true
+      restart: "no"
+      security_opt:
+        - no-new-privileges:true
+      volumes:
+        - type: volume
+          source: ollama_data
+          target: /datos
+          volume: {}
+  volumes:
+    ollama_data:
+      name: mh745_ollama_data
+
+## Antes: cap_add [CHOWN] (develop)
+- estado inicial del volumen:
+  0:0:755:.
+  1000:1000:700:./cuda-cache
+  1000:1000:644:./cuda-cache/kernel.bin
+  1000:1000:700:./cuda-cache/sub
+  1000:1000:644:./cuda-cache/sub/f.bin
+  0:0:644:./id_ed25519
+  0:0:755:./models
+  0:0:755:./models/blobs
+  0:0:644:./models/blobs/sha256-fake
+$ docker run --name mh745-antes --network none -v mh745-prueba:/datos --read-only --cap-drop ALL --cap-add CHOWN --security-opt no-new-privileges:true --memory 64m --memory-swap 64m --pids-limit 10 --restart no --entrypoint chown ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99 -R 1000:1000 /datos
+  chown: cannot read directory '/datos/cuda-cache': Permission denied
+  codigo de salida: 1
+  inspect: CapAdd=[CAP_CHOWN] CapDrop=[ALL] ReadOnly=true Net=none SecOpt=[no-new-privileges:true] Mem=67108864 Pids=10
+ok      falla con el error del bug (cannot read directory cuda-cache, codigo distinto de 0)
+- estado del volumen tras el fallo:
+  1000:1000:755:.
+  1000:1000:700:./cuda-cache
+  1000:1000:644:./cuda-cache/kernel.bin
+  1000:1000:700:./cuda-cache/sub
+  1000:1000:644:./cuda-cache/sub/f.bin
+  1000:1000:644:./id_ed25519
+  1000:1000:755:./models
+  1000:1000:755:./models/blobs
+  1000:1000:644:./models/blobs/sha256-fake
+
+## Despues: cap_add [CHOWN, DAC_READ_SEARCH] (fix/745)
+- estado inicial del volumen:
+  0:0:755:.
+  1000:1000:700:./cuda-cache
+  1000:1000:644:./cuda-cache/kernel.bin
+  1000:1000:700:./cuda-cache/sub
+  1000:1000:644:./cuda-cache/sub/f.bin
+  0:0:644:./id_ed25519
+  0:0:755:./models
+  0:0:755:./models/blobs
+  0:0:644:./models/blobs/sha256-fake
+$ docker run --name mh745-despues --network none -v mh745-prueba:/datos --read-only --cap-drop ALL --cap-add CHOWN --cap-add DAC_READ_SEARCH --security-opt no-new-privileges:true --memory 64m --memory-swap 64m --pids-limit 10 --restart no --entrypoint chown ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99 -R 1000:1000 /datos
+  codigo de salida: 0
+  inspect: CapAdd=[CAP_CHOWN CAP_DAC_READ_SEARCH] CapDrop=[ALL] ReadOnly=true Net=none SecOpt=[no-new-privileges:true] Mem=67108864 Pids=10
+ok      termina con codigo 0 y sin errores
+- estado final del volumen:
+  1000:1000:755:.
+  1000:1000:700:./cuda-cache
+  1000:1000:644:./cuda-cache/kernel.bin
+  1000:1000:700:./cuda-cache/sub
+  1000:1000:644:./cuda-cache/sub/f.bin
+  1000:1000:644:./id_ed25519
+  1000:1000:755:./models
+  1000:1000:755:./models/blobs
+  1000:1000:644:./models/blobs/sha256-fake
+ok      todo el volumen queda en 1000:1000 (9 entradas, 0 con otro propietario)
+ok      cuda-cache conserva el modo 700: 1000:1000:700:./cuda-cache
+
+ok      limpieza: sin contenedores ni volumenes mh745 (0 restos)
+Resultado: ok

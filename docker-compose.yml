@@ -200,7 +200,8 @@ services:
   # Ollama corre sin root (UID 1000, usuario ubuntu de la imagen). Los volumenes creados cuando corria como root
   # tienen los modelos y la clave id_ed25519 de root: este paso los pasa a 1000 en cada arranque del perfil "ai"
   # (idempotente, solo metadatos). Monta el volumen fuera de /home/ubuntu (750) porque sin DAC_OVERRIDE root no
-  # lo atraviesa.
+  # lo atraviesa. DAC_READ_SEARCH (salta los permisos de lectura y recorrido, no los de escritura) hace falta porque Ollama crea
+  # cuda-cache con modo 700 y propietario 1000, y sin ella chown -R no puede listarla y termina con error (#745).
   ollama-permisos:
     image: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
     restart: "no"
@@ -211,7 +212,7 @@ services:
       - ollama_data:/datos
     read_only: true
     cap_drop: [ALL]
-    cap_add: [CHOWN]
+    cap_add: [CHOWN, DAC_READ_SEARCH]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 64m
     memswap_limit: 64m
