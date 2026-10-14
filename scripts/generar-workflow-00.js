@@ -246,7 +246,98 @@ function generar() {
     aislar: true,
   });
 
+  // Histórico de Gmail (#759): lotes de 20 por el mismo camino que el trigger (Cuenta: Gmail, Comprobar cuenta, 02, 08,
+  // 03, 04 y 13). El cursor, la conciliación con lo ya guardado y el ritmo según el freno de #670 están en la base (026).
+  const H = (nombre) => `Histórico · ${nombre}`;
+  const yh = y;
+  nota('Tramo histórico', [X0 - 40, yh - 160], '## Histórico de Gmail (#759)\nCada 2 min, un paso de `mail.history_step` (026): listar una página, pedir hasta 20 correos o esperar (reglas no activas, lote en curso, reintento o tope de 24 h del freno).', 520, 120);
+  const CADA2 = agregar({ name: H('Cada 2 minutos'), type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-760, yh],
+    parameters: { rule: { interval: [{ field: 'minutes', minutesInterval: 2 }] } } });
+  code(H('Config'), [X0, yh], [
+    '// La cuenta es la de «Cuenta: Gmail» (sus parámetros: este tramo no pasa por ese nodo antes de llamar a la API). Con',
+    '// la dirección de ejemplo, un dominio reservado, una expresión o sin dirección no hace nada: ni API ni base (#755).',
+    '// lote: como mucho 20 (con más, la regla del 50 % del freno podría saltar). reserva y acciones_por_correo: el margen',
+    '// para no llegar nunca al tope de 300 acciones de reglas en 24 h (mail.history_step, 026).',
+    'const RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;',
+    "const asignaciones = $('Cuenta: Gmail').params?.assignments?.assignments ?? [];",
+    "const cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();",
+    'const dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];',
+    'if (!dominio || RESERVADO.test(dominio)) return [];',
+    "return [{ json: { provider: 'gmail', account: cuenta, lote: 20, reserva: 40, acciones_por_correo: 3, q: '-in:sent -in:chats -in:drafts', por_pagina: 500 } }];",
+  ].join('\n'));
+  const postgres = (nombre, posicion, query) => agregar({ name: nombre, type: 'n8n-nodes-base.postgres', typeVersion: 2.6, position: posicion,
+    credentials: { postgres: { id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)' } }, onError: 'continueErrorOutput',
+    parameters: { operation: 'executeQuery', query, options: { queryReplacement: '={{ JSON.stringify($json) }}' } } });
+  postgres(H('Siguiente paso'), [X0 + 220, yh], '-- Concilia y decide: listar, obtener (ids), esperar (motivo) o terminado (026).\nSELECT mail.history_step($1::jsonb) AS paso;');
+  aislados.add(H('Siguiente paso'));
+  const siListar = JSON.parse(JSON.stringify(si.parameters));
+  siListar.conditions.conditions[0].id = uuid('condicion historico listar');
+  siListar.conditions.conditions[0].leftValue = "={{ $json.paso.accion === 'listar' }}";
+  agregar({ ...si, name: H('¿Listar?'), position: [X0 + 440, yh], parameters: siListar });
+  agregar({ name: H('Listar página'), type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: [X0 + 660, yh - 100],
+    onError: 'continueErrorOutput', retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
+    parameters: {
+      method: 'GET',
+      url: "={{ 'https://gmail.googleapis.com/gmail/v1/users/me/messages?q=' + encodeURIComponent($json.paso.q) + '&maxResults=' + $json.paso.por_pagina + ($json.paso.page_token ? '&pageToken=' + encodeURIComponent($json.paso.page_token) : '') }}",
+      authentication: 'predefinedCredentialType',
+      nodeCredentialType: 'gmailOAuth2',
+      options: { response: { response: { fullResponse: true, neverError: true } } },
+    } });
+  code(H('Leer página'), [X0 + 880, yh - 100], [
+    '// Solo los ids (nunca asuntos ni remitentes: users.messages.list no los da). Un 429, 5xx o token caducado va a la',
+    '// salida de error: mail.history_failed espera 2, 4, 8... hasta 60 min sin perder el cursor.',
+    "const cfg = $('Histórico · Config').first().json;",
+    'const r = $input.first().json;',
+    'const estado = Number(r.statusCode);',
+    "if (estado !== 200) throw new Error(`listar: HTTP ${estado || 'sin respuesta'}`);",
+    "const b = typeof r.body === 'object' && r.body ? r.body : {};",
+    "const ids = (Array.isArray(b.messages) ? b.messages : []).map((m) => String(m?.id ?? '')).filter((id) => /^[A-Za-z0-9]{1,64}$/.test(id));",
+    'return [{ json: { ...cfg, ids, next_page_token: b.nextPageToken ?? null, estimate: Number.isSafeInteger(b.resultSizeEstimate) ? b.resultSizeEstimate : null } }];',
+  ].join('\n'));
+  nodos.find((n) => n.name === H('Leer página')).onError = 'continueErrorOutput';
+  postgres(H('Guardar página'), [X0 + 1100, yh - 100], '-- Guarda los ids de la página y el cursor, y devuelve el siguiente paso (026).\nSELECT mail.history_listed($1::jsonb) AS paso;');
+  aislados.add(H('Guardar página'));
+  code(H('Ids del lote'), [X0 + 1320, yh], [
+    '// Un ítem por id que pedir (como mucho 20); con cualquier otro paso (esperar, terminado, listar otra vez) nada.',
+    'const paso = $input.first()?.json?.paso ?? {};',
+    "if (paso.accion !== 'obtener' || !Array.isArray(paso.ids)) return [];",
+    'return paso.ids.filter((id) => /^[A-Za-z0-9]{1,64}$/.test(id)).map((id) => ({ json: { id } }));',
+  ].join('\n'));
+  agregar({ name: H('Obtener mensaje'), type: 'n8n-nodes-base.gmail', typeVersion: 2.1, position: [X0 + 1540, yh],
+    onError: 'continueErrorOutput', retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
+    parameters: {
+      operation: 'get',
+      messageId: '={{ $json.id }}',
+      simple: false,
+      options: { downloadAttachments: true, dataPropertyAttachmentsPrefixName: 'attachment_' },
+    } });
+  code(H('Resumir fallo'), [X0 + 1760, yh + 200], [
+    '// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo).',
+    "const cfg = $('Histórico · Config').first().json;",
+    'const j = $input.first()?.json ?? {};',
+    "const texto = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ').slice(0, 200);",
+    'return [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: $input.all().length } }];',
+  ].join('\n'));
+  postgres(H('Anotar fallo'), [X0 + 1980, yh + 200], "-- Espera exponencial y devuelve a pendiente lo pedido que no llegó (026). message: para «Comprobar fallos».\nSELECT mail.history_failed($1::jsonb) AS fallo, 'Histórico de Gmail: ' || ($1::jsonb->>'error') AS message;");
+  aislados.add(H('Anotar fallo'));
+  conectar(CADA2, H('Config'));
+  conectar(H('Config'), H('Siguiente paso'));
+  conectar(H('Siguiente paso'), H('¿Listar?'));
+  conectar(H('¿Listar?'), H('Listar página'));
+  conectar(H('¿Listar?'), H('Ids del lote'), { salida: 1 });
+  conectar(H('Listar página'), H('Leer página'));
+  conectar(H('Listar página'), H('Resumir fallo'), { salida: 1 });
+  conectar(H('Leer página'), H('Guardar página'));
+  conectar(H('Leer página'), H('Resumir fallo'), { salida: 1 });
+  conectar(H('Guardar página'), H('Ids del lote'));
+  conectar(H('Ids del lote'), H('Obtener mensaje'));
+  conectar(H('Obtener mensaje'), CUENTA_NODO);
+  conectar(H('Obtener mensaje'), H('Resumir fallo'), { salida: 1 });
+  conectar(H('Resumir fallo'), H('Anotar fallo'));
+  y = yh + 600;
+
   noop(FALLOS, [-760, y]);
+  conectar(H('Anotar fallo'), FALLOS);
   code(COMPROBAR, [-540, y],
     `// Los tramos 04, 08, 09, 10, 12, 13, 14 y 06 llevan sus errores a «${FALLOS}» para no frenar a los demás. Si alguno\n// falló, la ejecución termina en error aquí, cuando ya ha corrido todo, para que quede en Executions.\nif (!$('${FALLOS}').isExecuted) return [];\nconst j = $('${FALLOS}').first()?.json ?? {};\nconst mensaje = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').slice(0, 300);\nthrow new Error(\`Falló algún tramo (los demás siguieron). Busca en esta ejecución los nodos con salida de error. Primer error: \${mensaje}\`);`);
   // Todos los nodos aislables tienen una sola salida: la de error es la segunda.
@@ -264,7 +355,9 @@ function generar() {
   conectar(CADA15, COMPROBAR);
   conectar(AHORA, n04('Entrada'));
   conectar(AHORA, n13('Config'));
+  conectar(AHORA, H('Config'));
   conectar(AHORA, COMPROBAR);
+  conectar(CADA2, COMPROBAR);
   const periodicos = [n14('Cada hora'), n14('A las 03:00'), n06('Cada día 07:00')];
   for (const t of periodicos) conectar(t, COMPROBAR);
 
@@ -272,13 +365,14 @@ function generar() {
     '## 00 Mailhub Gmail completo (una sola cuenta Gmail)',
     'Todo mailhub en un solo workflow, sin subworkflows. Cada tramo es una copia de su workflow (scripts/generar-workflow-00.js).',
     '',
-    `- **Configurar:** credencial **Gmail OAuth2** en \`Gmail\` y en \`04 · HTTP: Gmail\`; tu dirección, en minúsculas, en \`_account\` de \`Cuenta: Gmail\` y en la salida \`${CUENTA}\` de \`04 · Por cuenta\` (condición y nombre).`,
+    `- **Configurar:** credencial **Gmail OAuth2** en \`Gmail\`, \`04 · HTTP: Gmail\`, \`Histórico · Listar página\` y \`Histórico · Obtener mensaje\`; tu dirección, en minúsculas, en \`_account\` de \`Cuenta: Gmail\` y en la salida \`${CUENTA}\` de \`04 · Por cuenta\` (condición y nombre).`,
     `- **Comprobar cuenta (#755):** para la ejecución sin guardar nada si \`_account\` sigue siendo \`${CUENTA}\` o es de otro dominio reservado (\`.test\`, \`.example\`, \`.invalid\`, \`.localhost\`, \`example.com\`). \`scripts\\diagnostico.ps1\` avisa si \`Gmail\` o \`04 · HTTP: Gmail\` no tienen credencial.`,
     '- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).',
+    '- **Histórico (#759, migración 026):** cada 2 min, `Histórico · Cada 2 minutos` lista los ids del buzón (`-in:sent -in:chats -in:drafts`, cursor en `mail.history_import`) y pide hasta 20 correos por ejecución, que siguen el mismo camino desde `Cuenta: Gmail`. Solo con las reglas activas, un lote a la vez y por debajo del tope de 300 acciones en 24 h del freno (espera, no descarta nada). Al terminar ya no llama a la API. La credencial de Gmail también va en `Histórico · Listar página` y `Histórico · Obtener mensaje`. Progreso: `scripts\\diagnostico.ps1`; para pararlo: `scripts\\reglas-modo.ps1 -Pausar`.',
     '- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).',
     '- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).',
     `- Un fallo en 04, 08, 09, 10, 12, 13, 14 o 06 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`.`,
-  ].join('\n'), 1100, 340);
+  ].join('\n'), 1100, 420);
 
   const workflow = {
     id: 'mhGmailCompleto0',
@@ -291,7 +385,9 @@ function generar() {
   comprobarEstructura(workflow, [
     [GUARDA, [n02('Llamado desde ingesta'), DESPUES, COMPROBAR]],
     [DESPUES, [n04('Entrada'), n13('Config')]],
-    [AHORA, [n04('Entrada'), n13('Config'), COMPROBAR]],
+    [AHORA, [n04('Entrada'), n13('Config'), H('Config'), COMPROBAR]],
+    [CADA2, [H('Config'), COMPROBAR]],
+    [H('Obtener mensaje'), [CUENTA_NODO, H('Resumir fallo')]],
     [MINUTO, [n04('Entrada'), COMPROBAR]],
     [CADA15, [n13('Config'), COMPROBAR]],
     [n02('Preparar adjuntos'), [n08('Llamado desde 02'), n02('Seguir con reglas')]],

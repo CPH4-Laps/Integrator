@@ -1,0 +1,82 @@
+turno: slot-1.txt tras 0.0 s
+
+## Base de prueba con todas las migraciones
+      base t_historico_759_9afc8ac5 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 25 migraciones en 5.0 s
+      base t_historico_759_9afc8ac5 (roles t_historico_759_9afc8ac5_app, t_historico_759_9afc8ac5_reader, t_historico_759_9afc8ac5_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-a8ebfb58
+
+## Archivos del repo
+ok    sql/diagnostico-historico.sql es solo ASCII (va por stdin)
+ok    el diagnostico del historico es una transaccion READ ONLY sin escrituras
+
+## Sin importación: diagnóstico y esperas
+ok    diagnostico: INFO sin importacion empezada
+ok    reglas pausadas: espera (reglas_pausado)
+ok    simulacro: espera (reglas_simulacro)
+ok    cuenta desactivada: espera
+ok    mientras espera no se lista nada
+ok    una cuenta no valida da error
+
+## Paginación, lotes de 20 y conciliación con el trigger
+ok    primer paso: listar sin pageToken, con la q y el tamaño de página
+ok    tras la primera página: obtener los 20 más recientes, en orden
+ok    100 ids listados
+ok    con un lote pedido sin llegar: espera (lote_en_curso)
+ok    diagnostico a mitad: listando, esperando lote_en_curso, cuenta como #id
+ok    diagnostico a mitad: progreso con conteos (el que entró por el trigger ya conciliado)
+ok    diagnostico a mitad: sin la direccion, ids de mensaje, remitentes ni asuntos
+ok    el segundo lote salta el correo que ya entró por el trigger
+ok    el correo del trigger queda importado sin pedirlo
+
+## Reanudación tras una interrupción
+ok    faltan 5 del lote: espera menos de 15 min
+ok    a los 15 min, los 6 que no llegaron vuelven primero, en orden
+ok    los que vuelven llevan 2 intentos
+
+## Errores de la API: espera exponencial sin perder el cursor
+ok    history_failed: 1 error seguido y los 20 pedidos vuelven a pendiente
+ok    el error se guarda sin la direccion
+ok    espera de 2 min y el cursor sigue en la pagina 2
+ok    durante la espera: esperar (reintento)
+ok    segundo error seguido: espera de 4 min
+
+## Freno: más de 300 acciones de reglas en 24 h
+ok    con 310 acciones en 24 h: espera (tope_24h) sin pedir nada
+ok    las reglas siguen activas y no hay alerta del freno
+ok    pasadas 24 h sigue; un lote de 50 se queda en 20
+
+## Todo el histórico (450 correos, una acción cada uno: más que el tope de 300 en 24 h)
+ok    dia 1: espera con las acciones en 24 h por debajo del tope menos la reserva
+ok    dia 2: espera con las acciones en 24 h por debajo del tope menos la reserva
+ok    termina (terminado, recien)
+ok    se reparte en varios dias por el tope de 24 h (2 esperas de tope_24h)
+ok    el correo que nunca llega se reintenta
+ok    449 importados y 1 omitido al tercer intento
+ok    449 correos en la bandeja, sin duplicados
+ok    todas las reglas en modo activo (sin freno ni limite) y lotes de 20 como mucho
+ok    ninguna accion descartada: una por cada correo del historico
+ok    el freno no ha saltado: reglas activas y sin alerta freno_reglas
+ok    ningun reenvio encolado
+
+## Terminado: no vuelve a pedir nada
+ok    otra vez: terminado
+ok    sin cambios en las tablas del historico
+ok    history_listed tras terminar da error
+ok    diagnostico: OK terminado
+ok    diagnostico: progreso final (AVISO por el omitido)
+ok    diagnostico: acciones de reglas
+ok    diagnostico: ultimo error tecnico
+ok    diagnostico final: sin la direccion, ids de mensaje, remitentes ni asuntos
+
+## Permisos
+ok    mail_reader no lee mail.history_import (no se amplian sus permisos)
+ok    mail_app no puede borrar ids del historico
+ok    mail_reader no ejecuta history_step
+
+## sql/deshacer/026 y volver a aplicar
+ok    el deshacer quita tablas, funciones y la fila de schema_migrations
+ok    los correos importados se quedan en la bandeja
+ok    la 026 se vuelve a aplicar y el historico empieza de cero
+ok    sin restos (contenedor cliente, base y roles)
+
+Todo correcto
+turno: slot-1.txt liberado (29.5 s)

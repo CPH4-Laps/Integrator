@@ -1,0 +1,52 @@
+turno: slot-1.txt tras 0.1 s
+
+## Estructura del tramo Histórico en el 00 del repo
+ok    el 00 del repo coincide con lo que genera scripts/generar-workflow-00.js
+ok    Obtener mensaje: message get en raw (simple: false) con las mismas opciones de adjuntos que el Gmail Trigger
+ok    Obtener mensaje va a Cuenta: Gmail (el mismo camino que el trigger) y sus errores a Resumir fallo
+ok    Cuenta: Gmail sigue yendo solo a Comprobar cuenta
+ok    Listar página: users.messages.list con la credencial de Gmail y la respuesta completa
+ok    los nodos Postgres del histórico usan mail_app (mailhubPgApp0001)
+ok    disparador cada 2 minutos, que acaba en Comprobar fallos
+ok    Ejecutar ahora también da un paso del histórico
+ok    un fallo del histórico deja la ejecución en error (Comprobar fallos)
+
+## jsCode de los nodos del tramo
+ok    Config con la dirección de ejemplo del repo: nada (ni API ni base)
+ok    Config con "": nada
+ok    Config con "sin-arroba": nada
+ok    Config con "a@b.test": nada
+ok    Config con "a@example.com": nada
+ok    Config con "={{ $json.x }}": nada
+ok    Config con una dirección configurada: la cuenta en minúsculas, lotes de 20 y la q del trigger sin borradores
+ok    Leer página: solo ids alfanuméricos, el pageToken y el total estimado
+ok    Leer página: buzón vacío
+ok    Leer página con HTTP 429: error a la salida de error
+ok    Leer página con HTTP 500: error a la salida de error
+ok    Leer página con HTTP 401: error a la salida de error
+ok    Leer página con HTTP undefined: error a la salida de error
+ok    Ids del lote: un ítem por id válido
+ok    Ids del lote con esperar: nada
+ok    Ids del lote con terminado: nada
+ok    Ids del lote con listar: nada
+ok    Resumir fallo: un solo ítem, sin la dirección del texto
+
+## En un n8n de prueba, con un buzón fake de 35 correos en dos páginas
+      base t_historico_00_759_5b8f98ea creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 25 migraciones en 5.4 s
+      base t_historico_00_759_5b8f98ea (roles t_historico_00_759_5b8f98ea_app, t_historico_00_759_5b8f98ea_reader, t_historico_00_759_5b8f98ea_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-8d7a4b85
+      n8n de prueba mailhub-pruebas-n8n-edefd6e0 listo en 20.7 s, respondio en 10.8 s e importo en 9.7 s (bloque, 2 arranques de la CLI, 0.0 s esperando la publicacion) (slot-1.txt heredado)
+ok    1.ª ejecución sin error
+ok    1.ª: lista la página 1 y 20 correos pasan por Cuenta: Gmail y 02
+ok    1.ª: cursor en la página 2 (la cuenta salió de los parámetros de Cuenta: Gmail)
+ok    1.ª: 20 correos guardados y pasados por 03 (facturas, reglas activas): 20 acciones en la cola de 04
+ok    2.ª: lista la página 2 e importa los 15 que quedan
+ok    2.ª: sin más páginas
+ok    3.ª: concilia y termina sin listar ni pedir
+ok    3.ª: terminado con los 35 importados
+ok    4.ª: terminado, ni lista ni pide nada
+ok    35 correos, sin duplicados
+ok    ningún reenvío encolado
+ok    sin restos (n8n, contenedor cliente, base y roles)
+
+Todo correcto
+turno: slot-1.txt liberado (59.5 s)
