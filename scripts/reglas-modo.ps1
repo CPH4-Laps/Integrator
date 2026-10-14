@@ -104,7 +104,9 @@ SELECT coalesce((SELECT value FROM mail.settings WHERE key = 'rules_mode'), '(si
 }
 
 function Show-Informe {
+    # El separador va en el SQL: un -F " | " en la linea de sh -c pierde las comillas en PowerShell 5.1 (#754).
     Invoke-Sql @"
+\pset fieldsep ' | '
 \echo '== Correos por regla, cuenta y modo (ultimos $Dias dias)'
 SELECT coalesce(l.rule, '(sin regla)') AS regla, l.account AS cuenta, l.mode AS modo, count(*) AS correos,
        count(*) FILTER (WHERE jsonb_array_length(l.actions) > 0) AS con_acciones,
@@ -131,7 +133,7 @@ SELECT 'lote', coalesce(l.rule, '(sin regla)'), l.batch, count(*)
   FROM mail.rule_log l
  WHERE l.created_at > now() - make_interval(days => $Dias) AND l.batch_size > 20 AND jsonb_array_length(l.actions) > 0
  GROUP BY l.rule, l.batch, l.batch_size HAVING count(*) * 2 > l.batch_size;
-"@ '-A -F " | "' | Write-Host
+"@ '-A' | Write-Host
 }
 
 function Invoke-ReglasModo {
