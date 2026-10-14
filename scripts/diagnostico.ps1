@@ -16,6 +16,9 @@
     INFO          dato informativo
   Nunca muestra asuntos, cuerpos, remitentes, nombres de archivo ni texto de alertas: solo conteos, estados, tiempos,
   nombres de regla o etiqueta y las cuentas como #id, proveedor, tipo y dominio.
+  Despues, sql/diagnostico-n8n.sql (#755) revisa en las tablas de n8n, tambien en una transaccion READ ONLY y con el
+  usuario de psql, el 00 Mailhub Gmail completo importado: credencial en Gmail y en 04 HTTP Gmail y si _account sigue
+  siendo de ejemplo (AVISO), sin mostrar la direccion ni la credencial.
   Codigo de salida: 0 sin FALLO, 1 con algun FALLO, 2 si no se pudo ejecutar.
   La cabecera de la tabla muestra la version de mailhub del archivo VERSION (#665).
 
@@ -36,10 +39,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$sqlPath = Join-Path $root 'sql\diagnostico.sql'
-if (-not (Test-Path $sqlPath)) { Write-Error "Falta $sqlPath"; exit 2 }
-$sql = [IO.File]::ReadAllText($sqlPath, [Text.Encoding]::UTF8)
-if ($sql -match '[^\x00-\x7F]') { Write-Error 'sql/diagnostico.sql debe ser solo ASCII (se pasa por stdin).'; exit 2 }
+$sql = ''
+foreach ($name in 'diagnostico.sql', 'diagnostico-n8n.sql') {
+    $sqlPath = Join-Path $root "sql\$name"
+    if (-not (Test-Path $sqlPath)) { Write-Error "Falta $sqlPath"; exit 2 }
+    $text = [IO.File]::ReadAllText($sqlPath, [Text.Encoding]::UTF8)
+    if ($text -match '[^\x00-\x7F]') { Write-Error "sql/$name debe ser solo ASCII (se pasa por stdin)."; exit 2 }
+    $sql += $text + "`n"
+}
 
 # SQL por stdin y como el usuario del contenedor, que baja a mail_reader con SET LOCAL ROLE: ninguna credencial pasa
 # por la linea de comandos.

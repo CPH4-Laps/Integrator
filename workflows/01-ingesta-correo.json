@@ -14,8 +14,8 @@
       "position": [-40, -360],
       "parameters": {
         "width": 980,
-        "height": 340,
-        "content": "## Una fila por cuenta\nCada cuenta = **trigger** (con su credencial) + nodo **Cuenta: ...** (con su dirección real) -> `Normalizar y guardar`.\n\n- **Añadir cuenta:** copia y pega una fila completa (trigger, Cuenta y, en Outlook/M365, los nodos de Graph que le siguen), elige la credencial en el trigger y escribe la dirección en `_account`. Para M365 usa `_account_kind = m365`.\n- **Quitar cuenta:** borra su fila.\n- Los triggers solo traen correo que llegue **después** de activar el workflow.\n- Outlook vigila solo la carpeta **Bandeja de entrada** (`Folders to Include`).\n- **Adjuntos:** cada trigger los descarga (`Download Attachments`, prefijo `attachment_`) y su nodo **Cuenta** marca `_attachments_downloaded = true`. Al copiar una fila, consérvalos: sin ellos 02 no llama a 08 y el modo estricto de reenvío no se activa (o bloquea los reenvíos con adjuntos).\n- **Imágenes inline de Outlook (#127):** con `hasAttachments = false` el trigger no descarga nada. Si el HTML tiene `cid:`, la fila pide los adjuntos a Graph (`Graph: lista de adjuntos` y `Graph: descargar`). En esos dos nodos HTTP elige **la misma credencial que en el trigger** de la fila. Si Graph no devuelve todas las imágenes, el reenvío del correo queda retenido con una alerta.\n- Recuerda añadir también la cuenta en **04 Ejecutor de acciones**."
+        "height": 380,
+        "content": "## Una fila por cuenta\nCada cuenta = **trigger** (con su credencial) + nodo **Cuenta: ...** (con su dirección real) -> `Comprobar cuenta` -> `Normalizar y guardar`.\n\n- **Añadir cuenta:** copia y pega una fila completa (trigger, Cuenta y, en Outlook/M365, los nodos de Graph que le siguen), elige la credencial en el trigger y escribe la dirección en `_account`. Para M365 usa `_account_kind = m365`.\n- **Quitar cuenta:** borra su fila.\n- Los triggers solo traen correo que llegue **después** de activar el workflow.\n- Outlook vigila solo la carpeta **Bandeja de entrada** (`Folders to Include`).\n- **Adjuntos:** cada trigger los descarga (`Download Attachments`, prefijo `attachment_`) y su nodo **Cuenta** marca `_attachments_downloaded = true`. Al copiar una fila, consérvalos: sin ellos 02 no llama a 08 y el modo estricto de reenvío no se activa (o bloquea los reenvíos con adjuntos).\n- **Imágenes inline de Outlook (#127):** con `hasAttachments = false` el trigger no descarga nada. Si el HTML tiene `cid:`, la fila pide los adjuntos a Graph (`Graph: lista de adjuntos` y `Graph: descargar`). En esos dos nodos HTTP elige **la misma credencial que en el trigger** de la fila. Si Graph no devuelve todas las imágenes, el reenvío del correo queda retenido con una alerta.\n- **Dirección de ejemplo (#755):** `Comprobar cuenta` para la ejecución, sin guardar nada, si una fila sigue con `tu.cuenta@gmail.com`, `tu@outlook.com` o `tu@empresa.com` (o sin dirección) en `_account`.\n- Recuerda añadir también la cuenta en **04 Ejecutor de acciones**."
       }
     },
     {
@@ -442,11 +442,21 @@
       }
     },
     {
+      "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0109",
+      "name": "Comprobar cuenta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2300, 300],
+      "parameters": {
+        "jsCode": "// Para antes de guardar nada si una fila sigue con su dirección de ejemplo: mail.upsert_email crearía una cuenta que\n// no es la tuya con tu correo dentro (#755). Escribe tu dirección, en minúsculas, en _account de su nodo «Cuenta: ...».\n// Los dominios .test sí pasan: las pruebas con datos fake ejecutan 01 con cuentas example.test.\nconst EJEMPLO = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];\nfor (const { json } of $input.all()) {\n  const cuenta = String(json._account ?? '').trim().toLowerCase();\n  const fila = `${json._provider ?? 'sin proveedor'}/${json._account_kind ?? 'sin tipo'}`;\n  if (EJEMPLO.includes(cuenta)) {\n    throw new Error(`La fila ${fila} sigue con la dirección de ejemplo ${cuenta} en _account de su nodo «Cuenta: ...»: escribe la tuya. No se ha guardado nada.`);\n  }\n  if (!/^[^@\\s]+@[^@\\s]+$/.test(cuenta)) {\n    throw new Error(`La fila ${fila} no tiene una dirección válida en _account de su nodo «Cuenta: ...». No se ha guardado nada.`);\n  }\n}\nreturn $input.all();"
+      }
+    },
+    {
       "id": "0a6f1b55-1d3e-4b8e-8f0e-6c1a5b2e0108",
       "name": "Normalizar y guardar",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [2300, 300],
+      "position": [2520, 300],
       "parameters": {
         "workflowId": {
           "__rl": true,
@@ -472,7 +482,7 @@
       "main": [[{ "node": "Cuenta: tu.cuenta@gmail.com", "type": "main", "index": 0 }]]
     },
     "Cuenta: tu.cuenta@gmail.com": {
-      "main": [[{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Comprobar cuenta", "type": "main", "index": 0 }]]
     },
     "Outlook: tu@outlook.com": {
       "main": [[{ "node": "Cuenta: tu@outlook.com", "type": "main", "index": 0 }]]
@@ -483,7 +493,7 @@
     "¿Inline sin descargar? tu@outlook.com": {
       "main": [
         [{ "node": "Graph: lista de adjuntos tu@outlook.com", "type": "main", "index": 0 }, { "node": "Con la lista: tu@outlook.com", "type": "main", "index": 0 }],
-        [{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]
+        [{ "node": "Comprobar cuenta", "type": "main", "index": 0 }]
       ]
     },
     "Graph: lista de adjuntos tu@outlook.com": {
@@ -508,7 +518,7 @@
       "main": [[{ "node": "Juntar inline: tu@outlook.com", "type": "main", "index": 0 }]]
     },
     "Juntar inline: tu@outlook.com": {
-      "main": [[{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Comprobar cuenta", "type": "main", "index": 0 }]]
     },
     "M365: tu@empresa.com": {
       "main": [[{ "node": "Cuenta: tu@empresa.com", "type": "main", "index": 0 }]]
@@ -519,7 +529,7 @@
     "¿Inline sin descargar? tu@empresa.com": {
       "main": [
         [{ "node": "Graph: lista de adjuntos tu@empresa.com", "type": "main", "index": 0 }, { "node": "Con la lista: tu@empresa.com", "type": "main", "index": 0 }],
-        [{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]
+        [{ "node": "Comprobar cuenta", "type": "main", "index": 0 }]
       ]
     },
     "Graph: lista de adjuntos tu@empresa.com": {
@@ -544,6 +554,9 @@
       "main": [[{ "node": "Juntar inline: tu@empresa.com", "type": "main", "index": 0 }]]
     },
     "Juntar inline: tu@empresa.com": {
+      "main": [[{ "node": "Comprobar cuenta", "type": "main", "index": 0 }]]
+    },
+    "Comprobar cuenta": {
       "main": [[{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]]
     }
   }
