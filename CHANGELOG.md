@@ -17,6 +17,7 @@ Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack
 - [#754](https://github.com/CPH4-Laps/Integrator/issues/754) `reglas-modo.ps1 -Informe` falla en PowerShell 5.1: `psql: option requires an argument: F` (PR [#756](https://github.com/CPH4-Laps/Integrator/pull/756))
 - [#755](https://github.com/CPH4-Laps/Integrator/issues/755) 00 Mailhub Gmail completo: fallar si `_account` es de ejemplo (`@example.test`) y avisar si `04 · HTTP: Gmail` no tiene credencial; también `Comprobar cuenta` en 01 para sus filas de ejemplo y sección `n8n` en `diagnostico.ps1` (PR [#757](https://github.com/CPH4-Laps/Integrator/pull/757))
 - [#759](https://github.com/CPH4-Laps/Integrator/issues/759) 00 Mailhub Gmail completo: importación del histórico por lotes de 20, reanudable, solo con las reglas activas y sin hacer saltar el freno (migración 026, sección `Historico` en `diagnostico.ps1`)
+- [#762](https://github.com/CPH4-Laps/Integrator/issues/762) la credencial de Gmail con *Allowed HTTP Request Domains* sin dominios bloquea el histórico y `04 · HTTP: Gmail`: la guía y `setup-oauth.md` dicen qué dominio permitir y cómo reanudar el histórico
 
 ### PR sin issue enlazado
 

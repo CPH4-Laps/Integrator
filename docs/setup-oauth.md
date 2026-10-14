@@ -32,9 +32,10 @@ http://localhost:5678/rest/oauth2-credential/callback
 
 1. En n8n: **Credentials > Add credential > Gmail OAuth2 API**.
 2. Pega el Client ID y el Client Secret. Deja **Custom Scopes** desactivado.
-3. **Sign in with Google**: elige la cuenta y acepta los permisos.
-4. Renombra la credencial como `Gmail - tu.cuenta@gmail.com`.
-5. Repite el proceso por cada cuenta Gmail, con el mismo Client ID y Secret.
+3. En **Allowed HTTP Request Domains**, elige *Specific Domains* y escribe `gmail.googleapis.com` (o deja *All*). Lo usan los nodos HTTP Request de `04` y del histórico del `00` (#762).
+4. **Sign in with Google**: elige la cuenta y acepta los permisos.
+5. Renombra la credencial como `Gmail - tu.cuenta@gmail.com`.
+6. Repite el proceso por cada cuenta Gmail, con el mismo Client ID y Secret.
 
 Si cambias la contraseña de la cuenta de Google o revocas el acceso en [myaccount.google.com/permissions](https://myaccount.google.com/permissions), el token deja de valer y hay que pulsar **Reconnect** en la credencial.
 
@@ -70,9 +71,10 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
    ```
 
    Los scopes por defecto de n8n incluyen además contactos, calendarios y permisos `*.Shared`. Algunos no los admiten las cuentas personales y, en las corporativas, obligan a pedir más consentimiento. Con esta lista funcionan los triggers, el nodo de Outlook y el ejecutor de acciones.
-4. Deja **Use Shared Mailbox** desactivado y pulsa **Connect my account**. Elige la cuenta (n8n fuerza el selector de cuenta).
-5. Renombra la credencial como `Outlook - tu@outlook.com` o `M365 - tu@empresa.com`.
-6. Repite el proceso por cada cuenta.
+4. Si la credencial muestra **Allowed HTTP Request Domains**, elige *Specific Domains* y escribe `graph.microsoft.com` (o deja *All*): lo usan los nodos `HTTP: ...` de `04` (#762).
+5. Deja **Use Shared Mailbox** desactivado y pulsa **Connect my account**. Elige la cuenta (n8n fuerza el selector de cuenta).
+6. Renombra la credencial como `Outlook - tu@outlook.com` o `M365 - tu@empresa.com`.
+7. Repite el proceso por cada cuenta.
 
 ### 2.3 Cuentas Microsoft 365 corporativas
 
@@ -122,3 +124,4 @@ Los pasos detallados para añadir o quitar cuentas están en el [README](../READ
 | `AADSTS7000215` / `invalid_client` | Se copió el *Secret ID* en lugar del *Value*, o el secreto caducó. | Crea otro secreto y pega el *Value*. |
 | `AADSTS70000` / scope inválido en cuentas personales | Scopes por defecto de n8n con permisos `*.Shared`. | Activa Custom Scopes con la lista de la sección 2.2. |
 | `Need admin approval` | El tenant M365 bloquea el consentimiento de usuario. | Consentimiento del administrador (sección 2.3). |
+| `No allowed domains specified. Configure allowed domains or change restriction setting.` o `This credential is configured to prevent use within an HTTP Request node` (en `04` o en `Histórico · Listar página`) | *Allowed HTTP Request Domains* de la credencial en *Specific Domains* sin dominios, o en *None*. Solo afecta a los nodos HTTP Request: el trigger sigue funcionando. | *Specific Domains* con `gmail.googleapis.com` o `graph.microsoft.com` (secciones 1.2 y 2.2), o *All*, y guarda la credencial. |
