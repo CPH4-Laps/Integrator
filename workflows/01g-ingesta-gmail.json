@@ -1,0 +1,102 @@
+{
+  "id": "mhIngestaGmail1g",
+  "name": "01g Ingesta Gmail",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "6d0c3e71-2a4b-4c5d-9e6f-01a7b8c9d001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-40, -360],
+      "parameters": {
+        "width": 820,
+        "height": 320,
+        "content": "## Una sola cuenta Gmail\nVariante de `01 Ingesta de correo` con solo la fila de Gmail, para probar con **una** cuenta sin tocar las filas de ejemplo de Outlook y M365.\n\n- En el trigger `Gmail`, elige la credencial **Gmail OAuth2**.\n- En `Cuenta: Gmail`, escribe la dirección en `_account`, **en minúsculas** (la misma que en `04g Ejecutor Gmail`). `_account_kind` = `personal`.\n- **No quites** `Download Attachments` del trigger ni `_attachments_downloaded = true`: sin ellos 02 no llama a 08 y el modo estricto bloquea los reenvíos con adjuntos.\n- Solo entra el correo que llegue **después** de publicar: no hay histórico.\n- Publica **primero `04g Ejecutor Gmail`** y después este.\n\n**Usa 01g y 04g o 01 y 04, nunca los dos juegos a la vez con la misma cuenta:** el buzón se leería dos veces y las acciones las tomaría el ejecutor que llegue antes (en el otro acaban en error `sin nodo HTTP`). Deja `01` y `04` sin publicar."
+      }
+    },
+    {
+      "id": "6d0c3e71-2a4b-4c5d-9e6f-01a7b8c9d002",
+      "name": "Gmail",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [0, 0],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 2,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "simple": false,
+        "maxResults": 25,
+        "filters": {
+          "readStatus": "both",
+          "q": "-in:sent -in:chats"
+        },
+        "options": {
+          "downloadAttachments": true,
+          "dataPropertyAttachmentsPrefixName": "attachment_"
+        }
+      }
+    },
+    {
+      "id": "6d0c3e71-2a4b-4c5d-9e6f-01a7b8c9d003",
+      "name": "Cuenta: Gmail",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [260, 0],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1b2c3d4-0001-4000-8000-000000001101", "name": "_account", "value": "tu.cuenta@example.test", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000001102", "name": "_provider", "value": "gmail", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000001103", "name": "_account_kind", "value": "personal", "type": "string" },
+            { "id": "a1b2c3d4-0001-4000-8000-000000001104", "name": "_attachments_downloaded", "value": true, "type": "boolean" }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "6d0c3e71-2a4b-4c5d-9e6f-01a7b8c9d004",
+      "name": "Normalizar y guardar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [520, 0],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "mhNormalizarGua2",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Gmail": {
+      "main": [[{ "node": "Cuenta: Gmail", "type": "main", "index": 0 }]]
+    },
+    "Cuenta: Gmail": {
+      "main": [[{ "node": "Normalizar y guardar", "type": "main", "index": 0 }]]
+    }
+  }
+}
