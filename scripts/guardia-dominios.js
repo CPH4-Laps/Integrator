@@ -24,8 +24,8 @@ const EXCEPCIONES = [
     motivo: 'filas de ejemplo que el usuario renombra con su cuenta real (README, configuración de cuentas)' },
   { archivo: 'workflows/02-normalizar-y-guardar.json', direcciones: ['a@b.com', 'c@d.com'],
     motivo: 'ejemplo de formato en un comentario del código de Normalizar' },
-  { archivo: 'workflows/00-mailhub-gmail-completo.json', direcciones: ['a@b.com', 'c@d.com'],
-    motivo: 'el mismo comentario de Normalizar, copiado en «02 · Normalizar» por scripts/generar-workflow-00.js' },
+  { archivo: 'workflows/00-mailhub-gmail-completo.json', direcciones: ['a@b.com', 'c@d.com', ...FILAS_DE_EJEMPLO],
+    motivo: 'comentario de Normalizar (a@b.com) y plantillas del 01 listadas en Comprobar cuenta / Histórico / Instrucciones (#765)' },
 ];
 
 const enCarpetas = (ruta) => (ruta.startsWith('workflows/') ? ruta.endsWith('.json') : ruta.startsWith('tests/fixtures/'));

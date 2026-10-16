@@ -73,7 +73,14 @@ SELECT 'Ingesta',
        format('cuenta #%s %s/%s @%s%s', c.id, c.provider, c.kind, split_part(c.address, '@', 2),
               CASE WHEN c.enabled THEN '' ELSE ' (desactivada)' END),
        format('%s correos, %s ingeridos en %s h, ultimo ingerido %s', e.total, e.ventana, :horas, :edad),
-       CASE WHEN NOT c.enabled THEN 'INFO' WHEN e.ventana = 0 THEN 'AVISO' ELSE 'OK' END,
+       CASE
+         WHEN c.address IN ('tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com')
+           OR split_part(c.address, '@', 2) ~ '(^|\.)(test|example|invalid|localhost)$'
+           OR split_part(c.address, '@', 2) ~ '(^|\.)example\.(com|net|org)$' THEN 'FALLO'
+         WHEN NOT c.enabled THEN 'INFO'
+         WHEN e.ventana = 0 THEN 'AVISO'
+         ELSE 'OK'
+       END,
        'I-1, I-3'
   FROM mail.accounts c
   CROSS JOIN LATERAL (
@@ -86,6 +93,13 @@ SELECT 'Ingesta',
 SELECT 'Ingesta', 'cuentas', 'ninguna: se crean con el primer correo que ingiere 01', 'AVISO', 'I-1'
  WHERE NOT EXISTS (SELECT 1 FROM mail.accounts);
 
+SELECT 'Ingesta', 'cuentas plantilla o dominio reservado', count(*)::text,
+       CASE WHEN count(*) = 0 THEN 'OK' ELSE 'FALLO' END, 'I-1'
+  FROM mail.accounts c
+ WHERE c.address IN ('tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com')
+    OR split_part(c.address, '@', 2) ~ '(^|\.)(test|example|invalid|localhost)$'
+    OR split_part(c.address, '@', 2) ~ '(^|\.)example\.(com|net|org)$';
+
 SELECT 'Ingesta', 'duplicados por proveedor, cuenta y message_id', count(*)::text,
        CASE WHEN count(*) = 0 THEN 'OK' ELSE 'FALLO' END, 'I-2'
   FROM (SELECT 1 FROM mail.emails GROUP BY provider, account, message_id HAVING count(*) > 1) d;
@@ -94,6 +108,10 @@ SELECT 'Ingesta', 'duplicados por cuenta e internet_message_id', count(*)::text,
        CASE WHEN count(*) = 0 THEN 'OK' ELSE 'FALLO' END, 'I-2'
   FROM (SELECT 1 FROM mail.emails WHERE internet_message_id IS NOT NULL
          GROUP BY account, internet_message_id HAVING count(*) > 1) d;
+
+SELECT 'Ingesta', 'mismo message_id en varias cuentas del mismo proveedor', count(*)::text,
+       CASE WHEN count(*) = 0 THEN 'OK' ELSE 'AVISO' END, 'I-2'
+  FROM (SELECT 1 FROM mail.emails GROUP BY provider, message_id HAVING count(DISTINCT account) > 1) d;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Reglas (R-1)
