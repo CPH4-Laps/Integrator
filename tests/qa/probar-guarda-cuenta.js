@@ -53,13 +53,13 @@ function probar00() {
   const cuenta = w.nodes.find((n) => n.name === 'Cuenta: Gmail').parameters.assignments.assignments.find((a) => a.name === '_account').value;
   ok(cuenta === 'tu.cuenta@example.test', `el 00 del repo trae la dirección de ejemplo (${cuenta})`);
   const nota = w.nodes.find((n) => n.name === 'Instrucciones').parameters.content;
-  ok(/Comprobar cuenta \(#755\)/.test(nota) && /diagnostico\.ps1/.test(nota), 'las instrucciones explican la guarda y el aviso de diagnostico.ps1');
+  ok(/Comprobar cuenta \(#755, #765\)/.test(nota) && /diagnostico\.ps1/.test(nota), 'las instrucciones explican la guarda y el aviso de diagnostico.ps1');
 
   const codigo = g.parameters.jsCode;
   for (const c of [cuenta, 'TU.CUENTA@EXAMPLE.TEST', 'alguien@correo.example.test', 'a@b.test', 'a@ejemplo.example', 'a@x.invalid', 'a@localhost',
-    'a@example.com', 'a@sub.example.org', '', '   ', 'sin-arroba', null]) {
+    'a@example.com', 'a@sub.example.org', 'tu.cuenta@gmail.com', 'TU@OUTLOOK.COM', ' tu@empresa.com ', '', '   ', 'sin-arroba', null]) {
     const r = ejecutar(codigo, [item(c)]);
-    ok(!!r.error && /No se ha guardado nada/.test(r.error) && !(c && /@/.test(c) && r.error.includes(c.trim().split('@')[0] + '@')),
+    ok(!!r.error && /No se ha guardado nada/.test(r.error) && !(c && /@/.test(c) && r.error.includes(String(c).trim().toLowerCase().split('@')[0] + '@')),
       `00 para con ${JSON.stringify(c)} (sin repetir la parte local de la dirección)`, r.error ?? JSON.stringify(r.items));
   }
   const r = ejecutar(codigo, [item(cuenta)]);
