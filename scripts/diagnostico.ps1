@@ -79,7 +79,13 @@ if ($Plano) {
     foreach ($r in $rows) { Write-Output ('{0}|{1}|{2}|{3}|{4}' -f $r.Seccion, $r.Comprobacion, $r.Valor, $r.Estado, $r.Ver) }
 } else {
     $colors = @{ 'OK' = 'Green'; 'AVISO' = 'Yellow'; 'FALLO' = 'Red'; 'NO INSTALADO' = 'DarkGray'; 'INFO' = 'Gray' }
-    $width = [Math]::Min(62, ($rows | ForEach-Object { $_.Comprobacion.Length } | Measure-Object -Maximum).Maximum)
+    # Ancho de consola (#767): si la linea supera el ancho, el wrap del host parte "n8n|..." a mitad.
+    # Usa WindowWidth (o 120) y acorta Valor; -Plano evita el problema.
+    $consoleWidth = 120
+    try {
+        if ([Console]::WindowWidth -gt 40) { $consoleWidth = [Console]::WindowWidth }
+    } catch { }
+    $width = [Math]::Min(48, ($rows | ForEach-Object { $_.Comprobacion.Length } | Measure-Object -Maximum).Maximum)
     $versionPath = Join-Path $root 'VERSION'
     $version = if (Test-Path $versionPath) { [IO.File]::ReadAllText($versionPath).Trim() } else { 'sin VERSION' }
     Write-Host ("mailhub {0}: diagnostico de solo lectura (mail_reader), ventana de {1} h, {2}" -f $version, $Horas, (Get-Date -Format 'yyyy-MM-dd HH:mm'))
@@ -88,8 +94,14 @@ if ($Plano) {
         if ($r.Seccion -ne $section) { Write-Host ''; Write-Host $r.Seccion; $section = $r.Seccion }
         $color = $colors[$r.Estado]
         if (-not $color) { $color = 'White' }
+        $prefijo = '  {0,-12} {1} ' -f $r.Estado, $r.Comprobacion.PadRight($width)
+        $sufijo = '   [{0}]' -f $r.Ver
+        $presupuesto = $consoleWidth - $prefijo.Length - $sufijo.Length
+        $valor = $r.Valor
+        if ($presupuesto -lt 8) { $presupuesto = 8 }
+        if ($valor.Length -gt $presupuesto) { $valor = $valor.Substring(0, $presupuesto - 3) + '...' }
         Write-Host ('  {0,-12}' -f $r.Estado) -ForegroundColor $color -NoNewline
-        Write-Host (" {0} {1}   [{2}]" -f $r.Comprobacion.PadRight($width), $r.Valor, $r.Ver)
+        Write-Host (' {0}{1}{2}' -f $r.Comprobacion.PadRight($width), $valor, $sufijo)
     }
     $summary = $rows | Group-Object Estado | Sort-Object Name | ForEach-Object { "$($_.Count) $($_.Name)" }
     Write-Host ''

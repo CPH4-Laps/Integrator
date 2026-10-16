@@ -144,6 +144,8 @@ const SIN_012 = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) 
       comun(d, 'vacia');
       ok(!d.filas.some((f) => f.estado === 'FALLO' || f.estado === 'NO INSTALADO'), 'vacia: ni FALLO ni NO INSTALADO con todas las migraciones',
         d.filas.filter((f) => f.estado === 'FALLO' || f.estado === 'NO INSTALADO').map(texto).join('\n'));
+      espera(d, 'Ingesta', /cuentas plantilla o dominio reservado/, 'OK', /^0$/);
+      espera(d, 'Ingesta', /mismo message_id en varias cuentas/, 'OK', /^0$/);
       espera(d, 'Lotes', /ultimo lote de 13/, 'AVISO', /ninguno/);
       espera(d, 'Alertas', /^en 24 h$/, 'OK', /ninguna/);
       espera(d, 'Ajustes', /modo estricto/, 'INFO');
@@ -168,12 +170,15 @@ const SIN_012 = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) 
         console.log(`      corpus: ${pg.valor("SELECT format('%s cuentas, %s correos, %s acciones, %s alertas, %s adjuntos', (SELECT count(*) FROM mail.accounts), (SELECT count(*) FROM mail.emails), (SELECT count(*) FROM mail.actions), (SELECT count(*) FROM mail.notifications), (SELECT count(*) FROM mail.attachments));")}`);
         antes = huella(pg);
         d = diagnostico(pg);
-        comun(d, 'corpus');
-        ok(!d.filas.some((f) => f.estado === 'FALLO'), 'corpus: ningun FALLO (la politica M365 de 92 no deja reenvios de m365)',
-          d.filas.filter((f) => f.estado === 'FALLO').map(texto).join('\n'));
+        comun(d, 'corpus', { estado: 1 });
+        // #767: cuentas example.test / plantilla son FALLO (el corpus fake usa @example.test a proposito).
+        espera(d, 'Ingesta', /cuentas plantilla o dominio reservado/, 'FALLO');
         const cuentas = d.filas.filter((f) => f.seccion === 'Ingesta' && /^cuenta #/.test(f.comprobacion));
-        ok(cuentas.length >= 2 && cuentas.every((f) => /\(desactivada\)/.test(f.comprobacion) && f.estado === 'INFO'),
-          `corpus: ${cuentas.length} cuentas demo y fake, desactivadas e INFO`, cuentas.map(texto).join('\n'));
+        ok(cuentas.length >= 2 && cuentas.every((f) => /\(desactivada\)/.test(f.comprobacion) && f.estado === 'FALLO'),
+          `corpus: ${cuentas.length} cuentas demo y fake, desactivadas y FALLO por dominio reservado`, cuentas.map(texto).join('\n'));
+        ok(!d.filas.some((f) => f.seccion === 'Reenvios' && f.estado === 'FALLO'),
+          'corpus: ningun FALLO de reenvios (la politica M365 de 92 no deja reenvios de m365)',
+          d.filas.filter((f) => f.seccion === 'Reenvios' && f.estado === 'FALLO').map(texto).join('\n'));
         espera(d, 'Acciones', /pendientes de mas de 15 min/, 'OK', /^0$/);
         espera(d, 'Reglas', /etiquetas puestas por 03/, 'INFO', /con etiqueta: /);
         ok(d.filas.some((f) => f.seccion === 'Adjuntos' && /^estado /.test(f.comprobacion)), 'corpus: adjuntos por estado',
@@ -247,11 +252,22 @@ ON CONFLICT (name) DO UPDATE SET last_started = EXCLUDED.last_started, last_fini
       comun(d, 'escenarios', { estado: 1 });
       ok(d.ms < 5000, `escenarios: ${d.filas.length} filas en ${d.ms} ms (< 5 s, con ${pg.valor('SELECT count(*) FROM mail.emails;')} correos)`);
       const activa = d.filas.find((f) => f.seccion === 'Ingesta' && /@example\.test$/.test(f.comprobacion) && /^cuenta #\d+ gmail\/personal @example\.test$/.test(f.comprobacion) && /^6 correos/.test(f.valor));
-      ok(!!activa && activa.estado === 'OK' && /6 ingeridos en 24 h, ultimo ingerido hace 2 h/.test(activa.valor), 'cuenta activa con correo reciente: OK, con conteos y edad', texto(activa));
+      ok(!!activa && activa.estado === 'FALLO' && /6 ingeridos en 24 h, ultimo ingerido hace 2 h/.test(activa.valor),
+        'cuenta activa example.test: FALLO (#767), con conteos y edad', texto(activa));
       const empresa = d.filas.find((f) => f.seccion === 'Ingesta' && /^cuenta #\d+ outlook\/m365 @example\.test$/.test(f.comprobacion));
-      ok(!!empresa && empresa.estado === 'OK', 'la cuenta m365 sale como outlook/m365 @dominio', texto(empresa));
+      ok(!!empresa && empresa.estado === 'FALLO', 'la cuenta m365 sale como outlook/m365 @dominio y FALLO por reservado', texto(empresa));
+      espera(d, 'Ingesta', /cuentas plantilla o dominio reservado/, 'FALLO');
       espera(d, 'Ingesta', /internet_message_id/, 'FALLO', /^1$/);
       espera(d, 'Ingesta', /proveedor, cuenta y message_id/, 'OK', /^0$/);
+      // Mismo message_id en dos cuentas gmail (#767): AVISO (no confundir con duplicado intra-cuenta).
+      pg.valor(`INSERT INTO mail.emails (provider, account, message_id, subject, received_at, ingested_at)
+VALUES ('gmail', 'diag.activa@example.test', 'cruzado-diag-1', 'x', now(), now()),
+       ('gmail', 'diag.volumen@example.test', 'cruzado-diag-1', 'y', now(), now());`);
+      const cruz = diagnostico(pg);
+      espera(cruz, 'Ingesta', /mismo message_id en varias cuentas/, 'AVISO', /^1$/);
+      pg.valor("DELETE FROM mail.emails WHERE message_id = 'cruzado-diag-1';");
+      d = diagnostico(pg);
+      comun(d, 'escenarios-tras-cruzado', { estado: 1 });
       const facturas = pg.valor("SELECT count(*) FROM mail.emails, unnest(tags) t WHERE t = 'factura' AND ingested_at > now() - interval '24 hours';");
       espera(d, 'Reglas', /etiquetas puestas por 03/, 'INFO', new RegExp(`factura=${facturas}(,|$)`));
       espera(d, 'Acciones', /hechas en 24 h/, 'INFO', /mark_read=1/);
@@ -286,7 +302,8 @@ ON CONFLICT (name) DO UPDATE SET last_started = EXCLUDED.last_started, last_fini
       // Ventana de 1 h: lo de hace 2 o 3 horas deja de ser reciente.
       const h1 = diagnostico(pg, ['-Plano', '-Horas', '1']);
       const activa1 = h1.filas.find((f) => /^cuenta #\d+ gmail\/personal @example\.test$/.test(f.comprobacion) && /^6 correos/.test(f.valor));
-      ok(!!activa1 && activa1.estado === 'AVISO' && /0 ingeridos en 1 h/.test(activa1.valor), '-Horas 1: la cuenta activa sin correo en la ultima hora pasa a AVISO', texto(activa1));
+      ok(!!activa1 && activa1.estado === 'FALLO' && /0 ingeridos en 1 h/.test(activa1.valor),
+        '-Horas 1: example.test sigue FALLO (#767); el conteo de la ventana refleja 0 ingeridos', texto(activa1));
       const fuera = diagnostico(pg, ['-Plano', '-Horas', '0']);
       ok(fuera.status !== 0 && !fuera.filas.length, '-Horas 0: rechazado por el script (1 a 720)', `status ${fuera.status}`);
 

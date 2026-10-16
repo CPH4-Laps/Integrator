@@ -195,6 +195,12 @@ async function prepararBase(nombre, { migraciones = [], plantillaN8n = true, log
     return r.out;
   };
   if (MODO === 'efimero') aplicarMigraciones(valor, lista);
+  // Stacks de prueba: permiten cuentas .test / plantillas en upsert_email (#766). El stack real deja el ajuste en off.
+  try {
+    if (valor("SELECT to_regclass('mail.settings') IS NOT NULL;") === 't') {
+      valor("INSERT INTO mail.settings (key, value) VALUES ('allow_reserved_accounts', 'on') ON CONFLICT (key) DO UPDATE SET value = 'on', updated_at = now();");
+    }
+  } catch (_) { /* sin 005 aun */ }
   log(descripcion);
   return {
     modo: MODO, base, db, contenedor, red, descripcion, migraciones: lista, psql, valor, rolDe,

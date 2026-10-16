@@ -446,6 +446,11 @@ GRANT CONNECT, TEMPORARY ON DATABASE ${base} TO ${roles.mail_app}, ${roles.mail_
         if (!r.ok) throw new Error(`migracion ${f}: ${r.err}`);
       }
     }
+    // Stacks de prueba: permiten cuentas .test en upsert_email (#766). El stack real deja allow_reserved_accounts=off.
+    if (migraciones.some((f) => f.startsWith('027-') || f.startsWith('005-'))) {
+      await valor(base, `INSERT INTO mail.settings (key, value) VALUES ('allow_reserved_accounts', 'on')
+ON CONFLICT (key) DO UPDATE SET value = 'on', updated_at = now();`).catch(() => {});
+    }
   } catch (e) {
     await borrarBase(base).catch(() => {});
     throw e;

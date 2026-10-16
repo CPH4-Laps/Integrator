@@ -56,12 +56,14 @@ SELECT 'n8n', '00 Gmail completo: _account de Cuenta: Gmail',
        CASE WHEN c.valor IS NULL OR c.valor = '' THEN 'sin direccion'
             WHEN c.valor LIKE '=%' THEN 'es una expresion: no se comprueba'
             WHEN c.valor !~ '^[^@[:space:]]+@[^@[:space:]]+$' THEN 'no es una direccion'
-            WHEN split_part(c.valor, '@', 2) ~ '(^|\.)(test|example|invalid|localhost)$'
+            WHEN c.valor IN ('tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com')
+              OR split_part(c.valor, '@', 2) ~ '(^|\.)(test|example|invalid|localhost)$'
               OR split_part(c.valor, '@', 2) ~ '(^|\.)example\.(com|net|org)$' THEN 'de ejemplo (@' || split_part(c.valor, '@', 2) || '): Comprobar cuenta parara la ingesta'
             WHEN NOT EXISTS (SELECT 1 FROM salida s WHERE s.clave = c.valor) THEN 'configurada, pero 04 Por cuenta no tiene una salida con esa direccion'
             ELSE 'configurada y con su salida en 04 Por cuenta' END,
        CASE WHEN c.valor LIKE '=%' THEN 'INFO'
             WHEN c.valor ~ '^[^@[:space:]]+@[^@[:space:]]+$'
+             AND c.valor NOT IN ('tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com')
              AND split_part(c.valor, '@', 2) !~ '(^|\.)(test|example|invalid|localhost)$'
              AND split_part(c.valor, '@', 2) !~ '(^|\.)example\.(com|net|org)$'
              AND EXISTS (SELECT 1 FROM salida s WHERE s.clave = c.valor) THEN 'OK'
