@@ -1,0 +1,40 @@
+node tests/ia/probar-guia-estudio.js (2026-10-21, datos fake example.test, Postgres efimero, Ollama real con candado)
+turno: slot-1.txt tras 0.0 s
+OK   CA3 la lista de enlaces no tiene la baja
+OK   CA3 las URL no llegan al modelo (solo [enlace N] y dominio/ruta)
+OK   CA3 enlace principal = URL literal del correo
+OK   CA4 la idea con cita inexistente se descarta
+OK   conceptos solo si aparecen en el correo
+OK   gratis sustentado por la cita
+OK   CA3 número fuera de la lista: sin enlace
+OK   el enlace a redes sociales no es el principal
+OK   gratis sin cita literal pasa a desconocido
+OK   CA6 patrón de inyección detectado aunque el modelo no lo marque
+OK   CA5 oferta de pago sin cita de precio se marca como pago
+   | Ollama: qwen3-embedding:0.6b
+   | prefiltro pre-v1: 5 correos evaluados ahora {"etiqueta":1,"excluido":1,"terminos":2,"sin_senal":1}
+   | extraidos 3 (educativos 1, errores 0) | quedan 0 | 14.6 s/correo | 26.8 tok/s | fin estimado 06:56
+   | extracción: 3 correos en 45 s (14.6 s/correo, reintentos 0, errores 0, cargas de modelo 1)
+   | embeddings de temas nuevos: 1
+   | guía: %TEMP%\mailhub-guia-A46F4q\guia-estudio-2026-10-21-0657.md (5413 B)
+   | html: %TEMP%\mailhub-guia-A46F4q\guia-estudio-2026-10-21-0657.html (7861 B)
+   | flashcards: %TEMP%\mailhub-guia-A46F4q\flashcards-2026-10-21-0657.csv (493 B)
+   | conteos: total=5 utiles=1 sin_senal=1 excluidos=1 no_educativos=1 inyeccion=1 errores=0 pendientes=0 recursos=1 duplicados=0 gratis=1 sin_precio=0 pago=0 temas=1 flashcards=4 semanas_con_recursos=1/4 max_min_semana=162 despues=0 sintesis_llamadas=1 sintesis_cache=0
+OK   CA10 el script corre de punta a punta (70 s)
+OK   CA1 versión, modelo y sha256 guardados
+OK   CA2 banco: descartado (excluido), nunca al modelo
+OK   CA2 boletín sin señal técnica: descartado
+OK   CA2 curso-gratis: extraído
+OK   CA3 enlace del curso literal y sin la baja (con enlace)
+OK   CA6 inyección marcada
+OK   CA5 promo de pago marcada como pago
+OK   CA6 ninguna etiqueta ni acción cambiada
+OK   mail_reader no lee la tabla
+OK   CA8 md, html y csv generados (3 archivos)
+OK   CA5 la promo no está en el plan semanal
+OK   CA8 consola sin asuntos ni enlaces
+OK   CA9 plan de 4 semanas y ninguna supera 3 h
+OK   CA7 segunda ejecución: nada al modelo y guía regenerada
+OK   limpieza del Postgres de prueba
+27/27 comprobaciones OK
+turno: slot-1.txt liberado (91.3 s)
