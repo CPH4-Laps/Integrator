@@ -63,6 +63,8 @@ ROLLBACK;
 '@
 
 Push-Location $raiz
+# docker compose escribe su progreso en stderr: con Stop, PowerShell 5.1 lo convierte en error y corta el script.
+$ErrorActionPreference = 'Continue'
 try {
     $sql | & docker compose exec -T postgres sh -c "psql -X -q -At -v ON_ERROR_STOP=1 -U `"`$POSTGRES_USER`" -d `"`$POSTGRES_DB`" -o $tmp" 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "psql salio con $LASTEXITCODE" }
