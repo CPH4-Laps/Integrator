@@ -9,11 +9,11 @@ SET LOCAL statement_timeout = '120s';
 WITH c AS (
     SELECT a.provider, a.address FROM mail.accounts a WHERE a.id = :cuenta_id AND a.provider = 'gmail'
 ), e AS (
-    SELECT x.*, mail.email_domain(x.from_addr) AS d
+    SELECT x.id, mail.email_domain(x.from_addr) AS d, mail.taxonomy_labels(x) AS etiquetas
       FROM mail.emails x JOIN c ON c.provider = x.provider AND c.address = x.account
      WHERE NOT EXISTS (SELECT 1 FROM mail.gmail_deleted g WHERE g.email_id = x.id)
 ), l AS (
-    SELECT e.d, t AS etiqueta FROM e CROSS JOIN LATERAL unnest(mail.taxonomy_labels(e)) t WHERE e.d <> ''
+    SELECT e.d, t AS etiqueta FROM e CROSS JOIN LATERAL unnest(e.etiquetas) t WHERE e.d <> ''
 ), tot AS (
     SELECT e.d, count(*) AS n FROM e WHERE e.d <> '' GROUP BY e.d
 ), agg AS (

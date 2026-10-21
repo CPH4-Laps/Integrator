@@ -41,7 +41,8 @@ function Invoke-Docker([string[]]$Cmd) {
     $ErrorActionPreference = 'Continue'
     Push-Location $root
     try { $out = & docker @Cmd 2>&1 } finally { Pop-Location }
-    [pscustomobject]@{ Code = $LASTEXITCODE; Out = @($out | ForEach-Object { "$_" }) }
+    # Solo stdout: los avisos de docker compose (stderr) no se mezclan con lo que devuelve psql.
+    [pscustomobject]@{ Code = $LASTEXITCODE; Out = @($out | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) }
 }
 $tag = [guid]::NewGuid().ToString('N').Substring(0, 10)
 $temporales = New-Object System.Collections.Generic.List[string]
