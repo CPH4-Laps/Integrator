@@ -269,6 +269,43 @@ services:
               count: all
               capabilities: [gpu]
 
+  # Panel local en React (#811). Perfil "panel": scripts\panel.ps1 -Arrancar (o docker compose --profile panel up -d
+  # --no-deps panel). Solo en 127.0.0.1. Con el rol mail_panel (migracion 037), que solo ejecuta las funciones del
+  # esquema panel; la API exige la cabecera X-Panel-Token (PANEL_TOKEN) y comprueba Host y Origin. Llega a postgres
+  # y n8n por default, y a ollama, tika y clamav-rest por sus redes internas solo para comprobar que responden.
+  # La carpeta de informes se monta de solo lectura.
+  panel:
+    image: mailhub-panel:0.1.0
+    build:
+      context: ./panel
+    restart: unless-stopped
+    profiles: ["panel"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PANEL_TOKEN: ${PANEL_TOKEN:-}
+      PANEL_DB_HOST: postgres
+      PANEL_DB_NAME: ${POSTGRES_DB}
+      PANEL_DB_USER: mail_panel
+      PANEL_DB_PASSWORD: ${PANEL_DB_PASSWORD:-}
+      PANEL_PUBLIC_PORT: ${PANEL_HOST_PORT:-5680}
+      PANEL_INFORMES_DIR: /informes
+      TZ: ${TIMEZONE:-America/Bogota}
+    ports:
+      - "127.0.0.1:${PANEL_HOST_PORT:-5680}:8080"
+    volumes:
+      - ${PANEL_INFORMES_DIR:-../informes-mailhub}:/informes:ro
+    networks: [default, ollama_net, ai_net, av_net]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 1
+    pids_limit: 64
+
 networks:
   default:
   av_net:

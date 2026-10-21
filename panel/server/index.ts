@@ -1,0 +1,298 @@
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import path from 'node:path';
+import { config } from './config.js';
+import { ErrorBd, llamar } from './db.js';
+import { listarInformes, servirInforme } from './informes.js';
+import { cabecerasComunes, comprobarOrigen, ipCliente, Limite, navegador, tokenValido } from './seguridad.js';
+import { sondearServicios } from './servicios.js';
+
+class ErrorHttp extends Error {
+  constructor(
+    public readonly estado: number,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+// Una sola consulta en vuelo por clave y resultado reutilizado unos segundos, tenga el panel una pestana o varias:
+// panel.estado() tarda unos segundos y no debe cargar Postgres mas que el propio diagnostico.
+class Cache<T> {
+  private valor: T | null = null;
+  private hasta = 0;
+  private enVuelo: Promise<T> | null = null;
+  constructor(
+    private readonly ms: number,
+    private readonly cargar: () => Promise<T>,
+  ) {}
+  obtener(): Promise<T> {
+    if (this.valor !== null && Date.now() < this.hasta) return Promise.resolve(this.valor);
+    if (!this.enVuelo) {
+      this.enVuelo = this.cargar()
+        .then((v) => {
+          this.valor = v;
+          this.hasta = Date.now() + this.ms;
+          return v;
+        })
+        .finally(() => {
+          this.enVuelo = null;
+        });
+    }
+    return this.enVuelo;
+  }
+  invalidar(): void {
+    this.hasta = 0;
+  }
+}
+
+const cacheEstado = new Cache(15_000, async () => {
+  const [bd, servicios] = await Promise.all([
+    llamar<Record<string, unknown>>('SELECT panel.estado() AS j').then(
+      (j) => ({ ok: true as const, j }),
+      (e: unknown) => ({ ok: false as const, error: e instanceof ErrorBd ? e.message : 'Base de datos no disponible' }),
+    ),
+    sondearServicios(),
+  ]);
+  const postgres = { nombre: 'Postgres', ok: bd.ok, ms: null, detalle: bd.ok ? null : bd.error };
+  if (!bd.ok) return { generado: new Date().toISOString(), error: bd.error, servicios: [postgres, ...servicios] };
+  return { ...bd.j, servicios: [postgres, ...servicios] };
+});
+const cacheEtiquetas = new Cache(60_000, () => llamar<unknown>('SELECT panel.etiquetas() AS j'));
+
+const fallosToken = new Limite(20);
+const escrituras = new Limite(30);
+
+function enviarJson(res: ServerResponse, estado: number, cuerpo: unknown): void {
+  const datos = Buffer.from(JSON.stringify(cuerpo));
+  res.statusCode = estado;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Length', String(datos.length));
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(datos);
+}
+
+async function leerJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const tipo = String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+  if (tipo !== 'application/json') throw new ErrorHttp(415, 'Se espera application/json');
+  const trozos: Buffer[] = [];
+  let total = 0;
+  for await (const t of req) {
+    total += (t as Buffer).length;
+    if (total > 4096) throw new ErrorHttp(413, 'Cuerpo demasiado grande');
+    trozos.push(t as Buffer);
+  }
+  if (total === 0) return {};
+  try {
+    const v: unknown = JSON.parse(Buffer.concat(trozos).toString('utf8'));
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error('no es un objeto');
+    return v as Record<string, unknown>;
+  } catch {
+    throw new ErrorHttp(400, 'JSON no valido');
+  }
+}
+
+function idCuenta(texto: string | undefined): number {
+  if (!texto || !/^[0-9]{1,9}$/.test(texto)) throw new ErrorHttp(400, 'Cuenta no valida');
+  return Number(texto);
+}
+
+function filtroTexto(u: URL, nombre: string, max: number): string | undefined {
+  const v = u.searchParams.get(nombre)?.trim();
+  if (!v) return undefined;
+  if (v.length > max) throw new ErrorHttp(400, `Filtro ${nombre} demasiado largo`);
+  return v;
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, u: URL): Promise<void> {
+  const ruta = u.pathname;
+  const metodo = req.method ?? 'GET';
+
+  if (fallosToken.superado()) throw new ErrorHttp(429, 'Demasiados intentos con una clave incorrecta; espera un minuto');
+  if (!tokenValido(req)) {
+    fallosToken.sumar();
+    throw new ErrorHttp(401, 'Falta la clave del panel o no es correcta');
+  }
+
+  const control = /^\/api\/(reglas|cuentas\/[0-9]{1,9}\/(papelera|historico\/reintentar))$/.test(ruta);
+  if (control) {
+    if (metodo !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      throw new ErrorHttp(405, 'Solo POST');
+    }
+    if (escrituras.superado()) throw new ErrorHttp(429, 'Demasiados cambios en un minuto');
+    escrituras.sumar();
+    const cuerpo = await leerJson(req);
+    const ip = ipCliente(req);
+    const nav = navegador(req);
+    let r: unknown;
+    if (ruta === '/api/reglas') {
+      const modo = cuerpo.modo;
+      if (modo !== 'pausado' && modo !== 'activo') throw new ErrorHttp(400, 'modo debe ser pausado o activo');
+      if (modo === 'activo' && cuerpo.confirmacion !== 'ACTIVAR') throw new ErrorHttp(400, 'Para activar hay que escribir ACTIVAR');
+      r = await llamar('SELECT panel.reglas_cambiar($1, $2, $3) AS j', [modo, ip, nav]);
+    } else {
+      const partes = ruta.split('/');
+      const cuenta = idCuenta(partes[3]);
+      if (partes[4] === 'papelera') {
+        if (typeof cuerpo.activar !== 'boolean') throw new ErrorHttp(400, 'activar debe ser true o false');
+        r = await llamar('SELECT panel.papelera_cambiar($1, $2, $3, $4) AS j', [cuenta, cuerpo.activar, ip, nav]);
+      } else {
+        r = await llamar('SELECT panel.historico_reintentar($1, $2, $3) AS j', [cuenta, ip, nav]);
+      }
+    }
+    cacheEstado.invalidar();
+    console.log(JSON.stringify({ nivel: 'info', evento: 'control', ruta: ruta.replace(/[0-9]+/g, 'N') }));
+    enviarJson(res, 200, r);
+    return;
+  }
+
+  if (metodo !== 'GET' && metodo !== 'HEAD') {
+    res.setHeader('Allow', 'GET');
+    throw new ErrorHttp(405, 'Solo GET');
+  }
+  if (ruta === '/api/estado') return enviarJson(res, 200, await cacheEstado.obtener());
+  if (ruta === '/api/etiquetas') return enviarJson(res, 200, await cacheEtiquetas.obtener());
+  if (ruta === '/api/informes') return enviarJson(res, 200, await listarInformes());
+  if (ruta === '/api/correos') {
+    const pagina = Number(u.searchParams.get('pagina') ?? '0');
+    if (!Number.isInteger(pagina) || pagina < 0 || pagina > 400) throw new ErrorHttp(400, 'Pagina no valida');
+    const cuenta = u.searchParams.get('cuenta');
+    const filtros = {
+      cuenta: cuenta ? String(idCuenta(cuenta)) : undefined,
+      etiqueta: filtroTexto(u, 'etiqueta', 120),
+      desde: filtroTexto(u, 'desde', 10),
+      hasta: filtroTexto(u, 'hasta', 10),
+      q: filtroTexto(u, 'q', 200),
+      limite: 25,
+      desde_fila: pagina * 25,
+    };
+    return enviarJson(res, 200, await llamar('SELECT panel.buscar_correos($1::jsonb) AS j', [JSON.stringify(filtros)]));
+  }
+  const detalle = /^\/api\/correos\/([0-9]{1,18})$/.exec(ruta);
+  if (detalle) {
+    const correo = await llamar<unknown>('SELECT panel.correo($1::bigint) AS j', [detalle[1]]);
+    if (correo === null || correo === undefined) throw new ErrorHttp(404, 'Ese correo no existe');
+    return enviarJson(res, 200, correo);
+  }
+  throw new ErrorHttp(404, 'No existe');
+}
+
+const ESTATICOS: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+async function estatico(res: ServerResponse, ruta: string, soloCabeceras: boolean): Promise<boolean> {
+  let archivo: string;
+  let mime: string;
+  let inmutable = false;
+  if (ruta === '/' || ruta === '/index.html') {
+    archivo = path.join(config.web, 'index.html');
+    mime = 'text/html; charset=utf-8';
+  } else if (/^\/assets\/[A-Za-z0-9._-]{1,200}$/.test(ruta)) {
+    const ext = path.extname(ruta).toLowerCase();
+    const tipo = ESTATICOS[ext];
+    if (!tipo) return false;
+    archivo = path.join(config.web, 'assets', path.basename(ruta));
+    mime = tipo;
+    inmutable = true;
+  } else {
+    return false;
+  }
+  try {
+    const st = await stat(archivo);
+    if (!st.isFile()) return false;
+    res.statusCode = 200;
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Content-Length', String(st.size));
+    res.setHeader('Cache-Control', inmutable ? 'public, max-age=31536000, immutable' : 'no-cache');
+    if (soloCabeceras) {
+      res.end();
+      return true;
+    }
+    createReadStream(archivo).on('error', () => res.destroy()).pipe(res);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function atender(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  cabecerasComunes(res);
+  const metodo = req.method ?? 'GET';
+  let u: URL;
+  try {
+    u = new URL(req.url ?? '/', 'http://panel.invalid');
+  } catch {
+    throw new ErrorHttp(400, 'URL no valida');
+  }
+  if (u.pathname === '/healthz' && metodo === 'GET') return enviarJson(res, 200, { ok: true });
+
+  const esApi = u.pathname.startsWith('/api/');
+  const rechazo = comprobarOrigen(req, metodo !== 'GET' && metodo !== 'HEAD');
+  if (rechazo) {
+    console.log(JSON.stringify({ nivel: 'aviso', evento: 'rechazo', motivo: rechazo.motivo }));
+    throw new ErrorHttp(rechazo.estado, 'Peticion rechazada: abre el panel en http://127.0.0.1:' + config.puertoPublico);
+  }
+  if (esApi) return api(req, res, u);
+
+  if (metodo !== 'GET' && metodo !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD');
+    throw new ErrorHttp(405, 'Metodo no permitido');
+  }
+  const soloCabeceras = metodo === 'HEAD';
+  if (u.pathname.startsWith('/informes/')) {
+    let relativa: string;
+    try {
+      relativa = decodeURIComponent(u.pathname.slice('/informes/'.length));
+    } catch {
+      throw new ErrorHttp(404, 'No existe');
+    }
+    if (await servirInforme(relativa, u.searchParams.has('descargar'), res, soloCabeceras)) return;
+    throw new ErrorHttp(404, 'No existe');
+  }
+  if (await estatico(res, u.pathname, soloCabeceras)) return;
+  throw new ErrorHttp(404, 'No existe');
+}
+
+const servidor = http.createServer((req, res) => {
+  const inicio = Date.now();
+  res.on('finish', () => {
+    // Sin la query (puede llevar texto de busqueda) ni cabeceras.
+    const ruta = (req.url ?? '').split('?')[0]!.replace(/\/[0-9]+(?=\/|$)/g, '/N');
+    const esInforme = ruta.startsWith('/informes/');
+    console.log(JSON.stringify({ t: new Date().toISOString(), metodo: req.method, ruta: esInforme ? '/informes/...' : ruta.slice(0, 80), estado: res.statusCode, ms: Date.now() - inicio }));
+  });
+  atender(req, res).catch((e: unknown) => {
+    const estado = e instanceof ErrorHttp || e instanceof ErrorBd ? e.estado : 500;
+    const mensaje = e instanceof ErrorHttp || e instanceof ErrorBd ? e.message : 'Error interno';
+    if (!(e instanceof ErrorHttp || e instanceof ErrorBd)) {
+      console.error(JSON.stringify({ nivel: 'error', evento: 'interno', tipo: (e as Error)?.name ?? 'desconocido' }));
+    }
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    enviarJson(res, estado, { error: mensaje });
+  });
+});
+servidor.requestTimeout = 60_000;
+servidor.headersTimeout = 10_000;
+servidor.keepAliveTimeout = 5_000;
+servidor.maxHeadersCount = 50;
+servidor.listen(config.escucha, '0.0.0.0', () => {
+  console.log(JSON.stringify({ nivel: 'info', evento: 'arranque', puerto: config.escucha, publico: `127.0.0.1:${config.puertoPublico}` }));
+});
+
+for (const senal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(senal, () => {
+    servidor.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
+  });
+}
