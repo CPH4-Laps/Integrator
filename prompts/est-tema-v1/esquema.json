@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "titulo": { "type": "string", "maxLength": 60 },
+    "que_aprender": { "type": "string", "maxLength": 450 },
+    "prerequisitos": { "type": "array", "maxItems": 4, "items": { "type": "string", "maxLength": 60 } },
+    "flashcards": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "pregunta": { "type": "string", "maxLength": 200 },
+          "respuesta": { "type": "string", "maxLength": 300 }
+        },
+        "required": ["pregunta", "respuesta"]
+      }
+    }
+  },
+  "required": ["titulo", "que_aprender", "prerequisitos", "flashcards"]
+}
