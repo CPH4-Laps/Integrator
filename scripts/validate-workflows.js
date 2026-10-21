@@ -92,8 +92,8 @@ if (reglas.cambia) fail('03-reglas.json', '«Preparar datos» no coincide con co
 if (!reglas.errores.length && !reglas.cambia) console.log('ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03');
 
 try {
-  if (require('./generar-workflow-16').desactualizado()) fail('16-correos-interesantes.json', 'no coincide con prompts/int-v1: ejecuta node scripts/generar-workflow-16.js');
-  else console.log('ok    16 Correos interesantes coincide con prompts/int-v1');
+  if (require('./generar-workflow-16').desactualizado()) fail('16-correos-interesantes.json', 'no coincide con su prompt: ejecuta node scripts/generar-workflow-16.js');
+  else console.log('ok    16 Correos interesantes coincide con su prompt');
 } catch (error) {
   fail('16-correos-interesantes.json', `scripts/generar-workflow-16.js no puede generarlo: ${error.message}`);
 }
