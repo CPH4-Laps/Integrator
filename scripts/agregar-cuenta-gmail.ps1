@@ -123,5 +123,7 @@ do {
 } until ($h.Code -eq 0 -or (Get-Date) -gt $limite)
 if ($h.Code -ne 0) { throw 'n8n no respondio en 3 minutos tras el reinicio. Revisa: docker compose logs n8n' }
 Write-Host "Listo. El historico de la cuenta $Numero empieza en unos 2 minutos (si las reglas estan activas)."
-Write-Host 'Progreso (solo numeros): Get-Content sql\conteos-colas.sql | docker compose exec -T postgres sh -c ''psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"'''
+Write-Host 'Progreso (solo numeros), en dos comandos:'
+Write-Host '  docker compose cp sql\conteos-colas.sql postgres:/tmp/conteos-colas.sql'
+Write-Host '  docker compose exec -T postgres sh -c ''psql -X -q -At -U $POSTGRES_USER -d $POSTGRES_DB -f /tmp/conteos-colas.sql'''
 Write-Host 'Para parar todo: .\scripts\reglas-modo.ps1 -Pausar'
