@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Genera workflows/16-correos-interesantes.json (#774) con prompts/int-v1 (sistema.txt, esquema.json y validacion.js)
+// Genera workflows/16-correos-interesantes.json (#774) con prompts/int-v2 (sistema.txt, esquema.json y validacion.js)
 // copiados en sus nodos Code. Si cambia el prompt, el esquema o la validación, se sube la versión y se vuelve a generar
 // (y el 00 con scripts/generar-workflow-00.js); scripts/validate-workflows.js falla si el workflow no coincide.
 // Uso (desde la raíz del repo):
@@ -12,7 +12,7 @@ const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..');
 const ARCHIVO = path.join(RAIZ, 'workflows', '16-correos-interesantes.json');
-const VERSION = 'int-v1';
+const VERSION = 'int-v2';
 
 function generar() {
   const leer = (...p) => fs.readFileSync(path.join(RAIZ, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -37,7 +37,7 @@ function generar() {
     '// Ajustes de 16 (#774). lote: correos por ejecución, en serie (una petición a Ollama a la vez). Usa su propio lease y',
     '// no empieza si 13 tiene el suyo (OCR, visión y embeddings usan la misma GPU).',
     'return [{ json: {',
-    `  lease: 'interesantes', lease_min: 25, lote: 6, prompt_version: '${VERSION}',`,
+    `  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: '${VERSION}',`,
     "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 180000,",
     '} }];',
   ].join('\n');
@@ -58,7 +58,7 @@ function generar() {
     '    email_id: e.email_id, received_at: e.received_at, body_text: e.body_text, entrada,',
     '    peticion: {',
     "      model: cfg.modelo, think: false, stream: false, keep_alive: cfg.keep_alive, format: ESQUEMA,",
-    '      options: { temperature: 0.1, num_ctx: cfg.num_ctx, num_predict: 512 },',
+    '      options: { temperature: 0.1, num_ctx: cfg.num_ctx, num_predict: 768 },',
     "      messages: [{ role: 'system', content: SISTEMA }, { role: 'user', content: entrada.texto }],",
     '    },',
     '  } };',
@@ -82,9 +82,11 @@ function generar() {
     '  try {',
     "    salida = JSON.parse(String(r.body?.message?.content ?? ''));",
     '  } catch (e) {',
-    "    return { json: { ...base, ok: false, error: 'ollama: JSON no valido', duration_ms: ms } };",
+    "    return { json: { ...base, ok: false, error: `ollama: JSON no valido (${r.body?.done_reason ?? '?'}, ${r.body?.eval_count ?? '?'} tokens)`, duration_ms: ms } };",
     '  }',
-    '  return { json: { ...base, ok: true, ...validar(salida, item.entrada, item), duration_ms: ms } };',
+    '  const v = validar(salida, item.entrada, item);',
+    '  v.result.tokens = { entrada: r.body?.prompt_eval_count ?? null, salida: r.body?.eval_count ?? null };',
+    '  return { json: { ...base, ok: true, ...v, duration_ms: ms } };',
     '});',
   ].join('\n');
 
@@ -92,7 +94,7 @@ function generar() {
     { id: id(1), name: 'Instrucciones', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [0, -460],
       parameters: { width: 900, height: 300, content: [
         '## 16 Correos interesantes (IA local, #774)',
-        'Cada 3 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/int-v1`) como mucho 6 correos candidatos (prefiltro por palabras clave de `mail.claim_interest`, migración 030), de los más recientes a los más antiguos: correo nuevo e histórico.',
+        'Cada 3 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/int-v2`) como mucho 8 correos candidatos (prefiltro por palabras clave de `mail.claim_interest`, migración 030), de los más recientes a los más antiguos: correo nuevo e histórico.',
         'El modelo solo extrae; «Validar» descarta lo que no tenga cita literal y decide fecha frente a hoy (America/Bogota) y enlaces de grabación. `mail.finish_interest` pone solo etiquetas `ia:curso-gratis`, `ia:herramienta-gratis`, `ia:webinar-vencido`, `ia:webinar-grabado` e `ia:webinar-proximo`; en Gmail salen como `mailhub/...` por 04 (028/029). Nada sale de la máquina.',
         'Lease propio `interesantes`; no empieza si 13 tiene el suyo. Informe local: `scripts\\informe-interesantes.ps1`.',
       ].join('\n') } },
