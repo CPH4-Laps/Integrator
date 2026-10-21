@@ -3,8 +3,9 @@
 -- sql/diagnostico-historico.sql) en una transaccion READ ONLY:
 --   docker compose exec -T postgres sh -c 'psql -X -q -At -F "|" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/conteos-colas.sql
 -- Columnas: cola|cuenta (#id)|valor. Las que tienen que llegar a 0: historico_pendiente, historico_en_curso,
--- etiquetas_por_encolar, etiquetas_por_quitar y correos_sin_etiqueta (032; quedan los destacados), acciones_pendientes,
--- acciones_error_reintentables, lote13_* e interes_pendiente (si existe la 030).
+-- etiquetas_por_encolar, etiquetas_por_quitar, correos_sin_etiqueta (quedan los destacados), antiguas_aplicadas,
+-- antiguas_en_gmail, taxonomia_ia_esperando (034), acciones_pendientes, acciones_error_reintentables, lote13_* e
+-- interes_pendiente.
 -- Solo ASCII.
 BEGIN TRANSACTION READ ONLY;
 SET LOCAL statement_timeout = '60s';
@@ -25,13 +26,34 @@ SELECT 'etiquetas_por_quitar', '#' || c.id, (SELECT count(*) FROM mail.gmail_lab
   FROM c WHERE c.provider = 'gmail'
 UNION ALL
 SELECT 'correos_sin_etiqueta', '#' || c.id, count(e.id)::text
-  FROM c LEFT JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address AND NOT (e.tags && mail.gmail_label_tags())
+  FROM c LEFT JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address
+       AND NOT EXISTS (SELECT 1 FROM mail.gmail_label_applied g WHERE g.email_id = e.id)
  GROUP BY c.id
 UNION ALL
-SELECT 'etiqueta_' || t.t, '#' || c.id, count(e.id)::text
-  FROM c CROSS JOIN (VALUES ('boletin'), ('sin-clasificar')) t (t)
-  LEFT JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address AND t.t = ANY (e.tags)
+-- Taxonomia 01-10 (034): correos con alguna etiqueta de cada categoria en Gmail, antiguas mailhub/* aun puestas y aun
+-- existentes en Gmail, y la cola de la IA del tramo 17 (taxonomia_ia_esperando: correos que esperan a la IA o a 16).
+SELECT 'gmail_categoria_' || left(g.name, 2), '#' || c.id, count(DISTINCT g.email_id)::text
+  FROM c JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address
+  JOIN mail.gmail_label_applied g ON g.email_id = e.id AND g.name ~ '^[0-9]{2} '
  GROUP BY 1, 2
+UNION ALL
+SELECT 'antiguas_aplicadas', '#' || c.id, count(g.email_id)::text
+  FROM c LEFT JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address
+  LEFT JOIN mail.gmail_label_applied g ON g.email_id = e.id AND g.name ~ '^mailhub'
+ GROUP BY c.id
+UNION ALL
+SELECT 'antiguas_en_gmail', '#' || c.id, count(g.name)::text
+  FROM c LEFT JOIN mail.gmail_labels g ON g.provider = c.provider AND g.account = c.address AND g.name ~ '^mailhub'
+ WHERE c.provider = 'gmail' GROUP BY c.id
+UNION ALL
+SELECT 'taxonomia_ia_' || r.status, '-', count(*)::text FROM mail.taxonomy_results r GROUP BY r.status
+UNION ALL
+SELECT 'taxonomia_ia_esperando', '#' || c.id, count(e.id)::text
+  FROM c JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address AND mail.taxonomy_labels(e) IS NULL
+ GROUP BY c.id
+UNION ALL
+SELECT 'taxonomia_ia_seg_por_correo', '-', coalesce(round(avg(r.duration_ms) / 1000.0, 1)::text, '?') || ' s (' || count(*) || ' en 1 h)'
+  FROM mail.taxonomy_results r WHERE r.status IN ('clasificado', 'error') AND r.updated_at > now() - interval '1 hour'
 UNION ALL
 SELECT 'acciones_' || CASE WHEN a.status IN ('pending', 'running') THEN 'pendientes'
                            WHEN a.status = 'error' AND a.attempts < 3 THEN 'error_reintentables'

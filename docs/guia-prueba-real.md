@@ -69,6 +69,70 @@ Un fallo en `04`, `08`, `09`, `10`, `12`, `13`, `14` o `06` (por ejemplo, Ollama
 - **Vigilar el vaciado:** `sql/conteos-colas.sql` (solo números: histórico pendiente, etiquetas por encolar y por quitar, correos sin ninguna etiqueta, acciones pendientes y con error, colas del lote 13, tope de etiquetas y freno en 24 h).
 - **Solo Gmail:** Outlook y m365 no cambian. En el modo separado, `04 Ejecutor de acciones` también las encola y ejecuta: pon la credencial de la cuenta también en `HTTP: tu.cuenta@gmail.com (leer)`.
 
+**Taxonomía 01–10 en Gmail (#796, migración 034).** Sustituye a las etiquetas `mailhub/<etiqueta>` de arriba (#769, #774, #784): cada correo lleva en Gmail las etiquetas de la taxonomía del usuario que le aportan valor, con el contexto (02–10) separado de la acción (01). `04 · Encolar etiquetas` hace **un solo `messages.modify` por correo**: añade las nuevas y quita en la misma llamada las que ya no tocan (las `mailhub/*` incluidas). Cuando ningún correo conserva una `mailhub/*`, comprueba en Gmail que está vacía (`messagesTotal = 0`) y la borra; `mailhub`, la padre, la última.
+
+| Categoría (color) | Subetiquetas | Quién las pone |
+|---|---|---|
+| `01 ACCIÓN` (rojo `#fb4c2f`) | `Urgente` (`#822111`), `Hoy` (`#cc3a21`), `Esta semana` (`#e66550`), `Pendiente de respuesta` (`#efa093`), `Esperando respuesta` (`#f6c5be`), `Requiere revisión` (`#f691b3`) | Urgente, Hoy, Esta semana y Esperando respuesta: **solo tú**. Pendiente de respuesta: la IA local, solo si escribe una persona (sin `List-Unsubscribe`/`List-Id`, no no-reply), pide algo con una cita literal del correo y tiene menos de 30 días. Requiere revisión: `sospechoso-banco`, `banco-posible` y alertas de seguridad que no son un código |
+| `02 TRABAJO` (azul `#4a86e8`) | Empleo actual, Proyectos, Recursos humanos, Clientes y proveedores, Carrera profesional | IA local; Carrera profesional también por portales de empleo |
+| `03 EDUCACIÓN` (morado `#a479e2`) | Universidad, Colegio, Cursos, **Cursos gratis**, Certificaciones | Plataformas educativas y dominios `.edu`; Cursos gratis: tramo 16; el resto, IA |
+| `04 PERSONAL` (verde `#16a766`) | Familia, Amigos, Eventos y viajes | IA local; Eventos y viajes también por reservas |
+| `05 FINANZAS` (verde oscuro `#0b804b`) | Bancos, Pagos, Impuestos, Seguros | Bancos protegidos (03), comprobantes de pago, DIAN, aseguradoras |
+| `06 COMPRAS Y SERVICIOS` (naranja `#ffad47`) | Pedidos y envíos, Facturas, Reservas, Garantías | Tiendas con asunto de pedido, transportadoras, facturas (03), reservas |
+| `07 CUENTAS Y SEGURIDAD` (rojo oscuro `#ac2b16`) | Alertas de seguridad, Recuperación de cuentas, Suscripciones digitales | Reglas de seguridad y suplantación (03), servicios digitales con asunto de cobro o renovación |
+| `08 INFORMACIÓN Y SUSCRIPCIONES` (gris `#999999`) | Boletines, Noticias, Redes sociales, Marketing y promociones, **Lectura pendiente**, **Webinars** | Reglas de 03, categorías de Gmail, `List-*`; Lectura pendiente y Webinars: tramo 16 |
+| `09 TRÁMITES Y DOCUMENTOS` (amarillo `#fad165`) | Entidades públicas, Solicitudes y radicados, Documentos legales | Dominios `.gov.co`/`.gov`, asuntos con radicado o PQRS, IA |
+| `10 ARCHIVO Y CONTROL` (gris oscuro `#434343`) | Notificaciones automáticas, Completados, Referencia futura, Sin clasificar, **Candidato a papelera** | Avisos automáticos y plataformas; Completados y Referencia futura: solo tú; Sin clasificar si nada encaja; Candidato a papelera solo en las cuentas con ese ajuste activado |
+
+En negrita, las tres extra que conservan lo ya construido: `Cursos gratis` (los cursos y becas gratis de #774), `Webinars` (los tres estados de webinar en una) y `Candidato a papelera` (la búsqueda de limpieza). Colores de la paleta de la API de Gmail, solo en las 10 categorías y en 01; se ponen una vez y, si luego cambias un color, se respeta.
+
+| Antes | Ahora |
+|---|---|
+| `mailhub/promocion` | `08 …/Marketing y promociones` |
+| `mailhub/boletin` | `08 …/Boletines` (salvo que ya sea publicidad, red social o notificación de una plataforma) |
+| `mailhub/redes` | `08 …/Redes sociales` |
+| `mailhub/apps` | `10 …/Notificaciones automáticas` (y `07 …/Suscripciones digitales` si es un cobro o renovación de un servicio conocido) |
+| `mailhub/seguridad` | `07 …/Alertas de seguridad` (+ `01 ACCIÓN/Requiere revisión` si no es un código; + `Recuperación de cuentas` si es un restablecimiento) |
+| `mailhub/factura` | `06 …/Facturas` |
+| `mailhub/banco` | `05 FINANZAS/Bancos` |
+| `mailhub/banco-posible` | `05 FINANZAS/Bancos` + `01 ACCIÓN/Requiere revisión` |
+| `mailhub/sospechoso-banco` | `07 …/Alertas de seguridad` + `01 ACCIÓN/Requiere revisión` |
+| `mailhub/curso-gratis` | `03 EDUCACIÓN/Cursos` + `03 EDUCACIÓN/Cursos gratis` |
+| `mailhub/herramienta-gratis` | `08 …/Lectura pendiente` |
+| `mailhub/webinar-proximo` | `08 …/Webinars` |
+| `mailhub/webinar-grabado` | `08 …/Webinars` + `08 …/Lectura pendiente` (hay grabación que ver) |
+| `mailhub/webinar-vencido` | `08 …/Webinars` + `10 …/Candidato a papelera` (pasado y sin grabación) |
+| `mailhub/candidato-papelera` | `10 ARCHIVO Y CONTROL/Candidato a papelera` solo en las cuentas con el ajuste activado (ver abajo); en las demás se quita y no se pone nada |
+| `mailhub/sin-clasificar` | `10 ARCHIVO Y CONTROL/Sin clasificar` (solo si nada más encaja; se quita sola si luego se clasifica) |
+
+- **Cómo se decide:** primero lo determinista (`mail.taxonomy_det`, versión `det-v1`: etiquetas de 03 y 16, categorías de Gmail, `List-*`, remitentes no-reply y dominios públicos de `mail.taxonomy_domains`); después, para lo que no tiene contexto de 02 a 07 o 09 (sin publicidad, redes, boletines ni candidatos a papelera) y para el correo de personas, el **tramo 17** del `00` (cada 2 min, 8 correos, Ollama local `qwen3.5:4b`, `think: false`, `format` = `prompts/tax-v1/esquema.json`). El correo va entre delimitadores como dato no confiable; cada etiqueta necesita una cita literal del correo o se descarta. Resultado en `mail.taxonomy_results` (versión del prompt incluida). Un correo que espera a la IA no se toca en Gmail hasta que la IA termina, para que reciba una sola llamada.
+- **Esperando respuesta** queda manual: mailhub no importa los enviados (`-in:sent`), así que no sabe si estás esperando a alguien.
+- **Etiquetas administradas:** `mail.gmail_managed_labels`. mailhub solo crea, pone, quita, colorea o borra las de esa lista; tus etiquetas (por ejemplo las que creaste a mano) no se leen ni se tocan. Si ya tenías una con el mismo nombre que una de la taxonomía, se usa esa.
+- **Tope:** añadir, quitar, crear, colorear, comprobar y borrar etiquetas administradas (y crear filtros por la API) cuentan para `gmail_labels_daily_cap` (3000 en 24 h por cuenta); cualquier otra acción sigue con el freno de 300 y la regla del 50 %. Nunca se archiva, marca leído, borra un correo ni se reenvía. Destacados y con bandera: no se tocan.
+- **Candidato a papelera, por cuenta:** ajuste `mail.accounts.gmail_trash_candidates`. Las cuentas Gmail que ya existían al aplicar la 034 lo tienen **desactivado** (en la primera cuenta, el usuario ya borró esos correos: queda pendiente); las cuentas nuevas lo tienen **activado** desde el primer día, también en su histórico. Desactivado: mailhub no crea ni pone `10 ARCHIVO Y CONTROL/Candidato a papelera` (tampoco en los filtros) y la etiqueta local `candidato-papelera` de 03 se conserva para los informes. Consultar: `.\scripts\candidato-papelera.ps1`; cambiar: `.\scripts\candidato-papelera.ps1 -Cuenta <id> -Activar` o `-Desactivar` (se aplica en la siguiente vuelta de 04, dentro del tope).
+- **Buscar los candidatos a papelera en Gmail** (cuentas con el ajuste activado): `label:10-archivo-y-control-candidato-a-papelera -is:starred -is:important` (o pulsa la etiqueta en el panel izquierdo). Son solo una propuesta: decide tú.
+- **Correos borrados en Gmail:** antes de etiquetar, y luego una vez al día, 04 hace un barrido barato por cuenta (`list_ids`: `users.messages.list` solo con ids, 500 por página) y marca en `mail.gmail_deleted` los correos de la base que ya no están en el buzón (borrados, en la papelera o en spam). También un 404 de Gmail sobre un correo lo marca. Sus datos locales se conservan (guía de estudio, informes); no se vuelve a hacer nada con ellos en Gmail, sus acciones pendientes se cancelan y ni esas ni los 404 cuentan para el freno ni para el tope. Si un barrido dejara fuera más del 60 % de los correos de la cuenta, no marca nada (`mail.gmail_sweeps.state = 'sospechoso'`) y se repite al día siguiente.
+- **Vigilar:** `sql/conteos-colas.sql`: `gmail_categoria_NN` (correos con alguna etiqueta de cada categoría), `antiguas_aplicadas` y `antiguas_en_gmail` (llegan a 0 al terminar la migración), `taxonomia_ia_esperando`, `etiquetas_por_encolar`, `etiquetas_por_quitar` y `etiquetas_24h`.
+- **Pausar:** `.\scripts\reglas-modo.ps1 -Pausar` para el etiquetado, el histórico y las reglas; `-Activar` lo reanuda. Lo ya encolado se ejecuta.
+- **Volver a importar el `00`** (cambios del repo) sin perder la cuenta, la credencial ni el punto de lectura del trigger: `.\scripts\actualizar-00.ps1` (exporta de n8n, copia dirección, credencial y `staticData` al JSON del repo sin mostrarlos, importa, publica y reinicia n8n).
+
+### Más cuentas Gmail (#797)
+
+Cada cuenta extra tiene su propio workflow, `00 Mailhub Gmail cuenta N` (`mhGmailCuenta00N`), generado de la plantilla `workflows/00-mailhub-gmail-cuenta.json`: su trigger, `02`, `08`, `03`, su `04` (solo reserva las acciones de su cuenta) y su histórico. Lo común (adjuntos, antivirus, extracción, embeddings, resumen y la IA de 16 y 17) lo sigue haciendo el `00` principal para todas las cuentas, sin duplicar trabajo. La taxonomía es la misma; el tope de etiquetas (3000/24 h), el freno (300/24 h) y el histórico (`mail.history_import`) son de cada cuenta. La dirección nunca va al repo: solo a la copia importada en n8n.
+
+1. **Google Cloud:** si la app OAuth está *In production*, no hay que hacer nada. Si está en *Testing*, añade la cuenta nueva en *OAuth consent screen > Test users* (en *Testing*, el token caduca a los 7 días y habría que reconectar).
+2. **Credencial en n8n:** en Edge (perfil Personal), `http://localhost:5678` > *Credentials* > *Add credential* > **Gmail OAuth2 API**. Nombre, por ejemplo, `Gmail account 2`; el mismo *Client ID* y *Client Secret* que la primera; en *Allowed HTTP Request Domains*, `gmail.googleapis.com`. *Sign in with Google* con la cuenta nueva y *Save*.
+3. **Conectarla:** en PowerShell, en la carpeta del repo: `.\scripts\agregar-cuenta-gmail.ps1 -Credencial 'Gmail account 2'`. Pide la dirección sin mostrarla, comprueba que la credencial existe y que esa dirección no está ya en ningún workflow, importa y publica `mhGmailCuenta002` con esa credencial y esa dirección, y reinicia n8n.
+4. **Qué queda publicado:** el `00` principal y el de la cuenta nueva; nada más. El histórico de la cuenta nueva empieza en unos 2 minutos (con las reglas activas) y su correo recibe la misma taxonomía. Progreso: `sql/conteos-colas.sql` (por `#id` de cuenta). Para parar todo: `.\scripts\reglas-modo.ps1 -Pausar`. Para actualizarlo después con la versión del repo: `.\scripts\actualizar-00.ps1 -Id mhGmailCuenta002`.
+
+### Filtros nativos de Gmail (#798)
+
+Para que Gmail etiquete en el servidor al llegar, aunque mailhub esté parado. mailhub sigue haciendo lo que un filtro no puede: IA, `01 ACCIÓN`, Sin clasificar y las correcciones.
+
+- **Generarlos:** `.\scripts\filtros-gmail.ps1 -Cuenta <id>` (el `#id` de `sql/conteos-colas.sql`). Escribe `C:\Code\Davi\informes-mailhub\filtros-gmail-<id>-<fecha>.xml` (fuera de git: lleva dominios de tu buzón) y muestra solo cuántos filtros hay por etiqueta. Criterios solo deterministas: `category:promotions`, `category:social`, `category:forums`, avisos de seguridad de Google y Microsoft, dominios de gobierno, bancos confirmados, dominios públicos conocidos (por ejemplo `from:(@plataforma-educativa.example OR …)`) y dominios de tu buzón con al menos 3 correos y un 90 % de ellos con la misma etiqueta. Nunca webmail personal (`gmail.com`, `outlook.com`…) ni el dominio de la cuenta. Cada filtro **solo aplica una etiqueta**: nunca archiva, marca leído, borra, reenvía, marca importante ni «nunca spam», y nunca pone `01 Urgente`, `Hoy` ni `Esta semana`.
+- **Importarlos:** Gmail > ⚙ > *Ver todos los ajustes* > *Filtros y direcciones bloqueadas* > *Importar filtros* > *Elegir archivo* (el XML) > *Abrir archivo* > marca o no *Aplicar los filtros nuevos a las conversaciones existentes* > *Crear filtros*. Las etiquetas ya las ha creado mailhub con sus colores; si faltara alguna, la crea el import. Tus filtros no se modifican ni se borran. Para otra cuenta, el mismo script con su `-Cuenta`.
+- **Por la API (`-ViaApi`):** prueba a crear un filtro con `users.settings.filters.create` desde `04`. Necesita el scope `https://www.googleapis.com/auth/gmail.settings.basic`, que la credencial *Gmail OAuth2 API* de n8n no pide (sus scopes son fijos): Gmail responde 403 y el script para sin reintentar. Para habilitarla habría que añadir ese scope en Google Cloud (*OAuth consent screen > Scopes*), crear en n8n una credencial *OAuth2 API* genérica con todos los scopes de Gmail más ese, reconectar la cuenta y ponerla en los nodos HTTP de `04`. Es más sencillo importar el XML.
+
 **Volver al modo separado:** despublica el `00` y vuelve a publicar `02`, `03`, `08`, `09`, `10`, `12`, `13` y `14` (y `06` si lo despublicaste): desde la UI, o con `.\scripts\publicar-workflows.ps1` (publica `02`, `03`, `05`, `08`, `09`, `12` y `14`, y `10` y `13` si Tika y el antivirus responden) seguido de `docker compose restart n8n`. Después configura `01` y `04` (paso 3) y publica primero `04` y después `01` (paso 5). Nunca tengas publicados a la vez el `00` y `01` con la misma cuenta: el buzón se leería dos veces.
 
 ## Índice
