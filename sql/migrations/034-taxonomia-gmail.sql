@@ -20,8 +20,61 @@
 --     filtros) cuentan solo para gmail_labels_daily_cap (3000/24 h por cuenta). Lo demás sigue con el freno de 300 y la
 --     regla del 50 %. Nunca se archiva, marca leído, borra un correo ni se reenvía; D35, modo estricto y M365 igual.
 --   * mail.claim_actions(p_limit, p_account): cada workflow de Gmail reserva solo las acciones de su cuenta (#797).
+--   * Correos borrados en Gmail (petición del usuario del 21-oct, 13:06): mail.gmail_deleted. Un barrido por cuenta
+--     (mail.gmail_sweeps, acción list_ids: users.messages.list solo con ids, 500 por página) marca los correos de la base
+--     que ya no están en el buzón; se hace antes de etiquetar y luego una vez al día. Un 404 de Gmail sobre un correo
+--     también lo marca, sin reintentos. Los datos locales se conservan (guía de estudio, informes). Las acciones
+--     pendientes sobre un correo borrado se cancelan, y ni esas ni los 404 cuentan para el freno ni para el tope.
+--   * Candidato a papelera por cuenta (mail.accounts.gmail_trash_candidates): las cuentas Gmail que ya existen al
+--     aplicar esta migración quedan sin ella en Gmail (solo la etiqueta local de 03); las nuevas la tienen desde el
+--     primer día, también en su histórico. Se cambia con scripts\candidato-papelera.ps1.
 
 \set ON_ERROR_STOP on
+
+ALTER TABLE mail.accounts ADD COLUMN IF NOT EXISTS gmail_trash_candidates boolean NOT NULL DEFAULT true;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version = '034-taxonomia-gmail' AND applied_at < now()) THEN
+        UPDATE mail.accounts SET gmail_trash_candidates = false WHERE provider = 'gmail';
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS mail.gmail_deleted (
+    email_id    bigint PRIMARY KEY REFERENCES mail.emails (id) ON DELETE CASCADE,
+    origen      text NOT NULL CHECK (origen IN ('barrido', '404')),
+    detected_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS mail.gmail_sweeps (
+    provider    text NOT NULL DEFAULT 'gmail' CHECK (provider = 'gmail'),
+    account     text NOT NULL,
+    state       text NOT NULL CHECK (state IN ('pendiente', 'listando', 'terminado', 'sospechoso')),
+    page_token  text CHECK (length(page_token) <= 500),
+    started_at  timestamptz,
+    finished_at timestamptz,
+    pages       int NOT NULL DEFAULT 0,
+    listed      int NOT NULL DEFAULT 0,
+    marked      int,
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (provider, account)
+);
+CREATE TABLE IF NOT EXISTS mail.gmail_sweep_ids (
+    provider   text NOT NULL DEFAULT 'gmail',
+    account    text NOT NULL,
+    message_id text NOT NULL CHECK (message_id ~ '^[A-Za-z0-9]{1,64}$'),
+    PRIMARY KEY (provider, account, message_id)
+);
+INSERT INTO mail.gmail_sweeps (provider, account, state)
+SELECT 'gmail', a.address, 'pendiente' FROM mail.accounts a WHERE a.provider = 'gmail'
+ON CONFLICT DO NOTHING;
+
+-- Los 404 que ya había (correos borrados en Gmail antes de esta migración): marcados y fuera del freno y del tope.
+INSERT INTO mail.gmail_deleted (email_id, origen)
+SELECT DISTINCT a.email_id, '404' FROM mail.actions a
+ WHERE a.provider = 'gmail' AND a.email_id IS NOT NULL AND a.status = 'error' AND coalesce(a.last_error, '') ~ '^HTTP 404'
+ON CONFLICT DO NOTHING;
+UPDATE mail.actions SET last_error = 'borrado en Gmail (HTTP 404)', attempts = 99, updated_at = now()
+ WHERE provider = 'gmail' AND email_id IS NOT NULL AND status = 'error' AND coalesce(last_error, '') ~ '^HTTP 404';
 
 -- Paleta de colores de etiquetas de la API de Gmail (users.labels, color.backgroundColor y color.textColor).
 CREATE OR REPLACE FUNCTION mail.gmail_palette_ok(p text) RETURNS boolean
@@ -234,6 +287,8 @@ DECLARE
     lp    text := lower(split_part(coalesce(e.from_addr, ''), '@', 1));
     s     text := lower(translate(coalesce(e.subject, ''), 'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun'));
     lista boolean := coalesce(e.raw->'headers'->>'list-unsubscribe', '') <> '' OR coalesce(e.raw->'headers'->>'list-id', '') <> '';
+    papelera boolean := coalesce((SELECT a.gmail_trash_candidates FROM mail.accounts a
+                                   WHERE a.provider = e.provider AND a.address = e.account), true);
     r     text[] := '{}';
 BEGIN
     IF 'promocion' = ANY (t) OR 'CATEGORY_PROMOTIONS' = ANY (l) THEN
@@ -263,7 +318,7 @@ BEGIN
     IF 'factura' = ANY (t) THEN
         r := r || '06 COMPRAS Y SERVICIOS/Facturas'::text;
     END IF;
-    IF 'candidato-papelera' = ANY (t) OR 'ia:webinar-vencido' = ANY (t) THEN
+    IF papelera AND ('candidato-papelera' = ANY (t) OR 'ia:webinar-vencido' = ANY (t)) THEN
         r := r || '10 ARCHIVO Y CONTROL/Candidato a papelera'::text;
     END IF;
     IF 'ia:curso-gratis' = ANY (t) THEN
@@ -507,20 +562,17 @@ END;
 $$;
 
 -- Plan por correo de una cuenta: qué etiquetas administradas añadir y cuáles quitar. Sin correos con una acción de
--- etiquetas en curso, ni los que Gmail ya no tiene (404) ni los que fallaron 3 veces sin remedio en 24 h.
+-- etiquetas en curso, ni los borrados en Gmail, ni los que fallaron 3 veces sin remedio en 24 h.
 CREATE OR REPLACE FUNCTION mail.gmail_label_plan(p_account text)
 RETURNS TABLE (email_id bigint, received_at timestamptz, agregar text[], quitar text[])
 LANGUAGE sql STABLE AS $$
     WITH e AS (
         SELECT x.* FROM mail.emails x
          WHERE x.provider = 'gmail' AND x.account = p_account
+           AND NOT EXISTS (SELECT 1 FROM mail.gmail_deleted d WHERE d.email_id = x.id)
            AND NOT EXISTS (SELECT 1 FROM mail.actions a
                             WHERE a.email_id = x.id AND a.action = 'add_labels' AND a.rule = 'mailhub-etiquetas'
                               AND (a.status IN ('pending', 'running') OR (a.status = 'error' AND a.attempts < 3)))
-           AND NOT EXISTS (SELECT 1 FROM (SELECT a.status, a.last_error FROM mail.actions a
-                                           WHERE a.email_id = x.id AND a.action = 'add_labels' AND a.rule = 'mailhub-etiquetas'
-                                           ORDER BY a.id DESC LIMIT 1) u
-                            WHERE u.status = 'error' AND coalesce(u.last_error, '') ~ '^HTTP 404')
            AND (SELECT count(*) FROM mail.actions a
                  WHERE a.email_id = x.id AND a.action = 'add_labels' AND a.rule = 'mailhub-etiquetas' AND a.status = 'error'
                    AND a.attempts >= 3 AND a.updated_at > now() - interval '24 hours') < 3
@@ -552,16 +604,74 @@ $$;
 ALTER TABLE mail.actions DROP CONSTRAINT IF EXISTS actions_action_check;
 ALTER TABLE mail.actions ADD CONSTRAINT actions_action_check CHECK (action IN
     ('mark_read', 'archive', 'add_labels', 'forward', 'draft_reply', 'draft_new', 'sync_labels', 'create_label',
-     'patch_label', 'check_label', 'delete_label', 'create_filter'));
+     'patch_label', 'check_label', 'delete_label', 'create_filter', 'list_ids'));
 ALTER TABLE mail.actions DROP CONSTRAINT IF EXISTS actions_check;
 ALTER TABLE mail.actions ADD CONSTRAINT actions_check
-    CHECK (action IN ('draft_new', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter')
+    CHECK (action IN ('draft_new', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter',
+                      'list_ids')
            OR email_id IS NOT NULL);
 
 CREATE OR REPLACE FUNCTION mail.is_label_action(p_rule text, p_action text) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
     SELECT coalesce(p_rule = 'mailhub-etiquetas' AND p_action IN
-        ('add_labels', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter'), false);
+        ('add_labels', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter', 'list_ids'), false);
+$$;
+
+-- Acciones que no gastan ni el freno ni el tope: canceladas o con 404 porque el correo ya no está en Gmail.
+CREATE OR REPLACE FUNCTION mail.action_gone(p_error text) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$
+    SELECT coalesce(p_error, '') LIKE 'borrado en Gmail%';
+$$;
+
+-- La de 029, sin las acciones sobre correos borrados en Gmail.
+CREATE OR REPLACE FUNCTION mail.rule_actions_24h(p_provider text, p_account text) RETURNS int
+LANGUAGE sql STABLE AS $$
+    SELECT count(*)::int
+      FROM mail.actions a
+     WHERE a.source = 'rule' AND a.provider = p_provider AND a.account = p_account
+       AND a.created_at > now() - interval '24 hours'
+       AND NOT mail.is_label_action(a.rule, a.action)
+       AND NOT mail.action_gone(a.last_error);
+$$;
+
+-- Barrido de una cuenta terminado: los correos de la base que no salieron en el listado (y ya estaban antes de empezar)
+-- se marcan como borrados en Gmail y se cancelan sus acciones. Si saldrían más del 60 % de los correos de la cuenta, no
+-- marca nada y deja el barrido como 'sospechoso' (un listado incompleto no puede dejar el buzón sin etiquetar).
+CREATE OR REPLACE FUNCTION mail.gmail_sweep_finish(p_account text) RETURNS int
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_s     mail.gmail_sweeps%ROWTYPE;
+    v_total int;
+    v_n     int;
+BEGIN
+    SELECT * INTO v_s FROM mail.gmail_sweeps WHERE provider = 'gmail' AND account = p_account FOR UPDATE;
+    SELECT count(*) INTO v_total FROM mail.emails e
+     WHERE e.provider = 'gmail' AND e.account = p_account AND NOT EXISTS (SELECT 1 FROM mail.gmail_deleted d WHERE d.email_id = e.id);
+    SELECT count(*) INTO v_n FROM mail.emails e
+     WHERE e.provider = 'gmail' AND e.account = p_account AND e.ingested_at < v_s.started_at
+       AND NOT EXISTS (SELECT 1 FROM mail.gmail_deleted d WHERE d.email_id = e.id)
+       AND NOT EXISTS (SELECT 1 FROM mail.gmail_sweep_ids i WHERE i.provider = 'gmail' AND i.account = p_account AND i.message_id = e.message_id);
+    IF v_total > 20 AND v_n * 10 > v_total * 6 THEN
+        UPDATE mail.gmail_sweeps SET state = 'sospechoso', finished_at = now(), marked = 0, page_token = NULL, updated_at = now()
+         WHERE provider = 'gmail' AND account = p_account;
+        DELETE FROM mail.gmail_sweep_ids WHERE provider = 'gmail' AND account = p_account;
+        RETURN 0;
+    END IF;
+    INSERT INTO mail.gmail_deleted (email_id, origen)
+    SELECT e.id, 'barrido' FROM mail.emails e
+     WHERE e.provider = 'gmail' AND e.account = p_account AND e.ingested_at < v_s.started_at
+       AND NOT EXISTS (SELECT 1 FROM mail.gmail_sweep_ids i WHERE i.provider = 'gmail' AND i.account = p_account AND i.message_id = e.message_id)
+    ON CONFLICT DO NOTHING;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    UPDATE mail.actions a SET status = 'error', attempts = 99, last_error = 'borrado en Gmail: cancelada', updated_at = now()
+      FROM mail.gmail_deleted d
+     WHERE d.email_id = a.email_id AND a.provider = 'gmail' AND a.account = p_account
+       AND (a.status = 'pending' OR (a.status = 'error' AND a.attempts < 3));
+    UPDATE mail.gmail_sweeps SET state = 'terminado', finished_at = now(), marked = v_n, page_token = NULL, updated_at = now()
+     WHERE provider = 'gmail' AND account = p_account;
+    DELETE FROM mail.gmail_sweep_ids WHERE provider = 'gmail' AND account = p_account;
+    RETURN v_n;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION mail.enqueue_gmail_labels(p_limit int DEFAULT 20) RETURNS jsonb
@@ -582,6 +692,8 @@ DECLARE
     v_total    int := 0;
     v_cuentas  jsonb := '[]'::jsonb;
     v_motivo   text;
+    v_papelera boolean;
+    v_sweep    mail.gmail_sweeps%ROWTYPE;
 BEGIN
     IF v_mode <> 'activo' THEN
         RETURN jsonb_build_object('encoladas', 0, 'motivo', 'reglas_' || v_mode);
@@ -592,12 +704,53 @@ BEGIN
         v_motivo := NULL;
         v_n := 0;
         v_added := 0;
+        v_pend := 0;
         SELECT count(*) INTO v_used
           FROM mail.actions a
          WHERE a.source = 'rule' AND a.provider = 'gmail' AND a.account = v_acc
-           AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action);
+           AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action)
+           AND NOT mail.action_gone(a.last_error);
         v_budget := least(v_limit, v_cap - v_used);
+        SELECT coalesce(a.gmail_trash_candidates, true) INTO v_papelera FROM mail.accounts a WHERE a.provider = 'gmail' AND a.address = v_acc;
 
+        -- Nada sobre correos borrados en Gmail: lo que quede en cola se cancela (no gasta freno ni tope).
+        UPDATE mail.actions a SET status = 'error', attempts = 99, last_error = 'borrado en Gmail: cancelada', updated_at = now()
+          FROM mail.gmail_deleted d
+         WHERE d.email_id = a.email_id AND a.provider = 'gmail' AND a.account = v_acc
+           AND (a.status = 'pending' OR (a.status = 'error' AND a.attempts < 3));
+
+        -- Barrido de borrados (antes de etiquetar y luego una vez al día): una página de ids por vez.
+        SELECT * INTO v_sweep FROM mail.gmail_sweeps WHERE provider = 'gmail' AND account = v_acc;
+        IF NOT FOUND OR (v_sweep.state IN ('terminado', 'sospechoso') AND v_sweep.finished_at < now() - interval '24 hours') THEN
+            INSERT INTO mail.gmail_sweeps (provider, account, state) VALUES ('gmail', v_acc, 'pendiente')
+            ON CONFLICT (provider, account) DO UPDATE SET state = 'pendiente', page_token = NULL, updated_at = now();
+            SELECT * INTO v_sweep FROM mail.gmail_sweeps WHERE provider = 'gmail' AND account = v_acc;
+        END IF;
+
+        IF v_sweep.state IN ('pendiente', 'listando') THEN
+            v_pend := 0;
+            IF v_budget <= 0 THEN
+                v_motivo := 'tope_etiquetas_24h';
+            ELSIF NOT EXISTS (SELECT 1 FROM mail.actions a
+                               WHERE a.provider = 'gmail' AND a.account = v_acc AND a.action = 'list_ids'
+                                 AND (a.status IN ('pending', 'running') OR (a.status = 'error' AND a.attempts < 3))) THEN
+                IF v_sweep.state = 'pendiente' THEN
+                    DELETE FROM mail.gmail_sweep_ids WHERE provider = 'gmail' AND account = v_acc;
+                    UPDATE mail.gmail_sweeps SET state = 'listando', started_at = now(), finished_at = NULL, pages = 0,
+                                                 listed = 0, marked = NULL, page_token = NULL, updated_at = now()
+                     WHERE provider = 'gmail' AND account = v_acc;
+                END IF;
+                INSERT INTO mail.actions (provider, account, action, payload, source, rule)
+                VALUES ('gmail', v_acc, 'list_ids',
+                        CASE WHEN v_sweep.state = 'listando' AND v_sweep.page_token IS NOT NULL
+                             THEN jsonb_build_object('pageToken', v_sweep.page_token) ELSE '{}'::jsonb END,
+                        'rule', 'mailhub-etiquetas');
+                v_n := 1;
+                v_motivo := 'comprobando_borrados';
+            ELSE
+                v_motivo := 'comprobando_borrados';
+            END IF;
+        ELSE
         DROP TABLE IF EXISTS pg_temp.plan_etiquetas;
         CREATE TEMP TABLE plan_etiquetas ON COMMIT DROP AS SELECT * FROM mail.gmail_label_plan(v_acc);
         SELECT count(*) INTO v_pend FROM plan_etiquetas;
@@ -621,6 +774,7 @@ BEGIN
             SELECT coalesce(array_agg(m.name ORDER BY position('/' IN m.name) > 0, m.orden), '{}') INTO v_unmapped
               FROM mail.gmail_managed_labels m
              WHERE m.kind = 'taxonomia'
+               AND (v_papelera OR m.name <> '10 ARCHIVO Y CONTROL/Candidato a papelera')
                AND NOT EXISTS (SELECT 1 FROM mail.gmail_labels g WHERE g.provider = 'gmail' AND g.account = v_acc AND g.name = m.name);
             IF cardinality(v_unmapped) > 0 THEN
                 IF NOT EXISTS (SELECT 1 FROM mail.actions a
@@ -708,7 +862,8 @@ BEGIN
                   JOIN mail.gmail_managed_labels m ON m.name = g.name AND m.kind = 'antigua'
                  WHERE g.provider = 'gmail' AND g.account = v_acc
                    AND NOT EXISTS (SELECT 1 FROM mail.gmail_label_applied ap JOIN mail.emails e ON e.id = ap.email_id
-                                    WHERE ap.name = g.name AND e.provider = 'gmail' AND e.account = v_acc)
+                                    WHERE ap.name = g.name AND e.provider = 'gmail' AND e.account = v_acc
+                                      AND NOT EXISTS (SELECT 1 FROM mail.gmail_deleted d WHERE d.email_id = e.id))
                    AND (g.name <> 'mailhub' OR NOT EXISTS (SELECT 1 FROM mail.gmail_labels h
                                                            WHERE h.provider = 'gmail' AND h.account = v_acc AND h.name LIKE 'mailhub/%'))
                    -- Una con mensajes que no son de mailhub (puestos a mano) se deja: se vuelve a mirar cada 6 h.
@@ -729,11 +884,43 @@ BEGIN
                 v_motivo := CASE WHEN v_pend = 0 THEN 'al_dia' ELSE 'esperando_etiquetas' END;
             END IF;
         END IF;
+        END IF;
         v_total := v_total + v_n;
         v_cuentas := v_cuentas || jsonb_build_object('encoladas', v_n, 'motivo', v_motivo, 'pendientes', v_pend - v_added,
                                                      'usadas_24h', v_used + v_n, 'tope_24h', v_cap);
     END LOOP;
     RETURN jsonb_build_object('encoladas', v_total, 'cuentas', v_cuentas);
+END;
+$$;
+
+-- Una página del barrido (list_ids hecha): guarda los ids y pide la siguiente o termina (mail.gmail_sweep_finish).
+CREATE OR REPLACE FUNCTION mail.gmail_sweep_page(p jsonb) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_a    mail.actions%ROWTYPE;
+    v_next text := left(nullif(p->'result'->>'nextPageToken', ''), 500);
+    v_n    int;
+BEGIN
+    SELECT * INTO v_a FROM mail.actions WHERE id = (p->>'id')::bigint;
+    IF NOT FOUND OR v_a.action <> 'list_ids' OR NOT coalesce((p->>'ok')::boolean, false)
+       OR NOT EXISTS (SELECT 1 FROM mail.gmail_sweeps s WHERE s.provider = v_a.provider AND s.account = v_a.account AND s.state = 'listando') THEN
+        RETURN;
+    END IF;
+    IF jsonb_typeof(p->'result'->'ids') <> 'array' THEN
+        UPDATE mail.gmail_sweeps SET state = 'sospechoso', finished_at = now(), marked = 0, updated_at = now()
+         WHERE provider = v_a.provider AND account = v_a.account;
+        RETURN;
+    END IF;
+    INSERT INTO mail.gmail_sweep_ids (provider, account, message_id)
+    SELECT v_a.provider, v_a.account, i FROM jsonb_array_elements_text(p->'result'->'ids') i
+     WHERE i ~ '^[A-Za-z0-9]{1,64}$'
+    ON CONFLICT DO NOTHING;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    UPDATE mail.gmail_sweeps SET pages = pages + 1, listed = listed + v_n, page_token = v_next, updated_at = now()
+     WHERE provider = v_a.provider AND account = v_a.account;
+    IF v_next IS NULL THEN
+        PERFORM mail.gmail_sweep_finish(v_a.account);
+    END IF;
 END;
 $$;
 
@@ -756,6 +943,18 @@ LANGUAGE sql AS $$
       FROM mail.actions a
      WHERE a.id = (p->>'id')::bigint AND (p->>'ok')::boolean
        AND a.action = 'mark_read' AND e.id = a.email_id;
+
+    -- Un 404 sobre un correo: ya no está en Gmail. Se marca, no se reintenta y no gasta freno ni tope.
+    INSERT INTO mail.gmail_deleted (email_id, origen)
+    SELECT a.email_id, '404' FROM mail.actions a
+     WHERE a.id = (p->>'id')::bigint AND NOT coalesce((p->>'ok')::boolean, false) AND a.provider = 'gmail'
+       AND a.email_id IS NOT NULL AND coalesce(p->>'error', '') ~ '^HTTP 404'
+    ON CONFLICT DO NOTHING;
+    UPDATE mail.actions a SET last_error = 'borrado en Gmail (HTTP 404)', attempts = 99
+     WHERE a.id = (p->>'id')::bigint AND NOT coalesce((p->>'ok')::boolean, false) AND a.provider = 'gmail'
+       AND a.email_id IS NOT NULL AND coalesce(p->>'error', '') ~ '^HTTP 404';
+
+    SELECT mail.gmail_sweep_page(p);
 
     DELETE FROM mail.gmail_labels g
      USING mail.actions a
@@ -935,6 +1134,7 @@ BEGIN
                 OR (a.status = 'error' AND a.attempts < 3 AND a.updated_at < now() - interval '5 minutes')
                 OR (a.status = 'running' AND a.updated_at < now() - interval '15 minutes'))
            AND (v_account IS NULL OR a.account = v_account)
+           AND (a.email_id IS NULL OR NOT EXISTS (SELECT 1 FROM mail.gmail_deleted d WHERE d.email_id = a.email_id))
            AND (v_forwards OR a.action <> 'forward')
            AND (a.action <> 'forward' OR NOT EXISTS (
                    SELECT 1 FROM mail.attachments x
@@ -984,12 +1184,15 @@ REVOKE ALL ON FUNCTION mail.gmail_palette_ok(text), mail.email_domain(text), mai
     mail.email_is_mass(mail.emails), mail.taxonomy_det(mail.emails), mail.taxonomy_candidate(mail.emails), mail.taxonomy_version(),
     mail.taxonomy_labels(mail.emails), mail.claim_taxonomy(jsonb), mail.finish_taxonomy(jsonb),
     mail.gmail_label_plan(text), mail.gmail_labels_missing(text), mail.gmail_labels_to_remove(text),
-    mail.claim_actions(int, text) FROM PUBLIC;
+    mail.claim_actions(int, text), mail.action_gone(text), mail.gmail_sweep_finish(text), mail.gmail_sweep_page(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION mail.gmail_palette_ok(text), mail.email_domain(text), mail.taxonomy_domain_in(text, text),
     mail.email_is_mass(mail.emails), mail.taxonomy_det(mail.emails), mail.taxonomy_candidate(mail.emails), mail.taxonomy_version(),
     mail.taxonomy_labels(mail.emails), mail.claim_taxonomy(jsonb), mail.finish_taxonomy(jsonb),
     mail.gmail_label_plan(text), mail.gmail_labels_missing(text), mail.gmail_labels_to_remove(text),
-    mail.claim_actions(int, text) TO mail_app;
+    mail.claim_actions(int, text), mail.action_gone(text), mail.gmail_sweep_finish(text), mail.gmail_sweep_page(jsonb) TO mail_app;
+GRANT SELECT, INSERT ON mail.gmail_deleted TO mail_app;
+GRANT SELECT, INSERT, UPDATE ON mail.gmail_sweeps TO mail_app;
+GRANT SELECT, INSERT, DELETE ON mail.gmail_sweep_ids TO mail_app;
 GRANT SELECT ON mail.gmail_managed_labels, mail.taxonomy_domains TO mail_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON mail.gmail_label_applied TO mail_app;
 GRANT SELECT, INSERT, UPDATE ON mail.taxonomy_results TO mail_app;
