@@ -1,0 +1,88 @@
+{
+  "version": "tema-asig-v1",
+  "instruccion": "Given a study topic category, retrieve learning resources whose topic belongs to that category",
+  "temas": [
+    {
+      "id": "magia",
+      "nombre": "Magia",
+      "semilla_usuario": true,
+      "descripcion": "Magia e ilusionismo: trucos de magia y de cartas, cartomagia, mentalismo, prestidigitación y espectáculos de magos.",
+      "terminos": ["\\bmagia\\b", "\\bmag[oa]s\\b", "ilusionis", "cartomagia", "prestidigitaci", "mentalis", "\\bmagic(ians?)?\\b(?! ?(links?|leap|mouse|keyboard|quadrant))", "trucos? de (magia|cartas)", "card tricks?", "sleight of hand"]
+    },
+    {
+      "id": "vision",
+      "nombre": "Visión por computador",
+      "semilla_usuario": true,
+      "descripcion": "Visión por computador: procesamiento de imágenes y vídeo, detección y segmentación de objetos, reconocimiento facial, OCR, OpenCV, YOLO y modelos de visión.",
+      "terminos": ["visi[oó]n (por|artificial|computacional)", "computer vision", "\\bopencv\\b", "\\byolo(v?[0-9]+)?\\b", "detecci[oó]n de (objetos|rostros)", "object detection", "segmentaci[oó]n (de im|sem[aá]ntica)", "image (segmentation|recognition|classification|processing)", "procesamiento de (im[aá]genes|v[ií]deo)", "reconocimiento (facial|de im[aá]genes|de objetos)", "face recognition", "\\bocr\\b", "vision (models?|language|transformers?)", "\\bvlms?\\b", "stable diffusion", "generaci[oó]n de im[aá]genes", "image generation", "im[aá]genes m[eé]dicas", "medical imaging", "depth estimation"]
+    },
+    {
+      "id": "ia",
+      "nombre": "Inteligencia artificial (general y LLM)",
+      "semilla_usuario": true,
+      "descripcion": "Inteligencia artificial en general y modelos de lenguaje grandes (LLM): IA generativa, ChatGPT, Gemini, Claude, prompts, agentes de IA y uso responsable de la IA.",
+      "terminos": ["inteligencia artificial", "artificial intelligence", "\\bi\\.?a\\.?\\b", "\\bai\\b", "\\bllms?\\b", "large language models?", "modelos? de lenguaje", "\\bchatgpt\\b", "\\bgpt-?[0-9o]", "\\bgemini\\b", "\\bclaude\\b", "\\bcopilot\\b", "\\bopenai\\b", "anthropic", "ia generativa", "generative ai", "\\bgen ?ai\\b", "prompt", "agentes? de ia", "ai agents?", "agentic", "ia responsable", "responsible ai"]
+    },
+    {
+      "id": "redes",
+      "nombre": "Redes neuronales y deep learning",
+      "semilla_usuario": true,
+      "descripcion": "Redes neuronales y deep learning: machine learning, entrenamiento de modelos, backpropagation, transformers, CNN, PyTorch, TensorFlow y fine-tuning.",
+      "terminos": ["redes? neuronal", "neural net", "deep learning", "aprendizaje profundo", "machine learning", "aprendizaje autom[aá]tico", "\\bml\\b", "pytorch", "tensorflow", "\\bkeras\\b", "\\btransformers?\\b", "backprop", "retropropagaci", "fine-?tun", "ajuste fino", "\\bcnns?\\b", "\\brnns?\\b", "\\blstm\\b", "descenso (de|del) gradiente", "gradient descent", "perceptr[oó]n", "attention mechanism", "mecanismo de atenci[oó]n", "scikit", "entrenamiento de (modelos|redes)", "model training", "reinforcement learning", "aprendizaje por refuerzo", "\\bgans?\\b", "diffusion models?"]
+    },
+    {
+      "id": "llm-locales",
+      "nombre": "LLM locales y Ollama",
+      "descripcion": "Modelos de lenguaje locales y abiertos: Ollama, llama.cpp, LM Studio, cuantización GGUF, Hugging Face, Qwen, Gemma, Llama y Mistral en tu propio equipo.",
+      "terminos": ["\\bollama\\b", "llama\\.?cpp", "\\bgguf\\b", "cuantizaci", "quantiz", "modelos? (de lenguaje )?locales?", "local (llms?|models?|ai)", "lm ?studio", "\\bmlx\\b", "\\bvllm\\b", "on-?device", "hugging ?face", "\\bqwen", "\\bgemma\\b", "\\bllama ?[0-9]", "\\bmistral\\b", "\\bdeepseek\\b", "open[- ]?(source|weights?) (models?|llms?)", "modelos? abiertos", "pesos abiertos"]
+    },
+    {
+      "id": "rag",
+      "nombre": "RAG, embeddings y búsqueda",
+      "descripcion": "Recuperación aumentada (RAG), embeddings, bases de datos vectoriales y búsqueda semántica o híbrida: pgvector, reranking y grafos de conocimiento.",
+      "terminos": ["\\brag\\b", "retrieval", "recuperaci[oó]n aumentada", "embeddings?", "(b[uú]squeda|bases? de datos) vectorial", "vector (search|databases?|stores?|db)", "b[uú]squeda (sem[aá]ntica|h[ií]brida)", "semantic search", "hybrid search", "pgvector", "pinecone", "weaviate", "qdrant", "chroma ?db", "milvus", "rerank", "knowledge graphs?", "grafos? de conocimiento", "graphrag", "elasticsearch", "opensearch"]
+    },
+    {
+      "id": "mlops",
+      "nombre": "MLOps e infraestructura de IA",
+      "descripcion": "MLOps e infraestructura de IA: GPU y CUDA, inferencia y despliegue de modelos, evaluación y observabilidad de LLM, coste y rendimiento.",
+      "terminos": ["\\bmlops\\b", "\\bllmops\\b", "\\bgpus?\\b", "\\bcuda\\b", "\\bnvidia\\b", "inference", "inferencia", "model serving", "despliegue de modelos", "model deployment", "evaluaci[oó]n de (llms?|modelos)", "\\bevals?\\b", "observabilidad (de|para) (ia|llms?)", "llm observability", "mlflow", "kubeflow", "\\btriton\\b", "\\btpus?\\b", "\\bnpus?\\b"]
+    },
+    {
+      "id": "cloud",
+      "nombre": "Cloud native y Kubernetes",
+      "descripcion": "Cloud native, contenedores y Kubernetes: Docker, CNCF, KubeCon, DevOps, ingeniería de plataformas, observabilidad (OpenTelemetry, Prometheus), AWS, Azure y Google Cloud.",
+      "terminos": ["kubernetes", "\\bk8s\\b", "cloud native", "nativ[oa] (de|en) la nube", "\\bcncf\\b", "kubecon", "\\bdocker\\b", "contenedor", "\\bcontainers?\\b", "\\bhelm\\b", "serverless", "\\baws\\b", "amazon web services", "\\bazure\\b", "google cloud", "\\bgcp\\b", "terraform", "\\bdevops\\b", "platform engineering", "ingenier[ií]a de plataformas", "opentelemetry", "observability", "observabilidad", "prometheus", "grafana", "service mesh", "\\bistio\\b", "argo ?cd", "gitops", "\\bcloud\\b", "la nube"]
+    },
+    {
+      "id": "software",
+      "nombre": "Desarrollo de software y web",
+      "descripcion": "Programación y desarrollo de software y web: JavaScript, TypeScript, Python, React, Node.js, APIs, frontend, backend, frameworks, pruebas y buenas prácticas.",
+      "terminos": ["javascript", "typescript", "\\breact\\b", "node\\.?js", "front-?end", "back-?end", "\\bhtml\\b", "\\bcss\\b", "next\\.?js", "angular", "\\bvue", "desarrollo web", "web development", "\\bapis?\\b", "graphql", "\\bpython\\b", "\\brust\\b", "\\bgolang\\b", "\\bjava\\b", "\\.net\\b", "programaci[oó]n", "programming", "desarrollo de software", "software development", "ingenier[ií]a de software", "software engineering", "\\bgit(hub)?\\b", "clean code", "c[oó]digo limpio", "pruebas unitarias", "unit tests?"]
+    },
+    {
+      "id": "seguridad",
+      "nombre": "Seguridad informática",
+      "descripcion": "Ciberseguridad y seguridad informática: vulnerabilidades, malware, phishing, hacking ético, OWASP, criptografía, identidad y seguridad de la IA.",
+      "terminos": ["ciberseguridad", "cybersecurity", "seguridad (inform[aá]tica|de la informaci[oó]n|en la nube|de aplicaciones|de (la )?ia)", "\\bsecurity\\b", "vulnerab", "malware", "phishing", "pentest", "hacking", "\\bowasp\\b", "zero trust", "ransomware", "prompt injection", "inyecci[oó]n de prompts", "criptograf", "cryptograph", "autenticaci[oó]n", "authentication", "forense"]
+    },
+    {
+      "id": "datos",
+      "nombre": "Datos y bases de datos",
+      "descripcion": "Datos y bases de datos: SQL, PostgreSQL, ciencia y análisis de datos, ingeniería de datos, ETL, visualización, estadística y Power BI.",
+      "terminos": ["bases? de datos", "databases?", "\\bsql\\b", "postgres", "mysql", "mongodb", "\\bredis\\b", "ciencia de datos", "data science", "an[aá]lisis de datos", "data analy", "anal[ií]tica", "analytics", "ingenier[ií]a de datos", "data engineering", "big data", "\\bspark\\b", "\\betl\\b", "data warehouse", "lakehouse", "power ?bi", "tableau", "\\bpandas\\b", "estad[ií]stica", "statistics", "visualizaci[oó]n de datos", "data visualization"]
+    },
+    {
+      "id": "automatizacion",
+      "nombre": "Automatización y agentes",
+      "descripcion": "Automatización de flujos y agentes: n8n, Zapier, integraciones, Model Context Protocol (MCP), LangChain y agentes que usan herramientas.",
+      "terminos": ["\\bn8n\\b", "automatizaci", "automation", "\\bworkflows?\\b", "flujos? de trabajo", "zapier", "make\\.com", "\\bmcp\\b", "model context protocol", "langchain", "langgraph", "crewai", "autogen", "\\bagentes?\\b", "\\bagents?\\b", "agentic", "\\brpa\\b", "no-?code", "low-?code"]
+    },
+    {
+      "id": "carrera",
+      "nombre": "Carrera, empleo y becas",
+      "descripcion": "Carrera profesional, empleo y becas: ofertas de trabajo, entrevistas, certificaciones, bootcamps, becas, liderazgo, productividad, emprendimiento y habilidades blandas.",
+      "terminos": ["\\bempleos?\\b", "ofertas? de (trabajo|empleo)", "\\bjobs?\\b", "carrera profesional", "\\bcareers?\\b", "\\bbecas?\\b", "scholarships?", "fellowships?", "bootcamp", "certificaci[oó]n", "certifications?", "entrevistas? (de trabajo|t[eé]cnicas?)", "job interviews?", "curr[ií]cul", "\\bresume\\b", "linkedin", "habilidades blandas", "soft skills", "liderazgo", "leadership", "productividad", "productivity", "emprendimiento", "entrepreneur", "\\bstartups?\\b"]
+    }
+  ]
+}
