@@ -248,6 +248,7 @@ function generar() {
     quitar: ['Chat', 'Agente de correo', 'Ollama (chat)', 'Memoria', 'buscar_correos', 'leer_correo', 'listar_cuentas', 'Generar ahora'],
     aislar: true,
   });
+  const n16 = copiar('16-correos-interesantes.json', '16', { quitar: ['Ejecutar ahora'], aislar: true });
 
   // Histórico de Gmail (#759): lotes de 20 por el mismo camino que el trigger (Cuenta: Gmail, Comprobar cuenta, 02, 08,
   // 03, 04 y 13). El cursor, la conciliación con lo ya guardado y el ritmo según el freno de #670 están en la base (026).
@@ -363,7 +364,7 @@ function generar() {
   conectar(AHORA, H('Config'));
   conectar(AHORA, COMPROBAR);
   conectar(CADA2, COMPROBAR);
-  const periodicos = [n14('Cada hora'), n14('A las 03:00'), n06('Cada día 07:00')];
+  const periodicos = [n14('Cada hora'), n14('A las 03:00'), n06('Cada día 07:00'), n16('Cada 3 minutos')];
   for (const t of periodicos) conectar(t, COMPROBAR);
 
   nota('Instrucciones', [-800, -560], [
@@ -375,6 +376,7 @@ function generar() {
     '- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).',
     '- **Histórico (#759, migración 026):** cada 2 min, `Histórico · Cada 2 minutos` lista los ids del buzón (`-in:sent -in:chats -in:drafts`, cursor en `mail.history_import`) y pide hasta 20 correos por ejecución, que siguen el mismo camino desde `Cuenta: Gmail`. Solo con las reglas activas, un lote a la vez y por debajo del tope de 300 acciones en 24 h del freno (espera, no descarta nada). Al terminar ya no llama a la API. La credencial de Gmail también va en `Histórico · Listar página` y `Histórico · Obtener mensaje`. Progreso: `scripts\\diagnostico.ps1`; para pararlo: `scripts\\reglas-modo.ps1 -Pausar`.',
     '- **Etiquetas en Gmail (#769, migración 028):** cada minuto, tras reservar acciones, `04 · Encolar etiquetas` encola las etiquetas `mailhub/<etiqueta>` de las reglas (también para los correos ya clasificados y los del histórico): solo etiquetas, nunca archivar, papelera ni reenvío, y dentro del tope de 24 h del freno (260, o 140 mientras dura el histórico). `04 · HTTP: Gmail (leer)` lee las etiquetas para conocer sus ids.',
+    '- **Correos interesantes (#774, migración 030):** cada 3 min, el tramo 16 clasifica con Ollama local como mucho 6 correos candidatos (cursos y becas gratis, herramientas gratis, webinars) y pone etiquetas `ia:*`, que 04 refleja en Gmail como `mailhub/curso-gratis`, `mailhub/herramienta-gratis`, `mailhub/webinar-vencido`, `mailhub/webinar-grabado` y `mailhub/webinar-proximo`. No empieza si 13 tiene su lease. Informe local: `scripts\\\\informe-interesantes.ps1`.',
     '- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).',
     '- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).',
     `- Un fallo en 04, 08, 09, 10, 12, 13, 14 o 06 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`.`,
