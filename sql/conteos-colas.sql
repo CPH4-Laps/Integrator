@@ -3,7 +3,8 @@
 -- sql/diagnostico-historico.sql) en una transaccion READ ONLY:
 --   docker compose exec -T postgres sh -c 'psql -X -q -At -F "|" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/conteos-colas.sql
 -- Columnas: cola|cuenta (#id)|valor. Las que tienen que llegar a 0: historico_pendiente, historico_en_curso,
--- etiquetas_por_encolar, acciones_pendientes, acciones_error_reintentables, lote13_* e interes_pendiente (si existe la 030).
+-- etiquetas_por_encolar, etiquetas_por_quitar y correos_sin_etiqueta (032; quedan los destacados), acciones_pendientes,
+-- acciones_error_reintentables, lote13_* e interes_pendiente (si existe la 030).
 -- Solo ASCII.
 BEGIN TRANSACTION READ ONLY;
 SET LOCAL statement_timeout = '60s';
@@ -19,6 +20,18 @@ SELECT 'historico_' || CASE i.state WHEN 'pendiente' THEN 'pendiente' WHEN 'pedi
 UNION ALL
 SELECT 'etiquetas_por_encolar', '#' || c.id, (SELECT count(*) FROM mail.gmail_labels_missing(c.address))::text
   FROM c WHERE c.provider = 'gmail'
+UNION ALL
+SELECT 'etiquetas_por_quitar', '#' || c.id, (SELECT count(*) FROM mail.gmail_labels_to_remove(c.address))::text
+  FROM c WHERE c.provider = 'gmail'
+UNION ALL
+SELECT 'correos_sin_etiqueta', '#' || c.id, count(e.id)::text
+  FROM c LEFT JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address AND NOT (e.tags && mail.gmail_label_tags())
+ GROUP BY c.id
+UNION ALL
+SELECT 'etiqueta_' || t.t, '#' || c.id, count(e.id)::text
+  FROM c CROSS JOIN (VALUES ('boletin'), ('sin-clasificar')) t (t)
+  LEFT JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address AND t.t = ANY (e.tags)
+ GROUP BY 1, 2
 UNION ALL
 SELECT 'acciones_' || CASE WHEN a.status IN ('pending', 'running') THEN 'pendientes'
                            WHEN a.status = 'error' AND a.attempts < 3 THEN 'error_reintentables'
