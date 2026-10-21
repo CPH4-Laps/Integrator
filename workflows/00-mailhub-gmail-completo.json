@@ -6060,7 +6060,7 @@
         "operation": "executeQuery",
         "query": "-- Webinars próximos ya vencidos (una vez pasada su fecha) y como mucho «lote» candidatos (030).\nSELECT mail.interest_refresh() AS refrescados, mail.claim_interest(jsonb_build_object('prompt_version', $1::jsonb->>'prompt_version', 'lote', $1::jsonb->'lote')) AS lote;",
         "options": {
-          "queryReplacement": "={{ JSON.stringify($json) }}"
+          "queryReplacement": "={{ JSON.stringify($('16 · Config').first().json) }}"
         }
       },
       "credentials": {

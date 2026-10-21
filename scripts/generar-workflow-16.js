@@ -111,7 +111,7 @@ function generar() {
     pg(7, 'Reservar candidatos', [880, 0], [
       '-- Webinars próximos ya vencidos (una vez pasada su fecha) y como mucho «lote» candidatos (030).',
       "SELECT mail.interest_refresh() AS refrescados, mail.claim_interest(jsonb_build_object('prompt_version', $1::jsonb->>'prompt_version', 'lote', $1::jsonb->'lote')) AS lote;",
-    ].join('\n'), { }),
+    ].join('\n')),
     code(8, 'Preparar peticiones', [1100, 0], preparar),
     si(9, '¿Hay correos?', [1320, 0], '$json.vacio !== true'),
     { id: id(11), name: 'Clasificar con Ollama', type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: [1540, -100], onError: 'continueRegularOutput',
@@ -127,6 +127,8 @@ function generar() {
       'RETURNING name;',
     ].join('\n'), { executeOnce: true, alwaysOutputData: true }),
   ];
+  // Reservar candidatos lee la versión y el lote de Config (su entrada es la salida de «¿Lease tomado?»).
+  nodos.find((n) => n.name === 'Reservar candidatos').parameters.options.queryReplacement = "={{ JSON.stringify($('Config').first().json) }}";
   // Soltar lease recibe el lease y el inicio de la ejecución, venga de donde venga.
   nodos[nodos.length - 1].parameters.options.queryReplacement = "={{ JSON.stringify({ lease: $('Config').first().json.lease, inicio: $('Tomar lease').first().json.inicio }) }}";
   const c = (a, ...ramas) => [a, { main: ramas.map((r) => (r ? [].concat(r).map((node) => ({ node, type: 'main', index: 0 })) : [])) }];
