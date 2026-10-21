@@ -1,7 +1,7 @@
 -- Datos para los filtros nativos de Gmail de una cuenta (#798): la lee scripts\filtros-gmail.ps1 con -v cuenta_id=<id>,
 -- en una transacción READ ONLY, y la salida (dominios del buzón real) va a un temporal que se borra: nunca al repo.
 -- Filas: tipo|etiqueta|valor|correos|total
---   dominio: dominio de remitente con al menos 3 correos y un 90 % de ellos con esa etiqueta de la taxonomía (034).
+--   dominio: dominio de remitente con al menos 3 correos y un 90 % de ellos con esa etiqueta de la taxonomía (035).
 --   grupo:   dominios públicos de mail.taxonomy_domains, con su grupo en «etiqueta».
 --   propio:  dominio de la propia cuenta (nunca se usa como criterio).
 BEGIN TRANSACTION READ ONLY;
@@ -11,6 +11,7 @@ WITH c AS (
 ), e AS (
     SELECT x.*, mail.email_domain(x.from_addr) AS d
       FROM mail.emails x JOIN c ON c.provider = x.provider AND c.address = x.account
+     WHERE NOT EXISTS (SELECT 1 FROM mail.gmail_deleted g WHERE g.email_id = x.id)
 ), l AS (
     SELECT e.d, t AS etiqueta FROM e CROSS JOIN LATERAL unnest(mail.taxonomy_labels(e)) t WHERE e.d <> ''
 ), tot AS (

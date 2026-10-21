@@ -4,7 +4,7 @@
 --   docker compose exec -T postgres sh -c 'psql -X -q -At -F "|" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/conteos-colas.sql
 -- Columnas: cola|cuenta (#id)|valor. Las que tienen que llegar a 0: historico_pendiente, historico_en_curso,
 -- etiquetas_por_encolar, etiquetas_por_quitar, correos_sin_etiqueta (quedan los destacados), antiguas_aplicadas,
--- antiguas_en_gmail, taxonomia_ia_esperando (034), acciones_pendientes, acciones_error_reintentables, lote13_* e
+-- antiguas_en_gmail, taxonomia_ia_esperando (035), acciones_pendientes, acciones_error_reintentables, lote13_* e
 -- interes_pendiente.
 -- Solo ASCII.
 BEGIN TRANSACTION READ ONLY;
@@ -30,7 +30,7 @@ SELECT 'correos_sin_etiqueta', '#' || c.id, count(e.id)::text
        AND NOT EXISTS (SELECT 1 FROM mail.gmail_label_applied g WHERE g.email_id = e.id)
  GROUP BY c.id
 UNION ALL
--- Taxonomia 01-10 (034): correos con alguna etiqueta de cada categoria en Gmail, antiguas mailhub/* aun puestas y aun
+-- Taxonomia 01-10 (035): correos con alguna etiqueta de cada categoria en Gmail, antiguas mailhub/* aun puestas y aun
 -- existentes en Gmail, y la cola de la IA del tramo 17 (taxonomia_ia_esperando: correos que esperan a la IA o a 16).
 SELECT 'gmail_categoria_' || left(g.name, 2), '#' || c.id, count(DISTINCT g.email_id)::text
   FROM c JOIN mail.emails e ON e.provider = c.provider AND e.account = c.address
