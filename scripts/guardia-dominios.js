@@ -26,6 +26,8 @@ const EXCEPCIONES = [
     motivo: 'ejemplo de formato en un comentario del código de Normalizar' },
   { archivo: 'workflows/00-mailhub-gmail-completo.json', direcciones: ['a@b.com', 'c@d.com', ...FILAS_DE_EJEMPLO],
     motivo: 'comentario de Normalizar (a@b.com) y plantillas del 01 listadas en Comprobar cuenta / Histórico / Instrucciones (#765)' },
+  { archivo: 'workflows/00-mailhub-gmail-cuenta.json', direcciones: ['a@b.com', 'c@d.com', ...FILAS_DE_EJEMPLO],
+    motivo: 'la plantilla por cuenta (#797) lleva los mismos nodos que el 00: comentario de Normalizar y plantillas del 01' },
 ];
 
 const enCarpetas = (ruta) => (ruta.startsWith('workflows/') ? ruta.endsWith('.json') : ruta.startsWith('tests/fixtures/'));

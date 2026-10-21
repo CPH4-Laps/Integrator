@@ -6,9 +6,12 @@
 // Orden: con executionOrder v1, n8n termina cada rama hija antes de empezar la siguiente, de arriba abajo en el lienzo;
 // así se encadenan tramos con varios nodos finales sin un nodo de unión. Este script comprueba ese orden.
 // Si cambia alguno de esos workflows, se vuelve a generar; scripts/validate-workflows.js falla si el 00 no coincide.
+// Cuentas Gmail extra (#797): workflows/00-mailhub-gmail-cuenta.json es la plantilla de una cuenta más, con solo lo que
+// es de cada cuenta (trigger, 02, 08, 03, 04 de su cuenta e histórico); lo común (13, 09, 10, 12, 14, 06, 16 y 17) va
+// solo en el 00 principal. La importa scripts\agregar-cuenta-gmail.ps1 con su id, credencial y dirección.
 // Uso (desde la raíz del repo):
-//   node scripts/generar-workflow-00.js               # escribe el workflow
-//   node scripts/generar-workflow-00.js --comprobar   # sale con 1 si el workflow del repo no coincide
+//   node scripts/generar-workflow-00.js               # escribe los dos workflows
+//   node scripts/generar-workflow-00.js --comprobar   # sale con 1 si alguno de los del repo no coincide
 'use strict';
 
 const crypto = require('crypto');
@@ -17,6 +20,8 @@ const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..');
 const ARCHIVO = path.join(RAIZ, 'workflows', '00-mailhub-gmail-completo.json');
+const ARCHIVO_CUENTA = path.join(RAIZ, 'workflows', '00-mailhub-gmail-cuenta.json');
+const ID_CUENTA = 'mhGmailCuenta002';
 const CUENTA = 'tu.cuenta@example.test';
 const FALLOS = 'Fallos de los tramos';
 const COMPROBAR = 'Comprobar fallos';
@@ -52,7 +57,8 @@ function reescribir(valor, nombres, donde) {
   return valor;
 }
 
-function generar() {
+function generar({ extra = false } = {}) {
+  const NOMBRE = extra ? '00 Mailhub Gmail cuenta 2' : '00 Mailhub Gmail completo';
   const nodos = [];
   const conexiones = {};
   const aislados = new Set();
@@ -158,8 +164,9 @@ function generar() {
   conectar(n02('Preparar adjuntos'), n02('Seguir con reglas'));
   copiar('03-reglas.json', '03', { entradas: { 'Llamado tras guardar': 'Llamado tras guardar' } });
 
-  const DESPUES = code('Después de la ingesta', [-540, y - 200],
-    '// Un solo ítem para lo que sigue a la ingesta: la cola de acciones (04) y el lote de adjuntos y embeddings (13).\nreturn [{ json: {} }];');
+  const DESPUES = code('Después de la ingesta', [-540, y - 200], extra
+    ? '// Un solo ítem para lo que sigue a la ingesta: la cola de acciones de esta cuenta (04). Adjuntos y embeddings los\n// procesa el tramo 13 del 00 principal.\nreturn [{ json: {} }];'
+    : '// Un solo ítem para lo que sigue a la ingesta: la cola de acciones (04) y el lote de adjuntos y embeddings (13).\nreturn [{ json: {} }];');
 
   // 04: la salida de Gmail; Construir petición (bloqueo de reenvíos m365) y la reserva (D35, modo estricto) son las de 04.
   const n04 = copiar('04-ejecutor-acciones.json', '04', {
@@ -176,7 +183,13 @@ function generar() {
       reglas.values = [invalida, gmail];
       const sin = nodo('Sin nodo HTTP').parameters.assignments.assignments[0];
       if (!sin.value.includes('"04 Ejecutor de acciones"')) throw new Error('04: «Sin nodo HTTP» ya no es el esperado');
-      sin.value = sin.value.replace('"04 Ejecutor de acciones"', '"00 Mailhub Gmail completo"');
+      sin.value = sin.value.replace('"04 Ejecutor de acciones"', `"${NOMBRE}"`);
+      // Cada workflow de Gmail reserva solo las acciones de su cuenta (#797, mail.claim_actions de 034).
+      const reservar = nodo('Reservar acciones').parameters;
+      if (!reservar.query.includes('mail.claim_actions(20)')) throw new Error('04: «Reservar acciones» ya no es el esperado');
+      reservar.query = `-- Solo las acciones de la cuenta de «Cuenta: Gmail» (#797).\n${reservar.query.replace('mail.claim_actions(20)', 'mail.claim_actions(20, $1)')}`;
+      reservar.options = { ...(reservar.options || {}),
+        queryReplacement: "={{ String($('Cuenta: Gmail').params.assignments.assignments.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase() }}" };
     },
   });
   conexiones[n04('Por cuenta')].main = [
@@ -187,68 +200,77 @@ function generar() {
   const cadaMinuto = nodoDe(leer('04-ejecutor-acciones.json'), 'Cada minuto');
   const MINUTO = agregar({ ...cadaMinuto, name: n04('Cada minuto'), position: [-760, nodos.find((n) => n.name === n04('Entrada')).position[1]] });
 
-  // 13: lease y una ronda por fase, en orden (09, 10, 10b, 10c y 12), con «Contar trabajo» y «Decidir» de 13 en cada una.
   const w13 = leer('13-orquestador-lotes.json');
   const n13 = (nombre) => `13 · ${nombre}`;
-  const y13 = y;
-  nota('Tramo 13', [X0 - 40, y13 - 160], '## 13 Orquestador de lotes\nLease `orquestador_lotes` de 13 y una ronda por fase y ejecución, en orden: 09, 10 (Tika), 10b (OCR), 10c (visión) y 12.', 520, 120);
-  const de13 = (nombre, nuevo, posicion) => {
-    const n = nodoDe(w13, nombre);
-    const nombres = new Map([['Config', n13('Config')]]);
-    agregar({ ...n, name: nuevo, position: posicion, onError: 'continueErrorOutput',
-      parameters: reescribir(n.parameters, nombres, `13 «${nombre}»`) });
-    aislados.add(nuevo);
-    return nuevo;
-  };
-  const CADA15 = agregar({ ...nodoDe(w13, 'Cada 15 minutos'), name: n13('Cada 15 minutos'), position: [-760, y13] });
-  const AHORA = agregar({ ...nodoDe(w13, 'Ejecutar ahora'), name: 'Ejecutar ahora', position: [-760, y13 + 200] });
-  de13('Config', n13('Config'), [X0, y13]);
-  de13('Tomar lease', n13('Tomar lease'), [X0 + 220, y13]);
-  agregar({ ...nodoDe(w13, '¿Lease tomado?'), name: n13('¿Lease tomado?'), position: [X0 + 440, y13] });
-  de13('Preparar lote', n13('Preparar lote'), [X0 + 660, y13]);
-  conectar(n13('Config'), n13('Tomar lease'));
-  conectar(n13('Tomar lease'), n13('¿Lease tomado?'));
-  conectar(n13('¿Lease tomado?'), n13('Preparar lote'));
   const si = nodoDe(w13, '¿Lease tomado?');
-  FASES.forEach((fase, k) => {
-    const fy = y13 + k * 180;
-    code(n13(`Fase ${fase}`), [X0 + 880, fy],
-      `// Una ronda de la fase ${fase} por ejecución (el bucle de 13 pasa a una rama por fase, en orden).\nconst l = JSON.parse(JSON.stringify($json.lote13));\nl.fase = l.fases.findIndex((f) => f.fase === '${fase}');\nreturn l.fase < 0 ? [] : [{ json: { lote13: l } }];`);
-    aislados.add(n13(`Fase ${fase}`));
-    nodos.find((n) => n.name === n13(`Fase ${fase}`)).onError = 'continueErrorOutput';
-    de13('Contar trabajo', n13(`Contar trabajo ${fase}`), [X0 + 1100, fy]);
-    de13('Decidir', n13(`Decidir ${fase}`), [X0 + 1320, fy]);
-    const cond = JSON.parse(JSON.stringify(si.parameters));
-    cond.conditions.conditions[0].id = uuid(`condicion ${fase}`);
-    cond.conditions.conditions[0].leftValue = "={{ $json.accion === 'ejecutar' }}";
-    agregar({ ...si, name: n13(`¿Ejecutar ${fase}?`), position: [X0 + 1540, fy], parameters: cond });
-    conectar(n13('Preparar lote'), n13(`Fase ${fase}`));
-    conectar(n13(`Fase ${fase}`), n13(`Contar trabajo ${fase}`));
-    conectar(n13(`Contar trabajo ${fase}`), n13(`Decidir ${fase}`));
-    conectar(n13(`Decidir ${fase}`), n13(`¿Ejecutar ${fase}?`));
-    conectar(n13(`¿Ejecutar ${fase}?`), `${FASE_TRAMO[fase]} · Llamado desde el orquestador`);
-  });
-  const ry = y13 + FASES.length * 180;
-  code(n13('Reunir lote'), [X0 + 880, ry],
-    `// Junta en lote13 lo que decidió cada fase para «Cerrar lote», que guarda last_stats y suelta el lease.\nconst l = JSON.parse(JSON.stringify($('${n13('Preparar lote')}').first().json.lote13));\nfor (const [fase, nodo] of ${JSON.stringify(FASES.map((f) => [f, n13(`Decidir ${f}`)]))}) {\n  const d = $(nodo).isExecuted ? $(nodo).all()[0]?.json : null;\n  if (!d) continue;\n  const st = { ...(d.lote13?.stats?.[fase] ?? {}) };\n  delete st.antes;\n  if (d.accion === 'ejecutar') st.motivo = 'una_ronda';\n  l.stats[fase] = st;\n}\nreturn [{ json: { lote13: l } }];`);
-  nodos.find((n) => n.name === n13('Reunir lote')).onError = 'continueErrorOutput';
-  aislados.add(n13('Reunir lote'));
-  de13('Cerrar lote', n13('Cerrar lote'), [X0 + 1100, ry]);
-  conectar(n13('Preparar lote'), n13('Reunir lote'));
-  conectar(n13('Reunir lote'), n13('Cerrar lote'));
-  y = ry + 600;
+  let CADA15;
+  let n14;
+  let n06;
+  let n16;
+  let n17;
+  // Lo común a todas las cuentas, solo en el 00 principal.
+  if (!extra) {
+    // 13: lease y una ronda por fase, en orden (09, 10, 10b, 10c y 12), con «Contar trabajo» y «Decidir» de 13 en cada una.
+    const y13 = y;
+    nota('Tramo 13', [X0 - 40, y13 - 160], '## 13 Orquestador de lotes\nLease `orquestador_lotes` de 13 y una ronda por fase y ejecución, en orden: 09, 10 (Tika), 10b (OCR), 10c (visión) y 12.', 520, 120);
+    const de13 = (nombre, nuevo, posicion) => {
+      const n = nodoDe(w13, nombre);
+      const nombres = new Map([['Config', n13('Config')]]);
+      agregar({ ...n, name: nuevo, position: posicion, onError: 'continueErrorOutput',
+        parameters: reescribir(n.parameters, nombres, `13 «${nombre}»`) });
+      aislados.add(nuevo);
+      return nuevo;
+    };
+    CADA15 = agregar({ ...nodoDe(w13, 'Cada 15 minutos'), name: n13('Cada 15 minutos'), position: [-760, y13] });
+    de13('Config', n13('Config'), [X0, y13]);
+    de13('Tomar lease', n13('Tomar lease'), [X0 + 220, y13]);
+    agregar({ ...nodoDe(w13, '¿Lease tomado?'), name: n13('¿Lease tomado?'), position: [X0 + 440, y13] });
+    de13('Preparar lote', n13('Preparar lote'), [X0 + 660, y13]);
+    conectar(n13('Config'), n13('Tomar lease'));
+    conectar(n13('Tomar lease'), n13('¿Lease tomado?'));
+    conectar(n13('¿Lease tomado?'), n13('Preparar lote'));
+    FASES.forEach((fase, k) => {
+      const fy = y13 + k * 180;
+      code(n13(`Fase ${fase}`), [X0 + 880, fy],
+        `// Una ronda de la fase ${fase} por ejecución (el bucle de 13 pasa a una rama por fase, en orden).\nconst l = JSON.parse(JSON.stringify($json.lote13));\nl.fase = l.fases.findIndex((f) => f.fase === '${fase}');\nreturn l.fase < 0 ? [] : [{ json: { lote13: l } }];`);
+      aislados.add(n13(`Fase ${fase}`));
+      nodos.find((n) => n.name === n13(`Fase ${fase}`)).onError = 'continueErrorOutput';
+      de13('Contar trabajo', n13(`Contar trabajo ${fase}`), [X0 + 1100, fy]);
+      de13('Decidir', n13(`Decidir ${fase}`), [X0 + 1320, fy]);
+      const cond = JSON.parse(JSON.stringify(si.parameters));
+      cond.conditions.conditions[0].id = uuid(`condicion ${fase}`);
+      cond.conditions.conditions[0].leftValue = "={{ $json.accion === 'ejecutar' }}";
+      agregar({ ...si, name: n13(`¿Ejecutar ${fase}?`), position: [X0 + 1540, fy], parameters: cond });
+      conectar(n13('Preparar lote'), n13(`Fase ${fase}`));
+      conectar(n13(`Fase ${fase}`), n13(`Contar trabajo ${fase}`));
+      conectar(n13(`Contar trabajo ${fase}`), n13(`Decidir ${fase}`));
+      conectar(n13(`Decidir ${fase}`), n13(`¿Ejecutar ${fase}?`));
+      conectar(n13(`¿Ejecutar ${fase}?`), `${FASE_TRAMO[fase]} · Llamado desde el orquestador`);
+    });
+    const ry = y13 + FASES.length * 180;
+    code(n13('Reunir lote'), [X0 + 880, ry],
+      `// Junta en lote13 lo que decidió cada fase para «Cerrar lote», que guarda last_stats y suelta el lease.\nconst l = JSON.parse(JSON.stringify($('${n13('Preparar lote')}').first().json.lote13));\nfor (const [fase, nodo] of ${JSON.stringify(FASES.map((f) => [f, n13(`Decidir ${f}`)]))}) {\n  const d = $(nodo).isExecuted ? $(nodo).all()[0]?.json : null;\n  if (!d) continue;\n  const st = { ...(d.lote13?.stats?.[fase] ?? {}) };\n  delete st.antes;\n  if (d.accion === 'ejecutar') st.motivo = 'una_ronda';\n  l.stats[fase] = st;\n}\nreturn [{ json: { lote13: l } }];`);
+    nodos.find((n) => n.name === n13('Reunir lote')).onError = 'continueErrorOutput';
+    aislados.add(n13('Reunir lote'));
+    de13('Cerrar lote', n13('Cerrar lote'), [X0 + 1100, ry]);
+    conectar(n13('Preparar lote'), n13('Reunir lote'));
+    conectar(n13('Reunir lote'), n13('Cerrar lote'));
+    y = ry + 600;
 
-  const llamado = { 'Llamado desde el orquestador': 'Llamado desde el orquestador' };
-  copiar('09-antivirus-adjuntos.json', '09', { quitar: ['Ejecutar ahora'], entradas: llamado, aislar: true });
-  // «Ejecutar ahora» de 10 elige el modo manual (tika); aquí 13 siempre pasa el modo de OCR y visión.
-  copiar('10-extraer-contenido.json', '10', { quitar: ['Ejecutar ahora'], entradas: llamado, alias: { 'Ejecutar ahora': 'Llamado desde el orquestador' }, aislar: true });
-  copiar('12-embeddings.json', '12', { quitar: ['Ejecutar ahora'], entradas: llamado, aislar: true });
-  const n14 = copiar('14-retencion-adjuntos.json', '14', { quitar: ['Ejecutar ahora'], aislar: true });
-  const n06 = copiar('06-asistente-local-ollama.json', '06', {
-    quitar: ['Chat', 'Agente de correo', 'Ollama (chat)', 'Memoria', 'buscar_correos', 'leer_correo', 'listar_cuentas', 'Generar ahora'],
-    aislar: true,
-  });
-  const n16 = copiar('16-correos-interesantes.json', '16', { quitar: ['Ejecutar ahora'], aislar: true });
+    const llamado = { 'Llamado desde el orquestador': 'Llamado desde el orquestador' };
+    copiar('09-antivirus-adjuntos.json', '09', { quitar: ['Ejecutar ahora'], entradas: llamado, aislar: true });
+    // «Ejecutar ahora» de 10 elige el modo manual (tika); aquí 13 siempre pasa el modo de OCR y visión.
+    copiar('10-extraer-contenido.json', '10', { quitar: ['Ejecutar ahora'], entradas: llamado, alias: { 'Ejecutar ahora': 'Llamado desde el orquestador' }, aislar: true });
+    copiar('12-embeddings.json', '12', { quitar: ['Ejecutar ahora'], entradas: llamado, aislar: true });
+    n14 = copiar('14-retencion-adjuntos.json', '14', { quitar: ['Ejecutar ahora'], aislar: true });
+    n06 = copiar('06-asistente-local-ollama.json', '06', {
+      quitar: ['Chat', 'Agente de correo', 'Ollama (chat)', 'Memoria', 'buscar_correos', 'leer_correo', 'listar_cuentas', 'Generar ahora'],
+      aislar: true,
+    });
+    n16 = copiar('16-correos-interesantes.json', '16', { quitar: ['Ejecutar ahora'], aislar: true });
+    n17 = copiar('17-taxonomia-ia.json', '17', { quitar: ['Ejecutar ahora'], aislar: true });
+  }
+  const AHORA = agregar({ ...nodoDe(w13, 'Ejecutar ahora'), name: 'Ejecutar ahora', position: [-760, -200] });
 
   // Histórico de Gmail (#759): lotes de 20 por el mismo camino que el trigger (Cuenta: Gmail, Comprobar cuenta, 02, 08,
   // 03, 04 y 13). El cursor, la conciliación con lo ya guardado y el ritmo según el freno de #670 están en la base (026).
@@ -354,37 +376,51 @@ function generar() {
   conectar(GUARDA, DESPUES);
   conectar(GUARDA, COMPROBAR);
   conectar(DESPUES, n04('Entrada'));
-  conectar(DESPUES, n13('Config'));
+  if (!extra) conectar(DESPUES, n13('Config'));
   conectar(MINUTO, n04('Entrada'));
   conectar(MINUTO, COMPROBAR);
-  conectar(CADA15, n13('Config'));
-  conectar(CADA15, COMPROBAR);
+  if (!extra) {
+    conectar(CADA15, n13('Config'));
+    conectar(CADA15, COMPROBAR);
+  }
   conectar(AHORA, n04('Entrada'));
-  conectar(AHORA, n13('Config'));
+  if (!extra) conectar(AHORA, n13('Config'));
   conectar(AHORA, H('Config'));
   conectar(AHORA, COMPROBAR);
   conectar(CADA2, COMPROBAR);
-  const periodicos = [n14('Cada hora'), n14('A las 03:00'), n06('Cada día 07:00'), n16('Cada 3 minutos')];
+  const periodicos = extra ? [] : [n14('Cada hora'), n14('A las 03:00'), n06('Cada día 07:00'), n16('Cada 3 minutos'), n17('Cada 2 minutos')];
   for (const t of periodicos) conectar(t, COMPROBAR);
 
-  nota('Instrucciones', [-800, -560], [
-    '## 00 Mailhub Gmail completo (una sola cuenta Gmail)',
-    'Todo mailhub en un solo workflow, sin subworkflows. Cada tramo es una copia de su workflow (scripts/generar-workflow-00.js).',
-    '',
-    `- **Configurar:** credencial **Gmail OAuth2** en \`Gmail\`, \`04 · HTTP: Gmail\`, \`04 · HTTP: Gmail (leer)\`, \`Histórico · Listar página\` y \`Histórico · Obtener mensaje\`; tu dirección, en minúsculas, en \`_account\` de \`Cuenta: Gmail\` y en la salida \`${CUENTA}\` de \`04 · Por cuenta\` (condición y nombre).`,
-    `- **Comprobar cuenta (#755, #765):** para la ejecución sin guardar nada si \`_account\` sigue siendo \`${CUENTA}\`, una plantilla del 01 (\`tu.cuenta@gmail.com\`, \`tu@outlook.com\`, \`tu@empresa.com\`) o un dominio reservado (\`.test\`, \`.example\`, \`.invalid\`, \`.localhost\`, \`example.com\`). \`scripts\\diagnostico.ps1\` avisa si \`Gmail\` o \`04 · HTTP: Gmail\` no tienen credencial.`,
-    '- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).',
-    '- **Histórico (#759, migración 026):** cada 2 min, `Histórico · Cada 2 minutos` lista los ids del buzón (`-in:sent -in:chats -in:drafts`, cursor en `mail.history_import`) y pide hasta 20 correos por ejecución, que siguen el mismo camino desde `Cuenta: Gmail`. Solo con las reglas activas, un lote a la vez y por debajo del tope de 300 acciones en 24 h del freno (espera, no descarta nada). Al terminar ya no llama a la API. La credencial de Gmail también va en `Histórico · Listar página` y `Histórico · Obtener mensaje`. Progreso: `scripts\\diagnostico.ps1`; para pararlo: `scripts\\reglas-modo.ps1 -Pausar`.',
-    '- **Etiquetas en Gmail (#769, migración 028):** cada minuto, tras reservar acciones, `04 · Encolar etiquetas` encola las etiquetas `mailhub/<etiqueta>` de las reglas (también para los correos ya clasificados y los del histórico): solo etiquetas, nunca archivar, papelera ni reenvío, y dentro del tope de 24 h del freno (260, o 140 mientras dura el histórico). `04 · HTTP: Gmail (leer)` lee las etiquetas para conocer sus ids. Desde #784 (migración 032) todo correo acaba con una: `mailhub/boletin` también para List-Unsubscribe o List-Id y `mailhub/sin-clasificar` para el que no casa con ninguna regla (se quita sola, solo esa, si luego otra regla o la IA lo clasifica).',
-    '- **Correos interesantes (#774, migración 030):** cada 3 min, el tramo 16 clasifica con Ollama local como mucho 6 correos candidatos (cursos y becas gratis, herramientas gratis, webinars) y pone etiquetas `ia:*`, que 04 refleja en Gmail como `mailhub/curso-gratis`, `mailhub/herramienta-gratis`, `mailhub/webinar-vencido`, `mailhub/webinar-grabado` y `mailhub/webinar-proximo`. No empieza si 13 tiene su lease. Informe local: `scripts\\\\informe-interesantes.ps1`.',
-    '- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).',
-    '- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).',
-    `- Un fallo en 04, 08, 09, 10, 12, 13, 14 o 06 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`.`,
-  ].join('\n'), 1100, 420);
+  if (extra) {
+    nota('Instrucciones', [-800, -560], [
+      '## 00 Mailhub Gmail cuenta extra (#797)',
+      'Lo que es de cada cuenta Gmail: trigger, 02, 08, 03, 04 (solo las acciones de esta cuenta) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.',
+      '',
+      `- **No se configura a mano:** \`scripts\\agregar-cuenta-gmail.ps1 -Credencial '<nombre de la credencial>'\` pide la dirección por consola, la pone en \`_account\` de \`Cuenta: Gmail\` y en \`04 · Por cuenta\`, asigna la credencial a \`Gmail\`, \`04 · HTTP: Gmail\`, \`04 · HTTP: Gmail (leer)\`, \`Histórico · Listar página\` e \`Histórico · Obtener mensaje\`, importa con su id (\`mhGmailCuenta00N\`) y publica. Con \`${CUENTA}\` no guarda nada (\`Comprobar cuenta\`).`,
+      '- **Misma taxonomía, topes propios:** las etiquetas 01–10 las encola `04 · Encolar etiquetas` para todas las cuentas; cada cuenta tiene su tope de etiquetas (3000/24 h), su freno de 300/24 h y su histórico en `mail.history_import`.',
+      `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,
+    ].join('\n'), 1100, 300);
+  } else {
+    nota('Instrucciones', [-800, -560], [
+      '## 00 Mailhub Gmail completo (una sola cuenta Gmail)',
+      'Todo mailhub en un solo workflow, sin subworkflows. Cada tramo es una copia de su workflow (scripts/generar-workflow-00.js).',
+      '',
+      `- **Configurar:** credencial **Gmail OAuth2** en \`Gmail\`, \`04 · HTTP: Gmail\`, \`04 · HTTP: Gmail (leer)\`, \`Histórico · Listar página\` y \`Histórico · Obtener mensaje\`; tu dirección, en minúsculas, en \`_account\` de \`Cuenta: Gmail\` y en la salida \`${CUENTA}\` de \`04 · Por cuenta\` (condición y nombre).`,
+      `- **Comprobar cuenta (#755, #765):** para la ejecución sin guardar nada si \`_account\` sigue siendo \`${CUENTA}\`, una plantilla del 01 (\`tu.cuenta@gmail.com\`, \`tu@outlook.com\`, \`tu@empresa.com\`) o un dominio reservado (\`.test\`, \`.example\`, \`.invalid\`, \`.localhost\`, \`example.com\`). \`scripts\\diagnostico.ps1\` avisa si \`Gmail\` o \`04 · HTTP: Gmail\` no tienen credencial.`,
+      '- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).',
+      '- **Histórico (#759, migración 026):** cada 2 min, `Histórico · Cada 2 minutos` lista los ids del buzón (`-in:sent -in:chats -in:drafts`, cursor en `mail.history_import`) y pide hasta 20 correos por ejecución, que siguen el mismo camino desde `Cuenta: Gmail`. Solo con las reglas activas, un lote a la vez y por debajo del tope de 300 acciones en 24 h del freno (espera, no descarta nada). Al terminar ya no llama a la API. La credencial de Gmail también va en `Histórico · Listar página` y `Histórico · Obtener mensaje`. Progreso: `scripts\\diagnostico.ps1`; para pararlo: `scripts\\reglas-modo.ps1 -Pausar`.',
+      '- **Etiquetas en Gmail (#796, migración 034):** cada minuto, tras reservar acciones, `04 · Encolar etiquetas` lleva cada correo a la taxonomía 01–10 del usuario (con colores): un `messages.modify` por correo que añade las nuevas y quita las que ya no tocan (también las antiguas `mailhub/*`, que luego se borran vacías). Solo etiquetas administradas (`mail.gmail_managed_labels`), nunca archivar, papelera, leído ni reenvío, y dentro del tope de etiquetas de 24 h (3000). Nunca pone 01 Urgente, Hoy ni Esta semana. `04 · HTTP: Gmail (leer)` lee, comprueba y borra etiquetas.',
+      '- **IA local:** cada 3 min, el tramo 16 marca cursos y becas gratis, herramientas gratis y webinars (#774, migración 030); cada 2 min, el tramo 17 pone el contexto de lo que las reglas no cubren (Trabajo, Educación, Personal, Trámites...) y `01 ACCIÓN/Pendiente de respuesta` (#796, prompt tax-v1, citas literales). Ninguno empieza si 13 tiene su lease. Informe local: `scripts\\\\informe-interesantes.ps1`.',
+      '- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).',
+      '- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).',
+      '- **Más cuentas Gmail (#797):** cada cuenta extra tiene su propio workflow (`scripts\\\\agregar-cuenta-gmail.ps1`); este 04 reserva solo las acciones de la cuenta de `Cuenta: Gmail`.',
+      `- Un fallo en 04, 08, 09, 10, 12, 13, 14, 06, 16 o 17 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`.`,
+    ].join('\n'), 1100, 440);
+  }
 
   const workflow = {
-    id: 'mhGmailCompleto0',
-    name: '00 Mailhub Gmail completo',
+    id: extra ? ID_CUENTA : 'mhGmailCompleto0',
+    name: NOMBRE,
     active: false,
     settings: { executionOrder: 'v1' },
     nodes: nodos,
@@ -392,17 +428,20 @@ function generar() {
   };
   comprobarEstructura(workflow, [
     [GUARDA, [n02('Llamado desde ingesta'), DESPUES, COMPROBAR]],
-    [DESPUES, [n04('Entrada'), n13('Config')]],
-    [AHORA, [n04('Entrada'), n13('Config'), H('Config'), COMPROBAR]],
+    [DESPUES, extra ? [n04('Entrada')] : [n04('Entrada'), n13('Config')]],
+    [AHORA, extra ? [n04('Entrada'), H('Config'), COMPROBAR] : [n04('Entrada'), n13('Config'), H('Config'), COMPROBAR]],
     [CADA2, [H('Config'), COMPROBAR]],
     [H('Obtener mensaje'), [CUENTA_NODO, H('Resumir fallo')]],
     [MINUTO, [n04('Entrada'), COMPROBAR]],
     [n04('Entrada'), [n04('Reservar acciones'), n04('Encolar etiquetas')]],
-    [CADA15, [n13('Config'), COMPROBAR]],
     [n02('Preparar adjuntos'), [n08('Llamado desde 02'), n02('Seguir con reglas')]],
-    [n13('Preparar lote'), [...FASES.map((f) => n13(`Fase ${f}`)), n13('Reunir lote')]],
+    ...(extra ? [] : [
+      [CADA15, [n13('Config'), COMPROBAR]],
+      [n13('Preparar lote'), [...FASES.map((f) => n13(`Fase ${f}`)), n13('Reunir lote')]],
+    ]),
     ...periodicos.map((t) => [t, [...Object.values(conexiones[t].main[0]).map((c) => c.node).filter((h) => h !== COMPROBAR), COMPROBAR]]),
   ]);
+  if (extra && nodos.some((n) => /^(09|10|12|13|14|06|16|17) · /.test(n.name))) throw new Error('la plantilla por cuenta lleva tramos comunes');
   return `${JSON.stringify(workflow, null, 2)}\n`;
 }
 
@@ -427,21 +466,27 @@ function comprobarEstructura(w, repartos) {
   }
 }
 
-const desactualizado = () => {
-  const actual = fs.existsSync(ARCHIVO) ? fs.readFileSync(ARCHIVO, 'utf8').replace(/\r\n/g, '\n') : null;
-  return actual !== generar();
+const ARCHIVOS = [[ARCHIVO, {}], [ARCHIVO_CUENTA, { extra: true }]];
+const distinto = (archivo, opciones) => {
+  const actual = fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8').replace(/\r\n/g, '\n') : null;
+  return actual !== generar(opciones);
 };
+// Los archivos del repo que no coinciden con lo que genera este script (vacío si los dos coinciden).
+const desactualizados = () => ARCHIVOS.filter(([a, o]) => distinto(a, o)).map(([a]) => path.basename(a));
+const desactualizado = () => desactualizados().length > 0;
 
-module.exports = { generar, desactualizado, ARCHIVO };
+module.exports = { generar, desactualizado, desactualizados, ARCHIVO, ARCHIVO_CUENTA, ID_CUENTA };
 
 if (require.main === module) {
   if (process.argv.includes('--comprobar')) {
-    const mal = desactualizado();
-    console.log(mal ? 'workflows/00-mailhub-gmail-completo.json no coincide: ejecuta node scripts/generar-workflow-00.js'
-      : 'workflows/00-mailhub-gmail-completo.json coincide con lo que genera este script');
-    process.exitCode = mal ? 1 : 0;
+    const mal = desactualizados();
+    console.log(mal.length ? `${mal.join(', ')} no coincide: ejecuta node scripts/generar-workflow-00.js`
+      : 'workflows/00-mailhub-gmail-completo.json y 00-mailhub-gmail-cuenta.json coinciden con lo que genera este script');
+    process.exitCode = mal.length ? 1 : 0;
   } else {
-    fs.writeFileSync(ARCHIVO, generar());
-    console.log(`Escrito ${path.relative(RAIZ, ARCHIVO)}`);
+    for (const [archivo, opciones] of ARCHIVOS) {
+      fs.writeFileSync(archivo, generar(opciones));
+      console.log(`Escrito ${path.relative(RAIZ, archivo)}`);
+    }
   }
 }
