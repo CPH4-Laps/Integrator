@@ -24,14 +24,16 @@ WITH h AS (
       FROM mail.history_import_ids i
      GROUP BY 1, 2
 ), r AS (
-    SELECT a.provider, a.account,
+    -- etiquetas: acciones de las etiquetas mailhub/... (028), con su propio tope desde la 029 (#773); el resto cuenta
+    -- para el freno de 300.
+    SELECT a.provider, a.account, coalesce(a.rule = 'mailhub-etiquetas', false) AS etiquetas,
            count(*) FILTER (WHERE a.created_at > now() - interval '24 hours') AS en_24h,
            count(*) FILTER (WHERE a.status IN ('pending', 'running')) AS pendientes,
            count(*) FILTER (WHERE a.status = 'done') AS hechas,
            count(*) FILTER (WHERE a.status = 'error') AS con_error
       FROM mail.actions a
      WHERE a.source = 'rule'
-     GROUP BY 1, 2
+     GROUP BY 1, 2, 3
 )
 SELECT 'Historico', 'Gmail ' || h.cuenta || ': estado',
        h.state || CASE WHEN h.state = 'terminado' THEN ' el ' || to_char(h.finished_at, 'YYYY-MM-DD HH24:MI')
@@ -65,7 +67,16 @@ SELECT 'Historico', 'Gmail ' || h.cuenta || ': acciones de reglas',
               coalesce(r.en_24h, 0), coalesce(r.pendientes, 0), coalesce(r.hechas, 0), coalesce(r.con_error, 0)),
        CASE WHEN coalesce(r.con_error, 0) > 0 THEN 'AVISO' ELSE 'INFO' END,
        'guia, seccion 0: historico'
-  FROM h LEFT JOIN r ON r.provider = h.provider AND r.account = h.account
+  FROM h LEFT JOIN r ON r.provider = h.provider AND r.account = h.account AND NOT r.etiquetas
+UNION ALL
+SELECT 'Historico', 'Gmail ' || h.cuenta || ': etiquetas mailhub en Gmail',
+       format('en 24 h %s (tope %s, aparte del freno); pendientes %s; hechas %s; con error %s',
+              coalesce(r.en_24h, 0),
+              coalesce((SELECT s.value FROM mail.settings s WHERE s.key = 'gmail_labels_daily_cap'), '260 (sin la 029)'),
+              coalesce(r.pendientes, 0), coalesce(r.hechas, 0), coalesce(r.con_error, 0)),
+       CASE WHEN coalesce(r.con_error, 0) > 0 THEN 'AVISO' ELSE 'INFO' END,
+       'guia, seccion 0: historico'
+  FROM h LEFT JOIN r ON r.provider = h.provider AND r.account = h.account AND r.etiquetas
 UNION ALL
 SELECT 'Historico', 'Gmail', 'sin importacion empezada', 'INFO', 'guia, seccion 0: historico'
  WHERE NOT EXISTS (SELECT 1 FROM mail.history_import);
