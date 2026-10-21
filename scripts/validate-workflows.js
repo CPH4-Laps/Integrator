@@ -92,6 +92,13 @@ if (reglas.cambia) fail('03-reglas.json', '«Preparar datos» no coincide con co
 if (!reglas.errores.length && !reglas.cambia) console.log('ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03');
 
 try {
+  if (require('./generar-workflow-16').desactualizado()) fail('16-correos-interesantes.json', 'no coincide con prompts/int-v1: ejecuta node scripts/generar-workflow-16.js');
+  else console.log('ok    16 Correos interesantes coincide con prompts/int-v1');
+} catch (error) {
+  fail('16-correos-interesantes.json', `scripts/generar-workflow-16.js no puede generarlo: ${error.message}`);
+}
+
+try {
   if (workflow00.desactualizado()) fail('00-mailhub-gmail-completo.json', 'no coincide con los workflows separados: ejecuta node scripts/generar-workflow-00.js');
   else console.log('ok    00 Mailhub Gmail completo coincide con los workflows separados');
 } catch (error) {
