@@ -70,6 +70,7 @@ const hora = (ms) => new Date(ms).toTimeString().slice(0, 5);
 
 // ---------------------------------------------------------------- Postgres
 let PG = null;
+let ETIQUETA_CANDADO = 'guia-estudio #787';
 function contenedorPostgres() {
   if (O.contenedor) return O.contenedor;
   const r = spawnSync('docker', ['ps', '--filter', 'label=com.docker.compose.project=mailhub', '--filter',
@@ -207,7 +208,7 @@ function tomarCandado() {
       log('Ollama en uso por otra prueba (candado); espero 60 s');
       await dormir(60000);
     }
-    fs.writeFileSync(O.candado, `agente=desarrollador-ia guia-estudio #787 pid=${process.pid} desde=${new Date().toISOString()}\n`);
+    fs.writeFileSync(O.candado, `agente=desarrollador-ia ${ETIQUETA_CANDADO} pid=${process.pid} desde=${new Date().toISOString()}\n`);
   };
   return intentar();
 }
@@ -426,10 +427,14 @@ function temaMasFrecuente(miembros) {
   return mejor ? mejor[0].charAt(0).toUpperCase() + mejor[0].slice(1) : 'Otros temas';
 }
 
-async function sintetizar(miembros, st) {
-  const clave = sha256(`${VERSION_TEMA}\n${O.modelo}\n${miembros.map((m) => m.id).sort((a, b) => a - b).join(',')}`);
+const claveSintesis = (miembros) => sha256(`${VERSION_TEMA}\n${O.modelo}\n${miembros.map((m) => m.id).sort((a, b) => a - b).join(',')}`);
+
+// soloCache: si no está en caché devuelve null en vez de llamar al modelo.
+async function sintetizar(miembros, st, { soloCache = false } = {}) {
+  const clave = claveSintesis(miembros);
   const cache = json("SELECT result FROM mail.study_topic_cache WHERE cache_key = (SELECT j->>'k' FROM _p);", { k: clave });
   if (cache) { st.cache++; return cache; }
+  if (soloCache) return null;
   let r = await chat(SISTEMA_TEMA, entradaTema(miembros), ESQUEMA_TEMA, { numPredict: 1100 });
   if (r.ok && !r.json) r = await chat(SISTEMA_TEMA, entradaTema(miembros), ESQUEMA_TEMA, { temperature: 0, numPredict: 1100 });
   const s = r.ok && r.json ? r.json : {};
@@ -752,4 +757,15 @@ if (require.main === module) {
   main().catch((e) => { soltarCandado(); if (rele) rele.cerrar(); process.stderr.write(`error: ${e.message}\n`); process.exit(1); });
 }
 
-module.exports = { deduplicar, agrupar, planificar, urlNormal };
+// Para scripts/informe-temas.js (#792): mismas conexiones (psql por stdin, relé a Ollama, candado) y la misma síntesis en caché.
+function configurar({ contenedor, etiquetaCandado } = {}) {
+  PG = contenedor || contenedorPostgres();
+  if (etiquetaCandado) ETIQUETA_CANDADO = etiquetaCandado;
+}
+function cerrarRele() { if (rele) rele.cerrar(); rele = null; }
+
+module.exports = {
+  deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256,
+  vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, html, csv,
+  O, VERSION_TEMA, NIVEL, NIVEL_TXT, TIPO_TXT, COSTO_TXT,
+};
