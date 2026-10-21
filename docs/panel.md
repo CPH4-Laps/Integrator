@@ -1,0 +1,70 @@
+# Panel local de mailhub (#811)
+
+Panel en el navegador para vigilar y operar mailhub sin terminal. Arranque y uso: README, «Panel local en el navegador».
+
+## Piezas
+
+| Pieza | Qué es |
+| --- | --- |
+| `panel/src/` | Frontend React 19 + TypeScript, empaquetado con Vite. Sin CDN, sin fuentes ni scripts externos |
+| `panel/server/` | Servidor `node:http` (sin framework) que sirve el build y la API JSON; única dependencia de ejecución: `pg` |
+| `panel/Dockerfile` | `node:24.22.1-alpine` fijada por digest; `npm ci --ignore-scripts` con `package-lock.json`; corre como `node` |
+| Servicio `panel` | Perfil `panel` de `docker-compose.yml`, `127.0.0.1:${PANEL_HOST_PORT:-5680}`, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, 256 MiB, 64 procesos |
+| Migración 037 | Rol `mail_panel`, esquema `panel`, tabla `panel.auditoria` y las funciones de abajo |
+| `scripts/panel.ps1` | `-Preparar` (claves en `.env` y clave del rol), `-Arrancar`, `-Abrir`, `-Parar` |
+
+Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_net`, `ai_net` (Tika) y `av_net` (clamav-rest), que siguen siendo internas. El panel no ve Docker: el estado de los servicios es una petición `GET` a `n8n/healthz/readiness`, `ollama/api/version` y `/api/ps`, `tika/version` y `clamav-rest/api/v1/version`, con 2,5 s de tiempo máximo.
+
+## Base de datos
+
+`mail_panel` no tiene permiso sobre ninguna tabla ni hereda de `mail_reader` (que puede encolar borradores) ni de `mail_app`: solo `EXECUTE` sobre estas funciones, todas `SECURITY DEFINER` con `search_path` fijo y sin SQL dinámico.
+
+| Función | Qué hace |
+| --- | --- |
+| `panel.estado()` | Cuentas (`#id`, proveedor, dirección enmascarada), histórico, etiquetas (por encolar, por quitar, pendientes, hechas, con error), tope de etiquetas y freno de 24 h, IA local, lote 13, n8n (publicados, errores y colgadas), errores técnicos redactados (sin direcciones ni identificadores largos), modo de reglas y las últimas 15 filas de auditoría. Tarda unos segundos: el servidor la guarda 15 s y nunca lanza dos a la vez |
+| `panel.etiquetas()` | Correos por etiqueta y por categoría 01–10 de cada cuenta Gmail, con los colores de `mail.gmail_managed_labels` (la subetiqueta sin color toma el de su categoría) |
+| `panel.buscar_correos(p)` | Buscador: `cuenta`, `etiqueta` (con sus subetiquetas), `desde`/`hasta` (`AAAA-MM-DD`), `q` (texto completo, asunto o remitente), 25 por página |
+| `panel.correo(id)` | Detalle de un correo: cabeceras, texto (hasta 200 000 caracteres), etiquetas y adjuntos (nombre, tipo, tamaño y estado; nunca el binario) |
+| `panel.reglas_cambiar(modo, ip, navegador)` | `pausado` o `activo`, igual que `reglas-modo.ps1 -Pausar` y `-Activar` (si ya estaban activas no cambia nada) |
+| `panel.papelera_cambiar(cuenta, activar, ip, navegador)` | `mail.accounts.gmail_trash_candidates`, igual que `candidato-papelera.ps1` |
+| `panel.historico_reintentar(cuenta, ip, navegador)` | `errors_in_row = 0` y `retry_after = NULL` en `mail.history_import`, con el mismo bloqueo que `mail.history_step`. No toca el cursor, los ids ni el freno |
+
+Las tres últimas dejan una fila en `panel.auditoria` (cuándo, acción, cuenta, antes, después, si cambió algo, IP y navegador), también cuando no cambian nada. Deshacer: `sql/deshacer/037-panel.sql`.
+
+## Seguridad
+
+- **Solo local.** Publicado en `127.0.0.1`. El servidor rechaza (403) cualquier `Host` que no sea `127.0.0.1:<puerto>` o `localhost:<puerto>` (DNS rebinding), un `Origin` ajeno y un `Sec-Fetch-Site` que no sea `same-origin` o `none` (CSRF). Ninguna respuesta lleva cabeceras CORS.
+- **Clave.** Todas las rutas `/api/*` exigen la cabecera `X-Panel-Token` con `PANEL_TOKEN` (comparación en tiempo constante); nunca cookie, así que otra web no puede enviarla. 20 intentos fallidos en un minuto bloquean la API hasta el minuto siguiente. El navegador guarda la clave en `sessionStorage` (se borra al cerrar la pestaña); `panel.ps1 -Abrir` la pasa en el fragmento `#clave=`, que no llega al servidor, y el panel la quita de la barra de direcciones.
+- **Controles.** Solo `POST` con `Content-Type: application/json`, `Origin` obligatorio, cuerpo de 4 KB como mucho y 30 cambios por minuto. Activar las reglas exige `"confirmacion": "ACTIVAR"` también en el servidor. Un `GET` a un control responde 405.
+- **Cabeceras.** CSP `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'...`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy` y `-Resource-Policy: same-origin`, `Cache-Control: no-store` en la API.
+- **Contenido del correo.** Solo lo devuelven `/api/correos` y `/api/correos/<id>` y React lo pinta como texto (ningún `innerHTML`). El registro del servidor no guarda la query (puede llevar texto de búsqueda) ni las rutas de los informes.
+- **Informes.** `/informes/<ruta>` sirve solo extensiones de una lista (`html`, `md`, `txt`, `log`, `json`, `pdf`, `csv`, `xml`, `xlsx`), resuelve la ruta dentro de la carpeta montada (sin `..`, sin enlaces simbólicos, dos niveles) y responde 404 a todo lo demás. Van con `Content-Security-Policy: sandbox allow-scripts ...; default-src 'none'`: los HTML se abren en un origen opaco, sin acceso al panel, a su clave ni a la red. `csv`, `xml` y `xlsx` se descargan.
+
+## API
+
+| Método y ruta | Respuesta |
+| --- | --- |
+| `GET /healthz` | `{"ok":true}` (sin clave; lo usa el healthcheck) |
+| `GET /api/estado` | `panel.estado()` y `servicios` |
+| `GET /api/etiquetas` | `panel.etiquetas()` (1 min en caché) |
+| `GET /api/correos?q=&cuenta=&etiqueta=&desde=&hasta=&pagina=` | `panel.buscar_correos` |
+| `GET /api/correos/<id>` | `panel.correo` (404 si no existe) |
+| `GET /api/informes` | Lista de la carpeta de informes |
+| `POST /api/reglas` | `{"modo":"pausado"}` o `{"modo":"activo","confirmacion":"ACTIVAR"}` |
+| `POST /api/cuentas/<id>/papelera` | `{"activar":true}` o `false` |
+| `POST /api/cuentas/<id>/historico/reintentar` | `{}` |
+
+Errores: `{"error": "..."}` con 400 (valor no válido), 401 (clave), 403 (Host u Origin), 404, 405, 413, 415, 429, 503 (base no disponible) o 504 (la base tardó más de 30 s, `statement_timeout` del rol).
+
+## Construir y comprobar
+
+```powershell
+cd panel
+docker build -t mailhub-panel:0.1.0 .   # npm ci, typecheck (tsc del frontend y del servidor) y build de Vite
+```
+
+El host no necesita Node 24: todo se compila en la imagen. Para actualizar dependencias, regenera `package-lock.json` dentro de un `node:24-alpine` (`npm install --package-lock-only --ignore-scripts`) y revisa el diff.
+
+## Segunda fase (fuera del MVP)
+
+Simulacro de reglas desde el panel, gráficas históricas de las colas, notificaciones del navegador, edición de reglas, estado real de los contenedores y consumo de GPU (necesitarían acceso a Docker, que el panel no tiene a propósito).

@@ -510,11 +510,31 @@ La normalización no resuelve alias: «Acme» y «Acme Colombia» son dos entida
 
 Todo va dentro de `datos_no_confiables`, con un `aviso` para el agente. Prueba con el conjunto fake de 30 000 correos del spike: `node tests/sql/probar-entidad-mcp.js`, también en el entorno compartido o con `--efimero` (objetivo: menos de 500 ms por consulta; en el entorno compartido, menos de 170 ms).
 
+## Panel local en el navegador (#811)
+
+Un panel en React para vigilar y operar mailhub sin terminal, en **http://127.0.0.1:5680** (solo en local; otro puerto con `PANEL_HOST_PORT`):
+
+- **Estado** (se refresca cada 20 s): una tarjeta por cuenta (`#id`, proveedor y dirección enmascarada `a***@dominio`) con el histórico, las etiquetas en Gmail, el tope de etiquetas y el freno de 24 h; IA local (16 y tramo 17) con tiempo estimado; lote 13; si responden n8n, Ollama, Tika y clamav-rest; últimos errores técnicos redactados; modo de reglas y los cambios hechos desde el panel.
+- **Etiquetas**: correos por categoría 01–10 y subetiqueta en cada cuenta, con los colores de Gmail.
+- **Controles**, con confirmación y registro en `panel.auditoria`: pausar o activar las reglas (como `reglas-modo.ps1 -Pausar | -Activar`; activar pide escribir `ACTIVAR`), candidato a papelera por cuenta (como `candidato-papelera.ps1`) y reintentar el histórico tras errores. Nada más escribe.
+- **Correos**: buscador por texto, cuenta, etiqueta y fechas, con el detalle de cada correo (texto plano, nunca HTML). Es el único sitio que muestra contenido real, y solo en tu navegador.
+- **Informes**: los archivos de `C:\Code\Davi\informes-mailhub` (montada de solo lectura; otra con `PANEL_INFORMES_DIR`), con `vigilancia-mailhub.md` ya renderizado.
+
+```powershell
+.\scripts\migrate.ps1                          # una vez: migración 037 (rol mail_panel y esquema panel)
+.\scripts\panel.ps1 -Preparar -Arrancar -Abrir # claves en .env, clave del rol, levanta SOLO el panel y lo abre
+.\scripts\panel.ps1 -Abrir                     # abrirlo otra vez
+.\scripts\panel.ps1 -Parar                     # pararlo (los datos no cambian)
+```
+
+`-Arrancar` hace `docker compose --profile panel up -d --no-deps --build panel`: no reinicia ni recrea ningún otro servicio. La API exige la cabecera `X-Panel-Token` con `PANEL_TOKEN` de `.env` (`-Abrir` la pasa en el fragmento de la URL, que no llega al servidor), comprueba `Host` y `Origin` y solo acepta `POST` en los controles. La base se lee y se cambia con el rol `mail_panel`, que no puede leer ninguna tabla: solo ejecutar las funciones del esquema `panel`. Diseño, seguridad y API: [docs/panel.md](docs/panel.md).
+
 ## Operación
 
 | Tarea | Cómo |
 | --- | --- |
 | Arrancar / parar | `docker compose up -d` / `docker compose stop` |
+| Panel local | `.\scripts\panel.ps1 -Arrancar -Abrir` / `-Parar` (ver «Panel local en el navegador») |
 | Quitar los contenedores | `docker compose down` conserva los datos. **No uses `docker compose down -v`** (ni `docker volume rm mailhub_...`): borra sin aviso los volúmenes `pg_data` (correo unificado), `n8n_data` (workflows, credenciales cifradas y binarios), `mail_files` (adjuntos) y `ollama_data` (modelos descargados). Sin copia de seguridad no se recuperan |
 | Logs | `docker compose logs -f n8n` |
 | Copia de seguridad | `.\scripts\backup.ps1` guarda la base completa (correo y n8n) en `backups\mailhub-<fecha>.sql`, en UTF-8 sin BOM; con `-Path backups\<nombre>.dump` usa el formato comprimido de `pg_dump`. Guarda también una copia de `.env`: sin `N8N_ENCRYPTION_KEY` las credenciales de n8n no se pueden descifrar. **No uses `pg_dump ... > archivo` en Windows PowerShell 5.1**: escribe UTF-16 y estropea los acentos (bug #165) |
@@ -564,6 +584,7 @@ tests/tika/                Pruebas de Tika y del workflow 10 en proyectos Docker
 tests/eval-ocr/            Conjunto fake degradado y evaluación del OCR y la visión de 10 (conjunto.js, metricas.js, evaluar.js)
 tests/lib/                 Entorno compartido (entorno-compartido.js), turnos de n8n (turnos.js) y su prueba y medición
 tests/ia/                  Prueba del workflow 11 en un proyecto Docker efímero con Ollama falso o con el modelo (probar-11.js, ollama-falso.js)
+panel/                     Panel local: React + Vite + TypeScript (src/) y servidor node:http + pg (server/); imagen del servicio panel
 workflows/                 Workflows de n8n (se importan con el bootstrap; workflows/pendientes/ no)
 scripts/                   new-env, bootstrap, migrate, backup, restore, pasar-a-pgvector, modo-estricto, reenvios, tipo-cuenta, set-mcp-token, validate-workflows, turno-prueba, semgrep
 tests/n8n/                 Workflows de prueba manual (el bootstrap no los importa) y prueba de binarios de ejecuciones
