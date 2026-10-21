@@ -12,6 +12,7 @@ Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack
 
 ### Issues resueltos
 
+- [#769](https://github.com/CPH4-Laps/Integrator/issues/769) las etiquetas de las reglas se reflejan en Gmail como `mailhub/<etiqueta>` (solo etiquetas, dentro del tope de 24 h del freno), también para lo ya clasificado y el histórico (migración 028, nodos `04 · Encolar etiquetas` y `04 · HTTP: Gmail (leer)`)
 - [#765](https://github.com/CPH4-Laps/Integrator/issues/765) Comprobar cuenta del 00 rechaza tambien las plantillas del 01
 - [#766](https://github.com/CPH4-Laps/Integrator/issues/766) `mail.upsert_email` rechaza dominios reservados y plantillas salvo `allow_reserved_accounts` en stacks de prueba (migracion 027)
 - [#767](https://github.com/CPH4-Laps/Integrator/issues/767) `diagnostico.ps1`: FALLO si cuenta example/plantilla, AVISO si el mismo `message_id` esta en varias cuentas del proveedor, wrap por ancho de consola
