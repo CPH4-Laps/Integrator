@@ -12,7 +12,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
-const V = require(path.join(RAIZ, 'prompts', 'est-v1', 'validacion.js'));
+const V = require(path.join(RAIZ, 'prompts', 'est-v2', 'validacion.js'));
 const resultados = [];
 const ok = (nombre, cond, detalle = '') => { resultados.push({ nombre, ok: !!cond }); console.log(`${cond ? 'OK  ' : 'FALLA'} ${nombre}${detalle ? ` (${detalle})` : ''}`); };
 
@@ -96,7 +96,7 @@ async function puntaAPunta() {
     const filas = Object.fromEntries(pg.filas(`SELECT e.message_id, s.status, s.motivo, s.costo, s.injection, s.main_url, s.es_educativo,
       s.prompt_version, s.model, s.input_sha256 IS NOT NULL AS sha, s.topic_embedding IS NOT NULL AS emb
       FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id`).map((f) => [f.message_id, f]));
-    ok('CA1 versión, modelo y sha256 guardados', filas['guia-a']?.prompt_version === 'est-v1' && filas['guia-a']?.model === 'qwen3.5:4b' && filas['guia-a']?.sha);
+    ok('CA1 versión, modelo y sha256 guardados', filas['guia-a']?.prompt_version === 'est-v2' && filas['guia-a']?.model === 'qwen3.5:4b' && filas['guia-a']?.sha);
     ok('CA2 banco: descartado (excluido), nunca al modelo', filas['guia-b']?.status === 'descartado' && filas['guia-b']?.motivo === 'excluido');
     ok('CA2 boletín sin señal técnica: descartado', filas['guia-d']?.status === 'descartado' && filas['guia-d']?.motivo === 'sin_senal');
     ok('CA2 curso-gratis: extraído', filas['guia-a']?.status === 'extraido' && filas['guia-a']?.motivo === 'etiqueta');

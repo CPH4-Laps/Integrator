@@ -3,7 +3,7 @@
 // Guía de estudio local a partir del correo (#787). Todo en la máquina: Postgres (migración 033) y Ollama.
 //   1. Prefiltro determinista (mail.study_prefilter, pre-v1): etiquetas, términos técnicos y similitud de los trozos ya
 //      vectorizados con unas frases semilla. Lo descartado nunca va a Ollama.
-//   2. Extracción por correo con qwen3.5:4b (prompts/est-v1: think false, format = JSON Schema, sin herramientas) y
+//   2. Extracción por correo con qwen3.5:4b (prompts/est-v2: think false, format = JSON Schema, sin herramientas) y
 //      validación determinista (citas literales, enlaces elegidos de la lista del propio correo). Idempotente por versión.
 //   3. Embedding del tema de cada recurso educativo (qwen3-embedding:0.6b), dedupe, agrupación por temas (aglomerativo,
 //      enlace medio, coseno) y síntesis por tema con flashcards (prompts/est-tema-v1, en caché).
@@ -23,10 +23,10 @@ const path = require('path');
 const readline = require('readline');
 
 const RAIZ = path.resolve(__dirname, '..');
-const V = require(path.join(RAIZ, 'prompts', 'est-v1', 'validacion.js'));
+const V = require(path.join(RAIZ, 'prompts', 'est-v2', 'validacion.js'));
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
-const SISTEMA = leer('est-v1', 'sistema.txt').trim();
-const ESQUEMA = JSON.parse(leer('est-v1', 'esquema.json'));
+const SISTEMA = leer('est-v2', 'sistema.txt').trim();
+const ESQUEMA = JSON.parse(leer('est-v2', 'esquema.json'));
 const VERSION_TEMA = 'est-tema-v1';
 const SISTEMA_TEMA = leer(VERSION_TEMA, 'sistema.txt').trim();
 const ESQUEMA_TEMA = JSON.parse(leer(VERSION_TEMA, 'esquema.json'));
@@ -157,18 +157,30 @@ class Rele {
   }
 }
 let rele = null;
-const releVivo = () => { if (!rele || !rele.vivo) { if (rele) rele.cerrar(); rele = new Rele(); } return rele; };
+let reiniciosRele = 0;
+const releVivo = () => {
+  if (!rele || !rele.vivo) {
+    if (rele) { rele.cerrar(); reiniciosRele++; }
+    rele = new Rele();
+  }
+  return rele;
+};
 
-async function chat(sistema, usuario, esquema, { temperature = 0.1, numPredict = 900 } = {}) {
+async function chat(sistema, usuario, esquema, { temperature = 0.1, numPredict = 700 } = {}) {
   const r = await releVivo().pedir('/api/chat', {
     model: O.modelo, think: false, stream: false, keep_alive: '2m', format: esquema,
     messages: [{ role: 'system', content: sistema }, { role: 'user', content: usuario }],
     options: { temperature, num_ctx: 4096, num_predict: numPredict },
   });
   if (!r.ok) return { ok: false, error: `HTTP ${r.status}: ${String(r.error || '').slice(0, 160)}` };
+  const contenido = String(r.data?.message?.content ?? '');
   let salida = null;
-  try { salida = JSON.parse(r.data?.message?.content ?? ''); } catch { salida = null; }
-  return { ok: true, json: salida, tokens: r.data?.eval_count || 0, evalNs: r.data?.eval_duration || 0, cargaNs: r.data?.load_duration || 0 };
+  try { salida = JSON.parse(contenido); } catch { salida = null; }
+  // Solo la forma de la respuesta, nunca su texto: motivo de parada, tokens, longitud y espacios al final.
+  const diag = `done_reason=${r.data?.done_reason ?? '?'} tokens=${r.data?.eval_count ?? '?'} prompt=${r.data?.prompt_eval_count ?? '?'}`
+    + ` largo=${contenido.length} espacios_finales=${contenido.length - contenido.trimEnd().length}`;
+  const contextoLleno = r.data?.done_reason === 'length' && (r.data?.eval_count || 0) < numPredict;
+  return { ok: true, json: salida, diag, contextoLleno, tokens: r.data?.eval_count || 0, evalNs: r.data?.eval_duration || 0, cargaNs: r.data?.load_duration || 0 };
 }
 
 async function embed(textos) {
@@ -256,7 +268,7 @@ async function extraer() {
   const pre = json('SELECT mail.study_prefilter((SELECT j FROM _p));',
     { prompt_version: V.PROMPT_VERSION, prefiltro: PREFILTRO, regenerar: O.regenerar, desde: O.desde, semillas: vec, umbral: O.umbral });
   log(`prefiltro ${PREFILTRO}: ${pre.evaluados} correos evaluados ahora ${JSON.stringify(pre.por_motivo)}`);
-  const st = { hechos: 0, educativos: 0, errores: 0, reintentos: 0, ms: 0, tokens: 0, evalNs: 0, cargas: 0 };
+  const st = { hechos: 0, educativos: 0, errores: 0, reintentos: 0, recortes: 0, ms: 0, tokens: 0, evalNs: 0, cargas: 0 };
   const t0 = Date.now();
   while (!parar) {
     if (O.maxCorreos && st.hechos >= O.maxCorreos) break;
@@ -266,13 +278,19 @@ async function extraer() {
     refrescarCandado();
     for (const correo of c.correos) {
       const t = Date.now();
-      const entrada = V.construirEntrada(correo);
+      let entrada = V.construirEntrada(correo);
       let r = await chat(SISTEMA, entrada.texto, ESQUEMA);
-      if (r.ok && !r.json) { st.reintentos++; r = await chat(SISTEMA, entrada.texto, ESQUEMA, { temperature: 0 }); }
+      if (r.ok && !r.json) {
+        // Un único reintento: con temperatura 0 o, si la entrada llenó el contexto (corte por longitud con pocos
+        // tokens de salida), con el cuerpo y la lista de enlaces recortados.
+        st.reintentos++;
+        if (r.contextoLleno) { entrada = V.construirEntrada(correo, { cuerpo: 2000, enlaces: 15 }); st.recortes++; }
+        r = await chat(SISTEMA, entrada.texto, ESQUEMA, { temperature: 0 });
+      }
       const ms = Date.now() - t;
       let p;
       if (!r.ok || !r.json) {
-        p = { email_id: correo.email_id, ok: false, error: r.ok ? 'json_no_valido' : r.error, duration_ms: ms };
+        p = { email_id: correo.email_id, ok: false, error: r.ok ? `json_no_valido (${r.diag})` : r.error, duration_ms: ms };
         st.errores++;
       } else {
         const v = V.validar(r.json, entrada);
@@ -289,7 +307,8 @@ async function extraer() {
     const media = st.ms / st.hechos / 1000;
     const quedan = c.pendientes;
     log(`extraidos ${st.hechos} (educativos ${st.educativos}, errores ${st.errores}) | quedan ${quedan} | ${media.toFixed(1)} s/correo`
-      + ` | ${st.evalNs ? (st.tokens / (st.evalNs / 1e9)).toFixed(1) : '-'} tok/s | fin estimado ${hora(Date.now() + quedan * media * 1000)}`);
+      + ` | ${st.evalNs ? (st.tokens / (st.evalNs / 1e9)).toFixed(1) : '-'} tok/s | ${st.hechos - st.errores ? Math.round(st.tokens / (st.hechos - st.errores)) : '-'} tok/correo`
+      + ` | fin estimado ${hora(Date.now() + quedan * media * 1000)}${reiniciosRele ? ` | reinicios del relé ${reiniciosRele}` : ''}`);
   }
   st.total_s = Math.round((Date.now() - t0) / 1000);
   return st;
@@ -444,9 +463,9 @@ const PRACTICA = [
   [/\bocr\b|visi[oó]n|vision|multimodal|im[aá]gen/i,
     'OCR y visión: `docs/evaluacion-ocr-vision.md` y los prompts de `prompts/vision-v1`.'],
   [/prompt injection|inyecci[oó]n|jailbreak|guardrail|seguridad (de|en) (la )?ia|llm security|ai security/i,
-    'Seguridad de LLM: revisa la defensa de `prompts/est-v1/validacion.js` (delimitadores, citas literales, enlaces solo de una lista, salida por esquema).'],
+    'Seguridad de LLM: revisa la defensa de `prompts/est-v2/validacion.js` (delimitadores, citas literales, enlaces solo de una lista, salida por esquema).'],
   [/json schema|structured output|salida estructurada|extracci[oó]n|function calling/i,
-    'Salida estructurada: compara `prompts/ext-v2` con `prompts/est-v1` y prueba `scripts/probar-extraccion.js`.'],
+    'Salida estructurada: compara `prompts/ext-v2` con `prompts/est-v2` y prueba `scripts/probar-extraccion.js`.'],
   [/docker|contenedor|container|kubernetes|k8s|cloud native/i,
     'Contenedores: el `docker-compose.yml` de mailhub (redes internas, `mem_limit`, Ollama sin puertos publicados).'],
   [/postgres|\bsql\b|bases? de datos|database/i,
@@ -707,7 +726,7 @@ async function main() {
     if (!O.soloGuia) {
       const st = await extraer();
       if (!st) return;
-      log(`extracción: ${st.hechos} correos en ${st.total_s} s (${st.hechos ? (st.ms / st.hechos / 1000).toFixed(1) : '-'} s/correo, reintentos ${st.reintentos}, errores ${st.errores}, cargas de modelo ${st.cargas})`);
+      log(`extracción: ${st.hechos} correos en ${st.total_s} s (${st.hechos ? (st.ms / st.hechos / 1000).toFixed(1) : '-'} s/correo, reintentos ${st.reintentos} (con entrada recortada ${st.recortes}), errores ${st.errores}, cargas de modelo ${st.cargas})`);
       const n = await vectorizarTemas();
       log(`embeddings de temas nuevos: ${n}`);
     }
