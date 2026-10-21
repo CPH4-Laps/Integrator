@@ -62,7 +62,7 @@
         100
       ],
       "parameters": {
-        "jsCode": "// Ajustes de 16 (#774). lote: correos por ejecución, en serie (una petición a Ollama a la vez). Usa su propio lease y\n// no empieza si 13 tiene el suyo (OCR, visión y embeddings usan la misma GPU).\nreturn [{ json: {\n  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: 'int-v2',\n  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 180000,\n} }];"
+        "jsCode": "// Ajustes de 16 (#774). lote: correos por ejecución; el HTTP los manda escalonados y Ollama (NUM_PARALLEL=1) los atiende\n// de uno en uno, así que timeout_ms cubre la espera de toda la cola. Usa su propio lease y\n// no empieza si 13 tiene el suyo (OCR, visión y embeddings usan la misma GPU).\nreturn [{ json: {\n  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: 'int-v2',\n  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 420000,\n} }];"
       }
     },
     {
@@ -135,7 +135,7 @@
         "operation": "executeQuery",
         "query": "-- Webinars próximos ya vencidos (una vez pasada su fecha) y como mucho «lote» candidatos (030).\nSELECT mail.interest_refresh() AS refrescados, mail.claim_interest(jsonb_build_object('prompt_version', $1::jsonb->>'prompt_version', 'lote', $1::jsonb->'lote')) AS lote;",
         "options": {
-          "queryReplacement": "={{ JSON.stringify($json) }}"
+          "queryReplacement": "={{ JSON.stringify($('Config').first().json) }}"
         }
       },
       "credentials": {

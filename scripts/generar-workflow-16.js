@@ -34,11 +34,12 @@ function generar() {
   const code = (n, nombre, pos, jsCode) => ({ id: id(n), name: nombre, type: 'n8n-nodes-base.code', typeVersion: 2, position: pos, parameters: { jsCode } });
 
   const config = [
-    '// Ajustes de 16 (#774). lote: correos por ejecución, en serie (una petición a Ollama a la vez). Usa su propio lease y',
+    '// Ajustes de 16 (#774). lote: correos por ejecución; el HTTP los manda escalonados y Ollama (NUM_PARALLEL=1) los atiende',
+    '// de uno en uno, así que timeout_ms cubre la espera de toda la cola. Usa su propio lease y',
     '// no empieza si 13 tiene el suyo (OCR, visión y embeddings usan la misma GPU).',
     'return [{ json: {',
     `  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: '${VERSION}',`,
-    "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 180000,",
+    "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 420000,",
     '} }];',
   ].join('\n');
 
@@ -111,7 +112,7 @@ function generar() {
     pg(7, 'Reservar candidatos', [880, 0], [
       '-- Webinars próximos ya vencidos (una vez pasada su fecha) y como mucho «lote» candidatos (030).',
       "SELECT mail.interest_refresh() AS refrescados, mail.claim_interest(jsonb_build_object('prompt_version', $1::jsonb->>'prompt_version', 'lote', $1::jsonb->'lote')) AS lote;",
-    ].join('\n'), { }),
+    ].join('\n')),
     code(8, 'Preparar peticiones', [1100, 0], preparar),
     si(9, '¿Hay correos?', [1320, 0], '$json.vacio !== true'),
     { id: id(11), name: 'Clasificar con Ollama', type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: [1540, -100], onError: 'continueRegularOutput',
@@ -127,6 +128,8 @@ function generar() {
       'RETURNING name;',
     ].join('\n'), { executeOnce: true, alwaysOutputData: true }),
   ];
+  // Reservar candidatos lee la versión y el lote de Config (su entrada es la salida de «¿Lease tomado?»).
+  nodos.find((n) => n.name === 'Reservar candidatos').parameters.options.queryReplacement = "={{ JSON.stringify($('Config').first().json) }}";
   // Soltar lease recibe el lease y el inicio de la ejecución, venga de donde venga.
   nodos[nodos.length - 1].parameters.options.queryReplacement = "={{ JSON.stringify({ lease: $('Config').first().json.lease, inicio: $('Tomar lease').first().json.inicio }) }}";
   const c = (a, ...ramas) => [a, { main: ramas.map((r) => (r ? [].concat(r).map((node) => ({ node, type: 'main', index: 0 })) : [])) }];
