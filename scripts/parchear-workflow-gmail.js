@@ -49,7 +49,8 @@ if (args.actual) {
   nuevo.id = args.id;
   nuevo.name = args.nombre;
 }
-if (!valida(cuenta)) fallar('la direccion de la cuenta no es valida o es de ejemplo');
+// --seco (agregar-cuenta-gmail.ps1 -WhatIf): dirección de prueba .invalid; el resultado nunca se importa.
+if (!(args.seco && /^[^@\s]+@seco\.invalid$/.test(cuenta)) && !valida(cuenta)) fallar('la direccion de la cuenta no es valida o es de ejemplo');
 
 const a = asignacion(nuevo);
 const s = salidaCuenta(nuevo);
