@@ -1,0 +1,44 @@
+$ scripts\semgrep.ps1
+Extraidos 162 nodos Code y 0 consultas SQL con expresion a .semgrep-tmp\nodos
+Reglas locales en /reglas.yml: 112 (13 propias)
+Reglas locales en /secretos.yml: 41 (3 propias)
+Semgrep sin red (--network none) termino con codigo 0 en 21 s
+Semgrep: 0 ERROR (bloquea), 12 WARNING (avisa), 0 INFO; 23 descartados con motivo en .semgrep/excepciones.json.
+WARNING javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
+        prompts/ext-v2/entrada.js:61
+        RegExp() called with a `ocultos` function argument, this might allow an attacker to cause a Regular Expression Denial-of-Service (ReDoS) within your application as RegExP blocks the main thread. For this reason, it is...
+WARNING javascript.lang.security.audit.detect-redos.detect-redos
+        scripts/reglas-config.js:25
+        Detected the use of a regular expression `^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$` which appears to be vulnerable to a Regular expression Denial-of-Service (ReDoS). For this reason, it is recommended to revi...
+WARNING javascript.lang.security.audit.detect-redos.detect-redos
+        workflows/00-mailhub-gmail-completo.json › nodo «03 · Preparar datos» › línea 273 del código
+        Detected the use of a regular expression `^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]*[a-z0-9])$` which appears to be vulnerable to a Regular expression Denial-of-Service (ReDoS). For this reas...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/00-mailhub-gmail-completo.json › nodo «06 · Preparar prompt» › línea 61 del código
+        Un campo del correo (e.from_name) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/00-mailhub-gmail-completo.json › nodo «06 · Preparar prompt» › línea 68 del código
+        Un campo del correo (e.from_name) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/00-mailhub-gmail-completo.json › nodo «06 · Preparar prompt» › línea 78 del código
+        Un campo del correo (e.from_name) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING javascript.lang.security.audit.detect-redos.detect-redos
+        workflows/03-reglas.json › nodo «Preparar datos» › línea 273 del código
+        Detected the use of a regular expression `^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]*[a-z0-9])$` which appears to be vulnerable to a Regular expression Denial-of-Service (ReDoS). For this reas...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 61 del código
+        Un campo del correo (e.from_name) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 68 del código
+        Un campo del correo (e.from_name) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/06-asistente-local-ollama.json › nodo «Preparar prompt» › línea 78 del código
+        Un campo del correo (e.from_name) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 6 del código
+        Un campo del correo (e.from_addr) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el ...
+WARNING mailhub.prompt-correo-sin-envoltura
+        workflows/07-asistente-gemini.json › nodo «Preparar prompt» › línea 7 del código
+        Un campo del correo (e.snippet) entra tal cual en el texto de un prompt, sin la envoltura de datos no confiables. Un correo con instrucciones (prompt injection) puede imitar los delimitadores o hacerse pasar por el us...
+Aviso: excepcion sin uso: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp en prompts/ext-v2/entrada.js:54
+Aviso: 5 archivos con partes sin analizar (ver errors en semgrep.json).

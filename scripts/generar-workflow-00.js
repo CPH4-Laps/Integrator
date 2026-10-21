@@ -165,7 +165,7 @@ function generar() {
   const n04 = copiar('04-ejecutor-acciones.json', '04', {
     quitar: ['Ejecutar ahora', 'HTTP: tu@outlook.com', 'HTTP: tu@empresa.com'],
     entradas: { 'Cada minuto': 'Entrada' },
-    renombrar: { 'HTTP: tu.cuenta@gmail.com': 'HTTP: Gmail' },
+    renombrar: { 'HTTP: tu.cuenta@gmail.com': 'HTTP: Gmail', 'HTTP: tu.cuenta@gmail.com (leer)': 'HTTP: Gmail (leer)' },
     aislar: true,
     ajustar: (nodo) => {
       const reglas = nodo('Por cuenta').parameters.rules;
@@ -181,7 +181,7 @@ function generar() {
   });
   conexiones[n04('Por cuenta')].main = [
     [{ node: n04('Resultado'), type: 'main', index: 0 }],
-    [{ node: n04('HTTP: Gmail'), type: 'main', index: 0 }],
+    [{ node: n04('¿Leer de Gmail?'), type: 'main', index: 0 }],
     [{ node: n04('Sin nodo HTTP'), type: 'main', index: 0 }],
   ];
   const cadaMinuto = nodoDe(leer('04-ejecutor-acciones.json'), 'Cada minuto');
@@ -370,10 +370,11 @@ function generar() {
     '## 00 Mailhub Gmail completo (una sola cuenta Gmail)',
     'Todo mailhub en un solo workflow, sin subworkflows. Cada tramo es una copia de su workflow (scripts/generar-workflow-00.js).',
     '',
-    `- **Configurar:** credencial **Gmail OAuth2** en \`Gmail\`, \`04 · HTTP: Gmail\`, \`Histórico · Listar página\` y \`Histórico · Obtener mensaje\`; tu dirección, en minúsculas, en \`_account\` de \`Cuenta: Gmail\` y en la salida \`${CUENTA}\` de \`04 · Por cuenta\` (condición y nombre).`,
+    `- **Configurar:** credencial **Gmail OAuth2** en \`Gmail\`, \`04 · HTTP: Gmail\`, \`04 · HTTP: Gmail (leer)\`, \`Histórico · Listar página\` y \`Histórico · Obtener mensaje\`; tu dirección, en minúsculas, en \`_account\` de \`Cuenta: Gmail\` y en la salida \`${CUENTA}\` de \`04 · Por cuenta\` (condición y nombre).`,
     `- **Comprobar cuenta (#755, #765):** para la ejecución sin guardar nada si \`_account\` sigue siendo \`${CUENTA}\`, una plantilla del 01 (\`tu.cuenta@gmail.com\`, \`tu@outlook.com\`, \`tu@empresa.com\`) o un dominio reservado (\`.test\`, \`.example\`, \`.invalid\`, \`.localhost\`, \`example.com\`). \`scripts\\diagnostico.ps1\` avisa si \`Gmail\` o \`04 · HTTP: Gmail\` no tienen credencial.`,
     '- **Con correo nuevo (cada 2 min):** 02 normaliza y guarda → 08 guarda los adjuntos → 03 aplica las reglas (simulacro, límite y freno de #670) → 04 ejecuta las acciones en Gmail → 13 reserva el lease y hace una ronda de 09 (antivirus), 10 (Tika), 10b (OCR), 10c (visión) y 12 (embeddings).',
     '- **Histórico (#759, migración 026):** cada 2 min, `Histórico · Cada 2 minutos` lista los ids del buzón (`-in:sent -in:chats -in:drafts`, cursor en `mail.history_import`) y pide hasta 20 correos por ejecución, que siguen el mismo camino desde `Cuenta: Gmail`. Solo con las reglas activas, un lote a la vez y por debajo del tope de 300 acciones en 24 h del freno (espera, no descarta nada). Al terminar ya no llama a la API. La credencial de Gmail también va en `Histórico · Listar página` y `Histórico · Obtener mensaje`. Progreso: `scripts\\diagnostico.ps1`; para pararlo: `scripts\\reglas-modo.ps1 -Pausar`.',
+    '- **Etiquetas en Gmail (#769, migración 028):** cada minuto, tras reservar acciones, `04 · Encolar etiquetas` encola las etiquetas `mailhub/<etiqueta>` de las reglas (también para los correos ya clasificados y los del histórico): solo etiquetas, nunca archivar, papelera ni reenvío, y dentro del tope de 24 h del freno (260, o 140 mientras dura el histórico). `04 · HTTP: Gmail (leer)` lee las etiquetas para conocer sus ids.',
     '- **Programado:** cada minuto, la cola de acciones (04); cada 15 min, el lote de 13; cada hora, el aviso de reenvíos retenidos (14); a las 03:00, la retención de binarios (14); a las 07:00, el resumen diario con Ollama (06).',
     '- Las reservas son las mismas funciones de la base (`claim_*`, `try_lease`): es seguro aunque siga publicado algún workflow separado, pero se duplicaría trabajo. **Antes de publicar el 00, despublica 02, 03, 04, 08, 09, 10, 12, 13 y 14, y no publiques 01** (docs/guia-prueba-real.md).',
     `- Un fallo en 04, 08, 09, 10, 12, 13, 14 o 06 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`.`,
@@ -394,6 +395,7 @@ function generar() {
     [CADA2, [H('Config'), COMPROBAR]],
     [H('Obtener mensaje'), [CUENTA_NODO, H('Resumir fallo')]],
     [MINUTO, [n04('Entrada'), COMPROBAR]],
+    [n04('Entrada'), [n04('Reservar acciones'), n04('Encolar etiquetas')]],
     [CADA15, [n13('Config'), COMPROBAR]],
     [n02('Preparar adjuntos'), [n08('Llamado desde 02'), n02('Seguir con reglas')]],
     [n13('Preparar lote'), [...FASES.map((f) => n13(`Fase ${f}`)), n13('Reunir lote')]],
