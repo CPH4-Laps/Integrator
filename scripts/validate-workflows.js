@@ -99,8 +99,16 @@ try {
 }
 
 try {
-  if (workflow00.desactualizado()) fail('00-mailhub-gmail-completo.json', 'no coincide con los workflows separados: ejecuta node scripts/generar-workflow-00.js');
-  else console.log('ok    00 Mailhub Gmail completo coincide con los workflows separados');
+  if (require('./generar-workflow-17').desactualizado()) fail('17-taxonomia-ia.json', 'no coincide con su prompt: ejecuta node scripts/generar-workflow-17.js');
+  else console.log('ok    17 Taxonomía de correo coincide con su prompt');
+} catch (error) {
+  fail('17-taxonomia-ia.json', `scripts/generar-workflow-17.js no puede generarlo: ${error.message}`);
+}
+
+try {
+  const mal = workflow00.desactualizados();
+  for (const archivo of mal) fail(archivo, 'no coincide con los workflows separados: ejecuta node scripts/generar-workflow-00.js');
+  if (!mal.length) console.log('ok    00 Mailhub Gmail completo y la plantilla por cuenta coinciden con los workflows separados');
 } catch (error) {
   fail('00-mailhub-gmail-completo.json', `scripts/generar-workflow-00.js no puede generarlo: ${error.message}`);
 }
