@@ -167,11 +167,11 @@ const releVivo = () => {
   return rele;
 };
 
-async function chat(sistema, usuario, esquema, { temperature = 0.1, numPredict = 700 } = {}) {
+async function chat(sistema, usuario, esquema, { temperature = 0.1, numPredict = 700, numCtx = 4096 } = {}) {
   const r = await releVivo().pedir('/api/chat', {
     model: O.modelo, think: false, stream: false, keep_alive: '2m', format: esquema,
     messages: [{ role: 'system', content: sistema }, { role: 'user', content: usuario }],
-    options: { temperature, num_ctx: 4096, num_predict: numPredict },
+    options: { temperature, num_ctx: numCtx, num_predict: numPredict },
   });
   if (!r.ok) return { ok: false, error: `HTTP ${r.status}: ${String(r.error || '').slice(0, 160)}` };
   const contenido = String(r.data?.message?.content ?? '');

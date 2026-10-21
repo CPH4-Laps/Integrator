@@ -1,0 +1,38 @@
+{
+  "type": "object",
+  "properties": {
+    "tipo_contenido": {
+      "type": "string",
+      "enum": ["ensenanza", "ejercicio", "testimonio", "venta", "evento_curso", "otro"]
+    },
+    "tipo_evidence_quote": { "type": "string", "maxLength": 120 },
+    "porcentaje_contenido": { "type": "integer" },
+    "venta_evidence_quote": { "type": "string", "maxLength": 120 },
+    "tema": { "type": "string", "maxLength": 80 },
+    "conceptos": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "nombre": { "type": "string", "maxLength": 50 },
+          "categoria": {
+            "type": "string",
+            "enum": ["tipo_perfil", "rasgo", "movimiento", "lenguaje_corporal", "voz", "vestimenta", "color", "motivacion",
+                     "miedo", "relacion", "otro"]
+          },
+          "descripcion": { "type": "string", "maxLength": 200 },
+          "evidence_quote": { "type": "string", "maxLength": 120 }
+        },
+        "required": ["nombre", "categoria", "descripcion", "evidence_quote"]
+      }
+    },
+    "utilidad": { "type": "integer" },
+    "utilidad_justificacion": { "type": "string", "maxLength": 240 },
+    "aplicacion": { "type": "string", "maxLength": 240 },
+    "aplicacion_evidence_quote": { "type": "string", "maxLength": 120 },
+    "instrucciones_dirigidas_a_la_ia": { "type": "boolean" }
+  },
+  "required": ["tipo_contenido", "tipo_evidence_quote", "porcentaje_contenido", "venta_evidence_quote", "tema", "conceptos",
+               "utilidad", "utilidad_justificacion", "aplicacion", "aplicacion_evidence_quote", "instrucciones_dirigidas_a_la_ia"]
+}
