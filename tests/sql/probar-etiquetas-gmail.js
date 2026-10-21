@@ -7,8 +7,8 @@
 //   2. sin ids: primero sync_labels, luego create_label (la padre «mailhub» primero), y solo entonces add_labels;
 //   3. una acción add_labels por correo con solo etiquetas mailhub/ de la lista (nada de 'reenviado' ni 'historico'),
 //      sin archivar, marcar leído ni reenviar; idempotente; si cambian las etiquetas locales, solo las que faltan;
-//   4. de los más recientes a los más antiguos y dentro del presupuesto: 140 en 24 h con el histórico en curso
-//      (history_step sigue avanzando) y 260 al terminar; el freno no salta;
+//   4. de los más recientes a los más antiguos y dentro del tope de etiquetas de la 029 (#773, gmail_labels_daily_cap;
+//      aquí 140 y luego 260): history_step sigue avanzando y el freno no salta;
 //   5. «Invalid label»: olvida el id, vuelve a sincronizar o crear y reencola tras agotar los reintentos;
 //   6. sync_labels guarda solo las etiquetas mailhub (nunca las del usuario) y olvida las que ya no están;
 //   7. Outlook y m365 no reciben nada; permisos de mail_app y mail_reader; deshacer y volver a aplicar.
@@ -177,16 +177,20 @@ BEGIN
   END LOOP;
 END $do$;`, 'mail_app');
     pg.valor(`INSERT INTO mail.history_import (provider, account, state) VALUES ('gmail', '${CTA}', 'importando');`);
+    // Desde la 029 (#773) el tope es el suyo (gmail_labels_daily_cap), también con el histórico en curso.
+    const tope = (valor) => pg.valor(`UPDATE mail.settings SET value = '${valor}' WHERE key = 'gmail_labels_daily_cap';`);
+    tope(140);
     for (let i = 0; i < 20; i++) encolar(50);
     const usadas = () => n(`SELECT count(*) FROM mail.actions WHERE account = '${CTA}' AND source = 'rule' AND created_at > now() - interval '24 hours'`);
-    ok(usadas() === 140, `con el histórico en curso, como mucho 140 acciones de reglas en 24 h (${usadas()})`);
+    ok(usadas() === 140, `con el tope de etiquetas en 140, como mucho 140 acciones de etiquetas en 24 h (${usadas()})`);
     r = encolar();
-    ok(r.encoladas === 0 && r.cuentas[0].motivo === 'tope_24h', 'luego espera (tope_24h)', JSON.stringify(r));
+    ok(r.encoladas === 0 && r.cuentas[0].motivo === 'tope_etiquetas_24h', 'luego espera (tope_etiquetas_24h)', JSON.stringify(r));
     const paso = JSON.parse(pg.valor(`SELECT mail.history_step(${lit({ provider: 'gmail', account: CTA, lote: 20, reserva: 40, acciones_por_correo: 3 })}::jsonb);`, 'mail_app'));
     ok(paso.accion !== 'esperar' || paso.motivo !== 'tope_24h', 'mail.history_step no espera por tope_24h', JSON.stringify(paso));
     pg.valor(`UPDATE mail.history_import SET state = 'terminado' WHERE account = '${CTA}';`);
+    tope(260);
     for (let i = 0; i < 20; i++) encolar(50);
-    ok(usadas() === 260, `con el histórico terminado, como mucho 260 (${usadas()})`);
+    ok(usadas() === 260, `con el tope en 260, como mucho 260 (${usadas()})`);
     ok(pg.valor('SELECT mail.rules_mode();') === 'activo' && n("SELECT count(*) FROM mail.notifications WHERE rule = 'freno_reglas'") === 0, 'el freno no ha saltado');
     const e3 = correo(CTA, ['factura']);
     const g = JSON.parse(pg.valor(`SELECT mail.apply_rules_guarded(${lit({ email_id: e3, rule: 'facturas', lote: 'l769', lote_total: 1, tags: ['factura'], notifications: [],

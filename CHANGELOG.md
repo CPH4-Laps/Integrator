@@ -12,6 +12,7 @@ Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack
 
 ### Issues resueltos
 
+- [#773](https://github.com/CPH4-Laps/Integrator/issues/773) las etiquetas `mailhub/...` en Gmail tienen su propio tope (`gmail_labels_daily_cap`, 3000 en 24 h por cuenta) y no cuentan para el freno de 300 en 24 h ni para el ritmo del histórico; pausa de 10 min ante 429/5xx y reencolado de lo que falló por cuota (migración 029, `sql/conteos-colas.sql`)
 - [#769](https://github.com/CPH4-Laps/Integrator/issues/769) las etiquetas de las reglas se reflejan en Gmail como `mailhub/<etiqueta>` (solo etiquetas, dentro del tope de 24 h del freno), también para lo ya clasificado y el histórico (migración 028, nodos `04 · Encolar etiquetas` y `04 · HTTP: Gmail (leer)`)
 - [#765](https://github.com/CPH4-Laps/Integrator/issues/765) Comprobar cuenta del 00 rechaza tambien las plantillas del 01
 - [#766](https://github.com/CPH4-Laps/Integrator/issues/766) `mail.upsert_email` rechaza dominios reservados y plantillas salvo `allow_reserved_accounts` en stacks de prueba (migracion 027)
