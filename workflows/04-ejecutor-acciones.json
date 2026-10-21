@@ -15,7 +15,7 @@
       "parameters": {
         "width": 780,
         "height": 260,
-        "content": "## Único sitio con un nodo por cuenta para ACTUAR en el buzón\nCada minuto toma hasta 20 acciones de `mail.actions` (reglas y borradores pedidos por el agente) y las ejecuta contra Gmail API o Microsoft Graph.\n\n**Añadir cuenta:** en `Por cuenta` añade una salida con la dirección exacta, copia un nodo `HTTP: ...` del mismo proveedor, elige la credencial de esa cuenta y conéctalo a `Resultado`.\n\nSi una cuenta no tiene nodo, sus acciones terminan en error \"sin nodo HTTP\". Los errores se reintentan hasta 3 veces (cada 5 min). Consulta: `SELECT * FROM mail.actions WHERE status = 'error';`"
+        "content": "## Único sitio con un nodo por cuenta para ACTUAR en el buzón\nCada minuto toma hasta 20 acciones de `mail.actions` (reglas y borradores pedidos por el agente) y las ejecuta contra Gmail API o Microsoft Graph.\n\n**Añadir cuenta:** en `Por cuenta` añade una salida con la dirección exacta, copia un nodo `HTTP: ...` del mismo proveedor, elige la credencial de esa cuenta y conéctalo a `Resultado`.\n\nSi una cuenta no tiene nodo, sus acciones terminan en error \"sin nodo HTTP\". Los errores se reintentan hasta 3 veces (cada 5 min). Consulta: `SELECT * FROM mail.actions WHERE status = 'error';`\n\n**Etiquetas mailhub/ (#769):** `Encolar etiquetas` encola en Gmail las etiquetas `mailhub/<etiqueta>` de las reglas (solo etiquetas, dentro del tope del freno). Las lee y crea `HTTP: tu.cuenta@gmail.com (leer)` y `HTTP: tu.cuenta@gmail.com`: los dos con la credencial de la cuenta."
       }
     },
     {
@@ -68,7 +68,7 @@
       "typeVersion": 2,
       "position": [440, 0],
       "parameters": {
-        "jsCode": "const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';\nconst GRAPH = 'https://graph.microsoft.com/v1.0/me';\n\nconst b64url = (text) => Buffer.from(text, 'utf8').toString('base64')\n  .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\n// Los saltos de línea en una cabecera permitirían inyectar cabeceras nuevas (p. ej. Bcc).\nconst header = (value) => String(value ?? '').replace(/[\\r\\n]+/g, ' ').trim();\nconst encodeWord = (value) => (/^[\\x20-\\x7e]*$/.test(value)\n  ? value\n  : `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`);\n\nfunction mime({ to, subject, body, inReplyTo }) {\n  const lines = [\n    `To: ${to.map(header).join(', ')}`,\n    `Subject: ${encodeWord(header(subject))}`,\n    'MIME-Version: 1.0',\n    'Content-Type: text/plain; charset=UTF-8',\n    'Content-Transfer-Encoding: base64',\n  ];\n  if (inReplyTo) lines.push(`In-Reply-To: ${header(inReplyTo)}`, `References: ${header(inReplyTo)}`);\n  const encodedBody = Buffer.from(String(body ?? ''), 'utf8').toString('base64').replace(/.{76}/g, '$&\\r\\n');\n  return b64url(`${lines.join('\\r\\n')}\\r\\n\\r\\n${encodedBody}`);\n}\n\nconst withPrefix = (prefix, subject) => {\n  const s = subject || '';\n  return new RegExp(`^${prefix}:`, 'i').test(s) ? s : `${prefix}: ${s}`;\n};\n\nconst forwardedText = (e) => [\n  '---------- Mensaje reenviado ----------',\n  `De: ${e.from_name ? `${e.from_name} <${e.from_addr}>` : e.from_addr}`,\n  `Fecha: ${e.received_at}`,\n  `Asunto: ${e.subject ?? ''}`,\n  '',\n  e.body_text ?? '',\n].join('\\n');\n\nconst recipients = (list) => (list || []).map((address) => ({ emailAddress: { address } }));\n\nfunction gmailRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['UNREAD'] } };\n    case 'archive':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['INBOX'] } };\n    case 'add_labels':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { addLabelIds: p.labelIds || [] } };\n    case 'forward':\n      return { method: 'POST', url: `${GMAIL}/messages/send`, body: { raw: mime({ to: p.to, subject: withPrefix('Fwd', e.subject), body: forwardedText(e) }) } };\n    case 'draft_reply':\n      return {\n        method: 'POST',\n        url: `${GMAIL}/drafts`,\n        body: { message: { threadId: e.thread_id || undefined, raw: mime({ to: [e.from_addr], subject: withPrefix('Re', e.subject), body: p.body, inReplyTo: e.internet_message_id }) } },\n      };\n    case 'draft_new':\n      return { method: 'POST', url: `${GMAIL}/drafts`, body: { message: { raw: mime({ to: p.to, subject: p.subject, body: p.body }) } } };\n    default:\n      return null;\n  }\n}\n\nfunction graphRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } };\n    case 'archive':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/move`, body: { destinationId: 'archive' } };\n    case 'add_labels':\n      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { categories: [...new Set([...(e.labels || []), ...(p.categories || [])])] } };\n    case 'forward':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/forward`, body: { comment: '', toRecipients: recipients(p.to) } };\n    case 'draft_reply':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/createReply`, body: { comment: p.body } };\n    case 'draft_new':\n      return { method: 'POST', url: `${GRAPH}/messages`, body: { subject: p.subject || '', body: { contentType: 'Text', content: p.body }, toRecipients: recipients(p.to) } };\n    default:\n      return null;\n  }\n}\n\nreturn $input.all().map(({ json: a }) => {\n  const base = { action_id: a.id, account: a.account, provider: a.provider, action: a.action };\n  // Política M365 (docs/setup-oauth.md, 2.3): aunque un forward llegue a la cola, solo sale de cuentas personal.\n  if (a.action === 'forward' && a.account_kind !== 'personal') {\n    return { json: { ...base, error: 'bloqueado: política M365 (el correo de cuentas m365 nunca se reenvía)' } };\n  }\n  if (a.action !== 'draft_new' && !a.email) {\n    return { json: { ...base, error: 'El correo asociado ya no existe en la bandeja' } };\n  }\n  const request = a.provider === 'gmail' ? gmailRequest(a, a.email) : graphRequest(a, a.email);\n  if (!request) {\n    return { json: { ...base, error: `Acción no soportada: ${a.action}` } };\n  }\n  return { json: { ...base, error: '', request } };\n});\n"
+        "jsCode": "const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';\nconst GRAPH = 'https://graph.microsoft.com/v1.0/me';\nconst MAILHUB = /^mailhub(\\/[a-z0-9-]{1,40})?$/;\nconst SIN_CORREO = ['draft_new', 'sync_labels', 'create_label'];\n\nconst b64url = (text) => Buffer.from(text, 'utf8').toString('base64')\n  .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\n// Los saltos de línea en una cabecera permitirían inyectar cabeceras nuevas (p. ej. Bcc).\nconst header = (value) => String(value ?? '').replace(/[\\r\\n]+/g, ' ').trim();\nconst encodeWord = (value) => (/^[\\x20-\\x7e]*$/.test(value)\n  ? value\n  : `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`);\n\nfunction mime({ to, subject, body, inReplyTo }) {\n  const lines = [\n    `To: ${to.map(header).join(', ')}`,\n    `Subject: ${encodeWord(header(subject))}`,\n    'MIME-Version: 1.0',\n    'Content-Type: text/plain; charset=UTF-8',\n    'Content-Transfer-Encoding: base64',\n  ];\n  if (inReplyTo) lines.push(`In-Reply-To: ${header(inReplyTo)}`, `References: ${header(inReplyTo)}`);\n  const encodedBody = Buffer.from(String(body ?? ''), 'utf8').toString('base64').replace(/.{76}/g, '$&\\r\\n');\n  return b64url(`${lines.join('\\r\\n')}\\r\\n\\r\\n${encodedBody}`);\n}\n\nconst withPrefix = (prefix, subject) => {\n  const s = subject || '';\n  return new RegExp(`^${prefix}:`, 'i').test(s) ? s : `${prefix}: ${s}`;\n};\n\nconst forwardedText = (e) => [\n  '---------- Mensaje reenviado ----------',\n  `De: ${e.from_name ? `${e.from_name} <${e.from_addr}>` : e.from_addr}`,\n  `Fecha: ${e.received_at}`,\n  `Asunto: ${e.subject ?? ''}`,\n  '',\n  e.body_text ?? '',\n].join('\\n');\n\nconst recipients = (list) => (list || []).map((address) => ({ emailAddress: { address } }));\n\nfunction gmailRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['UNREAD'] } };\n    case 'archive':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['INBOX'] } };\n    case 'add_labels':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { addLabelIds: p.labelIds || [] } };\n    // Etiquetas mailhub/<etiqueta> de las reglas (#769, migración 028): leerlas y crear las que falten.\n    case 'sync_labels':\n      return { method: 'GET', url: `${GMAIL}/labels` };\n    case 'create_label':\n      return MAILHUB.test(p.name || '')\n        ? { method: 'POST', url: `${GMAIL}/labels`, body: { name: p.name, labelListVisibility: 'labelShow', messageListVisibility: 'show' } }\n        : null;\n    case 'forward':\n      return { method: 'POST', url: `${GMAIL}/messages/send`, body: { raw: mime({ to: p.to, subject: withPrefix('Fwd', e.subject), body: forwardedText(e) }) } };\n    case 'draft_reply':\n      return {\n        method: 'POST',\n        url: `${GMAIL}/drafts`,\n        body: { message: { threadId: e.thread_id || undefined, raw: mime({ to: [e.from_addr], subject: withPrefix('Re', e.subject), body: p.body, inReplyTo: e.internet_message_id }) } },\n      };\n    case 'draft_new':\n      return { method: 'POST', url: `${GMAIL}/drafts`, body: { message: { raw: mime({ to: p.to, subject: p.subject, body: p.body }) } } };\n    default:\n      return null;\n  }\n}\n\nfunction graphRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } };\n    case 'archive':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/move`, body: { destinationId: 'archive' } };\n    case 'add_labels':\n      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { categories: [...new Set([...(e.labels || []), ...(p.categories || [])])] } };\n    case 'forward':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/forward`, body: { comment: '', toRecipients: recipients(p.to) } };\n    case 'draft_reply':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/createReply`, body: { comment: p.body } };\n    case 'draft_new':\n      return { method: 'POST', url: `${GRAPH}/messages`, body: { subject: p.subject || '', body: { contentType: 'Text', content: p.body }, toRecipients: recipients(p.to) } };\n    default:\n      return null;\n  }\n}\n\nreturn $input.all().map(({ json: a }) => {\n  const base = { action_id: a.id, account: a.account, provider: a.provider, action: a.action };\n  // Política M365 (docs/setup-oauth.md, 2.3): aunque un forward llegue a la cola, solo sale de cuentas personal.\n  if (a.action === 'forward' && a.account_kind !== 'personal') {\n    return { json: { ...base, error: 'bloqueado: política M365 (el correo de cuentas m365 nunca se reenvía)' } };\n  }\n  if (!SIN_CORREO.includes(a.action) && !a.email) {\n    return { json: { ...base, error: 'El correo asociado ya no existe en la bandeja' } };\n  }\n  const request = a.provider === 'gmail' ? gmailRequest(a, a.email) : graphRequest(a, a.email);\n  if (!request) {\n    return { json: { ...base, error: `Acción no soportada: ${a.action}` } };\n  }\n  return { json: { ...base, error: '', request } };\n});\n"
       }
     },
     {
@@ -256,7 +256,7 @@
       "typeVersion": 2,
       "position": [1220, 0],
       "parameters": {
-        "jsCode": "const describe = (value) => {\n  if (value == null) return '';\n  if (typeof value === 'string') return value;\n  return value.message ?? JSON.stringify(value);\n};\n\nreturn $input.all().map((item, index) => {\n  const req = $('Construir petición').itemMatching(index).json;\n  const res = item.json;\n  const status = Number(res.statusCode ?? 0);\n  const ok = !req.error && !res.error && status >= 200 && status < 300;\n  const error = ok ? null : (req.error || describe(res.error) || `HTTP ${status}: ${describe(res.body)}`);\n  return {\n    json: {\n      id: req.action_id,\n      ok,\n      error: error ? error.slice(0, 2000) : null,\n      result: ok ? { status, id: res.body?.id ?? null } : null,\n    },\n  };\n});\n"
+        "jsCode": "// sync_labels y create_label (#769): solo las etiquetas mailhub, nunca los nombres de las demás etiquetas del buzón.\nconst MAILHUB = /^mailhub(\\/[a-z0-9-]{1,40})?$/;\nconst etiquetas = (accion, body) => {\n  if (accion === 'sync_labels') {\n    return (Array.isArray(body?.labels) ? body.labels : [])\n      .filter((l) => typeof l?.id === 'string' && MAILHUB.test(String(l?.name ?? '')))\n      .map((l) => ({ id: l.id, name: l.name }));\n  }\n  if (accion === 'create_label' && typeof body?.id === 'string') return [{ id: body.id, name: body.name }];\n  return undefined;\n};\n\nconst describe = (value) => {\n  if (value == null) return '';\n  if (typeof value === 'string') return value;\n  return value.message ?? JSON.stringify(value);\n};\n\nreturn $input.all().map((item, index) => {\n  const req = $('Construir petición').itemMatching(index).json;\n  const res = item.json;\n  const status = Number(res.statusCode ?? 0);\n  const ok = !req.error && !res.error && status >= 200 && status < 300;\n  const error = ok ? null : (req.error || describe(res.error) || `HTTP ${status}: ${describe(res.body)}`);\n  return {\n    json: {\n      id: req.action_id,\n      ok,\n      error: error ? error.slice(0, 2000) : null,\n      result: ok ? { status, id: res.body?.id ?? null, labels: etiquetas(req.action, res.body) } : null,\n    },\n  };\n});\n"
       }
     },
     {
@@ -279,14 +279,85 @@
           "name": "Postgres mailhub (escritura)"
         }
       }
+    },
+    {
+      "id": "5b6c7d8e-9f01-4a23-8b45-6c7d8e9f0413",
+      "name": "Encolar etiquetas",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [220, 180],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Etiquetas mailhub/<etiqueta> de las reglas en Gmail (#769, migración 028), dentro del tope de 24 h del freno.\n-- Va después de reservar: lo que encola sale en la ejecución siguiente.\nSELECT mail.enqueue_gmail_labels(20) AS etiquetas;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "5b6c7d8e-9f01-4a23-8b45-6c7d8e9f0414",
+      "name": "¿Leer de Gmail?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [800, -100],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e0000004-0000-4000-8000-000000000769",
+              "leftValue": "={{ $json.request.method === 'GET' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b6c7d8e-9f01-4a23-8b45-6c7d8e9f0415",
+      "name": "HTTP: tu.cuenta@gmail.com (leer)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, -260],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.request.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
     }
   ],
   "connections": {
     "Cada minuto": {
-      "main": [[{ "node": "Reservar acciones", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Reservar acciones", "type": "main", "index": 0 }, { "node": "Encolar etiquetas", "type": "main", "index": 0 }]]
     },
     "Ejecutar ahora": {
-      "main": [[{ "node": "Reservar acciones", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Reservar acciones", "type": "main", "index": 0 }, { "node": "Encolar etiquetas", "type": "main", "index": 0 }]]
     },
     "Reservar acciones": {
       "main": [[{ "node": "Construir petición", "type": "main", "index": 0 }]]
@@ -297,11 +368,20 @@
     "Por cuenta": {
       "main": [
         [{ "node": "Resultado", "type": "main", "index": 0 }],
-        [{ "node": "HTTP: tu.cuenta@gmail.com", "type": "main", "index": 0 }],
+        [{ "node": "¿Leer de Gmail?", "type": "main", "index": 0 }],
         [{ "node": "HTTP: tu@outlook.com", "type": "main", "index": 0 }],
         [{ "node": "HTTP: tu@empresa.com", "type": "main", "index": 0 }],
         [{ "node": "Sin nodo HTTP", "type": "main", "index": 0 }]
       ]
+    },
+    "¿Leer de Gmail?": {
+      "main": [
+        [{ "node": "HTTP: tu.cuenta@gmail.com (leer)", "type": "main", "index": 0 }],
+        [{ "node": "HTTP: tu.cuenta@gmail.com", "type": "main", "index": 0 }]
+      ]
+    },
+    "HTTP: tu.cuenta@gmail.com (leer)": {
+      "main": [[{ "node": "Resultado", "type": "main", "index": 0 }]]
     },
     "HTTP: tu.cuenta@gmail.com": {
       "main": [[{ "node": "Resultado", "type": "main", "index": 0 }]]
