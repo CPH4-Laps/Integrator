@@ -18,7 +18,8 @@ function New-Secret([int]$bytes = 32) {
     return -join ($buffer | ForEach-Object { $_.ToString('x2') })
 }
 
-$secrets = 'N8N_ENCRYPTION_KEY', 'POSTGRES_PASSWORD', 'MAIL_APP_PASSWORD', 'MAIL_READER_PASSWORD', 'MCP_BEARER_TOKEN'
+$secrets = 'N8N_ENCRYPTION_KEY', 'POSTGRES_PASSWORD', 'MAIL_APP_PASSWORD', 'MAIL_READER_PASSWORD', 'MCP_BEARER_TOKEN',
+    'PANEL_TOKEN', 'PANEL_DB_PASSWORD'
 
 $lines = Get-Content (Join-Path $root '.env.example') | ForEach-Object {
     if ($_ -match '^([A-Z0-9_]+)=$' -and $secrets -contains $Matches[1]) { "$($Matches[1])=$(New-Secret)" } else { $_ }

@@ -1,0 +1,374 @@
+import { api } from '../api';
+import { Barra, CajaError, Cargando, Chip, Vacio, useConfirmar } from '../comunes';
+import { duracion, fecha, hace, n } from '../formato';
+import type { ColaIa, Cuenta, Estado as TEstado } from '../tipos';
+
+const ESPERAS: Record<string, string> = {
+  reglas_pausado: 'esperando: reglas pausadas',
+  reglas_simulacro: 'esperando: reglas en simulacro',
+  cuenta_desactivada: 'esperando: cuenta desactivada',
+  reintento: 'esperando: reintento tras errores',
+  lote_en_curso: 'lote en curso',
+  tope_24h: 'esperando: freno de 300 en 24 h',
+};
+
+const ACCIONES: Record<string, string> = {
+  reglas_pausar: 'Pausar reglas',
+  reglas_activar: 'Activar reglas',
+  papelera_activar: 'Activar candidato a papelera',
+  papelera_desactivar: 'Desactivar candidato a papelera',
+  historico_reintentar: 'Reintentar histórico',
+};
+
+function TarjetaReglas({ estado, pedir }: { estado: TEstado; pedir: ReturnType<typeof useConfirmar>['pedir'] }) {
+  const r = estado.reglas;
+  if (!r) return null;
+  const tono = r.modo === 'activo' ? 'ok' : r.modo === 'pausado' ? 'error' : 'aviso';
+  return (
+    <section className="tarjeta" aria-labelledby="t-reglas">
+      <h2 id="t-reglas">Reglas de 03</h2>
+      <p className="grande">
+        <Chip tono={tono}>{r.modo === 'activo' ? 'Activas' : r.modo === 'pausado' ? 'Pausadas' : 'Simulacro'}</Chip>
+      </p>
+      <p className="nota">
+        {r.modo === 'activo' && 'Ponen etiquetas y alertas y encolan sus acciones (50 correos por ejecución; freno de 300 en 24 h o 50 % de un lote).'}
+        {r.modo === 'pausado' && 'Solo se anota lo que harían (mail.rule_log). La pausa la pone el freno automático o un usuario.'}
+        {r.modo === 'simulacro' && `Simulacro hasta ${fecha(r.simulacro_hasta)}: solo se anota lo que harían.`}
+      </p>
+      <div className="botones">
+        <button
+          type="button"
+          className="peligro"
+          disabled={r.modo === 'pausado'}
+          onClick={() =>
+            pedir({
+              titulo: 'Pausar reglas',
+              texto: <p>Las reglas de 03 dejarán de aplicar etiquetas, alertas y acciones: solo anotarán lo que harían. El histórico de Gmail también espera. Es lo mismo que <code>scripts\reglas-modo.ps1 -Pausar</code>.</p>,
+              boton: 'Pausar',
+              peligro: true,
+              accion: () => api.post('/api/reglas', { modo: 'pausado' }),
+            })
+          }
+        >
+          Pausar reglas
+        </button>
+        <button
+          type="button"
+          className="principal"
+          disabled={r.modo === 'activo'}
+          onClick={() =>
+            pedir({
+              titulo: 'Activar reglas',
+              texto: (
+                <>
+                  <p>Desde ese momento las reglas ponen etiquetas y alertas y encolan sus acciones en el buzón (con el límite de 50 correos por ejecución y el freno de 300 acciones en 24 h o el 50 % de un lote).</p>
+                  <p>Lo anotado durante el simulacro o la pausa <strong>no</strong> se aplica. Es lo mismo que <code>scripts\reglas-modo.ps1 -Activar</code>.</p>
+                </>
+              ),
+              boton: 'Activar',
+              palabra: 'ACTIVAR',
+              accion: () => api.post('/api/reglas', { modo: 'activo', confirmacion: 'ACTIVAR' }),
+            })
+          }
+        >
+          Activar reglas
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useConfirmar>['pedir'] }) {
+  const h = c.historico;
+  const e = c.etiquetas;
+  const total = h ? Math.max(h.listados, h.estimado ?? 0) : 0;
+  return (
+    <section className="tarjeta cuenta" aria-labelledby={`t-cuenta-${c.id}`}>
+      <h2 id={`t-cuenta-${c.id}`}>
+        Cuenta #{c.id} <span className="sutil">· {c.proveedor}{c.tipo !== 'personal' ? ` (${c.tipo})` : ''}</span>
+      </h2>
+      <p className="direccion">{c.direccion}</p>
+      <p>
+        {!c.activa && <Chip tono="aviso">desactivada</Chip>} {n(c.correos)} correos · último {hace(c.ultimo_correo)}
+        {c.borrados_en_gmail > 0 && <> · {n(c.borrados_en_gmail)} ya borrados en Gmail</>}
+      </p>
+
+      <h3>Histórico</h3>
+      {h ? (
+        <>
+          <p>
+            <Chip tono={h.estado === 'terminado' ? 'ok' : h.errores_seguidos > 0 ? 'aviso' : 'info'}>{h.estado}</Chip>{' '}
+            {h.estado === 'terminado' ? `el ${fecha(h.terminado)}` : h.espera ? (ESPERAS[h.espera] ?? `esperando: ${h.espera}`) : ''}
+            {h.ultimo_paso && h.estado !== 'terminado' && <span className="sutil"> · último paso {hace(h.ultimo_paso)}</span>}
+          </p>
+          <Barra valor={h.importados} maximo={total || h.importados || 1} etiqueta="Importados" aviso={2} />
+          <p className="nota">
+            Pendientes {n(h.pendientes)} · en curso {n(h.en_curso)} · omitidos {n(h.omitidos)} · páginas {n(h.paginas)}
+            {h.estimado !== null && <> · estimado {n(h.estimado)}</>}
+          </p>
+          {h.errores_seguidos > 0 && (
+            <p className="nota aviso-texto">
+              {n(h.errores_seguidos)} errores seguidos{h.reintento_en_min !== null && <>, reintento en {h.reintento_en_min} min</>}
+              {h.ultimo_error && <>: {h.ultimo_error}</>}
+            </p>
+          )}
+          {h.estado !== 'terminado' && (
+            <button
+              type="button"
+              disabled={h.errores_seguidos === 0 && h.reintento_en_min === null}
+              onClick={() =>
+                pedir({
+                  titulo: `Reintentar histórico de la cuenta #${c.id}`,
+                  texto: <p>Quita la espera tras errores (errores seguidos a 0, sin reintento programado): el 00 lo vuelve a intentar en su siguiente vuelta. No toca el cursor, los ids ni el freno.</p>,
+                  boton: 'Reintentar',
+                  accion: () => api.post(`/api/cuentas/${c.id}/historico/reintentar`, {}),
+                })
+              }
+            >
+              Reintentar histórico
+            </button>
+          )}
+        </>
+      ) : (
+        <p className="nota">Sin importación de histórico.</p>
+      )}
+
+      {e && (
+        <>
+          <h3>Etiquetas en Gmail</h3>
+          <dl className="cifras">
+            <div><dt>Por encolar</dt><dd>{n(e.por_encolar)}</dd></div>
+            <div><dt>Por quitar</dt><dd>{n(e.por_quitar)}</dd></div>
+            <div><dt>Pendientes</dt><dd>{n(e.pendientes)}</dd></div>
+            <div><dt>Hechas</dt><dd>{n(e.hechas)}</dd></div>
+            <div><dt>Con error</dt><dd className={e.con_error ? 'aviso-texto' : ''}>{n(e.con_error)}</dd></div>
+            <div><dt>Correos etiquetados</dt><dd>{n(e.correos_etiquetados)}</dd></div>
+          </dl>
+          <Barra valor={e.usadas_24h} maximo={e.tope_24h} etiqueta="Tope de etiquetas (24 h)" />
+        </>
+      )}
+      <Barra valor={c.freno.usadas_24h} maximo={c.freno.tope_24h} etiqueta="Freno de reglas (24 h)" />
+      <p className="nota">
+        Otras acciones: {n(c.acciones.pendientes)} pendientes · {n(c.acciones.con_error)} con error
+      </p>
+
+      {c.papelera !== null && (
+        <div className="fila-control">
+          <span>
+            Candidato a papelera en Gmail: <Chip tono={c.papelera ? 'ok' : 'info'}>{c.papelera ? 'activado' : 'desactivado'}</Chip>
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              pedir({
+                titulo: `${c.papelera ? 'Desactivar' : 'Activar'} candidato a papelera en la cuenta #${c.id}`,
+                texto: c.papelera ? (
+                  <p>mailhub dejará de poner «10 ARCHIVO Y CONTROL/Candidato a papelera» y la quitará de los correos donde la puso (la etiqueta local se conserva para los informes). Se aplica en la siguiente vuelta de 04, dentro del tope de 24 h.</p>
+                ) : (
+                  <p>mailhub creará en Gmail «10 ARCHIVO Y CONTROL/Candidato a papelera» y la pondrá a promociones, redes y avisos de apps sin adjuntos y a webinars vencidos, también en el histórico. Nunca borra ni archiva. Se aplica en la siguiente vuelta de 04, dentro del tope de 24 h.</p>
+                ),
+                boton: c.papelera ? 'Desactivar' : 'Activar',
+                accion: () => api.post(`/api/cuentas/${c.id}/papelera`, { activar: !c.papelera }),
+              })
+            }
+          >
+            {c.papelera ? 'Desactivar' : 'Activar'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FilaIa({ nombre, cola }: { nombre: string; cola: ColaIa }) {
+  const eta = cola.hechos_1h > 0 ? (cola.pendientes / cola.hechos_1h) * 60 : null;
+  return (
+    <tr>
+      <th scope="row">
+        {nombre} <span className="sutil">({cola.version})</span>
+      </th>
+      <td>{n(cola.pendientes)}</td>
+      <td>{n(cola.en_curso)}</td>
+      <td className={cola.con_error ? 'aviso-texto' : ''}>{n(cola.con_error)}</td>
+      <td>{n(cola.hechos_1h)}</td>
+      <td>{cola.seg_por_correo === null ? '—' : `${String(cola.seg_por_correo).replace('.', ',')} s`}</td>
+      <td>{cola.pendientes === 0 ? 'al día' : eta === null ? 'sin ritmo en la última hora' : duracion(eta)}</td>
+    </tr>
+  );
+}
+
+export function VistaEstado({ estado, error, recargar }: { estado: TEstado | null; error: unknown; recargar: () => void }) {
+  const { pedir, dialogo } = useConfirmar(recargar);
+  if (!estado) return error ? <CajaError error={error} reintentar={recargar} /> : <Cargando texto="Calculando el estado (tarda unos segundos)…" />;
+  const adj = estado.lote13?.adjuntos ?? {};
+  const cola13 = (adj.pending ?? 0) + (adj.scanning ?? 0) + (adj.clean ?? 0) + (adj.extracting ?? 0);
+  return (
+    <>
+      {dialogo}
+      {error ? <CajaError error={error} reintentar={recargar} /> : null}
+      {estado.error && <CajaError error={new Error(`Postgres: ${estado.error}`)} reintentar={recargar} />}
+      <div className="rejilla">
+        <TarjetaReglas estado={estado} pedir={pedir} />
+        <section className="tarjeta" aria-labelledby="t-servicios">
+          <h2 id="t-servicios">Servicios</h2>
+          <ul className="lista-servicios">
+            {estado.servicios.map((s) => (
+              <li key={s.nombre}>
+                <Chip tono={s.ok ? 'ok' : 'error'}>{s.ok ? 'responde' : 'no responde'}</Chip> <strong>{s.nombre}</strong>
+                {s.detalle && <span className="sutil"> · {s.detalle}</span>}
+                {s.ms !== null && <span className="sutil"> · {s.ms} ms</span>}
+              </li>
+            ))}
+          </ul>
+          {estado.n8n && !estado.n8n.error && (
+            <p className="nota">
+              n8n: {n(estado.n8n.publicados)} workflows publicados · {n(estado.n8n.errores_24h)} ejecuciones con error en 24 h ·{' '}
+              <span className={estado.n8n.colgadas_10m ? 'aviso-texto' : ''}>{n(estado.n8n.colgadas_10m)} en curso hace más de 10 min</span>
+            </p>
+          )}
+          <p className="nota">Señal indirecta por la red de compose (el panel no ve Docker).</p>
+        </section>
+      </div>
+
+      <h2 className="titulo-seccion">Cuentas</h2>
+      {estado.cuentas?.length ? (
+        <div className="rejilla">
+          {estado.cuentas.map((c) => (
+            <TarjetaCuenta key={c.id} c={c} pedir={pedir} />
+          ))}
+        </div>
+      ) : (
+        <Vacio>Todavía no hay cuentas.</Vacio>
+      )}
+
+      <div className="rejilla">
+        {estado.ia && (
+          <section className="tarjeta ancha" aria-labelledby="t-ia">
+            <h2 id="t-ia">IA local</h2>
+            <div className="tabla-envoltura">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Cola</th>
+                    <th scope="col">Pendientes</th>
+                    <th scope="col">En curso</th>
+                    <th scope="col">Con error</th>
+                    <th scope="col">Hechos (1 h)</th>
+                    <th scope="col">s/correo</th>
+                    <th scope="col">Tiempo estimado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <FilaIa nombre="Intereses (16)" cola={estado.ia.intereses} />
+                  <FilaIa nombre="Taxonomía (tramo 17)" cola={estado.ia.taxonomia} />
+                </tbody>
+              </table>
+            </div>
+            <p className="nota">El tiempo estimado sale del ritmo de la última hora.</p>
+          </section>
+        )}
+        {estado.lote13 && (
+          <section className="tarjeta" aria-labelledby="t-lote">
+            <h2 id="t-lote">Lote 13 (adjuntos y embeddings)</h2>
+            <dl className="cifras">
+              <div><dt>Adjuntos en cola</dt><dd>{n(cola13)}</dd></div>
+              <div><dt>Embeddings pendientes</dt><dd>{n(estado.lote13.embeddings_pendientes)}</dd></div>
+              <div><dt>Extraídos</dt><dd>{n(adj.extracted ?? 0)}</dd></div>
+              <div><dt>Con error</dt><dd className={adj.error ? 'aviso-texto' : ''}>{n(adj.error ?? 0)}</dd></div>
+            </dl>
+            <p className="nota">
+              Último lote: {fecha(estado.lote13.ultimo_fin)}
+              {estado.lote13.ultimo_duracion_s && ` (${estado.lote13.ultimo_duracion_s} s)`}
+            </p>
+            {Object.keys(adj).length > 0 && (
+              <p className="nota">
+                Por estado:{' '}
+                {Object.entries(adj)
+                  .map(([k, v]) => `${k} ${n(v)}`)
+                  .join(' · ')}
+              </p>
+            )}
+          </section>
+        )}
+      </div>
+
+      <section className="tarjeta" aria-labelledby="t-errores">
+        <h2 id="t-errores">Últimos errores técnicos</h2>
+        <p className="nota">Redactados: sin direcciones ni identificadores largos.</p>
+        {estado.errores?.length || estado.n8n?.ultimos_errores?.length ? (
+          <div className="tabla-envoltura">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Cuándo</th>
+                  <th scope="col">Origen</th>
+                  <th scope="col">Cuenta</th>
+                  <th scope="col">Detalle</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(estado.n8n?.ultimos_errores ?? []).map((x, i) => (
+                  <tr key={`n${i}`}>
+                    <td>{fecha(x.cuando)}</td>
+                    <td>n8n ({x.modo})</td>
+                    <td>—</td>
+                    <td>Ejecución con error: {x.workflow ?? '?'}</td>
+                  </tr>
+                ))}
+                {(estado.errores ?? []).map((x, i) => (
+                  <tr key={`e${i}`}>
+                    <td>{fecha(x.cuando)}</td>
+                    <td>
+                      {x.origen}
+                      {x.regla && <span className="sutil"> · {x.regla}</span>}
+                    </td>
+                    <td>{x.cuenta_id !== null ? `#${x.cuenta_id}` : '—'}</td>
+                    <td className="error-texto">
+                      {x.error}
+                      {x.intentos !== null && <span className="sutil"> ({x.intentos} intentos)</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Vacio>Sin errores técnicos recientes.</Vacio>
+        )}
+      </section>
+
+      <section className="tarjeta" aria-labelledby="t-auditoria">
+        <h2 id="t-auditoria">Cambios hechos desde el panel</h2>
+        {estado.auditoria?.length ? (
+          <div className="tabla-envoltura">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Cuándo</th>
+                  <th scope="col">Acción</th>
+                  <th scope="col">Cuenta</th>
+                  <th scope="col">Antes → después</th>
+                </tr>
+              </thead>
+              <tbody>
+                {estado.auditoria.map((a, i) => (
+                  <tr key={i}>
+                    <td>{fecha(a.creado)}</td>
+                    <td>{ACCIONES[a.accion] ?? a.accion}</td>
+                    <td>{a.cuenta_id !== null ? `#${a.cuenta_id}` : '—'}</td>
+                    <td>
+                      {a.antes ?? '—'} → {a.despues ?? '—'}
+                      {!a.cambio && <span className="sutil"> (sin cambio)</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Vacio>Todavía no se ha cambiado nada desde el panel.</Vacio>
+        )}
+      </section>
+    </>
+  );
+}
