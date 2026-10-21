@@ -34,11 +34,12 @@ function generar() {
   const code = (n, nombre, pos, jsCode) => ({ id: id(n), name: nombre, type: 'n8n-nodes-base.code', typeVersion: 2, position: pos, parameters: { jsCode } });
 
   const config = [
-    '// Ajustes de 16 (#774). lote: correos por ejecución, en serie (una petición a Ollama a la vez). Usa su propio lease y',
+    '// Ajustes de 16 (#774). lote: correos por ejecución; el HTTP los manda escalonados y Ollama (NUM_PARALLEL=1) los atiende',
+    '// de uno en uno, así que timeout_ms cubre la espera de toda la cola. Usa su propio lease y',
     '// no empieza si 13 tiene el suyo (OCR, visión y embeddings usan la misma GPU).',
     'return [{ json: {',
     `  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: '${VERSION}',`,
-    "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 180000,",
+    "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 420000,",
     '} }];',
   ].join('\n');
 
