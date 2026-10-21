@@ -1,4 +1,4 @@
--- 034: taxonomía 01–10 del usuario en Gmail, con colores, en lugar de las etiquetas mailhub/<etiqueta> (#796, #797, #798;
+-- 035: taxonomía 01–10 del usuario en Gmail, con colores, en lugar de las etiquetas mailhub/<etiqueta> (#796, #797, #798;
 -- petición del usuario del 21-oct). La aplica scripts/migrate.ps1 como superusuario, en una transacción y una sola vez;
 -- volver a ejecutarla no cambia nada.
 --
@@ -34,7 +34,7 @@
 ALTER TABLE mail.accounts ADD COLUMN IF NOT EXISTS gmail_trash_candidates boolean NOT NULL DEFAULT true;
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version = '034-taxonomia-gmail' AND applied_at < now()) THEN
+    IF NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version = '035-taxonomia-gmail' AND applied_at < now()) THEN
         UPDATE mail.accounts SET gmail_trash_candidates = false WHERE provider = 'gmail';
     END IF;
 END $$;

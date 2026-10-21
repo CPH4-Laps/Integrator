@@ -3,7 +3,7 @@
 // persona le pide algo. Sin dependencias ni require: scripts/generar-workflow-17.js lo pega tal cual en los nodos
 // «Preparar peticiones» y «Validar» de 17. El modelo solo propone etiquetas con citas; aquí se decide todo lo demás:
 // cada evidence_quote debe ser subcadena literal del correo (NFKC, espacios colapsados, sin distinguir mayúsculas) y
-// solo se aceptan etiquetas de la lista. 01 ACCIÓN/Pendiente de respuesta lo decide después mail.finish_taxonomy (034)
+// solo se aceptan etiquetas de la lista. 01 ACCIÓN/Pendiente de respuesta lo decide después mail.finish_taxonomy (035)
 // con las cabeceras del correo; nunca 01 Urgente, Hoy ni Esta semana.
 
 const PROMPT_VERSION = 'tax-v1';

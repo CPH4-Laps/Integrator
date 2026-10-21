@@ -96,7 +96,7 @@ function generar() {
     { id: id(1), name: 'Instrucciones', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [0, -460],
       parameters: { width: 900, height: 300, content: [
         '## 17 Taxonomía de correo (IA local, #796)',
-        `Cada 2 min clasifica con Ollama (\`qwen3.5:4b\`, sin herramientas, \`format\` = esquema de \`prompts/${VERSION}\`) como mucho 8 correos candidatos de \`mail.claim_taxonomy\` (migración 034): los que no tienen contexto determinista de 02 a 07 o 09 (ni son publicidad, redes, boletines o candidatos a papelera) y los de una persona. De los más recientes a los más antiguos.`,
+        `Cada 2 min clasifica con Ollama (\`qwen3.5:4b\`, sin herramientas, \`format\` = esquema de \`prompts/${VERSION}\`) como mucho 8 correos candidatos de \`mail.claim_taxonomy\` (migración 035): los que no tienen contexto determinista de 02 a 07 o 09 (ni son publicidad, redes, boletines o candidatos a papelera) y los de una persona. De los más recientes a los más antiguos.`,
         'El modelo solo propone etiquetas del contexto (Trabajo, Educación, Personal, Finanzas, Compras, Trámites...) y si una persona pide algo, con citas literales; «Validar» descarta lo que no tenga cita. `mail.finish_taxonomy` guarda el resultado en `mail.taxonomy_results` y decide `01 ACCIÓN/Pendiente de respuesta` (remitente no masivo, menos de 30 días); 04 lo refleja en Gmail. Nada sale de la máquina.',
         'Lease propio `taxonomia`; no empieza si 13 o 16 tienen el suyo.',
       ].join('\n') } },
@@ -111,7 +111,7 @@ function generar() {
     ].join('\n')),
     si(6, '¿Lease tomado?', [660, 100], '$json.tomado === true'),
     pg(7, 'Reservar candidatos', [880, 0], [
-      '-- Como mucho «lote» candidatos (034); los demás quedan sin_candidato y nunca van a Ollama.',
+      '-- Como mucho «lote» candidatos (035); los demás quedan sin_candidato y nunca van a Ollama.',
       "SELECT mail.claim_taxonomy(jsonb_build_object('prompt_version', $1::jsonb->>'prompt_version', 'lote', $1::jsonb->'lote')) AS lote;",
     ].join('\n')),
     code(8, 'Preparar peticiones', [1100, 0], preparar),
@@ -121,7 +121,7 @@ function generar() {
         jsonBody: '={{ JSON.stringify($json.peticion) }}',
         options: { batching: { batch: { batchSize: 1, batchInterval: 500 } }, timeout: "={{ $('Config').first().json.timeout_ms }}", response: { response: { fullResponse: true, neverError: true, responseFormat: 'json' } } } } },
     code(12, 'Validar', [1760, -100], validar),
-    pg(13, 'Guardar', [1980, -100], '-- Solo mail.taxonomy_results (034); nunca acciones: las etiquetas las encola 04.\nSELECT mail.finish_taxonomy($1::jsonb) AS r;'),
+    pg(13, 'Guardar', [1980, -100], '-- Solo mail.taxonomy_results (035); nunca acciones: las etiquetas las encola 04.\nSELECT mail.finish_taxonomy($1::jsonb) AS r;'),
     pg(14, 'Soltar lease', [2200, 100], [
       '-- Suelta el lease solo si sigue siendo de esta ejecución.',
       "UPDATE mail.batch_runs SET lease_until = now(), last_finished = now()",
