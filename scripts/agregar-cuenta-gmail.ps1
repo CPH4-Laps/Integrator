@@ -24,15 +24,26 @@
 .PARAMETER Numero
   Numero de la cuenta (2 a 99). Por defecto, el primero libre.
 
+.PARAMETER WhatIf
+  En seco: comprueba la credencial, el id libre y la plantilla y prepara el workflow con una direccion de prueba, pero
+  no pide la direccion ni importa, publica o reinicia nada.
+
+  Si no hay ninguna credencial Gmail OAuth2 con ese nombre, lista las que hay (solo su nombre) y deja elegir una.
+
 .EXAMPLE
+  .\scripts\agregar-cuenta-gmail.ps1 -Credencial 'Gmail account 2' -WhatIf
   .\scripts\agregar-cuenta-gmail.ps1 -Credencial 'Gmail account 2'
 #>
+[CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^[A-Za-z0-9 ._()-]{1,80}$')][string]$Credencial,
     [ValidateRange(2, 99)][int]$Numero
 )
 
 $ErrorActionPreference = 'Stop'
+# -WhatIf lo maneja el script ($seco): los cmdlets de dentro si borran los temporales.
+$seco = [bool]$WhatIfPreference
+$WhatIfPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
 $plantilla = Join-Path $root 'workflows\00-mailhub-gmail-cuenta.json'
 if (-not (Test-Path -LiteralPath $plantilla -PathType Leaf)) { throw 'No existe workflows\00-mailhub-gmail-cuenta.json.' }
@@ -63,6 +74,23 @@ function Invoke-SqlN8n([string]$Sql) {
     @($r.Out | Where-Object { $_ -ne '' })
 }
 
+# Credencial: por su nombre exacto; si no la hay, se listan las Gmail OAuth2 de n8n (solo el nombre) para elegir una.
+$nombres = @(Invoke-SqlN8n "SELECT name FROM public.credentials_entity WHERE type = 'gmailOAuth2' ORDER BY name;")
+if (($nombres | Where-Object { $_ -ceq $Credencial }).Count -ne 1) {
+    if (-not $nombres.Count) { throw 'No hay ninguna credencial Gmail OAuth2 en n8n. Creala primero (docs/guia-prueba-real.md, Mas cuentas Gmail).' }
+    Write-Host "No hay una credencial Gmail OAuth2 llamada '$Credencial'. Las que hay en n8n:"
+    for ($i = 0; $i -lt $nombres.Count; $i++) { Write-Host ("  {0}. {1}" -f ($i + 1), $nombres[$i]) }
+    try { $eleccion = Read-Host 'Numero de la credencial de la cuenta nueva (Enter para cancelar)' }
+    catch { throw 'Consola no interactiva: vuelve a ejecutarlo con -Credencial ''<uno de esos nombres>''. No se ha tocado nada.' }
+    if ($eleccion -notmatch '^[0-9]{1,3}$' -or [int]$eleccion -lt 1 -or [int]$eleccion -gt $nombres.Count) { throw 'Cancelado. No se ha tocado nada.' }
+    $Credencial = $nombres[[int]$eleccion - 1]
+}
+if ($Credencial -notmatch '^[A-Za-z0-9 ._()-]{1,80}$') { throw 'El nombre de esa credencial tiene caracteres no admitidos: renombrala en n8n (letras, numeros, espacios, . _ ( ) -).' }
+
+if ($seco) {
+    # En seco no se pide la direccion: una de prueba solo para comprobar que la plantilla se prepara bien.
+    $cuenta = 'cuenta.nueva@seco.invalid'
+} else {
 $segura = Read-Host -AsSecureString 'Direccion de la cuenta Gmail nueva (no se muestra)'
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($segura)
 try { $cuenta = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr).Trim().ToLowerInvariant() }
@@ -72,13 +100,16 @@ if ($cuenta -match '@(.+\.)?(test|example|invalid|localhost)$|@(.+\.)?example\.(
     @('tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com') -contains $cuenta) {
     throw 'Esa direccion es de ejemplo. No se ha tocado nada.'
 }
+}
 
 $credId = @(Invoke-SqlN8n "SELECT id FROM public.credentials_entity WHERE name = '$($Credencial.Replace("'", "''"))' AND type = 'gmailOAuth2';")
 if ($credId.Count -ne 1) {
-    throw "Hay $($credId.Count) credenciales Gmail OAuth2 con el nombre '$Credencial' en n8n (se esperaba 1). Creala o revisa el nombre."
+    throw "Hay $($credId.Count) credenciales Gmail OAuth2 con el nombre '$Credencial' en n8n (se esperaba 1). Renombra las repetidas en n8n."
 }
-$enUso = @(Invoke-SqlN8n "SELECT id FROM public.workflow_entity WHERE lower(nodes::text) LIKE '%' || '$cuenta' || '%';")
-if ($enUso.Count) { throw "Esa direccion ya esta en los workflows $($enUso -join ', '). No se ha tocado nada." }
+if (-not $seco) {
+    $enUso = @(Invoke-SqlN8n "SELECT id FROM public.workflow_entity WHERE lower(nodes::text) LIKE '%' || '$cuenta' || '%';")
+    if ($enUso.Count) { throw "Esa direccion ya esta en los workflows $($enUso -join ', '). No se ha tocado nada." }
+}
 $usados = @(Invoke-SqlN8n "SELECT id FROM public.workflow_entity WHERE id LIKE 'mhGmailCuenta%';")
 if (-not $Numero) {
     $Numero = 2
@@ -94,10 +125,16 @@ $parcheado = Join-Path ([IO.Path]::GetTempPath()) "mailhub-cta-$tag.json"
 $remoto = "/tmp/mailhub-cta-$tag.json"
 try {
     [IO.File]::WriteAllText($cuentaTxt, $cuenta, (New-Object Text.UTF8Encoding $false))
+    $extra = if ($seco) { @('--seco', '1') } else { @() }
     & node (Join-Path $PSScriptRoot 'parchear-workflow-gmail.js') --nuevo $plantilla --salida $parcheado --cuenta-archivo $cuentaTxt `
-        --credencial-id $credId[0] --credencial-nombre $Credencial --id $id --nombre $nombre
+        --credencial-id $credId[0] --credencial-nombre $Credencial --id $id --nombre $nombre @extra
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el workflow. No se ha tocado n8n.' }
     Remove-Item -LiteralPath $cuentaTxt -ErrorAction SilentlyContinue
+    if ($seco) {
+        Write-Host "EN SECO: todo listo para crear $nombre ($id) con la credencial '$Credencial'. No se ha importado, publicado ni reiniciado nada."
+        Write-Host "Para conectarla de verdad: .\scripts\agregar-cuenta-gmail.ps1 -Credencial '$Credencial'"
+        return
+    }
     $r = Invoke-Docker @('compose', 'cp', $parcheado, "n8n:$remoto")
     if ($r.Code -ne 0) { throw 'No se pudo copiar el workflow al contenedor de n8n.' }
     $r = Invoke-Docker @('compose', 'exec', '-T', 'n8n', 'n8n', 'import:workflow', "--input=$remoto")
