@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "veredicto": { "type": "string", "enum": ["si", "parcial", "no"] },
+    "por_que": { "type": "string", "maxLength": 500 },
+    "aprovechable": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 200 } },
+    "venta_repetida": { "type": "array", "maxItems": 5, "items": { "type": "string", "maxLength": 200 } }
+  },
+  "required": ["veredicto", "por_que", "aprovechable", "venta_repetida"]
+}
