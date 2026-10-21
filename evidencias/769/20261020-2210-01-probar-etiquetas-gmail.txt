@@ -1,0 +1,86 @@
+$ scripts\turno-prueba.ps1 -- node tests/sql/probar-etiquetas-gmail.js
+powershell : turno: slot-1.txt tras 0.1 s
+En C:\Users\hilde\AppData\Local\Temp\ps-script-25c204ab-0fad-40b0-8bc2-5ac5fe5747bc.ps1: 98 Carácter: 150
++ ... alse; $o = (powershell -NoProfile -ExecutionPolicy Bypass -File scrip ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (turno: slot-1.txt tras 0.1 s:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+## Base de prueba con todas las migraciones
+      base t_etiquetas_769_b1e2362a creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 27 migraciones en 5.3 s
+      base t_etiquetas_769_b1e2362a (roles t_etiquetas_769_b1e2362a_app, t_etiquetas_769_b1e2362a_reader, t_etiquetas_769_b1e2362a_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-58e8fedf
+
+## Archivos del repo
+ok    la 028 solo inserta add_labels, sync_labels y create_label
+ok    04 Ejecutor de acciones: «HTTP: tu.cuenta@gmail.com (leer)» es un GET sin cuerpo con la credencial de Gmail
+ok    04 Ejecutor de acciones: «¿Leer de Gmail?» separa los GET del resto
+ok    04 Ejecutor de acciones: «Encolar etiquetas» llama a enqueue_gmail_labels(20) con mail_app
+ok    00 Mailhub Gmail completo: «04 · HTTP: Gmail (leer)» es un GET sin cuerpo con la credencial de Gmail
+ok    00 Mailhub Gmail completo: «¿Leer de Gmail?» separa los GET del resto
+ok    00 Mailhub Gmail completo: «Encolar etiquetas» llama a enqueue_gmail_labels(20) con mail_app
+ok    00: 04 reserva primero y encola después
+ok    00: un fallo de «Encolar etiquetas» va a «Fallos de los tramos»
+ok    Construir petición: sync_labels es GET /labels y create_label solo con nombres mailhub
+ok    Resultado: solo guarda las etiquetas mailhub
+
+## Modos de las reglas
+ok    pausado: no encola
+ok    simulacro: no encola
+ok    sin acciones mientras no está activo
+
+## Sin ids: sincronizar, crear y etiquetar
+ok    primero sync_labels
+ok    con sync_labels en cola espera
+ok    sync_labels no guarda las etiquetas del usuario
+ok    después create_label de la padre y de las que faltan, la padre primero
+ok    ids guardados de las 3 etiquetas creadas
+ok    una acción add_labels con los dos ids, como acción de reglas
+ok    add_labels hecha
+ok    idempotente: al día, no encola nada más
+
+## Solo las etiquetas de la lista
+ok    'reenviado', 'historico' y otras: nada
+ok    etiqueta local nueva: solo se encola la que falta
+ok    ninguna acción de archivar, marcar leído o reenviar
+
+## Más recientes primero y presupuesto del freno
+ok    con límite 1, primero el más reciente
+ok    luego el más antiguo
+ok    con el histórico en curso, como mucho 140 acciones de reglas en 24 h (140)
+ok    luego espera (tope_24h)
+ok    mail.history_step no espera por tope_24h
+ok    con el histórico terminado, como mucho 260 (260)
+ok    el freno no ha saltado
+ok    las reglas de 03 siguen teniendo margen bajo el tope de 300
+ok    pasadas 24 h termina con todos
+ok    ningún nombre encolado dos veces para el mismo correo
+
+## Invalid label: el usuario borró la etiqueta en Gmail
+ok    falla con Invalid label y se olvida el id
+ok    la etiqueta se vuelve a crear con otro id
+ok    y el correo se reencola y queda etiquetado
+
+## create_label con 409 y sync_labels que olvida
+ok    sync_labels recupera el id de una etiqueta que ya existía en Gmail
+ok    sync_labels olvida las que ya no están en Gmail
+ok    el resultado guardado no tiene las etiquetas del usuario
+ok    finish_action ignora las etiquetas que no son mailhub
+
+## Outlook y m365
+ok    las cuentas de Outlook y m365 no reciben nada
+
+## Permisos
+ok    mail_reader no ejecuta enqueue_gmail_labels
+ok    mail_reader no lee mail.gmail_labels
+ok    mail.gmail_labels solo admite nombres mailhub
+ok    archive sigue necesitando un correo
+
+## sql/deshacer/028 y volver a aplicar
+ok    el deshacer quita tabla, funciones, acciones nuevas y la fila de schema_migrations
+ok    la 028 se vuelve a aplicar
+ok    aplicarla otra vez no falla (idempotente)
+ok    sin restos (contenedor cliente, base y roles)
+
+Todo correcto
+turno: slot-1.txt liberado (84.2 s)
