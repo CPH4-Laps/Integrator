@@ -129,7 +129,9 @@ function generar() {
     si(6, '¿Lease tomado?', [660, 100], '$json.tomado === true'),
     pg(7, 'Reservar candidatos', [880, 0], [
       '-- Como mucho «lote» candidatos (035); los demás quedan sin_candidato y nunca van a Ollama.',
-      "SELECT mail.claim_taxonomy(jsonb_build_object('prompt_version', $1::jsonb->>'prompt_version', 'lote', $1::jsonb->'lote')) AS lote;",
+      '-- con_ejecucion (#853): también las filas sin_candidato y en_curso guardan el id de esta ejecución de n8n.',
+      "SELECT mail.claim_taxonomy(jsonb_build_object('prompt_version', p->>'prompt_version', 'lote', p->'lote')) AS lote",
+      '  FROM mail.con_ejecucion($1::jsonb) AS p;',
     ].join('\n')),
     code(8, 'Preparar peticiones', [1100, 0], preparar),
     si(9, '¿Hay correos?', [1320, 0], '$json.vacio !== true'),
