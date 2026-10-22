@@ -604,9 +604,9 @@
       "position": [1200, 0],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT mail.apply_rules_guarded($1::jsonb) AS result;",
+        "query": "-- con_ejecucion (040, #834): las acciones que cree guardan el id de esta ejecución de n8n.\nSELECT mail.apply_rules_guarded(mail.con_ejecucion($1::jsonb)) AS result;",
         "options": {
-          "queryReplacement": "={{ JSON.stringify($json) }}",
+          "queryReplacement": "={{ JSON.stringify({ ...$json, _n8n_execution_id: $execution.id }) }}",
           "queryBatching": "independently"
         }
       },

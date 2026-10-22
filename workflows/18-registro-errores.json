@@ -1,0 +1,96 @@
+{
+  "id": "mhRegistroErr018",
+  "name": "18 Registro de errores",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "18a00000-0000-4000-8000-000000000001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 240,
+        "content": "## 18 Registro de errores (#832)\nWorkflow de errores (`settings.errorWorkflow`) de los 00: n8n lo ejecuta cuando una ejecución de producción termina en error. Guarda en `mail.n8n_errors` (migración 040) el id de ejecución, el workflow, el modo, el último nodo, el tipo y el mensaje redactado; nunca los ítems. Se borra lo de más de 30 días.\nConsultar: `SELECT created_at, workflow, node, error FROM mail.n8n_errors ORDER BY id DESC LIMIT 20;` (con `mail_reader`).\nn8n no escribe en su log los fallos de ejecución (solo problemas internos): este registro los deja fuera de las ejecuciones, que llevan el correo y se podan a las 48 h."
+      }
+    },
+    {
+      "id": "18a00000-0000-4000-8000-000000000002",
+      "name": "Error en un workflow",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "18a00000-0000-4000-8000-000000000003",
+      "name": "Resumir error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Fallo de una ejecución de producción de un workflow con este como errorWorkflow (los 00, #832). Solo datos técnicos\n// para mail.n8n_errors: ids, nombres de workflow y nodo, tipo y mensaje sin direcciones ni textos largos entre\n// comillas, recortado (la base lo vuelve a redactar). Nunca los ítems ni el stack: llevan el correo.\nconst j = $input.first().json;\nconst e = j.execution ?? {};\nconst fallo = e.error ?? j.trigger?.error ?? {};\nconst limpiar = (t, n) => Array.from(String(t ?? '')\n  .replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>')\n  .replace(/\"[^\"]{40,}\"|'[^']{40,}'/g, '\"<texto>\"')\n  .replace(/\\s+/g, ' ').trim()).slice(0, n).join('') || null;\nconst ident = (v) => (v == null ? null : String(v));\nreturn [{ json: {\n  execution_id: ident(e.id),\n  retry_of: ident(e.retryOf),\n  workflow_id: ident(j.workflow?.id),\n  workflow: limpiar(j.workflow?.name, 120),\n  mode: limpiar(e.mode ?? j.trigger?.mode, 20),\n  node: limpiar(e.lastNodeExecuted ?? fallo.node?.name, 120),\n  error_type: limpiar(fallo.name, 80),\n  error: limpiar(fallo.message ?? fallo.description, 300) ?? 'sin mensaje',\n} }];"
+      }
+    },
+    {
+      "id": "18a00000-0000-4000-8000-000000000004",
+      "name": "Guardar error",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Registro técnico redactado (040); nunca los ítems.\nSELECT mail.log_n8n_error($1::jsonb) AS id;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error en un workflow": {
+      "main": [
+        [
+          {
+            "node": "Resumir error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumir error": {
+      "main": [
+        [
+          {
+            "node": "Guardar error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
