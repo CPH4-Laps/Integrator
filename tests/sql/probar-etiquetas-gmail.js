@@ -36,6 +36,8 @@ const lit = (o) => `$j$${JSON.stringify(o)}$j$`;
   console.log('\n## Base de prueba con todas las migraciones');
   const pg = await P.prepararBase('etiquetas-769', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
   const n = (sql) => Number(pg.valor(sql));
+  // Llamadas seguidas: sin la espera entre pasadas de la 048.
+  pg.valor(`INSERT INTO mail.settings (key, value) VALUES ('gmail_labels_min_interval_s', '0') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;`);
   const encolar = (limite = 20) => JSON.parse(pg.valor(`SELECT mail.enqueue_gmail_labels(${limite});`, 'mail_app'));
   const modo = (valor, hasta) => pg.valor(`INSERT INTO mail.settings (key, value) VALUES ('rules_mode', '${valor}') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
 ${hasta ? `INSERT INTO mail.settings (key, value) VALUES ('rules_simulation_until', '${hasta}') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;` : ''}`);
