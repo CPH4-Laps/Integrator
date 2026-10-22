@@ -36,7 +36,7 @@ WITH h AS (
      GROUP BY 1, 2, 3
 )
 SELECT 'Historico', 'Gmail ' || h.cuenta || ': estado',
-       h.state || CASE WHEN h.state = 'terminado' THEN ' el ' || to_char(h.finished_at, 'YYYY-MM-DD HH24:MI')
+       h.state || CASE WHEN h.state = 'terminado' THEN ' el ' || to_char(h.finished_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI')
                        WHEN h.last_wait IS NOT NULL THEN ', esperando: ' || h.last_wait
                        ELSE '' END
                || coalesce(', ultimo paso hace ' || round(extract(epoch FROM now() - h.last_step_at) / 60)::int || ' min', ''),
@@ -56,7 +56,9 @@ SELECT 'Historico', 'Gmail ' || h.cuenta || ': progreso',
   FROM h LEFT JOIN c ON c.provider = h.provider AND c.account = h.account
 UNION ALL
 SELECT 'Historico', 'Gmail ' || h.cuenta || ': ultimo error',
-       replace(coalesce(h.last_error, 'ninguno'), '|', '/') || CASE WHEN h.retry_after > now()
+       -- last_error_at llega con la 044 (#861); antes, la hora iba al principio de last_error, en UTC.
+       coalesce(to_char((to_jsonb(h)->>'last_error_at')::timestamptz AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD HH24:MI') || ' ', '')
+       || replace(coalesce(h.last_error, 'ninguno'), '|', '/') || CASE WHEN h.retry_after > now()
            THEN ' (reintento en ' || ceil(extract(epoch FROM h.retry_after - now()) / 60)::int || ' min)' ELSE '' END,
        CASE WHEN h.retry_after > now() THEN 'AVISO' ELSE 'INFO' END,
        'guia, seccion 0: historico'

@@ -109,6 +109,7 @@ function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useCo
           {h.errores_seguidos > 0 && (
             <p className="nota aviso-texto">
               {n(h.errores_seguidos)} errores seguidos{h.reintento_en_min !== null && <>, reintento en {h.reintento_en_min} min</>}
+              {h.ultimo_error_en && <> · último el {fecha(h.ultimo_error_en)}</>}
               {h.ultimo_error && <>: {h.ultimo_error}</>}
             </p>
           )}

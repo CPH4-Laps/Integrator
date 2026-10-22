@@ -6,7 +6,7 @@
     "mailhub",
     "salud"
   ],
-  "timezone": "browser",
+  "timezone": "America/Bogota",
   "editable": false,
   "graphTooltip": 1,
   "refresh": "5m",
