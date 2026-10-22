@@ -48,16 +48,20 @@ class Cache<T> {
 }
 
 const cacheEstado = new Cache(15_000, async () => {
-  const [bd, servicios] = await Promise.all([
+  const [bd, servicios, concurrencia] = await Promise.all([
     llamar<Record<string, unknown>>('SELECT panel.estado() AS j').then(
       (j) => ({ ok: true as const, j }),
       (e: unknown) => ({ ok: false as const, error: e instanceof ErrorBd ? e.message : 'Base de datos no disponible' }),
     ),
     sondearServicios(),
+    // Aparte (migracion 038): si falla, el resto del estado se sigue viendo.
+    llamar<Record<string, unknown>>('SELECT panel.concurrencia() AS j').catch((e: unknown) => ({
+      error: e instanceof ErrorBd ? e.message : 'No disponible',
+    })),
   ]);
   const postgres = { nombre: 'Postgres', ok: bd.ok, ms: null, detalle: bd.ok ? null : bd.error };
   if (!bd.ok) return { generado: new Date().toISOString(), error: bd.error, servicios: [postgres, ...servicios] };
-  return { ...bd.j, servicios: [postgres, ...servicios] };
+  return { ...bd.j, concurrencia, servicios: [postgres, ...servicios] };
 });
 const cacheEtiquetas = new Cache(60_000, () => llamar<unknown>('SELECT panel.etiquetas() AS j'));
 

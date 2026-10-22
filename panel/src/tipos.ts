@@ -70,10 +70,46 @@ export type Auditoria = {
   cambio: boolean;
 };
 
+export type Disparador = {
+  nombre: string;
+  en_curso: number;
+  ejecuciones_1h: number;
+  solapes_1h: number;
+  media_s: number | null;
+  p95_s: number | null;
+  errores_1h: number;
+  ultima: string | null;
+  en_curso_desde_s: number | null;
+};
+
+export type Concurrencia = {
+  error?: string;
+  generado?: string;
+  n8n?: {
+    error?: string;
+    en_curso?: number;
+    ejecuciones_1h?: number;
+    solapes_1h?: number;
+    concurrencia_max_1h?: number;
+    workflows?: { id: string; nombre: string; cuenta_id: number | null; concurrencia_max_1h: number; disparadores: Disparador[] }[];
+  };
+  ollama?: {
+    consumidores: { nombre: string; activo: boolean; desde: string | null; reservados: number }[];
+    a_la_vez: number;
+    en_cola: number;
+    errores_1h: number;
+    reintentos_1h: number;
+    hechos_1h: number;
+  };
+  dobles?: { acciones: number; ia_caducadas: number; adjuntos_caducados: number; mismo_correo_16_y_17: number };
+  semaforo?: { color: 'verde' | 'ambar' | 'rojo'; motivos: string[] };
+};
+
 export type Estado = {
   generado: string;
   error?: string;
   servicios: Servicio[];
+  concurrencia?: Concurrencia;
   reglas?: { modo: 'activo' | 'simulacro' | 'pausado'; ajuste: string | null; simulacro_hasta: string | null };
   cuentas?: Cuenta[];
   ia?: { intereses: ColaIa; taxonomia: ColaIa };
