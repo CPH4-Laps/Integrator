@@ -11,6 +11,13 @@
   guia. La consola solo muestra conteos y tiempos (nunca asuntos, remitentes, enlaces ni temas).
   Necesita la migracion 033 (scripts/migrate.ps1) y el stack mailhub arrancado (Postgres y Ollama).
 
+.PARAMETER Cuenta
+  Ids de mail.accounts (uno o varios, #860): solo extrae y pone en la guia los correos de esas cuentas. Los archivos
+  llevan los ids (guia-estudio-c1485-<fecha>.html; con varias, -c9-1485-5634), nunca la direccion. Sin -Cuenta, todas.
+
+.PARAMETER SinGuia
+  Extrae (y vectoriza los temas) pero no genera la guia: para ir en lotes pequenos con -MaxCorreos.
+
 .PARAMETER Semanas
   Semanas del plan (1-52, por defecto 8).
 
@@ -47,8 +54,13 @@
 .EXAMPLE
   .\scripts\guia-estudio.ps1
   .\scripts\guia-estudio.ps1 -SoloGuia -Semanas 4 -Horas 3
+  .\scripts\guia-estudio.ps1 -Cuenta 1485 -MaxCorreos 40 -SinGuia
+  .\scripts\guia-estudio.ps1 -SoloGuia -Cuenta 9,1485,5634
 #>
 param(
+    # Texto y no [int[]]: con powershell -File llega '1485,5634' y en es-CO la coma se leeria como decimal.
+    [ValidatePattern('^\d{1,9}(,\d{1,9})*$')][string[]]$Cuenta,
+    [switch]$SinGuia,
     [ValidateRange(1, 52)][int]$Semanas = 8,
     [ValidateRange(0.5, 60)][double]$Horas = 6,
     [ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Desde,
@@ -70,6 +82,8 @@ $nodeArgs = @(
     '--max-temas', "$MaxTemas", '--umbral', $Umbral.ToString($inv), '--carpeta', $Carpeta
 )
 if ($Desde) { $nodeArgs += @('--desde', $Desde) }
+if ($Cuenta) { $nodeArgs += @('--cuenta', ($Cuenta -join ',')) }
+if ($SinGuia) { $nodeArgs += '--sin-guia' }
 if ($Regenerar) { $nodeArgs += '--regenerar' }
 if ($SoloGuia) { $nodeArgs += '--solo-guia' }
 if ($Calibrar) { $nodeArgs += '--calibrar' }

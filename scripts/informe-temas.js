@@ -12,7 +12,9 @@
 // Los vectores de los temas, los desempates y las síntesis por tema (est-tema-v1) se guardan en mail.study_topic_cache:
 // volver a ejecutarlo sin cambios no llama a Ollama. La consola solo muestra conteos, rutas y tamaños.
 //
-//   node scripts/informe-temas.js [--desde AAAA-MM-DD] [--tema "Nombre=termino1, termino2"]... [--solo-gratis]
+// Con --cuenta (ids de mail.accounts, #860) solo entran los correos de esas cuentas y el nombre lleva los ids.
+//
+//   node scripts/informe-temas.js [--cuenta 9,1485] [--desde AAAA-MM-DD] [--tema "Nombre=termino1, termino2"]... [--solo-gratis]
 //        [--sin-modelo] [--calibrar] [--carpeta DIR] [--contenedor NOMBRE] [--umbral-alto 0.62] [--umbral-bajo 0.52]
 // Lo normal es llamarlo con scripts/informe-temas.ps1.
 
@@ -36,6 +38,7 @@ const bandera = (n) => argv.includes(`--${n}`);
 const decimal = (v, def) => (/^(0(\.[0-9]+)?|1(\.0+)?)$/.test(String(v)) ? Number(v) : def);
 const O = {
   desde: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(opcion('desde', '')) ? opcion('desde') : null,
+  cuentas: G.cuentasDe(opcion('cuenta', '')),
   extras: argv.flatMap((a, i) => (a === '--tema' && i + 1 < argv.length ? [argv[i + 1]] : [])),
   soloGratis: bandera('solo-gratis'),
   sinModelo: bandera('sin-modelo'),
@@ -192,30 +195,30 @@ function temaFrecuente(miembros) {
 
 // ---------------------------------------------------------------- datos
 function cargar() {
-  return G.json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, j->'utiles' AS utiles FROM _p),
+  return G.json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, j->'utiles' AS utiles, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
 lim AS (
-  SELECT e.id, e.received_at, e.from_name, e.from_addr, e.subject, e.provider, e.message_id,
+  SELECT e.id, e.received_at, e.from_name, e.from_addr, e.subject, e.provider, e.message_id, e.account,
          e.tags && ARRAY(SELECT jsonb_array_elements_text(p.utiles)) AS util,
          EXISTS (SELECT 1 FROM mail.study_extractions s WHERE s.email_id = e.id AND s.status = 'extraido' AND s.es_educativo) AS educ,
          'STARRED' = ANY (e.labels) AS star, 'IMPORTANT' = ANY (e.labels) AS imp
     FROM mail.emails e, p
-   WHERE 'candidato-papelera' = ANY (e.tags) AND (p.desde IS NULL OR e.received_at >= p.desde))
+   WHERE 'candidato-papelera' = ANY (e.tags) AND (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)))
 SELECT json_build_object(
   'recursos', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'asunto', left(regexp_replace(coalesce(nullif(e.subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
        'de', left(coalesce(nullif(e.from_name, ''), e.from_addr, ''), 80), 'dominio', lower(split_part(coalesce(e.from_addr, ''), '@', 2)),
-       'fecha', to_char(e.received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'), 'provider', e.provider, 'message_id', e.message_id,
+       'fecha', to_char(e.received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'), 'provider', e.provider, 'message_id', e.message_id, 'cuenta', e.account,
        'tags', e.tags, 'result', s.result, 'costo', s.costo, 'nivel', s.nivel, 'tipo', s.tipo_recurso, 'url', s.main_url,
        'emb', s.topic_embedding::text, 'evento', ir.event_date, 'grabacion', ir.recording_url) ORDER BY e.received_at DESC), '[]')
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id LEFT JOIN mail.interest_results ir ON ir.email_id = e.id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection),
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection),
   'limpieza', (SELECT json_build_object('candidatos', count(*), 'util', count(*) FILTER (WHERE util), 'educ', count(*) FILTER (WHERE educ),
        'star', count(*) FILTER (WHERE star), 'imp', count(*) FILTER (WHERE imp), 'solape', count(*) FILTER (WHERE util OR educ OR star OR imp),
        'lista', coalesce(json_agg(json_build_object('fecha', to_char(received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'),
             'de', left(coalesce(nullif(from_name, ''), from_addr, ''), 80),
             'asunto', left(regexp_replace(coalesce(nullif(subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
-            'provider', provider, 'message_id', message_id, 'util', util, 'educ', educ, 'star', star, 'imp', imp)
+            'provider', provider, 'message_id', message_id, 'cuenta', account, 'util', util, 'educ', educ, 'star', star, 'imp', imp)
             ORDER BY received_at DESC) FILTER (WHERE util OR educ OR star OR imp), '[]')) FROM lim)
-);`, { v: V.PROMPT_VERSION, desde: O.desde, utiles: UTILES });
+);`, { v: V.PROMPT_VERSION, desde: O.desde, utiles: UTILES, cuentas: O.cuentas });
 }
 
 // ---------------------------------------------------------------- render HTML
@@ -287,7 +290,7 @@ function render(d) {
   const pestanas = [{ id: 'resumen', nombre: 'Resumen' }, ...temas.map((t) => ({ id: `t-${t.id}`, nombre: t.nombre, n: t.recursos.length })),
     { id: 'otros', nombre: 'Otros', n: otros.length }, { id: 'limpieza', nombre: 'Limpieza' }];
   const H = [];
-  const titulo = `Informe de estudio por temas (${fecha})`;
+  const titulo = `Informe de estudio por temas${G.textoCuentas(O.cuentas)} (${fecha})`;
   H.push('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">`,
     `<meta name="referrer" content="no-referrer"><title>${html(titulo)}</title><style>${CSS}</style></head><body>`,
@@ -314,7 +317,7 @@ function render(d) {
       ...porTipo.map(([k, v]) => [`Tipo: ${k}`, v])].map(([k, v]) => `<tr><td>${html(k)}</td><td>${v}</td></tr>`),
     '</tbody></table></div>',
     `<p class="nota">Asignación: ${st.metodos.terminos || 0} por términos del tema, ${st.metodos['terminos+similitud'] || 0} por términos y similitud, ${st.metodos.similitud || 0} solo por similitud y ${st.metodos.modelo || 0} por desempate del modelo local (umbral de similitud ${O.bajo} con términos y ${O.alto} sin ellos). Los temas marcados como detectados salen de agrupar por similitud lo que no encajaba. Las ideas, temas y flashcards los redacta un modelo local de 4B: verifícalos en el recurso original.</p>`,
-    `<p class="nota">Regenerar: <code>.\\scripts\\informe-temas.ps1</code> (no vuelve a llamar al modelo para lo que ya está en caché); parámetros <code>-Desde AAAA-MM-DD</code>, <code>-Temas 'Nombre=término1, término2'</code>, <code>-SoloGratis</code> y <code>-SinModelo</code>. Para analizar correos nuevos, ejecuta antes <code>.\\scripts\\guia-estudio.ps1</code>.</p></section>`);
+    `<p class="nota">Regenerar: <code>.\\scripts\\informe-temas.ps1${O.cuentas ? ` -Cuenta ${O.cuentas.join(',')}` : ''}</code> (no vuelve a llamar al modelo para lo que ya está en caché); parámetros <code>-Desde AAAA-MM-DD</code>, <code>-Temas 'Nombre=término1, término2'</code>, <code>-SoloGratis</code> y <code>-SinModelo</code>. Para analizar correos nuevos, ejecuta antes <code>.\\scripts\\guia-estudio.ps1</code>.</p></section>`);
 
   // Temas
   for (const t of temas) {
@@ -395,6 +398,7 @@ function hojas(d) {
 async function main() {
   G.configurar({ contenedor: O.contenedor || undefined, etiquetaCandado: 'informe-temas #792' });
   if (G.json("SELECT to_json(to_regclass('mail.study_extractions') IS NOT NULL);") !== true) throw new Error('falta la migración 033 (scripts/migrate.ps1)');
+  G.comprobarCuentas(O.cuentas);
   const st = { embeddings: 0, dudosos: 0, asigCache: 0, asigModelo: 0, asigErrores: 0, metodos: {}, duplicados: 0, sintesis: { cache: 0, llamadas: 0 }, sinSintesis: 0 };
   const d = cargar();
   const temasTax = taxonomia();
@@ -472,8 +476,9 @@ async function main() {
     const sello = `${ahora.getFullYear()}-${p2(ahora.getMonth() + 1)}-${p2(ahora.getDate())}-${p2(ahora.getHours())}${p2(ahora.getMinutes())}`;
     const datos = { temas, otros, recursos, lim: d.limpieza, st, fecha: `${sello.slice(0, 10)} ${p2(ahora.getHours())}:${p2(ahora.getMinutes())}` };
     fs.mkdirSync(O.carpeta, { recursive: true });
-    const fHtml = path.join(O.carpeta, `informe-temas-${sello}.html`);
-    const fXlsx = path.join(O.carpeta, `informe-temas-${sello}.xlsx`);
+    const suf = G.sufijoCuentas(O.cuentas);
+    const fHtml = path.join(O.carpeta, `informe-temas${suf}-${sello}.html`);
+    const fXlsx = path.join(O.carpeta, `informe-temas${suf}-${sello}.xlsx`);
     fs.writeFileSync(fHtml, render(datos), 'utf8');
     const nombresHojas = escribirXlsx(fXlsx, hojas(datos));
     const tam = (f) => `${fs.statSync(f).size} B`;
