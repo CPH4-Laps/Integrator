@@ -521,7 +521,8 @@ services:
         gw_priority: 1
       default: {}
       obs_net: {}
-    read_only: true
+    # Sin read_only: compose copia los secrets que vienen de variables de entorno dentro del contenedor y no lo hace
+    # con el disco de solo lectura. Asi las claves no salen en el inspect (que Alloy puede leer por el proxy).
     tmpfs: ["/tmp:size=64m"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
