@@ -15,11 +15,14 @@
   Importar sobrescribe los cambios hechos en la UI sobre ese workflow.
 
 .PARAMETER Id
-  Id del workflow en n8n (por defecto mhGmailCompleto0, el 00 principal).
+  Id del workflow en n8n (por defecto mhGmailCompleto0, el 00 principal). Con un id mhOutlookCta000N (#893), la cuenta
+  Outlook: conserva su direccion, su tipo (personal o m365), su credencial Microsoft Outlook OAuth2 y su staticData
+  (scripts/parchear-workflow-outlook.js).
 
 .PARAMETER Path
   JSON del repo (por defecto workflows\00-mailhub-gmail-completo.json; para una cuenta extra,
-  workflows\00-mailhub-gmail-cuenta.json, y el id y el nombre se toman del exportado).
+  workflows\00-mailhub-gmail-cuenta.json, y para una cuenta Outlook, workflows\00-mailhub-outlook-cuenta.json; el id y
+  el nombre se toman del exportado).
 
 .PARAMETER SinReiniciar
   No reinicia n8n.
@@ -35,9 +38,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$outlook = $Id -match '^mhOutlookCta[0-9]{4}$'
 if (-not $Path) {
-    $Path = if ($Id -eq 'mhGmailCompleto0') { 'workflows\00-mailhub-gmail-completo.json' } else { 'workflows\00-mailhub-gmail-cuenta.json' }
+    $Path = if ($Id -eq 'mhGmailCompleto0') { 'workflows\00-mailhub-gmail-completo.json' }
+            elseif ($outlook) { 'workflows\00-mailhub-outlook-cuenta.json' }
+            else { 'workflows\00-mailhub-gmail-cuenta.json' }
 }
+$parcheador = if ($outlook) { 'parchear-workflow-outlook.js' } else { 'parchear-workflow-gmail.js' }
 $archivo = if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 if (-not (Test-Path -LiteralPath $archivo -PathType Leaf)) { throw "No existe $Path. No se ha tocado n8n." }
 
@@ -67,7 +74,7 @@ try {
         & node -e "const fs=require('fs');const [a,e,s]=process.argv.slice(1);const w=JSON.parse(fs.readFileSync(a,'utf8'));let x=JSON.parse(fs.readFileSync(e,'utf8'));if(Array.isArray(x))x=x[0];w.id=x.id;w.name=x.name;fs.writeFileSync(s,JSON.stringify(w))" $archivo $exportado $nuevo
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar la plantilla por cuenta.' }
     }
-    & node (Join-Path $PSScriptRoot 'parchear-workflow-gmail.js') --nuevo $nuevo --salida $parcheado --actual $exportado
+    & node (Join-Path $PSScriptRoot $parcheador) --nuevo $nuevo --salida $parcheado --actual $exportado
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo parchear el workflow. No se ha tocado n8n.' }
 
     $r = Invoke-Docker @('compose', 'cp', $parcheado, "n8n:$remoto")

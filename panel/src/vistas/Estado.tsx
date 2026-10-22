@@ -90,7 +90,7 @@ function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useCo
       <p className="direccion">{c.direccion}</p>
       <p>
         {!c.activa && <Chip tono="aviso">desactivada</Chip>} {n(c.correos)} correos · último {hace(c.ultimo_correo)}
-        {c.borrados_en_gmail > 0 && <> · {n(c.borrados_en_gmail)} ya borrados en Gmail</>}
+        {c.borrados_en_gmail > 0 && <> · {n(c.borrados_en_gmail)} {c.proveedor === 'outlook' ? 'ya no están en la Bandeja de entrada' : 'ya borrados en Gmail'}</>}
       </p>
 
       <h3>Histórico</h3>
@@ -136,7 +136,7 @@ function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useCo
 
       {e && (
         <>
-          <h3>Etiquetas en Gmail</h3>
+          <h3>{c.proveedor === 'outlook' ? 'Categorías en Outlook' : 'Etiquetas en Gmail'}</h3>
           <dl className="cifras">
             <div><dt>Por encolar</dt><dd>{n(e.por_encolar)}</dd></div>
             <div><dt>Por quitar</dt><dd>{n(e.por_quitar)}</dd></div>
@@ -145,7 +145,7 @@ function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useCo
             <div><dt>Con error</dt><dd className={e.con_error ? 'aviso-texto' : ''}>{n(e.con_error)}</dd></div>
             <div><dt>Correos etiquetados</dt><dd>{n(e.correos_etiquetados)}</dd></div>
           </dl>
-          <Barra valor={e.usadas_24h} maximo={e.tope_24h} etiqueta="Tope de etiquetas (24 h)" />
+          <Barra valor={e.usadas_24h} maximo={e.tope_24h} etiqueta={c.proveedor === 'outlook' ? 'Tope de categorías (24 h)' : 'Tope de etiquetas (24 h)'} />
         </>
       )}
       <Barra valor={c.freno.usadas_24h} maximo={c.freno.tope_24h} etiqueta="Freno de reglas (24 h)" />

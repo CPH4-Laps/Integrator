@@ -130,7 +130,7 @@ WITH cfg AS (
       LEFT JOIN mail.actions a ON a.provider = c.provider AND a.account = c.address AND a.source = 'rule'
            AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action)
            AND NOT mail.action_gone(a.last_error)
-     WHERE c.provider = 'gmail' GROUP BY c.id, c.address
+     WHERE c.provider IN ('gmail', 'outlook') GROUP BY c.id, c.address
     UNION ALL
     SELECT 41, 'topes', 'freno_24h #' || c.id, mail.rule_actions_24h(c.provider, c.address)::bigint, 270, 301, 0
       FROM activa c

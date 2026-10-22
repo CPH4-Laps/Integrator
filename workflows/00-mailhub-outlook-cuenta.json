@@ -1,0 +1,3716 @@
+{
+  "id": "mhOutlookCta0001",
+  "name": "00 Mailhub Outlook cuenta",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "mhRegistroErr018"
+  },
+  "nodes": [
+    {
+      "id": "0e70e84f-0e0b-4617-885b-19d62543ed8e",
+      "name": "Outlook",
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2560,
+        0
+      ],
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 2,
+              "unit": "minutes"
+            }
+          ]
+        },
+        "output": "raw",
+        "filters": {
+          "readStatus": "both",
+          "foldersToInclude": [
+            "inbox"
+          ]
+        },
+        "options": {
+          "downloadAttachments": true,
+          "attachmentsPrefix": "attachment_"
+        }
+      }
+    },
+    {
+      "id": "5282ed06-9c43-4c97-8dcc-f69329abd0a3",
+      "name": "Cuenta: Outlook",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2300,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1b2c3d4-0001-4000-8000-000000000201",
+              "name": "_account",
+              "value": "tu.cuenta@example.test",
+              "type": "string"
+            },
+            {
+              "id": "a1b2c3d4-0001-4000-8000-000000000202",
+              "name": "_provider",
+              "value": "outlook",
+              "type": "string"
+            },
+            {
+              "id": "a1b2c3d4-0001-4000-8000-000000000203",
+              "name": "_account_kind",
+              "value": "personal",
+              "type": "string"
+            },
+            {
+              "id": "a1b2c3d4-0001-4000-8000-000000000204",
+              "name": "_attachments_downloaded",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "3a75440a-5c2c-4d08-8b74-c3e9c682d371",
+      "name": "Inline · ¿Sin descargar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2080,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3d8f1c4-7e2a-4a0b-9c11-5d2e6f7a0201",
+              "leftValue": "={{ $json.hasAttachments !== true && String($json.body?.contentType ?? '').toLowerCase() === 'html' && /cid:/i.test(String($json.body?.content ?? '')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dfbeb321-ff45-41c0-84e1-fd97bc0a0feb",
+      "name": "Inline · Graph: lista de adjuntos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1860,
+        120
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json.id) }}/attachments?$select=id,name,contentType,size,isInline,contentId&$top=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "cad37344-d8db-46df-8889-49818fd3cd49",
+      "name": "Inline · Con la lista",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -1640,
+        20
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      }
+    },
+    {
+      "id": "2d8f3d7c-4667-402d-87e3-7d39e7902184",
+      "name": "Inline · Partes inline",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1420,
+        20
+      ],
+      "parameters": {
+        "jsCode": "// Recorta sin partir un emoji: jsonb rechaza los sustitutos UTF-16 sueltos (#830).\nconst recortar = (t, max) => {\n  const s = String(t).slice(0, max);\n  return /[\\uD800-\\uDBFF]$/.test(s) ? s.slice(0, -1) : s;\n};\n// Un ítem «correo» por correo, con la lista de Graph en _graph_inline, y un ítem «parte» por cada adjunto de archivo\n// que hay que descargar. Las partes de más de 25 MiB no se descargan (08 las registra unscannable/too_large, como\n// los binarios grandes) y se miran como mucho 100 (register_attachments no admite más). Sin nombres de otros nodos:\n// la fila se puede copiar para otra cuenta.\nconst MAX_BYTES = 25 * 1024 * 1024;\nconst MAX_PARTES = 100;\nconst ARCHIVO = '#microsoft.graph.fileAttachment';\nconst salida = [];\n$input.all().forEach(({ json, binary }, k) => {\n  const { value, error, '@odata.context': _contexto, '@odata.nextLink': _siguiente, ...correo } = json;\n  const lista = Array.isArray(value) ? value.slice(0, MAX_PARTES) : [];\n  const partes = lista.map((p, n) => {\n    const bytes = Number.isSafeInteger(p?.size) && p.size >= 0 ? p.size : null;\n    let sin_binario = null;\n    if (!p?.id || (p['@odata.type'] ?? ARCHIVO) !== ARCHIVO) sin_binario = 'missing_binary';\n    else if (bytes !== null && bytes > MAX_BYTES) sin_binario = 'too_large';\n    return {\n      clave: `attachment_graph_${n}`,\n      id: p?.id ? String(p.id) : null,\n      nombre: p?.name == null ? null : recortar(p.name, 255),\n      mime: p?.contentType == null ? null : String(p.contentType).slice(0, 200),\n      bytes,\n      inline: p?.isInline === true,\n      cid: p?.contentId ? recortar(String(p.contentId).trim().replace(/^<(.*)>$/, '$1'), 500) : null,\n      sin_binario,\n    };\n  });\n  const fallo = Array.isArray(value) ? null : String(error?.message ?? error ?? 'Graph no devolvió la lista de adjuntos').slice(0, 300);\n  salida.push({ json: { ...correo, _graph_inline: { partes, error: fallo }, _graph_rol: 'correo', _graph_correo: k }, ...(binary ? { binary } : {}) });\n  for (const p of partes.filter((x) => !x.sin_binario)) {\n    salida.push({ json: { _graph_rol: 'parte', _graph_correo: k, _graph_mensaje: String(correo.id), _graph_parte: p.id, _graph_clave: p.clave } });\n  }\n});\nreturn salida;"
+      }
+    },
+    {
+      "id": "16a9a80e-4d75-472d-893b-63fa04acfed8",
+      "name": "Inline · ¿Descargar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1200,
+        20
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3d8f1c4-7e2a-4a0b-9c11-5d2e6f7a0205",
+              "leftValue": "={{ $json._graph_rol === 'parte' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "696028e1-6198-4bb0-839d-1ad5e0bff214",
+      "name": "Inline · Graph: descargar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -980,
+        -60
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json._graph_mensaje) }}/attachments/{{ encodeURIComponent($json._graph_parte) }}/$value",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "6fc94ee3-84a3-4b69-8605-39a40b7eb117",
+      "name": "Inline · Con las descargas",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -760,
+        20
+      ],
+      "parameters": {
+        "mode": "append"
+      }
+    },
+    {
+      "id": "f796f7a2-ad84-4ce4-8efe-1ba089bab6a9",
+      "name": "Inline · Juntar inline",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -540,
+        20
+      ],
+      "parameters": {
+        "jsCode": "// Rehace cada correo con sus partes descargadas (binarios attachment_graph_<n>). Una descarga que falló llega sin binario\n// (solo { error }) y su parte queda con sin_binario = missing_binary: 02 la anuncia igual y 08 la registra unscannable.\nconst items = $input.all();\nconst descargas = new Map(items\n  .filter((it) => it.json._graph_rol === 'parte' && it.binary?.data)\n  .map((it) => [`${it.json._graph_correo} ${it.json._graph_clave}`, it.binary.data]));\nreturn items.filter((it) => it.json._graph_rol === 'correo').map(({ json, binary }) => {\n  const { _graph_rol, _graph_correo, ...correo } = json;\n  const nuevos = {};\n  const partes = correo._graph_inline.partes.map((p) => {\n    const b = descargas.get(`${_graph_correo} ${p.clave}`);\n    if (!b) return p.sin_binario ? p : { ...p, sin_binario: 'missing_binary' };\n    nuevos[p.clave] = { ...b, fileName: p.nombre ?? b.fileName, mimeType: p.mime ?? b.mimeType };\n    return p;\n  });\n  const todos = { ...(binary ?? {}), ...nuevos };\n  return { json: { ...correo, _graph_inline: { ...correo._graph_inline, partes } }, ...(Object.keys(todos).length ? { binary: todos } : {}) };\n});"
+      }
+    },
+    {
+      "name": "Comprobar cuenta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Para antes de guardar nada si «Cuenta: Outlook» sigue con la dirección de ejemplo del 00, con una plantilla del 01\n// (gmail/outlook/empresa) o con un dominio reservado (RFC 2606 y 6761): mail.upsert_email crearía una cuenta que no\n// es la tuya con tu correo dentro (#755, #765).\nconst RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;\nconst PLANTILLA = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];\nfor (const { json } of $input.all()) {\n  const cuenta = String(json._account ?? '').trim().toLowerCase();\n  const dominio = /^[^@\\s]+@([^@\\s]+)$/.exec(cuenta)?.[1];\n  if (!dominio) {\n    throw new Error('«Cuenta: Outlook» no tiene una dirección válida en _account: escribe la tuya, en minúsculas. No se ha guardado nada.');\n  }\n  if (PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) {\n    throw new Error(`«Cuenta: Outlook» sigue con una dirección de ejemplo (@${dominio}) en _account: escribe tu dirección de Outlook, en minúsculas, en _account y en la salida de «04 · Por cuenta» (condición y nombre). No se ha guardado nada.`);\n  }\n}\nreturn $input.all();"
+      },
+      "id": "42d1bba3-10a6-4175-8293-c5520e175fcf"
+    },
+    {
+      "name": "Tramo 02",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -160
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 120,
+        "content": "## 02 Normalizar y guardar\nCopia de `02-normalizar-y-guardar.json` (scripts/generar-workflow-00.js)."
+      },
+      "id": "e046b5c5-ba5e-475b-8afa-3c6666b52108"
+    },
+    {
+      "name": "02 · Llamado desde ingesta",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        160
+      ],
+      "id": "198bd53f-721b-4648-8d5a-862b3e31fe3c"
+    },
+    {
+      "id": "d29a084d-c2fc-4a18-8dee-6f9f2e97ad5b",
+      "name": "02 · Normalizar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        160
+      ],
+      "parameters": {
+        "jsCode": "const MAX_BODY = 20000;\nconst MAX_SNIPPET = 500;\n\n// jsonb rechaza los sustitutos UTF-16 sueltos y \\u0000; slice() puede partir un emoji por la mitad.\nconst wellFormed = (s) => s.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD').replace(/\\u0000/g, '');\nconst clip = (value, max) => {\n  if (value == null) return null;\n  const s = wellFormed(String(value)).slice(0, max);\n  return /[\\uD800-\\uDBFF]$/.test(s) ? s.slice(0, -1) : s;\n};\n\nconst htmlToText = (html) => String(html || '')\n  .replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<br\\s*\\/?>/gi, '\\n')\n  .replace(/<\\/(p|div|tr|li|h\\d)>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/gi, ' ')\n  .replace(/&lt;/gi, '<')\n  .replace(/&gt;/gi, '>')\n  .replace(/&quot;/gi, '\"')\n  .replace(/&#39;/gi, \"'\")\n  .replace(/&amp;/gi, '&')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/\\n\\s*\\n+/g, '\\n\\n')\n  .trim();\n\nconst oneLine = (value) => (value == null ? null : String(value).replace(/\\s+/g, ' ').trim());\n\n// Acepta \"Nombre <a@b.com>, c@d.com\", el formato de mailparser ({ value: [...] }) y el de Graph ({ emailAddress }).\nfunction parseAddresses(value) {\n  if (!value) return [];\n  if (Array.isArray(value)) return value.flatMap(parseAddresses);\n  if (typeof value === 'object') {\n    if (Array.isArray(value.value)) return value.value.flatMap(parseAddresses);\n    const ea = value.emailAddress ?? value;\n    return ea.address ? [{ address: String(ea.address).toLowerCase(), name: ea.name || null }] : [];\n  }\n  return String(value).split(/,(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)/).map((part) => {\n    const match = part.match(/^\\s*\"?([^\"<]*?)\"?\\s*<([^>]+)>\\s*$/);\n    if (match) return { address: match[2].trim().toLowerCase(), name: match[1].trim() || null };\n    const address = part.trim().toLowerCase();\n    return address.includes('@') ? { address, name: null } : null;\n  }).filter(Boolean);\n}\n\nfunction toIso(value) {\n  const date = value instanceof Date ? value : new Date(value);\n  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();\n}\n\n// Adjuntos (regla del spike #22, sección 4, y D2: las imágenes inline no cuentan como adjunto).\nconst base64Bytes = (data) => {\n  const s = String(data || '').replace(/\\s+/g, '');\n  return Math.floor((s.length * 3) / 4) - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0);\n};\n// `bytes` existe con binarios en disco (filesystem-v2); en memoria solo hay `data` en base64.\nconst binaryBytes = (b) => (Number.isFinite(b?.bytes) ? b.bytes : b?.data ? base64Bytes(b.data) : null);\n\nfunction attachmentsMeta(binary) {\n  return Object.entries(binary || {}).map(([clave, b]) => ({\n    clave,\n    nombre: b?.fileName ?? null,\n    mime_declarado: b?.mimeType ? String(b.mimeType).toLowerCase() : null,\n    bytes: binaryBytes(b),\n    inline: false,\n    cid: null,\n    es_cuerpo: false,\n  }));\n}\n\n// Gmail (mailparser) sustituye cada cid: inline por un data: URI en el html; se empareja por MIME y bytes.\nfunction gmailAttachments(m, binary) {\n  const meta = attachmentsMeta(binary);\n  const re = /src\\s*=\\s*[\"']?data:([\\w.+-]+\\/[\\w.+-]+);base64,([A-Za-z0-9+/=\\s]+)/gi;\n  const pending = [...String(m.html || '').matchAll(re)].map(([, mime, b64]) => ({ mime: mime.toLowerCase(), bytes: base64Bytes(b64) }));\n  for (const a of meta) {\n    const i = pending.findIndex((p) => p.mime === a.mime_declarado && p.bytes === a.bytes);\n    if (i >= 0) {\n      a.inline = true;\n      pending.splice(i, 1);\n    } else if (!a.nombre && a.mime_declarado === 'text/calendar') {\n      a.es_cuerpo = true; // invitación en el cuerpo, no un adjunto\n    }\n  }\n  if (meta.length > 0 || m._attachments_downloaded === true) {\n    return { has_attachments: meta.some((a) => !a.inline && !a.es_cuerpo), attachments_meta: meta };\n  }\n  // Sin binarios descargados: la cabecera es la única señal (multipart/mixed sin adjuntos da un falso positivo).\n  const contentType = String(m.headers?.['content-type'] ?? '');\n  return { has_attachments: /^(content-type:\\s*)?multipart\\/mixed\\b/i.test(contentType), attachments_meta: [] };\n}\n\n// Graph conserva cid: en el html. Un binario es inline si su nombre está en un cid; los cid que no coinciden\n// con ningún nombre (p. ej. cid:ii_xxx de Gmail) se asignan a las imágenes restantes, de menor a mayor tamaño.\n// Las partes que 01 pidió a Graph (_graph_inline, #127) llevan isInline y contentId de Graph; las que no se pudieron\n// descargar se anuncian igual, sin binario, y 08 las registra unscannable (missing_binary o too_large).\n// Algunos clientes codifican el cid: del html (cid:image001.png%4001DC...); Graph da el contentId con @. Se comparan\n// decodificados y en minúsculas; si la codificación está rota, tal cual (#512).\nconst claveCid = (c) => {\n  try {\n    return decodeURIComponent(String(c)).toLowerCase();\n  } catch {\n    return String(c).toLowerCase();\n  }\n};\n\nfunction outlookAttachments(m, binary) {\n  const graph = Array.isArray(m._graph_inline?.partes) ? m._graph_inline.partes.slice(0, 100) : [];\n  const deGraph = new Set(graph.map((p) => p.clave));\n  const meta = attachmentsMeta(Object.fromEntries(Object.entries(binary || {}).filter(([clave]) => !deGraph.has(clave))));\n  const html = String(m.body?.contentType).toLowerCase() === 'html' ? String(m.body?.content ?? '') : '';\n  const referencias = [...html.matchAll(/cid:([^\"'\\s>)]+)/gi)].map((match) => match[1]);\n  const cids = [...referencias];\n  for (const a of meta) {\n    const name = String(a.nombre ?? '').toLowerCase();\n    const i = name ? cids.findIndex((c) => claveCid(c) === name || claveCid(c).startsWith(`${name}@`)) : -1;\n    if (i >= 0) {\n      a.inline = true;\n      a.cid = cids.splice(i, 1)[0];\n    }\n  }\n  const images = meta.filter((a) => !a.inline && String(a.mime_declarado).toLowerCase().startsWith('image/'))\n    .sort((x, y) => (x.bytes ?? Infinity) - (y.bytes ?? Infinity));\n  for (const a of images) {\n    if (!cids.length) break;\n    a.inline = true;\n    a.cid = cids.shift();\n  }\n  for (const p of graph) {\n    const b = binary?.[p.clave];\n    meta.push({\n      clave: b ? p.clave : null,\n      nombre: p.nombre ?? b?.fileName ?? null,\n      mime_declarado: p.mime ? String(p.mime).toLowerCase() : (b?.mimeType ? String(b.mimeType).toLowerCase() : null),\n      bytes: b ? binaryBytes(b) : (Number.isSafeInteger(p.bytes) ? p.bytes : null),\n      inline: p.inline === true,\n      cid: p.cid ?? null,\n      es_cuerpo: false,\n      ...(b ? {} : { sin_binario: p.sin_binario === 'too_large' ? 'too_large' : 'missing_binary' }),\n    });\n  }\n  // Con hasAttachments = false, cada cid: único del html que no es de ninguna parte es una imagen inline que no llegó\n  // (Graph falló, devolvió menos partes o 01 no las pidió): 02 lo anuncia y el reenvío queda retenido (#127, 008).\n  let inlineSinObtener = 0;\n  if (m.hasAttachments !== true) {\n    const unicas = new Set(referencias.map(claveCid));\n    for (const a of meta) if (a.cid) unicas.delete(claveCid(a.cid));\n    inlineSinObtener = Math.min(Math.max(unicas.size - meta.filter((a) => a.inline && !a.cid).length, 0), 100);\n  }\n  // Con binarios manda lo descargado (hasAttachments puede ser true con solo inline); sin ellos, hasAttachments.\n  return {\n    has_attachments: meta.length > 0 ? meta.some((a) => !a.inline) : Boolean(m.hasAttachments),\n    attachments_meta: meta,\n    inline_sin_obtener: inlineSinObtener,\n  };\n}\n\nfunction fromGmail(m, binary) {\n  const labels = m.labelIds ?? (m.labels || []).map((label) => label.id ?? label);\n  const text = m.text ?? (m.html ? htmlToText(m.html) : null);\n  const from = parseAddresses(m.from ?? m.From)[0] || {};\n  const received = m.date ?? (m.internalDate ? Number(m.internalDate) : null);\n  return {\n    provider: 'gmail',\n    message_id: m.id,\n    internet_message_id: m.messageId ?? null,\n    thread_id: m.threadId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.to ?? m.To).map((a) => a.address),\n    cc_addrs: parseAddresses(m.cc ?? m.Cc).map((a) => a.address),\n    subject: m.subject ?? m.Subject ?? null,\n    snippet: clip(oneLine(m.snippet ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.snippet, MAX_BODY),\n    ...gmailAttachments(m, binary),\n    is_read: !labels.includes('UNREAD'),\n    labels,\n    received_at: toIso(received ?? Date.now()),\n    raw: { id: m.id, threadId: m.threadId ?? null, labelIds: labels, headers: m.headers ?? null, sizeEstimate: m.sizeEstimate ?? null },\n  };\n}\n\nfunction fromOutlook(m, binary) {\n  const body = m.body?.content ?? null;\n  const text = body == null ? null : (String(m.body.contentType).toLowerCase() === 'html' ? htmlToText(body) : body);\n  const from = parseAddresses(m.from ?? m.sender)[0] || {};\n  const { body: _body, _account, _provider, _account_kind, _attachments_downloaded, _graph_inline, ...raw } = m;\n  return {\n    provider: 'outlook',\n    message_id: m.id,\n    internet_message_id: m.internetMessageId ?? null,\n    thread_id: m.conversationId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.toRecipients).map((a) => a.address),\n    cc_addrs: parseAddresses(m.ccRecipients).map((a) => a.address),\n    subject: m.subject ?? null,\n    snippet: clip(oneLine(m.bodyPreview ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.bodyPreview, MAX_BODY),\n    ...outlookAttachments(m, binary),\n    is_read: typeof m.isRead === 'boolean' ? m.isRead : null,\n    labels: m.categories ?? [],\n    received_at: toIso(m.receivedDateTime ?? Date.now()),\n    raw,\n  };\n}\n\n// Se devuelve binary para que llegue a las etapas de adjuntos (el nodo Postgres siguiente no lo propaga).\nreturn $input.all().map(({ json: m, binary }) => {\n  const provider = m._provider;\n  const account = String(m._account || '').trim().toLowerCase();\n  if (!account.includes('@') || !['gmail', 'outlook'].includes(provider)) {\n    throw new Error('Faltan _account/_provider: revisa el nodo \"Cuenta: ...\" que va después del trigger en \"01 Ingesta de correo\".');\n  }\n  // Política M365: sin tipo explícito no se supone personal (la cuenta podría reenviar correo de empresa).\n  if (!['personal', 'm365'].includes(m._account_kind)) {\n    throw new Error(`Falta _account_kind (personal o m365) para ${account}: ponlo en el nodo \"Cuenta: ...\" de \"01 Ingesta de correo\". No se guarda nada sin él.`);\n  }\n  const email = provider === 'gmail' ? fromGmail(m, binary) : fromOutlook(m, binary);\n  if (!email.message_id) {\n    throw new Error(`Correo sin id recibido para ${account}`);\n  }\n  const item = { json: { ...email, account, account_kind: m._account_kind } };\n  if (binary) item.binary = binary;\n  return item;\n});"
+      }
+    },
+    {
+      "id": "c606be3d-3728-4bbb-8243-f2443b05d381",
+      "name": "02 · Detectar texto oculto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// #156: fragmentos de texto oculto del HTML (display:none, visibility:hidden, atributo hidden, font-size:0...) en\n// raw.texto_oculto. body_text no cambia (la bandeja queda fiel al original): 11 los quita del texto que envía al\n// modelo y marca la señal texto_oculto. Va en un nodo aparte para no tocar «Normalizar».\n// #676: el análisis es lineal en el tamaño del HTML (ninguna búsqueda vuelve a recorrer el resto del documento cuando\n// falta un cierre) y tiene topes: con más de MAX_HTML caracteres o más de MAX_PROFUNDIDAD etiquetas abiertas a la vez no\n// se analiza y se guarda un único fragmento vacío con el motivo (html_demasiado_grande o html_demasiado_anidado); 11\n// no envía ese cuerpo al modelo. El correo se guarda igual.\nconst MAX_FRAGMENTOS = 50;\nconst MAX_FRAGMENTO = 2000;\nconst MAX_TOTAL = 20000;\nconst MAX_HTML = 2 * 1024 * 1024;\nconst MAX_PROFUNDIDAD = 1000;\n// jsonb rechaza los sustitutos UTF-16 sueltos y \\u0000 (#830): los fragmentos se recortan sin partir un emoji y todo lo\n// que sale de este nodo, el último antes de mail.upsert_email, se sanea.\nconst recortar = (t, max) => {\n  const s = t.slice(0, max);\n  return /[\\uD800-\\uDBFF]$/.test(s) ? s.slice(0, -1) : s;\n};\nconst bienFormado = (s) => s.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD').replace(/\\u0000/g, '');\nconst sanear = (v) => (typeof v === 'string' ? bienFormado(v)\n  : Array.isArray(v) ? v.map(sanear)\n    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [bienFormado(k), sanear(x)])) : v);\nconst VACIOS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);\n// Al abrir la clave se cierran los abiertos de la lista (HTML permite omitir </p>, </li>, </td>...).\nconst CIERRA = { p: ['p'], li: ['li'], dt: ['dt', 'dd'], dd: ['dt', 'dd'], tr: ['td', 'th', 'tr'], td: ['td', 'th'], th: ['td', 'th'], option: ['option'] };\n// Lo que no se ve aunque htmlToText lo deje en body_text.\nconst SIEMPRE_OCULTOS = new Set(['title', 'template']);\n\n// Mismas entidades que htmlToText de «Normalizar», para que 11 encuentre el fragmento tal como quedó en body_text.\nconst decodificar = (t) => t.replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')\n  .replace(/&quot;/gi, '\"').replace(/&#39;/gi, \"'\").replace(/&amp;/gi, '&');\n\nconst color = (v) => String(v || '').replace(/!important/g, '').trim().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, '#$1$1$2$2$3$3')\n  .replace(/^white$/, '#ffffff').replace(/^black$/, '#000000');\n\nfunction motivoEstilo(estilo) {\n  const s = String(estilo || '').toLowerCase().replace(/\\s+/g, '');\n  if (!s) return null;\n  if (/(^|;)display:none/.test(s)) return 'display:none';\n  if (/(^|;)visibility:(hidden|collapse)/.test(s)) return 'visibility:hidden';\n  if (/(^|;)mso-hide:all/.test(s)) return 'mso-hide:all';\n  const tam = s.match(/(^|;)font-size:(\\d*\\.?\\d+)(px|pt|em|rem|%)?/);\n  if (tam && (Number(tam[2]) === 0 || (['px', 'pt', undefined].includes(tam[3]) && Number(tam[2]) <= 1))) return 'font-size:0';\n  if (/(^|;)opacity:(0|0?\\.0+|0%)(;|!|$)/.test(s)) return 'opacity:0';\n  if (/(^|;)overflow:hidden/.test(s) && /(^|;)(max-)?(height|width):0(px)?(;|!|$)/.test(s)) return 'tamano:0';\n  if (/(^|;)(text-indent|left|top|margin-left):-\\d{3,}/.test(s)) return 'fuera_de_pantalla';\n  const c = s.match(/(^|;)color:([^;]+)/);\n  const f = s.match(/(^|;)background(-color)?:([^;]+)/);\n  if (c && f && color(c[2]) === color(f[3])) return 'color_igual_al_fondo';\n  return null;\n}\n\n// Minúsculas solo en ASCII: conserva la longitud, así que las posiciones valen para el texto original.\nconst minusculas = (t) => t.replace(/[A-Z]+/g, (m) => m.toLowerCase());\n\n// Quita los bloques abre...cierra (sin distinguir mayúsculas) como .replace(/abre[\\s\\S]*?cierra/gi, sustituto), pero\n// en tiempo lineal: si un cierre no aparece a partir de una posición, tampoco aparece a partir de otra posterior, así\n// que ese tipo de bloque deja de buscarse en vez de reintentarlo en cada apertura.\nfunction quitarBloques(texto, tipos, sustituto) {\n  const bajo = minusculas(texto);\n  const proxima = tipos.map(() => -2);\n  const partes = [];\n  let desde = 0;\n  for (;;) {\n    let k = -1;\n    for (let t = 0; t < tipos.length; t++) {\n      if (proxima[t] === -1) continue;\n      if (proxima[t] < desde) proxima[t] = bajo.indexOf(tipos[t][0], desde);\n      if (proxima[t] !== -1 && (k < 0 || proxima[t] < proxima[k])) k = t;\n    }\n    if (k < 0) break;\n    const ini = proxima[k];\n    const fin = bajo.indexOf(tipos[k][1], ini + tipos[k][0].length);\n    if (fin < 0) { proxima[k] = -1; continue; }\n    partes.push(texto.slice(desde, ini), sustituto);\n    desde = fin + tipos[k][1].length;\n  }\n  partes.push(texto.slice(desde));\n  return partes.join('');\n}\n\n// Contenido de cada <style ...>...</style>, como /<style[^>]*>([\\s\\S]*?)<\\/style>/gi en tiempo lineal.\nfunction bloquesStyle(html) {\n  const bajo = minusculas(html);\n  const css = [];\n  let i = 0;\n  for (;;) {\n    const ini = bajo.indexOf('<style', i);\n    if (ini < 0) break;\n    const mayor = bajo.indexOf('>', ini + 6);\n    if (mayor < 0) break;\n    const fin = bajo.indexOf('</style>', mayor + 1);\n    if (fin < 0) break;\n    css.push(html.slice(mayor + 1, fin));\n    i = fin + 8;\n  }\n  return css;\n}\n\n// Bloques @media con un nivel de reglas dentro, como /@media[^{]*\\{((?:[^{}]*\\{[^{}]*\\})*[^{}]*)\\}/gi, en tiempo lineal.\n// Devuelve { interiores, resto }: el texto de dentro de cada bloque y el CSS sin los bloques.\nfunction bloquesMedia(css) {\n  const llaves = [];\n  for (let i = 0; i < css.length; i++) if (css[i] === '{' || css[i] === '}') llaves.push(i);\n  const n = llaves.length;\n  const es = (k, c) => k < n && css[llaves[k]] === c;\n  // fin[k]: llave } que cierra el bloque si tras la llave k vienen reglas «texto { texto }» y luego «texto }»; -1 si no.\n  const fin = new Int32Array(n + 1).fill(-1);\n  for (let k = n - 1; k >= 0; k--) {\n    if (es(k + 1, '}')) fin[k] = k + 1;\n    else if (es(k + 1, '{') && es(k + 2, '}')) fin[k] = fin[k + 2];\n  }\n  const bajo = minusculas(css);\n  const interiores = [];\n  const partes = [];\n  let desde = 0;\n  let i = 0;\n  let k = 0;\n  for (;;) {\n    const ini = bajo.indexOf('@media', i);\n    if (ini < 0) break;\n    while (k < n && (llaves[k] < ini + 6 || css[llaves[k]] !== '{')) k++;\n    if (k >= n) break;\n    const f = fin[k];\n    if (f < 0) { i = ini + 1; continue; }\n    interiores.push(css.slice(llaves[k] + 1, llaves[f]));\n    partes.push(css.slice(desde, ini));\n    desde = i = llaves[f] + 1;\n  }\n  partes.push(css.slice(desde));\n  return { interiores, resto: partes.join('') };\n}\n\n// Reglas «selector { declaraciones }» sin llaves dentro, como /([^{}]+)\\{([^{}]*)\\}/g en tiempo lineal.\nfunction reglas(css) {\n  const t = css.split(/([{}])/);\n  const r = [];\n  for (let k = 0; k + 4 <= t.length; k += 2) {\n    if (t[k] && t[k + 1] === '{' && t[k + 3] === '}') { r.push([t[k], t[k + 2]]); k += 2; }\n  }\n  return r;\n}\n\n// Clases ocultas por las reglas de <style> fuera de @media. Una clase que aparece en un @media (diseño adaptable:\n// oculta en escritorio y visible en el móvil) no cuenta, ni como clase ni para el estilo en línea de su elemento.\nfunction clasesDeEstilo(html) {\n  const ocultas = new Set();\n  const adaptables = new Set();\n  for (const css of bloquesStyle(html)) {\n    const { interiores, resto } = bloquesMedia(quitarBloques(css, [['/*', '*/']], ''));\n    for (const dentro of interiores) for (const [, cls] of dentro.matchAll(/\\.([\\w-]+)/g)) adaptables.add(cls.toLowerCase());\n    for (const [selector, decl] of reglas(resto)) {\n      if (!motivoEstilo(decl)) continue;\n      for (const parte of selector.split(',')) {\n        const m = parte.trim().match(/^[a-z0-9]*\\.([\\w-]+)$/i);\n        if (m) ocultas.add(m[1].toLowerCase());\n      }\n    }\n  }\n  for (const c of adaptables) ocultas.delete(c);\n  return { ocultas, adaptables };\n}\n\nconst atributo = (attrs, nombre) => {\n  const m = attrs.match(new RegExp(`(?:^|\\\\s)${nombre}\\\\s*=\\\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\\\s\"'>]+))`, 'i'));\n  return m ? (m[1] ?? m[2] ?? m[3] ?? '') : null;\n};\n\n// Tokens del HTML, como /<(\\/?)([a-zA-Z][\\w:-]*)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>|([^<]+)|</g, en tiempo lineal: una\n// etiqueta sin «>» (o con comillas sin cerrar) no se vuelve a recorrer desde cada «<» siguiente; las posiciones desde\n// las que la búsqueda del «>» ya falló quedan marcadas.\nfunction tokens(s, alToken) {\n  const n = s.length;\n  const sinCierre = new Uint8Array(n + 1);\n  const recorrido = [];\n  const esLetra = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);\n  const esNombre = (c) => esLetra(c) || (c >= 48 && c <= 57) || c === 95 || c === 58 || c === 45;\n  let p = 0;\n  while (p < n) {\n    if (s.charCodeAt(p) !== 60) {\n      const sig = s.indexOf('<', p);\n      const fin = sig < 0 ? n : sig;\n      if (alToken({ texto: s.slice(p, fin) }) === false) return;\n      p = fin;\n      continue;\n    }\n    let q = p + 1;\n    const cierre = s.charCodeAt(q) === 47;\n    if (cierre) q++;\n    if (!esLetra(s.charCodeAt(q))) { p++; continue; }\n    const iniNombre = q;\n    while (q < n && esNombre(s.charCodeAt(q))) q++;\n    const finNombre = q;\n    let mayor = -1;\n    recorrido.length = 0;\n    while (q < n && !sinCierre[q]) {\n      const c = s.charCodeAt(q);\n      if (c === 62) { mayor = q; break; }\n      recorrido.push(q);\n      if (c === 34 || c === 39) {\n        const par = s.indexOf(c === 34 ? '\"' : \"'\", q + 1);\n        if (par < 0) break;\n        q = par + 1;\n      } else q++;\n    }\n    if (mayor < 0) {\n      for (const r of recorrido) sinCierre[r] = 1;\n      p++;\n      continue;\n    }\n    if (alToken({ cierre, nombre: s.slice(iniNombre, finNombre), attrs: s.slice(finNombre, mayor) }) === false) return;\n    p = mayor + 1;\n  }\n}\n\nfunction fragmentosOcultos(html) {\n  if (!html || !/<[a-z]/i.test(html)) return { fragmentos: [] };\n  if (html.length > MAX_HTML) return { limite: 'html_demasiado_grande' };\n  const { ocultas, adaptables } = clasesDeEstilo(html);\n  const pila = []; // { tag, oculto: motivo o null }\n  const enPila = new Map(); // etiqueta -> cuántas hay abiertas, para no recorrer la pila con un cierre sin pareja\n  const fragmentos = [];\n  let actual = null;\n  let total = 0;\n  let limite = null;\n  const motivoActual = () => (pila.length ? pila[pila.length - 1].oculto : null);\n  const cerrarFragmento = () => {\n    if (!actual) return;\n    const texto = recortar(decodificar(actual.partes.join(' ')).replace(/\\s+/g, ' ').trim(), MAX_FRAGMENTO);\n    if (texto.replace(/[\\u00AD\\u200B-\\u200F\\u2060-\\u2064\\uFEFF]/g, '').trim() && fragmentos.length < MAX_FRAGMENTOS && total + texto.length <= MAX_TOTAL) {\n      fragmentos.push({ texto, motivo: actual.motivo });\n      total += texto.length;\n    }\n    actual = null;\n  };\n  const sacar = () => {\n    const tag = pila.pop().tag;\n    enPila.set(tag, enPila.get(tag) - 1);\n  };\n  const html2 = quitarBloques(quitarBloques(String(html), [['<script', '</script>'], ['<style', '</style>']], ' '), [['<!--', '-->']], ' ');\n  tokens(html2, ({ cierre, nombre, attrs, texto }) => {\n    if (texto !== undefined) {\n      if (motivoActual()) actual.partes.push(texto);\n      return true;\n    }\n    const tag = nombre.toLowerCase();\n    if (cierre) {\n      if (!enPila.get(tag)) return true;\n      const estabaOculto = motivoActual();\n      while (pila[pila.length - 1].tag !== tag) sacar();\n      sacar();\n      if (estabaOculto && !motivoActual()) cerrarFragmento();\n      return true;\n    }\n    if (VACIOS.has(tag) || /\\/\\s*$/.test(attrs)) return true;\n    for (const t of CIERRA[tag] || []) {\n      while (pila.length && pila[pila.length - 1].tag === t) {\n        const estabaOculto = motivoActual();\n        sacar();\n        if (estabaOculto && !motivoActual()) cerrarFragmento();\n      }\n    }\n    if (pila.length >= MAX_PROFUNDIDAD) { limite = 'html_demasiado_anidado'; return false; }\n    const padre = motivoActual();\n    let motivo = padre;\n    if (!motivo) {\n      const clases = String(atributo(attrs, 'class') || '').toLowerCase().split(/\\s+/).filter(Boolean);\n      const adaptable = clases.some((c) => adaptables.has(c));\n      if (SIEMPRE_OCULTOS.has(tag)) motivo = tag;\n      else if (atributo(attrs, 'hidden') !== null || /(^|\\s)hidden(\\s|$)/i.test(attrs.replace(/=\\s*(\"[^\"]*\"|'[^']*'|\\S+)/g, ''))) motivo = 'hidden';\n      else if (!adaptable) motivo = motivoEstilo(atributo(attrs, 'style')) || (clases.some((c) => ocultas.has(c)) ? 'clase_oculta' : null);\n    }\n    pila.push({ tag, oculto: motivo });\n    enPila.set(tag, (enPila.get(tag) || 0) + 1);\n    if (motivo && !padre) actual = { motivo, partes: [] };\n    return true;\n  });\n  if (limite) return { limite };\n  cerrarFragmento();\n  return { fragmentos };\n}\n\nconst htmlDe = (m) => (m._provider === 'gmail' ? m.html\n  : String(m.body?.contentType).toLowerCase() === 'html' ? m.body?.content : null);\nconst porId = new Map($('02 · Llamado desde ingesta').all().map(({ json: m }) => [String(m.id), htmlDe(m)]));\n\nreturn $input.all().map((item) => {\n  const r = fragmentosOcultos(String(porId.get(String(item.json.message_id)) || ''));\n  const texto_oculto = r.limite ? { version: 1, fragmentos: [{ texto: '', motivo: r.limite }], sin_analizar: r.limite }\n    : r.fragmentos.length ? { version: 1, fragmentos: r.fragmentos } : null;\n  if (!texto_oculto) return { ...item, json: sanear(item.json) };\n  return { ...item, json: sanear({ ...item.json, raw: { ...(item.json.raw || {}), texto_oculto } }) };\n});"
+      }
+    },
+    {
+      "id": "511b4784-86dc-46e8-8392-3c6c36154267",
+      "name": "02 · Guardar en bandeja",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        480,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- con_ejecucion (040, #834): la fila guarda el id de esta ejecución de n8n.\nSELECT * FROM mail.upsert_email(mail.con_ejecucion($1::jsonb));",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ ...$json, _n8n_execution_id: $execution.id }) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "6f6e6556-4712-4e7c-8144-9b9ccbafd899",
+      "name": "02 · Solo nuevos",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3d8f1c4-7e2a-4a0b-9c11-5d2e6f7a0204",
+              "leftValue": "={{ $json.inserted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3a1bf53b-c2be-47aa-8398-75cbcfa02d01",
+      "name": "02 · Con adjuntos",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3d8f1c4-7e2a-4a0b-9c11-5d2e6f7a0206",
+              "leftValue": "={{ ($('02 · Normalizar').item.json.attachments_meta || []).length + ($('02 · Normalizar').item.json.inline_sin_obtener || 0) }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4080dd49-0806-4fe0-86a0-5849acd85a77",
+      "name": "02 · Anunciar partes",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Antes de llamar a 08 se anotan las partes del correo (inline incluidos, como las anunciará 08): si 08 falla\n-- antes de registrarlas, el modo estricto (#225) retiene el reenvío también en los correos con solo imágenes inline\n-- (has_attachments = false). También cuántas imágenes inline de Outlook no se pudieron obtener de Graph (#127): con\n-- alguna, el reenvío queda retenido aunque el modo estricto esté apagado. Si esto falla, 02 se detiene antes de 03 y\n-- no se crea ningún reenvío.\nSELECT ((mail.register_attachments(mail.con_ejecucion($1::jsonb)))->>'email_id')::bigint AS email_id;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ email_id: $json.email_id, parts: Math.min(($('02 · Normalizar').item.json.attachments_meta || []).length, 100), inline_missing: Math.min($('02 · Normalizar').item.json.inline_sin_obtener || 0, 100), attachments: [], _n8n_execution_id: $execution.id }) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "d0980f3c-c4df-43c4-8a97-2738fa6f9da6",
+      "name": "02 · Preparar adjuntos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Un ítem por correo nuevo con adjuntos para 08: {email_id, attachments_meta} y sus binarios. Los nodos Postgres no\n// propagan binary, así que se recuperan de Normalizar por pairedItem.\nreturn $input.all().map((item, i) => {\n  const origen = $('02 · Normalizar').itemMatching(i);\n  const salida = { json: { email_id: item.json.email_id, attachments_meta: origen.json.attachments_meta }, pairedItem: { item: i } };\n  if (origen.binary) salida.binary = origen.binary;\n  return salida;\n});"
+      }
+    },
+    {
+      "id": "d534d190-9d1c-4c95-8fa0-584b389f02b2",
+      "name": "02 · Seguir con reglas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1660,
+        980
+      ],
+      "parameters": {
+        "jsCode": "// 03 recibe lo mismo que un correo sin adjuntos ({email_id, inserted}), haya ido bien o no 08: un fallo de 08 no\n// frena las reglas, y con el modo estricto de reenvío (#225) sus forward esperan a que 08 registre los adjuntos.\nreturn $('02 · Con adjuntos').all(0).map((item) => ({ json: item.json }));"
+      }
+    },
+    {
+      "name": "Tramo 08",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        580
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 120,
+        "content": "## 08 Guardar adjuntos\nCopia de `08-guardar-adjuntos.json` (scripts/generar-workflow-00.js)."
+      },
+      "id": "70623377-5f48-41cf-8e3d-6a9652954881"
+    },
+    {
+      "name": "08 · Llamado desde 02",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        860
+      ],
+      "id": "8b19282c-bd4c-43bf-88d1-2275843b5f4b"
+    },
+    {
+      "id": "60e6e1c9-32d3-40c6-8943-b893626ad330",
+      "name": "08 · Separar adjuntos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        860
+      ],
+      "parameters": {
+        "jsCode": "// Un ítem por adjunto de cada correo recibido de 02: {email_id, attachments_meta, binary}. Solo mira los primeros\n// bytes (tipo real por magic bytes y, en imágenes, ancho y alto de la cabecera): nada se descomprime ni se decodifica\n// antes del veredicto del antivirus.\n// Ajustes (plan, sección 5.1):\nconst MAX_ADJUNTOS = 20;               // por correo; los siguientes quedan unscannable/limits_exceeded\nconst MAX_BYTES = 25 * 1024 * 1024;    // por archivo, igual que clamav-rest; más: unscannable/too_large\nconst MAX_CORREO = 50 * 1024 * 1024;   // por correo, sumando en orden; lo que no cabe: unscannable/limits_exceeded\nconst MAX_FILAS = 100;                 // register_attachments admite como mucho 100 por correo\nconst CABECERA = 64 * 1024;            // cubre también la marca ISO (hasta 0x9006)\n\nconst EXT_BLOQUEADAS = new Set(['js', 'vbs', 'ps1', 'bat', 'cmd', 'scr', 'hta', 'jar', 'html', 'htm', 'svg']);\nconst MIME_BLOQUEADOS = /^(text\\/html|image\\/svg\\+xml|(application|text)\\/(x-)?(javascript|ecmascript|vbscript)|application\\/hta)$/;\n// Tipos peligrosos por contenido y las extensiones y MIME declarados que les corresponden: si no coinciden, la\n// extensión engaña (mime_mismatch); si coinciden, es un tipo bloqueado (blocked_type).\nconst PELIGROS = {\n  ejecutable: { ext: ['exe', 'dll', 'scr', 'com', 'sys', 'msi', 'cpl', 'ocx', 'drv', 'efi', 'bin', 'elf', 'so', 'o'],\n    mime: /^application\\/(x-msdownload|x-dosexec|x-msdos-program|x-executable|x-elf|x-sharedlib|vnd\\.microsoft\\.portable-executable)$/ },\n  acceso_directo: { ext: ['lnk'], mime: /^application\\/x-ms-shortcut$/ },\n  imagen_disco: { ext: ['iso', 'img'], mime: /^application\\/(x-iso9660-image|x-cd-image)$/ },\n  html: { ext: ['html', 'htm'], mime: /^text\\/html$/ },\n  svg: { ext: ['svg'], mime: /^image\\/svg\\+xml$/ },\n};\n\nfunction detectar(b) {\n  const es = (off, ...bytes) => b.length >= off + bytes.length && bytes.every((x, k) => b[off + k] === x);\n  const txt = (off, s) => b.length >= off + s.length && b.toString('latin1', off, off + s.length) === s;\n  if (es(0, 0x4d, 0x5a)) return { mime: 'application/x-msdownload', peligro: 'ejecutable' };\n  if (es(0, 0x7f, 0x45, 0x4c, 0x46)) return { mime: 'application/x-executable', peligro: 'ejecutable' };\n  if (es(0, 0x4c, 0, 0, 0, 0x01, 0x14, 0x02, 0)) return { mime: 'application/x-ms-shortcut', peligro: 'acceso_directo' };\n  if ([0x8001, 0x8801, 0x9001].some((o) => txt(o, 'CD001'))) return { mime: 'application/x-iso9660-image', peligro: 'imagen_disco' };\n  if (txt(0, '%PDF-')) return { mime: 'application/pdf' };\n  if (es(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return { mime: 'image/png' };\n  if (es(0, 0xff, 0xd8, 0xff)) return { mime: 'image/jpeg' };\n  if (txt(0, 'GIF87a') || txt(0, 'GIF89a')) return { mime: 'image/gif' };\n  if (txt(0, 'RIFF') && txt(8, 'WEBP')) return { mime: 'image/webp' };\n  if (es(0, 0x49, 0x49, 0x2a, 0) || es(0, 0x4d, 0x4d, 0, 0x2a)) return { mime: 'image/tiff' };\n  if (es(0, 0x50, 0x4b, 0x03, 0x04) || es(0, 0x50, 0x4b, 0x05, 0x06)) return { mime: 'application/zip' };\n  if (es(0, 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1)) return { mime: 'application/x-ole-storage' };\n  if (txt(0, 'Rar!\\x1a\\x07')) return { mime: 'application/vnd.rar' };\n  if (es(0, 0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c)) return { mime: 'application/x-7z-compressed' };\n  if (es(0, 0x1f, 0x8b)) return { mime: 'application/gzip' };\n  if (txt(0, '{\\\\rtf')) return { mime: 'application/rtf' };\n  // Texto: se mira el principio, sin BOM ni espacios.\n  const inicio = b.subarray(es(0, 0xef, 0xbb, 0xbf) ? 3 : 0, 1024).toString('latin1').trimStart().toLowerCase();\n  if (inicio.startsWith('<svg') || (inicio.startsWith('<?xml') && /<svg[\\s>]/.test(inicio))) return { mime: 'image/svg+xml', peligro: 'svg' };\n  if (/^<(!doctype html|html|head|body|script|iframe)[\\s>]/.test(inicio)) return { mime: 'text/html', peligro: 'html' };\n  if (inicio.startsWith('begin:vcalendar')) return { mime: 'text/calendar' };\n  return { mime: null };\n}\n\n// Ancho y alto de la cabecera (PNG, GIF, JPEG); null si no se encuentran en los primeros bytes.\nfunction dimensiones(b, mime) {\n  if (mime === 'image/png' && b.length >= 24 && b.toString('latin1', 12, 16) === 'IHDR') return [b.readUInt32BE(16), b.readUInt32BE(20)];\n  if (mime === 'image/gif' && b.length >= 10) return [b.readUInt16LE(6), b.readUInt16LE(8)];\n  if (mime === 'image/jpeg') {\n    let p = 2;\n    for (let paso = 0; paso < 200 && p + 9 < b.length; paso++) {\n      if (b[p] !== 0xff) break;\n      const marca = b[p + 1];\n      if (marca === 0xff) { p += 1; continue; }\n      if (marca >= 0xc0 && marca <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marca)) return [b.readUInt16BE(p + 7), b.readUInt16BE(p + 5)];\n      if (marca === 0x01 || (marca >= 0xd0 && marca <= 0xd8)) { p += 2; continue; }\n      p += 2 + b.readUInt16BE(p + 2);\n    }\n  }\n  return [null, null];\n}\n\nconst extension = (nombre) => (/\\.([a-z0-9]{1,10})$/.exec(String(nombre ?? '').toLowerCase().replace(/[.\\s]+$/, '')) ?? [])[1] ?? null;\n\nconst salida = [];\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const { json: correo, binary = {} } = items[i];\n  const emailId = Number(correo.email_id);\n  if (!Number.isSafeInteger(emailId) || emailId <= 0) throw new Error('08: cada ítem necesita email_id');\n  const meta = Array.isArray(correo.attachments_meta) ? correo.attachments_meta : Object.keys(binary).map((clave) => ({ clave }));\n  let acumulado = 0;\n  for (let parte = 0; parte < Math.min(meta.length, MAX_FILAS); parte++) {\n    const m = meta[parte] ?? {};\n    const b = m.clave != null ? binary[m.clave] : undefined;\n    const nombre = m.nombre ?? b?.fileName ?? null;\n    const declarado = m.mime_declarado ?? b?.mimeType ?? null;\n    const a = {\n      email_id: emailId, part_index: parte, partes: Math.min(meta.length, MAX_FILAS), nombre: nombre == null ? null : String(nombre).slice(0, 255),\n      mime_declarado: declarado == null ? null : String(declarado).toLowerCase().slice(0, 200),\n      inline: m.inline === true, cid: m.cid == null ? null : String(m.cid).slice(0, 500), bytes: 0, motivo: null, bloqueo: null,\n      mime_detectado: null, ancho: null, alto: null,\n    };\n    if (!b) {\n      // 02 marca sin_binario = too_large en las partes de Graph que 01 no descargó por tamaño (#127).\n      const grande = m.sin_binario === 'too_large';\n      salida.push({ json: { ...a, bytes: grande && Number.isSafeInteger(m.bytes) && m.bytes > 0 ? m.bytes : 0, motivo: grande ? 'too_large' : 'missing_binary' } });\n      continue;\n    }\n    const buf = await this.helpers.getBinaryDataBuffer(i, m.clave);\n    a.bytes = buf.length;\n    const cabecera = buf.subarray(0, CABECERA);\n    const tipo = detectar(cabecera);\n    a.mime_detectado = tipo.mime;\n    [a.ancho, a.alto] = dimensiones(cabecera, tipo.mime);\n    const ext = extension(nombre);\n    if (tipo.peligro) {\n      const p = PELIGROS[tipo.peligro];\n      const coherente = ext ? p.ext.includes(ext) : p.mime.test(a.mime_declarado ?? '');\n      a.bloqueo = coherente ? 'blocked_type' : 'mime_mismatch';\n    } else if ((ext && EXT_BLOQUEADAS.has(ext)) || MIME_BLOQUEADOS.test(a.mime_declarado ?? '')) {\n      a.bloqueo = 'blocked_type';\n    }\n    if (a.bytes > MAX_BYTES) a.motivo = 'too_large';\n    else if (parte >= MAX_ADJUNTOS || acumulado + a.bytes > MAX_CORREO) a.motivo = 'limits_exceeded';\n    else acumulado += a.bytes;\n    salida.push({ json: a, binary: { data: b } });\n  }\n}\nreturn salida;"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "bc35e5b4-3cba-424c-8b7d-5b7aff9a88cf",
+      "name": "08 · Calcular sha256",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        440,
+        860
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "dataPropertyName": "sha256_disco",
+        "encoding": "hex"
+      }
+    },
+    {
+      "id": "43de5dd3-bef1-4a83-84f3-b2afb3ef7f38",
+      "name": "08 · Consultar historial",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        660,
+        860
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Por adjunto: en cuántos otros correos apareció su sha256 (y cuántos del mismo remitente), para los logos, y si\n-- otra fila ya tiene su archivo en disco (storage_path no nula: no está neutralizado).\nWITH p AS (SELECT ($1::jsonb)->>'sha256' AS sha256, (($1::jsonb)->>'email_id')::bigint AS email_id, ($1::jsonb)->>'ruta' AS ruta)\nSELECT (SELECT count(DISTINCT a.email_id) FROM mail.attachments a WHERE a.sha256 = p.sha256 AND a.email_id <> p.email_id) AS correos,\n       (SELECT count(DISTINCT a.email_id) FROM mail.attachments a JOIN mail.emails e ON e.id = a.email_id\n         WHERE a.sha256 = p.sha256 AND a.email_id <> p.email_id\n           AND e.from_addr = (SELECT from_addr FROM mail.emails WHERE id = p.email_id)) AS mismo_remitente,\n       EXISTS (SELECT 1 FROM mail.attachments a WHERE a.storage_path = p.ruta) AS en_disco\n  FROM p;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ sha256: $json.sha256_disco ?? null, email_id: $('08 · Separar adjuntos').item.json.email_id, ruta: $json.sha256_disco ?? null }) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "492bfa8d-c884-48b8-81ef-2dc8edfcea83",
+      "name": "08 · Clasificar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        860
+      ],
+      "parameters": {
+        "jsCode": "// Estado inicial de cada adjunto. Nunca \"clean\": eso solo lo da 09 (el trigger de la 001 lo impide igualmente).\n// Filtros de imágenes inline (plan, sección 5.1). El motivo va en reason y la imagen se guarda y queda pendiente del\n// antivirus como cualquier otro adjunto (#291): con veredicto limpio, 09 la deja skipped con ese motivo (sin extracción).\nconst PIXEL_BYTES = 2 * 1024;      // inline < 2 KB, o <= 2x2 px: tracking_pixel\nconst ICONO_LADO = 64;             // inline con el lado mayor < 64 px: icon\nconst ICONO_MAX = 200;             // inline <= 200x200 px y < 20 KB: icon\nconst ICONO_BYTES = 20 * 1024;\nconst LOGO_CORREOS = 2;            // mismo sha256 inline en otros >= 2 correos (este sería el tercero): repeated_logo\nconst LOGO_REMITENTE = 1;          // o en otro correo del mismo remitente\nconst BASE = '/home/node/.n8n-files/';\n// Sin binario no hay hash; la columna lo exige, así que se registra este marcador (no es un sha256 real).\nconst SIN_HASH = '0'.repeat(64);\n\nreturn $input.all().map((fila, i) => {\n  const origen = $('08 · Separar adjuntos').itemMatching(i);\n  const a = origen.json;\n  const hash = $('08 · Calcular sha256').itemMatching(i)?.json?.sha256_disco;\n  const sha256 = /^[0-9a-f]{64}$/.test(hash ?? '') ? hash : null;\n  const registro = {\n    part_index: a.part_index, filename: a.nombre, declared_mime: a.mime_declarado, detected_mime: a.mime_detectado,\n    size_bytes: a.bytes, sha256: sha256 ?? SIN_HASH, is_inline: a.inline, content_id: a.cid, width_px: a.ancho,\n    height_px: a.alto, storage_path: null, status: 'pending', reason: null,\n  };\n  const sinGuardar = (status, reason) => ({ json: { accion: 'registrar', email_id: a.email_id, partes: a.partes, registro: { ...registro, status, reason } } });\n\n  if (!sha256) return sinGuardar('unscannable', a.motivo ?? 'missing_binary');\n  if (a.bloqueo) return sinGuardar('blocked', a.bloqueo);\n  if (a.motivo) return sinGuardar('unscannable', a.motivo);\n  if (a.inline && String(a.mime_detectado ?? '').startsWith('image/')) {\n    const conDim = a.ancho != null && a.alto != null;\n    if (a.bytes < PIXEL_BYTES || (conDim && a.ancho <= 2 && a.alto <= 2)) registro.reason = 'tracking_pixel';\n    else if (conDim && (Math.max(a.ancho, a.alto) < ICONO_LADO || (a.ancho <= ICONO_MAX && a.alto <= ICONO_MAX && a.bytes < ICONO_BYTES))) {\n      registro.reason = 'icon';\n    } else if (Number(fila.json.correos) >= LOGO_CORREOS || Number(fila.json.mismo_remitente) >= LOGO_REMITENTE) {\n      registro.reason = 'repeated_logo';\n    }\n  }\n\n  // El archivo se llama como su sha256, directamente en /home/node/.n8n-files (el nodo de escritura no crea carpetas):\n  // el nombre original nunca llega a la ruta. Si otra fila ya tiene ese archivo (mismo contenido, mismo veredicto),\n  // no se reescribe; si se neutralizó (storage_path NULL en todas), se vuelve a escribir.\n  registro.storage_path = sha256;\n  if (fila.json.en_disco === true) return { json: { accion: 'registrar', email_id: a.email_id, partes: a.partes, registro } };\n  return { json: { accion: 'escribir', email_id: a.email_id, partes: a.partes, registro, ruta: BASE + registro.storage_path }, binary: origen.binary };\n});"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "6e013d89-dcb2-4cc4-8c68-d3dde7e3e8c6",
+      "name": "08 · Según la acción",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        860
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000008-0000-4000-8000-000000000001",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "escribir",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "escribir"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000008-0000-4000-8000-000000000002",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b08eacc9-ec1c-477b-8ca4-f805c9077ac8",
+      "name": "08 · Guardar en disco",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        740
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.ruta }}",
+        "dataPropertyName": "data",
+        "options": {}
+      }
+    },
+    {
+      "id": "c9af4b29-02d2-4a5e-8ca6-46092e17f6a3",
+      "name": "08 · Tras guardar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        740
+      ],
+      "parameters": {
+        "jsCode": "// Si no se pudo escribir, se registra sin binario como unscannable/save_failed: hay alerta y el reenvío queda\n// bloqueado (fail-closed), en vez de dejar el correo sin filas.\nreturn $input.all().map((item, i) => {\n  const { email_id, partes, registro } = $('08 · Clasificar').itemMatching(i).json;\n  if (!item.json.error) return { json: { email_id, partes, registro } };\n  return { json: { email_id, partes, registro: { ...registro, storage_path: null, status: 'unscannable', reason: 'save_failed' } } };\n});"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "0f458141-1227-4ca5-8c49-d763338dde5e",
+      "name": "08 · Registrar adjunto",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1760,
+        860
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Idempotente por (email_id, part_index); con blocked o unscannable crea la alerta y bloquea los reenvíos del correo.\nSELECT mail.register_attachments($1::jsonb) AS registro;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ email_id: $json.email_id, parts: $json.partes, attachments: [$json.registro] }) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Tramo 03",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        1120
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 120,
+        "content": "## 03 Reglas\nCopia de `03-reglas.json` (scripts/generar-workflow-00.js)."
+      },
+      "id": "879dd7ca-be63-42a7-8ed2-109eedf6fb94"
+    },
+    {
+      "name": "03 · Llamado tras guardar",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        2280
+      ],
+      "id": "bce47246-2436-4504-85a9-b121cebc17a1"
+    },
+    {
+      "id": "18a02a3c-93ea-40fe-805b-21857c897c38",
+      "name": "03 · Cargar correo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        2280
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT e.id AS email_id, e.provider, e.account, a.kind AS account_kind,\n       e.from_addr, e.from_name, e.subject, e.snippet, e.body_text,\n       e.labels, e.has_attachments, e.is_read,\n       coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS forwards_enabled\n  FROM mail.emails e\n  JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account\n WHERE e.id = $1::bigint;",
+        "options": {
+          "queryReplacement": "={{ $json.email_id }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "7f2276a4-5965-4f30-8d9c-1e86e5a488d0",
+      "name": "03 · Leer señales",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        2280
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT e.id AS email_id,\n       coalesce(e.raw->'headers'->>'list-unsubscribe', '') <> '' AS list_unsubscribe,\n       coalesce(e.raw->'headers'->>'list-id', '') <> '' AS list_id,\n       lower(trim(regexp_replace(coalesce(e.raw->'headers'->>'precedence', ''), '^precedence:', '', 'i'))) AS precedence,\n       coalesce(e.raw->'flag'->>'flagStatus', '') = 'flagged' AS bandera\n  FROM mail.emails e\n WHERE e.id = $1::bigint;",
+        "options": {
+          "queryReplacement": "={{ $json.email_id }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "95191357-d587-4391-800e-8f452b9373da",
+      "name": "03 · Preparar datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        2280
+      ],
+      "parameters": {
+        "jsCode": "// Señales para «Clasificar». Las listas son una copia de config/reglas-correo.json:\n// no las edites aquí; cambia ese archivo y ejecuta `node scripts/reglas-config.js`.\n// INICIO CONFIG reglas-correo\nconst CONFIG = {\n  \"version\": 1,\n  \"bancos\": [\n    {\n      \"nombre\": \"Davivienda\",\n      \"marcas\": [\n        \"davivienda\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"davivienda.com\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"DaviPlata\",\n      \"marcas\": [\n        \"daviplata\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"daviplata.com\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"DAVIbank (antes Scotiabank Colpatria)\",\n      \"marcas\": [\n        \"davibank\",\n        \"scotiabank\",\n        \"colpatria\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"davibank.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"scotiabankcolpatria.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"colpatria.com\",\n          \"estado\": \"probable\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"Banco Caja Social\",\n      \"marcas\": [\n        \"cajasocial\",\n        \"bancocajasocial\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"bancocajasocial.co\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"bancocajasocial.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"fundaciongruposocial.co\",\n          \"estado\": \"probable\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"Nequi\",\n      \"marcas\": [\n        \"nequi\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"nequi.com.co\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"nequi.com\",\n          \"estado\": \"probable\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"MOVii\",\n      \"marcas\": [\n        \"movii\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"movii.com.co\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    },\n    {\n      \"nombre\": \"Lulo Bank\",\n      \"marcas\": [\n        \"lulobank\",\n        \"luloempresas\"\n      ],\n      \"dominios\": [\n        {\n          \"dominio\": \"lulobank.com\",\n          \"estado\": \"confirmado\"\n        },\n        {\n          \"dominio\": \"luloempresas.com\",\n          \"estado\": \"confirmado\"\n        }\n      ]\n    }\n  ],\n  \"redes_sociales\": [\n    \"facebookmail.com\",\n    \"facebook.com\",\n    \"instagram.com\",\n    \"linkedin.com\",\n    \"x.com\",\n    \"twitter.com\",\n    \"tiktok.com\",\n    \"pinterest.com\",\n    \"redditmail.com\",\n    \"youtube.com\"\n  ],\n  \"apps_notificaciones\": [],\n  \"parecidos_legitimos\": [\n    \"movil\",\n    \"movie\"\n  ],\n  \"gmail_etiqueta_revisar\": \"\",\n  \"solo_pruebas\": {\n    \"bancos\": [\n      {\n        \"nombre\": \"Banco Ficticio\",\n        \"marcas\": [\n          \"bancoficticio\"\n        ],\n        \"dominios\": [\n          {\n            \"dominio\": \"bancoficticio.example.test\",\n            \"estado\": \"confirmado\"\n          }\n        ]\n      }\n    ],\n    \"redes_sociales\": [\n      \"redsocial-ficticia.example.test\"\n    ],\n    \"apps_notificaciones\": [\n      \"app-ficticia.example.test\"\n    ]\n  }\n};\n// FIN CONFIG reglas-correo\n\nconst normalizar = (texto) => String(texto || '').normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();\n// Un dominio de la lista cubre sus subdominios; nunca se compara por parecido.\nconst enLista = (dominio, lista) => Boolean(dominio) && lista.some((d) => dominio === d || dominio.endsWith(`.${d}`));\n\nconst pruebas = CONFIG.solo_pruebas || {};\nconst bancos = [...(CONFIG.bancos || []), ...(pruebas.bancos || [])]\n  .map((b) => ({ nombre: b.nombre, dominios: b.dominios.filter((d) => d.estado !== 'probable').map((d) => d.dominio.toLowerCase()),\n    probables: b.dominios.filter((d) => d.estado === 'probable').map((d) => d.dominio.toLowerCase()), marcas: b.marcas }));\nconst marcas = bancos.flatMap((b) => b.marcas.map((marca) => ({ marca, entidad: b.nombre })));\nconst parecidosLegitimos = new Set(CONFIG.parecidos_legitimos || []);\nconst redes = [...(CONFIG.redes_sociales || []), ...(pruebas.redes_sociales || [])].map((d) => d.toLowerCase());\nconst apps = [...(CONFIG.apps_notificaciones || []), ...(pruebas.apps_notificaciones || [])].map((d) => d.toLowerCase());\nconst CUENTAS_PROVEEDOR = ['accounts.google.com', 'accountprotection.microsoft.com'];\n\nconst SEGURIDAD = /(codigo de (verificacion|seguridad|acceso|confirmacion)|verification code|security (alert|code)|alerta de seguridad|nuevo inicio de sesion|inicio de sesion (nuevo|desde|en )|new sign-?in|sign-?in attempt|cambio de contrasena|contrasena (cambiada|actualizada)|password (changed|reset)|restablecer (tu |la )?contrasena|autenticacion en dos pasos|two-factor|\\b2fa\\b|\\botp\\b)/;\nconst LOCAL_SEGURIDAD = /^(security|seguridad|account-?security|accountprotection)$/;\nconst REMITENTE_BANCARIO = /(banco|bank|financier|fiduciari|cooperativa|tarjeta|credito)/;\nconst ASUNTO_BANCARIO = /(extracto|estado de cuenta|movimiento|transferencia|pago|tarjeta|credito|\\bpse\\b|transaccion)/;\nconst LOCAL_APP = /^(notifications?|notificaciones|notify|alerts?|alertas|updates?|news|noticias|mailer|marketing)$/;\nconst ASUNTO_PROMO = /(oferta|descuento|promo|% ?off\\b|rebaja|liquidacion|black friday|cyber ?(monday|days?)|cupon|gratis|solo hoy|ultimas unidades|\\bsale\\b)/;\n\n// Punycode (RFC 3492): una etiqueta del dominio a su forma ASCII (lo que va tras xn--) y de vuelta.\nconst umbralPuny = (k, bias) => (k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias);\nfunction adaptarPuny(delta, puntos, primera) {\n  let d = primera ? Math.floor(delta / 700) : Math.floor(delta / 2);\n  d += Math.floor(d / puntos);\n  let k = 0;\n  while (d > 455) {\n    d = Math.floor(d / 35);\n    k += 36;\n  }\n  return k + Math.floor((36 * d) / (d + 38));\n}\nconst digitoPuny = (d) => String.fromCharCode(d < 26 ? 97 + d : 22 + d);\n\nfunction aPunycode(etiqueta) {\n  const puntos = Array.from(etiqueta, (c) => c.codePointAt(0));\n  const basicos = puntos.filter((c) => c < 128).map((c) => String.fromCharCode(c)).join('');\n  let salida = basicos ? `${basicos}-` : '';\n  let n = 128;\n  let delta = 0;\n  let bias = 72;\n  let h = basicos.length;\n  while (h < puntos.length) {\n    const m = Math.min(...puntos.filter((c) => c >= n));\n    delta += (m - n) * (h + 1);\n    n = m;\n    for (const c of puntos) {\n      if (c < n) delta++;\n      if (c !== n) continue;\n      let q = delta;\n      for (let k = 36; ; k += 36) {\n        const t = umbralPuny(k, bias);\n        if (q < t) break;\n        salida += digitoPuny(t + ((q - t) % (36 - t)));\n        q = Math.floor((q - t) / (36 - t));\n      }\n      salida += digitoPuny(q);\n      bias = adaptarPuny(delta, h + 1, h === basicos.length);\n      delta = 0;\n      h++;\n    }\n    delta++;\n    n++;\n  }\n  return salida;\n}\n\nfunction dePunycode(texto) {\n  const corte = texto.lastIndexOf('-');\n  const salida = corte > 0 ? Array.from(texto.slice(0, corte), (c) => c.codePointAt(0)) : [];\n  let n = 128;\n  let i = 0;\n  let bias = 72;\n  for (let p = corte >= 0 ? corte + 1 : 0; p < texto.length;) {\n    const antes = i;\n    for (let w = 1, k = 36; ; k += 36) {\n      if (p >= texto.length) return null;\n      const c = texto.charCodeAt(p++);\n      const d = c >= 48 && c <= 57 ? c - 22 : c >= 97 && c <= 122 ? c - 97 : -1;\n      if (d < 0) return null;\n      i += d * w;\n      const t = umbralPuny(k, bias);\n      if (d < t) break;\n      w *= 36 - t;\n    }\n    bias = adaptarPuny(i - antes, salida.length + 1, antes === 0);\n    n += Math.floor(i / (salida.length + 1));\n    i %= salida.length + 1;\n    if (n > 0x10ffff) return null;\n    salida.splice(i++, 0, n);\n  }\n  return String.fromCodePoint(...salida);\n}\n\nconst SOLO_ASCII = /^[\\x00-\\x7f]*$/;\nconst HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]*[a-z0-9])$/;\n\n// Remitente para comparar con las listas: el dominio en su forma ASCII (cada etiqueta con caracteres no ASCII pasa a\n// xn--), en minúsculas y sin punto final. Sin exactamente una @ (fuera de una parte local entre comillas), con la\n// parte local o el dominio vacíos o con un dominio mal formado, no hay dominio. Para dar confianza nunca se quitan\n// tildes ni se normaliza Unicode.\nfunction remitente(direccion) {\n  const texto = String(direccion || '').trim();\n  const citada = /^(\"(?:[^\"\\\\]|\\\\.)+\")@([^@]*)$/.exec(texto);\n  const partes = citada ? citada.slice(1) : texto.split('@');\n  const invalido = { texto, dominio: '', ascii: '', unicode: '', valido: false, idn: false };\n  if (partes.length !== 2 || !partes[0] || !partes[1]) return invalido;\n  const ascii = partes[1].replace(/\\.+$/, '').split('.')\n    .map((x) => (SOLO_ASCII.test(x) ? x.toLowerCase() : `xn--${aPunycode(x.toLowerCase())}`)).join('.');\n  if (!HOST.test(ascii)) return { ...invalido, ascii };\n  const etiquetas = ascii.split('.');\n  const unicode = etiquetas.map((x) => (x.startsWith('xn--') ? dePunycode(x.slice(4)) ?? x : x)).join('.');\n  return { texto, dominio: ascii, ascii, unicode, valido: true, idn: etiquetas.some((x) => x.startsWith('xn--')), citada: Boolean(citada) };\n}\n\n// Letras de otros alfabetos que se confunden con una latina (cirílico, griego y latinas sin descomposición NFKD).\nconst HOMOGLIFOS = new Map([\n  ...Object.entries({\n    a: '\\u0430\\u0251\\u03b1', b: '\\u0432\\u044c\\u03b2\\u0185', c: '\\u0441\\u03f2', d: '\\u0501\\u0111\\u00f0',\n    e: '\\u0435\\u03b5', g: '\\u0261', h: '\\u04bb\\u043d\\u0127', i: '\\u0456\\u03b9\\u0131\\u0269\\u026a', j: '\\u0458\\u03f3',\n    k: '\\u043a\\u03ba', l: '\\u04cf\\u0142\\u029f', m: '\\u043c', n: '\\u03b7\\u043f', o: '\\u043e\\u03bf\\u00f8\\u03c3',\n    p: '\\u0440\\u03c1\\u00fe', q: '\\u051b', s: '\\u0455', t: '\\u0442\\u03c4\\u0167', u: '\\u03c5\\u03bc', v: '\\u03bd\\u0475',\n    w: '\\u051d\\u03c9\\u0448', x: '\\u0445\\u03c7', y: '\\u0443\\u04af', '.': '\\u3002',\n  }).flatMap(([latina, otras]) => Array.from(otras, (c) => [c, latina])),\n  ['\\u00df', 'ss'], ['\\u00e6', 'ae'], ['\\u0153', 'oe'],\n]);\nconst DIGITOS = { 0: 'o', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };\n\n// Formas «esqueleto» de un texto, solo para buscar imitaciones (nunca para dar confianza): sin tildes, cada\n// homoglifo como su letra latina y los dígitos como la letra que imitan; el 1 da dos variantes (l e i).\nfunction esqueletos(texto) {\n  const base = Array.from(String(texto || '').normalize('NFKD').toLowerCase().replace(/[\\u0300-\\u036f]/g, ''),\n    (c) => HOMOGLIFOS.get(c) || DIGITOS[c] || c).join('');\n  return [base.replace(/1/g, 'l'), base.replace(/1/g, 'i')];\n}\nconst compactos = (texto) => esqueletos(texto).map((x) => x.replace(/[^a-z0-9]/g, ''));\n\n// TLD que no se miran al buscar la marca: los de 2 letras (países) y los genéricos habituales. Cualquier otro último\n// trozo (avisos@davivienda, seguridad.nequi, xn--...) se evalúa como una etiqueta más (#715).\nconst TLD = new Set(['com', 'net', 'org', 'edu', 'gov', 'mil', 'int', 'info', 'biz', 'name', 'pro', 'mobi', 'aero', 'asia',\n  'coop', 'jobs', 'tel', 'travel', 'app', 'dev', 'page', 'online', 'site', 'website', 'web', 'store', 'shop', 'tech', 'cloud',\n  'xyz', 'top', 'club', 'email', 'digital', 'news', 'live', 'blog', 'link', 'click', 'vip', 'work', 'art', 'agency',\n  'services', 'solutions', 'finance', 'bank', 'money', 'pay', 'credit', 'global', 'world', 'test', 'example', 'invalid',\n  'localhost', 'local']);\n// Dónde buscar la marca: cada etiqueta (las xn-- decodificadas), sin el último trozo solo si es un TLD, sus palabras\n// separadas por guiones y todo junto. Un texto de un solo trozo o sin TLD conocido se evalúa entero.\nfunction trozos(texto) {\n  const legible = String(texto || '').replace(/xn--[a-z0-9-]+/gi, (x) => dePunycode(x.slice(4).toLowerCase()) ?? x);\n  return esqueletos(legible).flatMap((x) => {\n    const todas = x.replace(/\\.+$/, '').split(/[.@]/);\n    const ultimo = todas[todas.length - 1].replace(/[^a-z0-9]/g, '');\n    const etiquetas = todas.length > 1 && (/^[a-z]{2}$/.test(ultimo) || TLD.has(ultimo)) ? todas.slice(0, -1) : todas;\n    return [...etiquetas, ...etiquetas.flatMap((e) => e.split('-')), etiquetas.join('')];\n  }).map((x) => x.replace(/[^a-z0-9]/g, '')).filter(Boolean);\n}\n\n// Distancia de edición con transposiciones de letras vecinas (OSA).\nfunction distancia(a, b) {\n  let anterior = null;\n  let previa = Array.from({ length: b.length + 1 }, (_, j) => j);\n  for (let i = 1; i <= a.length; i++) {\n    const fila = [i];\n    for (let j = 1; j <= b.length; j++) {\n      fila[j] = Math.min(previa[j] + 1, fila[j - 1] + 1, previa[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));\n      if (anterior && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) fila[j] = Math.min(fila[j], anterior[j - 2] + 1);\n    }\n    anterior = previa;\n    previa = fila;\n  }\n  return previa[b.length];\n}\n\n// Imita una marca si la contiene o si está cerca: marcas de 4 letras, solo si la contiene; de 5 a 9, a 1 cambio\n// (letra cambiada, añadida, quitada o dos vecinas intercambiadas); de 10 o más, a 2. Las palabras de\n// parecidos_legitimos (movil, movie...) no cuentan como cercanas, aunque estén a 1 cambio de nequi o movii.\nconst umbral = (marca) => (marca.length >= 10 ? 2 : marca.length >= 5 ? 1 : 0);\nconst imitaMarca = (texto, marca) => texto.includes(marca) || (umbral(marca) > 0 && !parecidosLegitimos.has(texto)\n  && Math.abs(texto.length - marca.length) <= umbral(marca) && distancia(texto, marca) <= umbral(marca));\n\n// «banco» solo con el dominio ASCII exacto de la lista o un subdominio suyo. Con caracteres no ASCII, etiquetas xn--\n// o un remitente vacío o mal formado, nunca: si además imita una marca (o el nombre visible la cita), es sospechoso.\nfunction banco(e, r) {\n  if (r.valido && !r.idn) {\n    const propio = bancos.find((b) => enLista(r.dominio, b.dominios));\n    if (propio) return { estado: 'dominio', entidad: propio.nombre };\n    // Dominio «probable» sin confirmar con la cuenta real: ni banco ni sospechoso; sigue con el resto de reglas.\n    if (bancos.some((b) => enLista(r.dominio, b.probables))) return { estado: '', entidad: '' };\n  }\n  // Una parte local entre comillas puede llevar otra dirección dentro: también se busca ahí la marca.\n  const partes = trozos(r.valido && !r.citada ? r.unicode : r.texto);\n  const nombre = compactos(e.from_name);\n  const asunto = compactos(e.subject);\n  const imitada = marcas.find(({ marca }) => partes.some((p) => imitaMarca(p, marca))\n    || nombre.some((x) => x.includes(marca)) || (r.idn && asunto.some((x) => x.includes(marca))));\n  return imitada ? { estado: 'sospechoso', entidad: imitada.entidad } : { estado: '', entidad: '' };\n}\n\n// Texto para las alertas: sin códigos (4 o más dígitos seguidos, también separados por espacios, puntos o guiones).\nconst sinCodigos = (texto) => String(texto || '').replace(/\\d(?:[ .\\u00a0-]?\\d){3,}/g, '••••');\n\nconst senales = new Map($input.all().map(({ json }) => [String(json.email_id), json]));\nconst historicos = new Set($('03 · Llamado tras guardar').all()\n  .filter(({ json }) => json.historico === true).map(({ json }) => String(json.email_id)));\n\nreturn $('03 · Cargar correo').all().map(({ json: e }) => {\n  const s = senales.get(String(e.email_id)) || {};\n  const etiquetas = Array.isArray(e.labels) ? e.labels : [];\n  const r = remitente(e.from_addr);\n  const dominio = r.idn ? '' : r.dominio;\n  const local = normalizar(e.from_addr).trim().split('@')[0];\n  const asunto = normalizar(e.subject);\n  const sinAdjuntos = e.has_attachments !== true;\n  const b = banco(e, r);\n  const app = enLista(dominio, apps) || (LOCAL_APP.test(local) && s.list_unsubscribe === true);\n  const promocion = etiquetas.includes('CATEGORY_PROMOTIONS') || ['bulk', 'junk'].includes(s.precedence)\n    || (s.list_unsubscribe === true && ASUNTO_PROMO.test(asunto));\n\n  return {\n    json: {\n      ...e,\n      historico: historicos.has(String(e.email_id)),\n      marcado_usuario: etiquetas.includes('STARRED') || s.bandera === true,\n      banco_estado: b.estado,\n      banco_entidad: b.entidad,\n      dominio_ascii: r.dominio,\n      remitente_alerta: SOLO_ASCII.test(r.texto) ? r.texto || '(sin remitente)' : `${r.texto} (en ASCII: ${r.ascii || '?'})`,\n      asunto_alerta: sinCodigos(e.subject) || '(sin asunto)',\n      de_alerta: sinCodigos(e.from_name || e.from_addr) || '(desconocido)',\n      seguridad: SEGURIDAD.test(asunto) || LOCAL_SEGURIDAD.test(local) || enLista(dominio, CUENTAS_PROVEEDOR),\n      banco_posible: REMITENTE_BANCARIO.test(normalizar(`${e.from_name || ''} ${e.from_addr || ''}`)) && ASUNTO_BANCARIO.test(asunto),\n      // Candidatos a papelera: nunca con adjuntos (el antivirus y la extracción los necesitan intactos).\n      red_social: sinAdjuntos && (enLista(dominio, redes) || etiquetas.includes('CATEGORY_SOCIAL')),\n      app_notificacion: sinAdjuntos && app,\n      promocion: sinAdjuntos && promocion,\n      // Lista de correo (List-Unsubscribe o List-Id): «boletines» si no casó antes otra regla (#784).\n      lista_correo: s.list_unsubscribe === true || s.list_id === true,\n      etiqueta_revisar_gmail: CONFIG.gmail_etiqueta_revisar || '',\n    },\n  };\n});\n"
+      }
+    },
+    {
+      "id": "4b5b7b18-bf3a-46c6-8fb9-37d9d4d11fec",
+      "name": "03 · Clasificar",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        2280
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000101",
+                    "leftValue": "={{ $json.marcado_usuario === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "marcados-por-usuario"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000111",
+                    "leftValue": "={{ $json.banco_estado || '' }}",
+                    "rightValue": "sospechoso",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "banco-sospechoso"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000121",
+                    "leftValue": "={{ $json.seguridad === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "seguridad-cuentas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000131",
+                    "leftValue": "={{ $json.banco_estado || '' }}",
+                    "rightValue": "dominio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "banco"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000001",
+                    "leftValue": "={{ $json.subject || '' }}",
+                    "rightValue": "factura",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000002",
+                    "leftValue": "={{ $json.subject || '' }}",
+                    "rightValue": "invoice",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000003",
+                    "leftValue": "={{ $json.subject || '' }}",
+                    "rightValue": "cuenta de cobro",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "facturas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000021",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "@banco.example.test",
+                    "operator": {
+                      "type": "string",
+                      "operation": "endsWith"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reenvio-ejemplo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000141",
+                    "leftValue": "={{ $json.banco_posible === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "banco-posible"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000151",
+                    "leftValue": "={{ $json.red_social === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "redes-sociales"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000161",
+                    "leftValue": "={{ $json.app_notificacion === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "apps-notificaciones"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000171",
+                    "leftValue": "={{ $json.promocion === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "promociones"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000011",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "newsletter",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000012",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "noreply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000013",
+                    "leftValue": "={{ $json.from_addr || '' }}",
+                    "rightValue": "no-reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  },
+                  {
+                    "id": "c0a80001-0000-4000-8000-000000000014",
+                    "leftValue": "={{ $json.lista_correo === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "boletines"
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": true,
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "sin-clasificar"
+        }
+      }
+    },
+    {
+      "id": "b66221f1-04c3-43a4-8df5-49c76f074dbb",
+      "name": "03 · Acciones: facturas",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        2080
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000001-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "facturas",
+              "type": "string"
+            },
+            {
+              "id": "d1000001-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"factura\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000001-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "Factura de {from}: {subject}",
+              "type": "string"
+            },
+            {
+              "id": "d1000001-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [\"IMPORTANT\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000001-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [\"Facturas\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000001-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000001-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000001-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "ef69f7ab-bc06-46f3-86fa-01ae70564c8c",
+      "name": "03 · Acciones: boletines",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        2280
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000002-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "boletines",
+              "type": "string"
+            },
+            {
+              "id": "d1000002-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"boletin\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000002-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "d1000002-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000002-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000002-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000002-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000002-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "3826b17b-959e-473d-8395-d057e3dd34ec",
+      "name": "03 · Acciones: reenvio-ejemplo",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        2480
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000003-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "reenvio-ejemplo",
+              "type": "string"
+            },
+            {
+              "id": "d1000003-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"reenviado\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000003-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "Correo del banco en {account}: {subject}",
+              "type": "string"
+            },
+            {
+              "id": "d1000003-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000003-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000003-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000003-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000003-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "3dd694d0-dba7-46c8-8246-9482e93186a4",
+      "name": "03 · Ignorar: marcado por el usuario",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        1280
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "7f879d7f-7bdf-4fa5-8e93-7df9a6c66de5",
+      "name": "03 · Acciones: banco-sospechoso",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        1480
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000004-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "banco-sospechoso",
+              "type": "string"
+            },
+            {
+              "id": "d1000004-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"sospechoso-banco\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000004-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "={{ 'Posible suplantación de ' + $json.banco_entidad + ' en ' + $json.account + ': ' + $json.remitente_alerta + ' - ' + $json.asunto_alerta + '. No abras enlaces ni respondas; compruébalo en la app oficial del banco.' }}",
+              "type": "string"
+            },
+            {
+              "id": "d1000004-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000004-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000004-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000004-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000004-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "512e04da-fa09-443e-87fd-6434acd43012",
+      "name": "03 · Acciones: seguridad-cuentas",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        1680
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000005-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "seguridad-cuentas",
+              "type": "string"
+            },
+            {
+              "id": "d1000005-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"seguridad\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000005-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "={{ 'Aviso de seguridad en ' + $json.account + ': ' + $json.asunto_alerta + ' (' + $json.de_alerta + '). Si no fuiste tú, entra por la app o la web oficial; no uses los enlaces del correo.' }}",
+              "type": "string"
+            },
+            {
+              "id": "d1000005-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000005-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000005-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000005-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000005-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "192f901b-84d7-46d4-8325-042a0af24d7f",
+      "name": "03 · Acciones: banco",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        1880
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000006-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "banco",
+              "type": "string"
+            },
+            {
+              "id": "d1000006-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"banco\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000006-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "d1000006-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000006-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000006-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000006-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000006-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "ec23a521-9f9e-425e-8198-51c6e92a4c5f",
+      "name": "03 · Acciones: banco-posible",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        2680
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000007-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "banco-posible",
+              "type": "string"
+            },
+            {
+              "id": "d1000007-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"banco-posible\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000007-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "={{ 'Posible correo bancario en ' + $json.account + ' de ' + $json.de_alerta + ': ' + $json.asunto_alerta + '. Si es de tu banco, añade su dominio a la lista de bancos.' }}",
+              "type": "string"
+            },
+            {
+              "id": "d1000007-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000007-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000007-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000007-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000007-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "d53fed4e-d873-4819-86f8-f7aaaa251aa6",
+      "name": "03 · Acciones: redes-sociales",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        2880
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000008-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "redes-sociales",
+              "type": "string"
+            },
+            {
+              "id": "d1000008-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"candidato-papelera\", \"redes\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000008-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "d1000008-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ $json.etiqueta_revisar_gmail ? [$json.etiqueta_revisar_gmail] : [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000008-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [\"Mailhub-revisar\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000008-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000008-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000008-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "b0a4d7e1-70b8-44ff-8067-2d8824187509",
+      "name": "03 · Acciones: apps-notificaciones",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        3080
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1000009-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "apps-notificaciones",
+              "type": "string"
+            },
+            {
+              "id": "d1000009-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"candidato-papelera\", \"apps\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000009-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "d1000009-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ $json.etiqueta_revisar_gmail ? [$json.etiqueta_revisar_gmail] : [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000009-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [\"Mailhub-revisar\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d1000009-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000009-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d1000009-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "20c5475c-4bb8-408d-8db1-dea67626963e",
+      "name": "03 · Acciones: promociones",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        3280
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d100000a-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "promociones",
+              "type": "string"
+            },
+            {
+              "id": "d100000a-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"candidato-papelera\", \"promocion\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d100000a-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "d100000a-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d100000a-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d100000a-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d100000a-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d100000a-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "023c92f1-5b99-4671-85dc-a3d1353f399f",
+      "name": "03 · Acciones: sin-clasificar",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1140,
+        3480
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d100000b-0000-4000-8000-000000000001",
+              "name": "rule",
+              "value": "sin-clasificar",
+              "type": "string"
+            },
+            {
+              "id": "d100000b-0000-4000-8000-000000000002",
+              "name": "tags",
+              "value": "={{ [\"sin-clasificar\"] }}",
+              "type": "array"
+            },
+            {
+              "id": "d100000b-0000-4000-8000-000000000003",
+              "name": "notify",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "d100000b-0000-4000-8000-000000000004",
+              "name": "add_labels_gmail",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d100000b-0000-4000-8000-000000000005",
+              "name": "add_labels_outlook",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "d100000b-0000-4000-8000-000000000006",
+              "name": "mark_read",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d100000b-0000-4000-8000-000000000007",
+              "name": "archive",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "d100000b-0000-4000-8000-000000000008",
+              "name": "forward_to",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "aca0292f-67b4-407f-8a04-194afa69745c",
+      "name": "03 · Filtrar histórico",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1270,
+        2280
+      ],
+      "parameters": {
+        "jsCode": "// Histórico (#651): solo etiquetas locales; ninguna alerta ni acción en el buzón.\nreturn $input.all().map(({ json: e }) => (e.historico === true\n  ? { json: { ...e, tags: [...(Array.isArray(e.tags) ? e.tags : []), 'historico'], notify: '', add_labels_gmail: [], add_labels_outlook: [], mark_read: false, archive: false, forward_to: [] } }\n  : { json: e }));\n"
+      }
+    },
+    {
+      "id": "ff264b99-5329-4aa5-8570-c70027c9a5ae",
+      "name": "03 · Construir acciones",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        2280
+      ],
+      "parameters": {
+        "jsCode": "const fill = (template, e) => String(template).replace(/\\{(\\w+)\\}/g, (match, key) => ({\n  from: e.from_name || e.from_addr || '(desconocido)',\n  subject: e.subject || '(sin asunto)',\n  account: e.account,\n}[key] ?? match));\n\nconst list = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()) : []);\n\n// Simulacro, límite y freno (#670, migración 025): la base cuenta por lote (esta ejecución de 03) y por regla.\nconst lote = typeof $execution !== 'undefined' ? String($execution.id) : '';\nconst loteTotal = $('03 · Llamado tras guardar').all().length;\n\nreturn $input.all().map(({ json: e }) => {\n  const actions = [];\n  // Outlook (#893): solo las categorías administradas de la taxonomía, que pone 04 · Encolar categorías.\n  const labels = e.provider === 'gmail' ? list(e.add_labels_gmail) : [];\n\n  if (labels.length) {\n    actions.push({\n      action: 'add_labels',\n      rule: e.rule,\n      payload: e.provider === 'gmail' ? { labelIds: labels } : { categories: labels },\n    });\n  }\n  if (e.mark_read === true && e.is_read !== true) {\n    actions.push({ action: 'mark_read', rule: e.rule });\n  }\n  // Política: el correo de cuentas corporativas (m365) nunca se reenvía fuera (docs/setup-oauth.md, 2.3).\n  // D35: solo se encola si el usuario activó los reenvíos (scripts/reenvios.ps1 -Activar).\n  if (e.account_kind === 'personal' && e.forwards_enabled === true) {\n    for (const to of list(e.forward_to)) {\n      actions.push({ action: 'forward', rule: e.rule, payload: { to: [to] } });\n    }\n  }\n  // Archivar al final: en Outlook mover el mensaje cambia su id.\n  if (e.archive === true) {\n    actions.push({ action: 'archive', rule: e.rule });\n  }\n\n  return {\n    json: {\n      email_id: e.email_id,\n      rule: e.rule || '',\n      lote,\n      lote_total: loteTotal,\n      tags: list(e.tags),\n      notifications: e.notify ? [{ rule: e.rule, message: fill(e.notify, e) }] : [],\n      actions,\n    },\n  };\n});\n"
+      }
+    },
+    {
+      "id": "f2aeb8bf-d8f0-4bd1-8fc0-cb6c54de0123",
+      "name": "03 · Guardar resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1640,
+        2280
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- con_ejecucion (040, #834): las acciones que cree guardan el id de esta ejecución de n8n.\nSELECT mail.apply_rules_guarded(mail.con_ejecucion($1::jsonb)) AS result;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify({ ...$json, _n8n_execution_id: $execution.id }) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "name": "Después de la ingesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -540,
+        3700
+      ],
+      "parameters": {
+        "jsCode": "// Un solo ítem para lo que sigue a la ingesta: la cola de acciones de esta cuenta (04). Adjuntos y embeddings los\n// procesa el tramo 13 del 00 principal.\nreturn [{ json: {} }];"
+      },
+      "id": "b51229e0-47a7-42b7-8769-895771152a50"
+    },
+    {
+      "name": "Tramo 04",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        3740
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 120,
+        "content": "## 04 Ejecutor de acciones\nCopia de `04-ejecutor-acciones.json` (scripts/generar-workflow-00.js)."
+      },
+      "id": "8bc23bef-ceb8-4bba-8040-edee0dedada8"
+    },
+    {
+      "name": "04 · Entrada",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        3900
+      ],
+      "id": "bb7bfb69-bf63-4850-879a-9b4b352282b7"
+    },
+    {
+      "id": "80caff0f-4648-4c21-8d91-ec1900464f5e",
+      "name": "04 · Reservar acciones",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        3900
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Solo las acciones de la cuenta de «Cuenta: Outlook» (#797).\nSELECT c.*, acc.kind AS account_kind\n  FROM mail.claim_actions(20, $1) c\n  LEFT JOIN mail.accounts acc ON acc.provider = c.provider AND acc.address = c.account\n ORDER BY c.id;",
+        "options": {
+          "queryReplacement": "={{ String($('Cuenta: Outlook').params.assignments.assignments.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase() }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "eb306b07-361c-4bc8-85a5-570ead490db9",
+      "name": "04 · Construir petición",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        3900
+      ],
+      "parameters": {
+        "jsCode": "const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';\nconst GRAPH = 'https://graph.microsoft.com/v1.0/me';\n// Etiquetas administradas (#796, migración 035): la taxonomía 01–10 del usuario y las antiguas mailhub/*. Nunca se\n// crea, quita, colorea ni borra otra; 01 Urgente, Hoy y Esta semana son solo del usuario.\nconst ANTIGUA = /^mailhub(\\/[a-z0-9-]{1,40})?$/;\nconst TAXONOMIA = /^(0[1-9]|10) [A-ZÁÉÍÓÚÑ ]{3,40}(\\/[^/\\r\\n]{1,60})?$/;\nconst MANUAL = /^01 ACCIÓN\\/(Urgente|Hoy|Esta semana)$/;\nconst ID = /^Label_[A-Za-z0-9_-]{1,58}$/;\nconst administrada = (n) => typeof n === 'string' && (ANTIGUA.test(n) || TAXONOMIA.test(n));\nconst SIN_CORREO = ['draft_new', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter', 'list_ids'];\nconst color = (c) => (c && /^#[0-9a-f]{6}$/.test(c.backgroundColor) && /^#[0-9a-f]{6}$/.test(c.textColor)\n  ? { backgroundColor: c.backgroundColor, textColor: c.textColor } : undefined);\n\nconst b64url = (text) => Buffer.from(text, 'utf8').toString('base64')\n  .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\n// Los saltos de línea en una cabecera permitirían inyectar cabeceras nuevas (p. ej. Bcc).\nconst header = (value) => String(value ?? '').replace(/[\\r\\n]+/g, ' ').trim();\nconst encodeWord = (value) => (/^[\\x20-\\x7e]*$/.test(value)\n  ? value\n  : `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`);\n\nfunction mime({ to, subject, body, inReplyTo }) {\n  const lines = [\n    `To: ${to.map(header).join(', ')}`,\n    `Subject: ${encodeWord(header(subject))}`,\n    'MIME-Version: 1.0',\n    'Content-Type: text/plain; charset=UTF-8',\n    'Content-Transfer-Encoding: base64',\n  ];\n  if (inReplyTo) lines.push(`In-Reply-To: ${header(inReplyTo)}`, `References: ${header(inReplyTo)}`);\n  const encodedBody = Buffer.from(String(body ?? ''), 'utf8').toString('base64').replace(/.{76}/g, '$&\\r\\n');\n  return b64url(`${lines.join('\\r\\n')}\\r\\n\\r\\n${encodedBody}`);\n}\n\nconst withPrefix = (prefix, subject) => {\n  const s = subject || '';\n  return new RegExp(`^${prefix}:`, 'i').test(s) ? s : `${prefix}: ${s}`;\n};\n\nconst forwardedText = (e) => [\n  '---------- Mensaje reenviado ----------',\n  `De: ${e.from_name ? `${e.from_name} <${e.from_addr}>` : e.from_addr}`,\n  `Fecha: ${e.received_at}`,\n  `Asunto: ${e.subject ?? ''}`,\n  '',\n  e.body_text ?? '',\n].join('\\n');\n\nconst recipients = (list) => (list || []).map((address) => ({ emailAddress: { address } }));\n\nfunction gmailRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['UNREAD'] } };\n    case 'archive':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['INBOX'] } };\n    case 'add_labels': {\n      // Las de mailhub (035) traen labelNames: solo administradas, nunca las manuales de 01, y lo que se quita, solo\n      // etiquetas administradas con su id (las mailhub/* antiguas y las que ya no tocan). Las reglas de 03 solo añaden.\n      const nombres = Array.isArray(p.labelNames) ? p.labelNames : null;\n      const quitarNombres = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];\n      const quitar = Array.isArray(p.removeLabelIds) ? p.removeLabelIds : [];\n      if (nombres && (!nombres.every((n) => administrada(n) && !MANUAL.test(n)) || !(p.labelIds || []).every((x) => ID.test(x)))) return null;\n      if (quitar.length && (!nombres || quitar.length > quitarNombres.length || !quitar.every((x) => ID.test(x))\n        || !quitarNombres.every(administrada))) return null;\n      const body = { addLabelIds: p.labelIds || [] };\n      if (quitar.length) body.removeLabelIds = quitar;\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body };\n    }\n    // Etiquetas administradas (#769, #796): leerlas, crear las de la taxonomía con su color, colorear, comprobar que\n    // una antigua está vacía y borrarla. Filtros nativos (#798): solo «aplicar etiqueta» de la taxonomía.\n    case 'sync_labels':\n      return { method: 'GET', url: `${GMAIL}/labels`, names: Array.isArray(p.names) ? p.names.filter(administrada) : null };\n    case 'create_label':\n      return TAXONOMIA.test(p.name || '')\n        ? { method: 'POST', url: `${GMAIL}/labels`, body: { name: p.name, labelListVisibility: 'labelShow', messageListVisibility: 'show', color: color(p.color) } }\n        : null;\n    case 'patch_label':\n      return TAXONOMIA.test(p.name || '') && ID.test(p.labelId || '') && color(p.color)\n        ? { method: 'PATCH', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}`, body: { color: color(p.color) } }\n        : null;\n    case 'check_label':\n      return ANTIGUA.test(p.name || '') && ID.test(p.labelId || '')\n        ? { method: 'GET', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}` }\n        : null;\n    case 'delete_label':\n      return ANTIGUA.test(p.name || '') && ID.test(p.labelId || '')\n        ? { method: 'DELETE', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}` }\n        : null;\n    // Barrido de correos borrados en Gmail (035): solo los ids del buzón, 500 por página.\n    case 'list_ids':\n      if (p.pageToken !== undefined && !(typeof p.pageToken === 'string' && p.pageToken.length > 0 && p.pageToken.length <= 500)) return null;\n      return { method: 'GET', url: `${GMAIL}/messages?maxResults=500&fields=messages(id),nextPageToken${p.pageToken ? `&pageToken=${encodeURIComponent(p.pageToken)}` : ''}` };\n    case 'create_filter':\n      return TAXONOMIA.test(p.labelName || '') && !MANUAL.test(p.labelName) && ID.test(p.labelId || '')\n        && typeof p.query === 'string' && p.query.length > 0 && p.query.length <= 1500 && !/[\\r\\n]/.test(p.query)\n        ? { method: 'POST', url: `${GMAIL}/settings/filters`, body: { criteria: { query: p.query }, action: { addLabelIds: [p.labelId] } } }\n        : null;\n    case 'forward':\n      return { method: 'POST', url: `${GMAIL}/messages/send`, body: { raw: mime({ to: p.to, subject: withPrefix('Fwd', e.subject), body: forwardedText(e) }) } };\n    case 'draft_reply':\n      return {\n        method: 'POST',\n        url: `${GMAIL}/drafts`,\n        body: { message: { threadId: e.thread_id || undefined, raw: mime({ to: [e.from_addr], subject: withPrefix('Re', e.subject), body: p.body, inReplyTo: e.internet_message_id }) } },\n      };\n    case 'draft_new':\n      return { method: 'POST', url: `${GMAIL}/drafts`, body: { message: { raw: mime({ to: p.to, subject: p.subject, body: p.body }) } } };\n    default:\n      return null;\n  }\n}\n\n// Outlook (#893, migración 049): la taxonomía 01–10 son categorías de Outlook (masterCategories, color presetN). En un\n// correo, add_labels lee primero sus categorías (GET) y «04 · Combinar categorías» hace el PATCH solo con las\n// administradas que cambian: las del usuario se conservan. Nunca borra, mueve a Elementos eliminados ni reenvía.\nconst PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;\nconst CATEGORIA = /^[A-Za-z0-9-]{1,64}$/;\nfunction graphRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } };\n    case 'archive':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/move`, body: { destinationId: 'archive' } };\n    case 'add_labels': {\n      const poner = Array.isArray(p.labelNames) ? p.labelNames : null;\n      const quitar = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];\n      if (!poner || !poner.every((n) => TAXONOMIA.test(n) && !MANUAL.test(n)) || !quitar.every((n) => TAXONOMIA.test(n))) return null;\n      return { method: 'GET', url: `${GRAPH}/messages/${id}?$select=id,categories`, categorias: { poner, quitar } };\n    }\n    case 'sync_labels':\n      return { method: 'GET', url: `${GRAPH}/outlook/masterCategories`, names: Array.isArray(p.names) ? p.names.filter((n) => TAXONOMIA.test(n)) : [] };\n    case 'create_label':\n      return TAXONOMIA.test(p.name || '') && PRESET.test(p.color || '')\n        ? { method: 'POST', url: `${GRAPH}/outlook/masterCategories`, body: { displayName: p.name, color: p.color } }\n        : null;\n    case 'patch_label':\n      return TAXONOMIA.test(p.name || '') && CATEGORIA.test(p.labelId || '') && PRESET.test(p.color || '')\n        ? { method: 'PATCH', url: `${GRAPH}/outlook/masterCategories/${encodeURIComponent(p.labelId)}`, body: { color: p.color } }\n        : null;\n    // Borradores: se crean, nunca se envían (Mail.ReadWrite, sin Mail.Send).\n    case 'draft_reply':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/createReply`, body: { comment: p.body } };\n    case 'draft_new':\n      return { method: 'POST', url: `${GRAPH}/messages`, body: { subject: p.subject || '', body: { contentType: 'Text', content: p.body }, toRecipients: recipients(p.to) } };\n    default:\n      return null;\n  }\n}\n\nreturn $input.all().map(({ json: a }) => {\n  const base = { action_id: a.id, account: a.account, provider: a.provider, action: a.action };\n  // Política M365 (docs/setup-oauth.md, 2.3): aunque un forward llegue a la cola, solo sale de cuentas personal.\n  if (a.action === 'forward' && a.account_kind !== 'personal') {\n    return { json: { ...base, error: 'bloqueado: política M365 (el correo de cuentas m365 nunca se reenvía)' } };\n  }\n  // Outlook (#893): ninguna cuenta Outlook reenvía, ni personal ni m365 (la credencial no tiene Mail.Send).\n  if (a.action === 'forward' && a.provider === 'outlook') {\n    return { json: { ...base, error: 'bloqueado: mailhub no reenvía desde Outlook (sin permiso Mail.Send)' } };\n  }\n  if (!SIN_CORREO.includes(a.action) && !a.email) {\n    return { json: { ...base, error: 'El correo asociado ya no existe en la bandeja' } };\n  }\n  const request = a.provider === 'gmail' ? gmailRequest(a, a.email) : graphRequest(a, a.email);\n  if (!request) {\n    return { json: { ...base, error: `Acción no soportada: ${a.action}` } };\n  }\n  const { names, ...peticion } = request;\n  return { json: { ...base, error: '', request: peticion, ...(names ? { names } : {}) } };\n});\n"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "cb98c9da-7012-494a-88ec-25ce9377c525",
+      "name": "04 · Por cuenta",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        3900
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000001-0000-4000-8000-000000000001",
+                    "leftValue": "={{ $json.error || '' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "invalida"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e0000001-0000-4000-8000-000000000003",
+                    "leftValue": "={{ $json.account }}",
+                    "rightValue": "tu.cuenta@example.test",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "tu.cuenta@example.test"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "sin nodo HTTP",
+          "ignoreCase": true
+        }
+      }
+    },
+    {
+      "id": "42fe4a52-1a69-4622-854f-38459010c6fc",
+      "name": "04 · HTTP: Outlook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        3960
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "={{ $json.request.method }}",
+        "url": "={{ $json.request.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "9fd560e4-84b4-470c-80ed-dcbd27881ab9",
+      "name": "04 · Sin nodo HTTP",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        960,
+        4280
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f0000001-0000-4000-8000-000000000001",
+              "name": "error",
+              "value": "=No hay nodo HTTP para la cuenta {{ $json.account }} en \"00 Mailhub Outlook cuenta\"",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "005d8b44-769a-4c69-8d3b-79136c68e175",
+      "name": "04 · Resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        3900
+      ],
+      "parameters": {
+        "jsCode": "// Outlook (#893, migración 049): sync_labels y create_label devuelven solo las categorías maestras administradas (la\n// lista que manda la base) con su color; nunca los nombres de las demás categorías del buzón.\nconst etiquetas = (req, body) => {\n  if (req.action === 'sync_labels') {\n    const lista = new Set(Array.isArray(req.names) ? req.names : []);\n    return (Array.isArray(body?.value) ? body.value : [])\n      .filter((c) => typeof c?.id === 'string' && lista.has(String(c?.displayName ?? '')))\n      .map((c) => ({ id: c.id, name: c.displayName, color: typeof c.color === 'string' ? c.color : null }));\n  }\n  if (req.action === 'create_label' && typeof body?.id === 'string') {\n    return [{ id: body.id, name: body.displayName, color: typeof body.color === 'string' ? body.color : null }];\n  }\n  return undefined;\n};\n\nconst describe = (value) => {\n  if (value == null) return '';\n  if (typeof value === 'string') return value;\n  return value.message ?? JSON.stringify(value);\n};\n\nreturn $input.all().map((item, index) => {\n  const req = $('04 · Construir petición').itemMatching(index).json;\n  const res = item.json;\n  const status = Number(res.statusCode ?? 0);\n  const ok = !req.error && !res.error && status >= 200 && status < 300;\n  const error = ok ? null : (req.error || describe(res.error) || `HTTP ${status}: ${describe(res.body?.error ?? res.body)}`);\n  return {\n    json: {\n      id: req.action_id,\n      ok,\n      error: error ? error.slice(0, 2000) : null,\n      result: ok ? { status, id: res.body?.id ?? null, labels: etiquetas(req, res.body) } : null,\n    },\n  };\n});\n"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "fe7f0e75-cce9-46d6-8d5d-e6434c979490",
+      "name": "04 · Marcar resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1440,
+        3900
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.finish_action($1::jsonb);",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}",
+          "queryBatching": "independently"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "09a20186-5fd5-417c-8e58-5bf755a1f007",
+      "name": "04 · ¿Leer de Outlook?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        3800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8a164288-aab4-40da-8f68-59ef1e2b5253",
+              "leftValue": "={{ $json.request.method === 'GET' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "59391a82-543a-4e6e-8a69-0c959fb7dc79",
+      "name": "04 · HTTP: Outlook (leer)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        3640
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.request.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "04 · Combinar categorías",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        3640
+      ],
+      "parameters": {
+        "jsCode": "// Categorías de un correo de Outlook (049): con las que tiene ahora, un PATCH que quita las administradas que ya no\n// tocan y añade las nuevas; las demás (del usuario) se conservan. Si no cambia nada, no se llama a Graph. La lectura\n// de las categorías maestras (sync_labels) y las lecturas fallidas pasan tal cual a «04 · Resultado».\nreturn $input.all().map((item, i) => {\n  const req = $('04 · Construir petición').itemMatching(i).json;\n  const r = item.json;\n  const cat = req.request?.categorias;\n  if (!cat || Number(r.statusCode) !== 200 || !Array.isArray(r.body?.categories)) return { json: r, pairedItem: { item: i } };\n  const actuales = r.body.categories.filter((c) => typeof c === 'string');\n  const nuevas = [...new Set([...actuales.filter((c) => !cat.quitar.includes(c)), ...cat.poner])];\n  if (nuevas.length === new Set(actuales).size && nuevas.every((c) => actuales.includes(c))) {\n    return { json: { statusCode: 200, body: { id: r.body.id ?? null } }, pairedItem: { item: i } };\n  }\n  const url = req.request.url.split('?')[0];\n  return { json: { ...req, request: { method: 'PATCH', url, body: { categories: nuevas } } }, pairedItem: { item: i } };\n});"
+      },
+      "id": "caa49a85-f076-46c6-8fd5-a30c61da497d",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "0950b876-b8d3-4aeb-8375-5ea7c8864085",
+      "name": "04 · ¿Cambian?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1400,
+        3640
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8cf27191-2208-4b84-8030-7d8014f99b0c",
+              "leftValue": "={{ $json.request?.method === 'PATCH' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6739ae43-475f-419c-8950-6159362acbb4",
+      "name": "04 · Encolar categorías",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        4080
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ String($('Cuenta: Outlook').params.assignments.assignments.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase() }}"
+        },
+        "query": "-- Taxonomía 01–10 como categorías de Outlook con color (#893, migración 049): crear las que falten, colorearlas y\n-- un PATCH por correo que solo añade o quita categorías administradas, dentro del tope de etiquetas de 24 h de la\n-- cuenta. Solo esta cuenta (#859, #889).\nSELECT mail.enqueue_outlook_categories($1, 20) AS categorias;"
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "5afa3c2f-dc2a-4789-825d-27e4b25425e0",
+      "name": "04 · Cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        3900
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d85c0044-11fa-4571-89be-a6abd32537b2",
+      "name": "Ejecutar ahora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -200
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Tramo histórico",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        4540
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 120,
+        "content": "## Histórico de Outlook (#893)\nCada 2 min, un paso de `mail.history_step` (026, 045): listar una página de ids de la Bandeja de entrada con Graph, pedir hasta 20 correos o esperar (reglas no activas, lote en curso, reintento con `Retry-After` o tope de 24 h del freno)."
+      },
+      "id": "769fc419-a486-4b35-825a-a25e3e9d404c"
+    },
+    {
+      "name": "Histórico · Cada 2 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        4700
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "fca0faa2-263d-498d-832a-feea9083c421"
+    },
+    {
+      "name": "Histórico · Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        4700
+      ],
+      "parameters": {
+        "jsCode": "// La cuenta es la de «Cuenta: Outlook» (sus parámetros: este tramo no pasa por ese nodo antes de llamar a la API). Con\n// la dirección de ejemplo, una plantilla del 01, un dominio reservado, una expresión o sin dirección no hace nada:\n// ni API ni base (#755, #765).\n// lote: como mucho 20 (con más, la regla del 50 % del freno podría saltar). reserva y acciones_por_correo: el margen\n// para no llegar nunca al tope de 300 acciones de reglas en 24 h (mail.history_step, 026). q: la carpeta.\nconst RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;\nconst PLANTILLA = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];\nconst asignaciones = $('Cuenta: Outlook').params?.assignments?.assignments ?? [];\nconst cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();\nconst dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];\nif (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];\nreturn [{ json: { provider: 'outlook', account: cuenta, lote: 20, reserva: 40, acciones_por_correo: 3, q: 'inbox', por_pagina: 500 } }];"
+      },
+      "id": "213d8c9b-9e16-4e02-8ac5-332782f276eb"
+    },
+    {
+      "name": "Histórico · Siguiente paso",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        4700
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Concilia y decide: listar, obtener (ids), esperar (motivo) o terminado (026).\nSELECT mail.history_step($1::jsonb) AS paso;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "b5266962-0629-477e-84cc-e237b2ea3087"
+    },
+    {
+      "id": "32d3ae8e-7f55-42c8-8af7-df63fa2878b5",
+      "name": "Histórico · ¿Listar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        4700
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7b30ed62-f6dc-4b8c-83b0-60b0a4b9d053",
+              "leftValue": "={{ $json.paso.accion === 'listar' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Histórico · URL de la página",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        4600
+      ],
+      "parameters": {
+        "jsCode": "// La página siguiente es el @odata.nextLink de Graph (solo si es de graph.microsoft.com); la primera, la Bandeja de\n// entrada con solo los ids, del más reciente al más antiguo. La reconciliación de 045 llega como «after:<epoch> inbox».\nconst BASE = 'https://graph.microsoft.com/v1.0/';\nconst paso = $json.paso ?? {};\nif (typeof paso.page_token === 'string' && paso.page_token.startsWith(BASE) && paso.page_token.length <= 4000) {\n  return [{ json: { url: paso.page_token } }];\n}\nconst desde = /^after:(\\d{1,12})\\s/.exec(String(paso.q ?? ''))?.[1];\nconst top = Math.min(Math.max(Number.parseInt(paso.por_pagina, 10) || 500, 1), 1000);\nconst params = [['$select', 'id'], ['$top', String(top)]];\nif (desde) params.push(['$filter', `receivedDateTime ge ${new Date(Number(desde) * 1000).toISOString()}`]);\nparams.push(['$orderby', 'receivedDateTime desc']);\nreturn [{ json: { url: `${BASE}me/mailFolders/inbox/messages?${params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}` } }];"
+      },
+      "id": "16d1cd73-1c6b-41d5-8002-04817dd1d863",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Histórico · Listar página",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        4600
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "95f5a072-7da5-499c-8164-b907a4a41e3a"
+    },
+    {
+      "name": "Histórico · Leer página",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        4600
+      ],
+      "parameters": {
+        "jsCode": "// Solo los ids (nunca asuntos ni remitentes: $select=id). Un 429, 5xx o token caducado va a la salida de error con el\n// Retry-After de Graph, si vino: mail.history_failed espera al menos eso (049) sin perder el cursor.\nconst cfg = $('Histórico · Config').first().json;\nconst r = $input.first().json;\nconst estado = Number(r.statusCode);\nif (estado !== 200) {\n  const espera = Number.parseInt(String(r.headers?.['retry-after'] ?? ''), 10);\n  throw new Error(`listar: HTTP ${estado || 'sin respuesta'}${espera > 0 && espera < 100000 ? ` (Retry-After ${espera} s)` : ''}`);\n}\nconst b = typeof r.body === 'object' && r.body ? r.body : {};\nconst ids = (Array.isArray(b.value) ? b.value : []).map((m) => String(m?.id ?? '')).filter((id) => /^[A-Za-z0-9_=+\\/-]{1,512}$/.test(id));\nconst siguiente = b['@odata.nextLink'];\nconst next = typeof siguiente === 'string' && siguiente.startsWith('https://graph.microsoft.com/v1.0/') ? siguiente : null;\nreturn [{ json: { ...cfg, ids, next_page_token: next, estimate: null } }];"
+      },
+      "id": "0b365356-f30b-49e2-86df-07f0909a7881",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Histórico · Guardar página",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        4600
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Guarda los ids de la página y el cursor, y devuelve el siguiente paso (026, 049).\nSELECT mail.history_listed($1::jsonb) AS paso;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "9c50d646-a6d3-46c6-8d78-55c0e2d6d95f"
+    },
+    {
+      "name": "Histórico · Ids del lote",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        4700
+      ],
+      "parameters": {
+        "jsCode": "// Un ítem por id que pedir (como mucho 20); con cualquier otro paso (esperar, terminado, listar otra vez) nada.\nconst paso = $input.first()?.json?.paso ?? {};\nif (paso.accion !== 'obtener' || !Array.isArray(paso.ids)) return [];\nreturn paso.ids.filter((id) => /^[A-Za-z0-9_=+\\/-]{1,512}$/.test(id)).map((id) => ({ json: { id } }));"
+      },
+      "id": "cf1ef192-b1b0-4ee7-8a25-f416738dbe44"
+    },
+    {
+      "name": "Histórico · Obtener mensaje",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        4700
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "messageId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "output": "raw",
+        "options": {
+          "downloadAttachments": true,
+          "attachmentsPrefix": "attachment_"
+        }
+      },
+      "id": "91cce24f-8749-4f25-8f3e-dcfe3582370c"
+    },
+    {
+      "name": "Histórico · Resumir fallo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        4900
+      ],
+      "parameters": {
+        "jsCode": "// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo) y el\n// Retry-After de Graph, si vino.\nconst cfg = $('Histórico · Config').first().json;\nconst j = $input.first()?.json ?? {};\nconst original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');\nconst espera = /Retry-After (\\d{1,5}) s/.exec(original)?.[1];\n// Por code points: un corte a mitad de un emoji haría rechazar el jsonb (#830).\nconst texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');\nreturn [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: $input.all().length, ...(espera ? { retry_after_s: Number(espera) } : {}) } }];"
+      },
+      "id": "31ec4c56-1a7f-4d94-8cbf-91a6dce25d4a"
+    },
+    {
+      "name": "Histórico · Anotar fallo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2200,
+        4900
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Espera exponencial (o el Retry-After, si es más) y devuelve a pendiente lo pedido que no llegó (026, 049).\n-- message: para «Comprobar fallos».\nSELECT mail.history_failed($1::jsonb) AS fallo, 'Histórico de Outlook: ' || ($1::jsonb->>'error') AS message;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "9a58a8b3-66b5-4809-878f-3f28cb9eb2f1"
+    },
+    {
+      "name": "Fallos de los tramos",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        5300
+      ],
+      "parameters": {},
+      "id": "cfa5f530-72bc-4e29-81d4-ec2573575667"
+    },
+    {
+      "name": "Comprobar fallos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -540,
+        5300
+      ],
+      "parameters": {
+        "jsCode": "// Los tramos 04, 08, 09, 10, 12, 13, 14 y 06 llevan sus errores a «Fallos de los tramos» para no frenar a los demás. Si alguno\n// falló, la ejecución termina en error aquí, cuando ya ha corrido todo, para que quede en Executions.\nif (!$('Fallos de los tramos').isExecuted) return [];\nconst j = $('Fallos de los tramos').first()?.json ?? {};\nconst mensaje = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').slice(0, 300);\nthrow new Error(`Falló algún tramo (los demás siguieron). Busca en esta ejecución los nodos con salida de error. Primer error: ${mensaje}`);"
+      },
+      "id": "a644119c-f767-49a4-8bbd-39059fef6b6d"
+    },
+    {
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        -560
+      ],
+      "parameters": {
+        "width": 1100,
+        "height": 340,
+        "content": "## 00 Mailhub Outlook cuenta (#893)\nLo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]` pide la dirección por consola, la pone en `_account` (y el tipo en `_account_kind`) de `Cuenta: Outlook` y en `04 · Por cuenta`, asigna la credencial **Microsoft Outlook OAuth2** a `Outlook`, a los nodos `Inline · Graph`, `04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhOutlookCta000N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.\n- **Nunca** borra, mueve a Elementos eliminados ni reenvía (ni personal ni m365; m365 además por la política de 009). Los borradores se crean sin enviarse. Un 404 (correo movido de carpeta o borrado: su id de Graph cambia) no se reintenta.\n- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
+      },
+      "id": "4d44e2c7-efdf-4eac-8a92-decfe7f04b28"
+    }
+  ],
+  "connections": {
+    "Outlook": {
+      "main": [
+        [
+          {
+            "node": "Cuenta: Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cuenta: Outlook": {
+      "main": [
+        [
+          {
+            "node": "Inline · ¿Sin descargar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · ¿Sin descargar?": {
+      "main": [
+        [
+          {
+            "node": "Inline · Graph: lista de adjuntos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Inline · Con la lista",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Comprobar cuenta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · Graph: lista de adjuntos": {
+      "main": [
+        [
+          {
+            "node": "Inline · Con la lista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · Con la lista": {
+      "main": [
+        [
+          {
+            "node": "Inline · Partes inline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · Partes inline": {
+      "main": [
+        [
+          {
+            "node": "Inline · ¿Descargar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · ¿Descargar?": {
+      "main": [
+        [
+          {
+            "node": "Inline · Graph: descargar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inline · Con las descargas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · Graph: descargar": {
+      "main": [
+        [
+          {
+            "node": "Inline · Con las descargas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · Con las descargas": {
+      "main": [
+        [
+          {
+            "node": "Inline · Juntar inline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inline · Juntar inline": {
+      "main": [
+        [
+          {
+            "node": "Comprobar cuenta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Llamado desde ingesta": {
+      "main": [
+        [
+          {
+            "node": "02 · Normalizar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Normalizar": {
+      "main": [
+        [
+          {
+            "node": "02 · Detectar texto oculto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Detectar texto oculto": {
+      "main": [
+        [
+          {
+            "node": "02 · Guardar en bandeja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Guardar en bandeja": {
+      "main": [
+        [
+          {
+            "node": "02 · Solo nuevos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Solo nuevos": {
+      "main": [
+        [
+          {
+            "node": "02 · Con adjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Con adjuntos": {
+      "main": [
+        [
+          {
+            "node": "02 · Anunciar partes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Llamado tras guardar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Anunciar partes": {
+      "main": [
+        [
+          {
+            "node": "02 · Preparar adjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Preparar adjuntos": {
+      "main": [
+        [
+          {
+            "node": "08 · Llamado desde 02",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "02 · Seguir con reglas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 · Seguir con reglas": {
+      "main": [
+        [
+          {
+            "node": "03 · Llamado tras guardar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Llamado desde 02": {
+      "main": [
+        [
+          {
+            "node": "08 · Separar adjuntos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Separar adjuntos": {
+      "main": [
+        [
+          {
+            "node": "08 · Calcular sha256",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Calcular sha256": {
+      "main": [
+        [
+          {
+            "node": "08 · Consultar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Consultar historial": {
+      "main": [
+        [
+          {
+            "node": "08 · Clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Clasificar": {
+      "main": [
+        [
+          {
+            "node": "08 · Según la acción",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Según la acción": {
+      "main": [
+        [
+          {
+            "node": "08 · Guardar en disco",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "08 · Registrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Guardar en disco": {
+      "main": [
+        [
+          {
+            "node": "08 · Tras guardar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Tras guardar": {
+      "main": [
+        [
+          {
+            "node": "08 · Registrar adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Llamado tras guardar": {
+      "main": [
+        [
+          {
+            "node": "03 · Cargar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Cargar correo": {
+      "main": [
+        [
+          {
+            "node": "03 · Leer señales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Leer señales": {
+      "main": [
+        [
+          {
+            "node": "03 · Preparar datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Preparar datos": {
+      "main": [
+        [
+          {
+            "node": "03 · Clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Clasificar": {
+      "main": [
+        [
+          {
+            "node": "03 · Ignorar: marcado por el usuario",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: banco-sospechoso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: seguridad-cuentas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: banco",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: facturas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: reenvio-ejemplo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: banco-posible",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: redes-sociales",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: apps-notificaciones",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: promociones",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: boletines",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "03 · Acciones: sin-clasificar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: banco-sospechoso": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: seguridad-cuentas": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: banco": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: facturas": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: reenvio-ejemplo": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: banco-posible": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: redes-sociales": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: apps-notificaciones": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: promociones": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: boletines": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Acciones: sin-clasificar": {
+      "main": [
+        [
+          {
+            "node": "03 · Filtrar histórico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Filtrar histórico": {
+      "main": [
+        [
+          {
+            "node": "03 · Construir acciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 · Construir acciones": {
+      "main": [
+        [
+          {
+            "node": "03 · Guardar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Entrada": {
+      "main": [
+        [
+          {
+            "node": "04 · Reservar acciones",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "04 · Encolar categorías",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Reservar acciones": {
+      "main": [
+        [
+          {
+            "node": "04 · Construir petición",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Construir petición": {
+      "main": [
+        [
+          {
+            "node": "04 · Por cuenta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Por cuenta": {
+      "main": [
+        [
+          {
+            "node": "04 · Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "04 · ¿Leer de Outlook?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "04 · Sin nodo HTTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · HTTP: Outlook": {
+      "main": [
+        [
+          {
+            "node": "04 · Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Sin nodo HTTP": {
+      "main": [
+        [
+          {
+            "node": "04 · Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Resultado": {
+      "main": [
+        [
+          {
+            "node": "04 · Marcar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · ¿Leer de Outlook?": {
+      "main": [
+        [
+          {
+            "node": "04 · HTTP: Outlook (leer)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "04 · HTTP: Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · HTTP: Outlook (leer)": {
+      "main": [
+        [
+          {
+            "node": "04 · Combinar categorías",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Combinar categorías": {
+      "main": [
+        [
+          {
+            "node": "04 · ¿Cambian?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · ¿Cambian?": {
+      "main": [
+        [
+          {
+            "node": "04 · HTTP: Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "04 · Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Cada 2 minutos": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Config",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Comprobar fallos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Config": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Siguiente paso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Siguiente paso": {
+      "main": [
+        [
+          {
+            "node": "Histórico · ¿Listar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · ¿Listar?": {
+      "main": [
+        [
+          {
+            "node": "Histórico · URL de la página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Ids del lote",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · URL de la página": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Listar página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Listar página": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Leer página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Leer página": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Guardar página",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Guardar página": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Ids del lote",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Ids del lote": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Obtener mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Obtener mensaje": {
+      "main": [
+        [
+          {
+            "node": "Cuenta: Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Histórico · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Resumir fallo": {
+      "main": [
+        [
+          {
+            "node": "Histórico · Anotar fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Anotar fallo": {
+      "main": [
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 · Registrar adjunto": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Marcar resultado": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Encolar categorías": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comprobar cuenta": {
+      "main": [
+        [
+          {
+            "node": "02 · Llamado desde ingesta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Después de la ingesta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Comprobar fallos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Después de la ingesta": {
+      "main": [
+        [
+          {
+            "node": "04 · Entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Cada minuto": {
+      "main": [
+        [
+          {
+            "node": "04 · Entrada",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Comprobar fallos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar ahora": {
+      "main": [
+        [
+          {
+            "node": "04 · Entrada",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Histórico · Config",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Comprobar fallos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -65,7 +65,7 @@ UNION ALL
 SELECT 'etiquetas_24h', '#' || c.id, count(a.id)::text || ' de ' || mail.gmail_labels_daily_cap(c.address)
   FROM c LEFT JOIN mail.actions a ON a.provider = c.provider AND a.account = c.address AND a.source = 'rule'
        AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action)
- WHERE c.provider = 'gmail' GROUP BY c.id, c.address
+ WHERE c.provider IN ('gmail', 'outlook') GROUP BY c.id, c.address
 UNION ALL
 SELECT 'freno_24h', '#' || c.id, mail.rule_actions_24h(c.provider, c.address)::text || ' de 300' FROM c
 UNION ALL

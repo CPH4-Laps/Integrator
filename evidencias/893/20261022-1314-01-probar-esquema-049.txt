@@ -1,0 +1,20 @@
+# node tests/sql/probar-esquema-049.js (base efimera de mailhub-pruebas con init.sql y 001-049; sin datos de correo)
+node.exe : turno: slot-1.txt tras 0.0 s
+ok    049 aplicada con init.sql y 001-048
+ok    history_import admite gmail y outlook
+ok    history_import: sin el CHECK de 026 repetido (proveedor y estado)
+ok    toda la taxonomía tiene color de Outlook
+ok    las antiguas mailhub/* no son categorías de Outlook
+ok    las subcategorías llevan el color de su categoría (02 -> preset7)
+ok    mail_app puede llamar a enqueue_outlook_categories (sin cuenta: no encola nada)
+ok    sin cuenta no se encola ninguna acción
+ok    label_plan de outlook sobre una base vacía
+ok    label_plan de gmail sobre una base vacía
+ok    action_gone: los 404 de Gmail y de Outlook no gastan freno ni tope
+ok    panel.estado() sigue funcionando
+ok    obs.cuentas() sigue funcionando
+ok    obs.invariantes() sigue funcionando
+ok    outlook_categories: escribe mail_app y mail_reader no la ve
+ok    history_import_ids acepta los ids de Graph
+todo ok
+turno: slot-1.txt liberado (30.3 s)

@@ -9,8 +9,12 @@
 // Cuentas Gmail extra (#797): workflows/00-mailhub-gmail-cuenta.json es la plantilla de una cuenta más, con solo lo que
 // es de cada cuenta (trigger, 02, 08, 03, 04 de su cuenta e histórico); lo común (13, 09, 10, 12, 14, 06, 16 y 17) va
 // solo en el 00 principal. La importa scripts\agregar-cuenta-gmail.ps1 con su id, credencial y dirección.
+// Cuentas Outlook y M365 (#893): workflows/00-mailhub-outlook-cuenta.json es la plantilla de una cuenta Outlook, como la
+// de una cuenta Gmail extra pero con la fila Outlook de 01 (trigger e imágenes inline por Graph), las acciones de 04 por
+// Graph (categorías administradas en vez de etiquetas, nunca reenvíos) y el histórico por Graph. Lo común lo sigue
+// haciendo el 00 principal de Gmail. La importa scripts\agregar-cuenta-outlook.ps1.
 // Uso (desde la raíz del repo):
-//   node scripts/generar-workflow-00.js               # escribe los dos workflows
+//   node scripts/generar-workflow-00.js               # escribe los tres workflows
 //   node scripts/generar-workflow-00.js --comprobar   # sale con 1 si alguno de los del repo no coincide
 'use strict';
 
@@ -22,6 +26,8 @@ const RAIZ = path.resolve(__dirname, '..');
 const ARCHIVO = path.join(RAIZ, 'workflows', '00-mailhub-gmail-completo.json');
 const ARCHIVO_CUENTA = path.join(RAIZ, 'workflows', '00-mailhub-gmail-cuenta.json');
 const ID_CUENTA = 'mhGmailCuenta002';
+const ARCHIVO_OUTLOOK = path.join(RAIZ, 'workflows', '00-mailhub-outlook-cuenta.json');
+const ID_OUTLOOK = 'mhOutlookCta0001';
 const CUENTA = 'tu.cuenta@example.test';
 const FALLOS = 'Fallos de los tramos';
 const COMPROBAR = 'Comprobar fallos';
@@ -57,8 +63,232 @@ function reescribir(valor, nombres, donde) {
   return valor;
 }
 
-function generar({ extra = false } = {}) {
-  const NOMBRE = extra ? '00 Mailhub Gmail cuenta 2' : '00 Mailhub Gmail completo';
+// 04 de una cuenta Outlook (#893, migración 049): las acciones de etiquetas de la taxonomía (add_labels, sync_labels,
+// create_label y patch_label de la regla mailhub-etiquetas) pasan a categorías de Outlook, y ninguna cuenta Outlook
+// reenvía. La reserva, el bloqueo m365 y el resto de Construir petición son los de 04.
+const GRAPH_OUTLOOK = [
+  '// Outlook (#893, migración 049): la taxonomía 01–10 son categorías de Outlook (masterCategories, color presetN). En un',
+  '// correo, add_labels lee primero sus categorías (GET) y «04 · Combinar categorías» hace el PATCH solo con las',
+  '// administradas que cambian: las del usuario se conservan. Nunca borra, mueve a Elementos eliminados ni reenvía.',
+  'const PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;',
+  'const CATEGORIA = /^[A-Za-z0-9-]{1,64}$/;',
+  'function graphRequest(a, e) {',
+  '  const id = e ? encodeURIComponent(e.message_id) : null;',
+  '  const p = a.payload || {};',
+  '  switch (a.action) {',
+  "    case 'mark_read':",
+  "      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } };",
+  "    case 'archive':",
+  "      return { method: 'POST', url: `${GRAPH}/messages/${id}/move`, body: { destinationId: 'archive' } };",
+  "    case 'add_labels': {",
+  '      const poner = Array.isArray(p.labelNames) ? p.labelNames : null;',
+  '      const quitar = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];',
+  '      if (!poner || !poner.every((n) => TAXONOMIA.test(n) && !MANUAL.test(n)) || !quitar.every((n) => TAXONOMIA.test(n))) return null;',
+  "      return { method: 'GET', url: `${GRAPH}/messages/${id}?$select=id,categories`, categorias: { poner, quitar } };",
+  '    }',
+  "    case 'sync_labels':",
+  "      return { method: 'GET', url: `${GRAPH}/outlook/masterCategories`, names: Array.isArray(p.names) ? p.names.filter((n) => TAXONOMIA.test(n)) : [] };",
+  "    case 'create_label':",
+  "      return TAXONOMIA.test(p.name || '') && PRESET.test(p.color || '')",
+  "        ? { method: 'POST', url: `${GRAPH}/outlook/masterCategories`, body: { displayName: p.name, color: p.color } }",
+  '        : null;',
+  "    case 'patch_label':",
+  "      return TAXONOMIA.test(p.name || '') && CATEGORIA.test(p.labelId || '') && PRESET.test(p.color || '')",
+  "        ? { method: 'PATCH', url: `${GRAPH}/outlook/masterCategories/${encodeURIComponent(p.labelId)}`, body: { color: p.color } }",
+  '        : null;',
+  '    // Borradores: se crean, nunca se envían (Mail.ReadWrite, sin Mail.Send).',
+  "    case 'draft_reply':",
+  "      return { method: 'POST', url: `${GRAPH}/messages/${id}/createReply`, body: { comment: p.body } };",
+  "    case 'draft_new':",
+  "      return { method: 'POST', url: `${GRAPH}/messages`, body: { subject: p.subject || '', body: { contentType: 'Text', content: p.body }, toRecipients: recipients(p.to) } };",
+  '    default:',
+  '      return null;',
+  '  }',
+  '}',
+  '',
+].join('\n');
+const RESULTADO_OUTLOOK = (construir) => [
+  '// Outlook (#893, migración 049): sync_labels y create_label devuelven solo las categorías maestras administradas (la',
+  '// lista que manda la base) con su color; nunca los nombres de las demás categorías del buzón.',
+  'const etiquetas = (req, body) => {',
+  "  if (req.action === 'sync_labels') {",
+  '    const lista = new Set(Array.isArray(req.names) ? req.names : []);',
+  '    return (Array.isArray(body?.value) ? body.value : [])',
+  "      .filter((c) => typeof c?.id === 'string' && lista.has(String(c?.displayName ?? '')))",
+  "      .map((c) => ({ id: c.id, name: c.displayName, color: typeof c.color === 'string' ? c.color : null }));",
+  '  }',
+  "  if (req.action === 'create_label' && typeof body?.id === 'string') {",
+  "    return [{ id: body.id, name: body.displayName, color: typeof body.color === 'string' ? body.color : null }];",
+  '  }',
+  '  return undefined;',
+  '};',
+  '',
+  'const describe = (value) => {',
+  "  if (value == null) return '';",
+  "  if (typeof value === 'string') return value;",
+  '  return value.message ?? JSON.stringify(value);',
+  '};',
+  '',
+  'return $input.all().map((item, index) => {',
+  `  const req = $('${construir}').itemMatching(index).json;`,
+  '  const res = item.json;',
+  '  const status = Number(res.statusCode ?? 0);',
+  '  const ok = !req.error && !res.error && status >= 200 && status < 300;',
+  '  const error = ok ? null : (req.error || describe(res.error) || `HTTP ${status}: ${describe(res.body?.error ?? res.body)}`);',
+  '  return {',
+  '    json: {',
+  '      id: req.action_id,',
+  '      ok,',
+  '      error: error ? error.slice(0, 2000) : null,',
+  '      result: ok ? { status, id: res.body?.id ?? null, labels: etiquetas(req, res.body) } : null,',
+  '    },',
+  '  };',
+  '});',
+  '',
+].join('\n');
+
+function ajustarOutlook04(nodo) {
+  const p = nodo('Construir petición').parameters;
+  const ini = p.jsCode.indexOf('function graphRequest(a, e) {');
+  const fin = p.jsCode.indexOf('\nreturn $input.all().map(');
+  const antes = '  if (!SIN_CORREO.includes(a.action) && !a.email) {';
+  if (ini < 0 || fin < ini || p.jsCode.split(antes).length !== 2 || !p.jsCode.includes("a.action === 'forward' && a.account_kind !== 'personal'")) {
+    throw new Error('04: «Construir petición» ya no es el esperado');
+  }
+  p.jsCode = p.jsCode.slice(0, ini) + GRAPH_OUTLOOK + p.jsCode.slice(fin).replace(antes, [
+    '  // Outlook (#893): ninguna cuenta Outlook reenvía, ni personal ni m365 (la credencial no tiene Mail.Send).',
+    "  if (a.action === 'forward' && a.provider === 'outlook') {",
+    "    return { json: { ...base, error: 'bloqueado: mailhub no reenvía desde Outlook (sin permiso Mail.Send)' } };",
+    '  }',
+    antes,
+  ].join('\n'));
+  const r = nodo('Resultado').parameters;
+  if (!r.jsCode.includes("$('04 · Construir petición').itemMatching(index)")) throw new Error('04: «Resultado» ya no es el esperado');
+  r.jsCode = RESULTADO_OUTLOOK('04 · Construir petición');
+}
+
+// Histórico de Outlook (#893, migración 049): el de Gmail (026, 045) con Graph. Lista solo los ids de la Bandeja de
+// entrada (la carpeta que vigila el trigger), del más reciente al más antiguo; el cursor es el @odata.nextLink. La
+// reconciliación de 045 («after:<epoch> ...») pasa a un $filter por receivedDateTime. Cada correo se pide con el nodo
+// Microsoft Outlook (raw y con adjuntos: lo mismo que da el trigger) y sigue por la fila de Outlook desde su Cuenta.
+function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE }) {
+  const ID = '/^[A-Za-z0-9_=+\\/-]{1,512}$/';
+  nota('Tramo histórico', [X0 - 40, yh - 160], '## Histórico de Outlook (#893)\nCada 2 min, un paso de `mail.history_step` (026, 045): listar una página de ids de la Bandeja de entrada con Graph, pedir hasta 20 correos o esperar (reglas no activas, lote en curso, reintento con `Retry-After` o tope de 24 h del freno).', 520, 120);
+  const CADA2 = agregar({ name: H('Cada 2 minutos'), type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-760, yh],
+    parameters: { rule: { interval: [{ field: 'minutes', minutesInterval: 2 }] } } });
+  code(H('Config'), [X0, yh], [
+    `// La cuenta es la de «${CUENTA_DE}» (sus parámetros: este tramo no pasa por ese nodo antes de llamar a la API). Con`,
+    '// la dirección de ejemplo, una plantilla del 01, un dominio reservado, una expresión o sin dirección no hace nada:',
+    '// ni API ni base (#755, #765).',
+    '// lote: como mucho 20 (con más, la regla del 50 % del freno podría saltar). reserva y acciones_por_correo: el margen',
+    '// para no llegar nunca al tope de 300 acciones de reglas en 24 h (mail.history_step, 026). q: la carpeta.',
+    'const RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;',
+    "const PLANTILLA = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];",
+    `const asignaciones = $('${CUENTA_DE}').params?.assignments?.assignments ?? [];`,
+    "const cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();",
+    'const dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];',
+    'if (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];',
+    "return [{ json: { provider: 'outlook', account: cuenta, lote: 20, reserva: 40, acciones_por_correo: 3, q: 'inbox', por_pagina: 500 } }];",
+  ].join('\n'));
+  postgres(H('Siguiente paso'), [X0 + 220, yh], '-- Concilia y decide: listar, obtener (ids), esperar (motivo) o terminado (026).\nSELECT mail.history_step($1::jsonb) AS paso;');
+  aislados.add(H('Siguiente paso'));
+  nuevoSi(H('¿Listar?'), [X0 + 440, yh], 'condicion historico listar', "={{ $json.paso.accion === 'listar' }}");
+  code(H('URL de la página'), [X0 + 660, yh - 100], [
+    '// La página siguiente es el @odata.nextLink de Graph (solo si es de graph.microsoft.com); la primera, la Bandeja de',
+    '// entrada con solo los ids, del más reciente al más antiguo. La reconciliación de 045 llega como «after:<epoch> inbox».',
+    "const BASE = 'https://graph.microsoft.com/v1.0/';",
+    'const paso = $json.paso ?? {};',
+    "if (typeof paso.page_token === 'string' && paso.page_token.startsWith(BASE) && paso.page_token.length <= 4000) {",
+    '  return [{ json: { url: paso.page_token } }];',
+    '}',
+    "const desde = /^after:(\\d{1,12})\\s/.exec(String(paso.q ?? ''))?.[1];",
+    'const top = Math.min(Math.max(Number.parseInt(paso.por_pagina, 10) || 500, 1), 1000);',
+    "const params = [['$select', 'id'], ['$top', String(top)]];",
+    "if (desde) params.push(['$filter', `receivedDateTime ge ${new Date(Number(desde) * 1000).toISOString()}`]);",
+    "params.push(['$orderby', 'receivedDateTime desc']);",
+    "return [{ json: { url: `${BASE}me/mailFolders/inbox/messages?${params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}` } }];",
+  ].join('\n'));
+  nodos.find((n) => n.name === H('URL de la página')).onError = 'continueErrorOutput';
+  agregar({ name: H('Listar página'), type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: [X0 + 880, yh - 100],
+    onError: 'continueErrorOutput', retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
+    parameters: {
+      method: 'GET',
+      url: '={{ $json.url }}',
+      authentication: 'predefinedCredentialType',
+      nodeCredentialType: 'microsoftOutlookOAuth2Api',
+      options: { response: { response: { fullResponse: true, neverError: true } } },
+    } });
+  code(H('Leer página'), [X0 + 1100, yh - 100], [
+    '// Solo los ids (nunca asuntos ni remitentes: $select=id). Un 429, 5xx o token caducado va a la salida de error con el',
+    '// Retry-After de Graph, si vino: mail.history_failed espera al menos eso (049) sin perder el cursor.',
+    "const cfg = $('Histórico · Config').first().json;",
+    'const r = $input.first().json;',
+    'const estado = Number(r.statusCode);',
+    'if (estado !== 200) {',
+    "  const espera = Number.parseInt(String(r.headers?.['retry-after'] ?? ''), 10);",
+    "  throw new Error(`listar: HTTP ${estado || 'sin respuesta'}${espera > 0 && espera < 100000 ? ` (Retry-After ${espera} s)` : ''}`);",
+    '}',
+    "const b = typeof r.body === 'object' && r.body ? r.body : {};",
+    `const ids = (Array.isArray(b.value) ? b.value : []).map((m) => String(m?.id ?? '')).filter((id) => ${ID}.test(id));`,
+    "const siguiente = b['@odata.nextLink'];",
+    "const next = typeof siguiente === 'string' && siguiente.startsWith('https://graph.microsoft.com/v1.0/') ? siguiente : null;",
+    'return [{ json: { ...cfg, ids, next_page_token: next, estimate: null } }];',
+  ].join('\n'));
+  nodos.find((n) => n.name === H('Leer página')).onError = 'continueErrorOutput';
+  postgres(H('Guardar página'), [X0 + 1320, yh - 100], '-- Guarda los ids de la página y el cursor, y devuelve el siguiente paso (026, 049).\nSELECT mail.history_listed($1::jsonb) AS paso;');
+  aislados.add(H('Guardar página'));
+  code(H('Ids del lote'), [X0 + 1540, yh], [
+    '// Un ítem por id que pedir (como mucho 20); con cualquier otro paso (esperar, terminado, listar otra vez) nada.',
+    'const paso = $input.first()?.json?.paso ?? {};',
+    "if (paso.accion !== 'obtener' || !Array.isArray(paso.ids)) return [];",
+    `return paso.ids.filter((id) => ${ID}.test(id)).map((id) => ({ json: { id } }));`,
+  ].join('\n'));
+  agregar({ name: H('Obtener mensaje'), type: 'n8n-nodes-base.microsoftOutlook', typeVersion: 2, position: [X0 + 1760, yh],
+    onError: 'continueErrorOutput', retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
+    parameters: {
+      resource: 'message',
+      operation: 'get',
+      messageId: { __rl: true, value: '={{ $json.id }}', mode: 'id' },
+      output: 'raw',
+      options: { downloadAttachments: true, attachmentsPrefix: 'attachment_' },
+    } });
+  code(H('Resumir fallo'), [X0 + 1980, yh + 200], [
+    '// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo) y el',
+    '// Retry-After de Graph, si vino.',
+    "const cfg = $('Histórico · Config').first().json;",
+    'const j = $input.first()?.json ?? {};',
+    "const original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');",
+    'const espera = /Retry-After (\\d{1,5}) s/.exec(original)?.[1];',
+    "// Por code points: un corte a mitad de un emoji haría rechazar el jsonb (#830).",
+    "const texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');",
+    'return [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: $input.all().length, ...(espera ? { retry_after_s: Number(espera) } : {}) } }];',
+  ].join('\n'));
+  postgres(H('Anotar fallo'), [X0 + 2200, yh + 200], "-- Espera exponencial (o el Retry-After, si es más) y devuelve a pendiente lo pedido que no llegó (026, 049).\n-- message: para «Comprobar fallos».\nSELECT mail.history_failed($1::jsonb) AS fallo, 'Histórico de Outlook: ' || ($1::jsonb->>'error') AS message;");
+  aislados.add(H('Anotar fallo'));
+  conectar(CADA2, H('Config'));
+  conectar(H('Config'), H('Siguiente paso'));
+  conectar(H('Siguiente paso'), H('¿Listar?'));
+  conectar(H('¿Listar?'), H('URL de la página'));
+  conectar(H('¿Listar?'), H('Ids del lote'), { salida: 1 });
+  conectar(H('URL de la página'), H('Listar página'));
+  conectar(H('URL de la página'), H('Resumir fallo'), { salida: 1 });
+  conectar(H('Listar página'), H('Leer página'));
+  conectar(H('Listar página'), H('Resumir fallo'), { salida: 1 });
+  conectar(H('Leer página'), H('Guardar página'));
+  conectar(H('Leer página'), H('Resumir fallo'), { salida: 1 });
+  conectar(H('Guardar página'), H('Ids del lote'));
+  conectar(H('Ids del lote'), H('Obtener mensaje'));
+  conectar(H('Obtener mensaje'), CUENTA_NODO);
+  conectar(H('Obtener mensaje'), H('Resumir fallo'), { salida: 1 });
+  conectar(H('Resumir fallo'), H('Anotar fallo'));
+  return CADA2;
+}
+
+function generar({ extra = false, outlook = false } = {}) {
+  if (outlook) extra = true;
+  const NOMBRE = outlook ? '00 Mailhub Outlook cuenta' : extra ? '00 Mailhub Gmail cuenta 2' : '00 Mailhub Gmail completo';
+  const PROVEEDOR = outlook ? 'Outlook' : 'Gmail';
+  const CUENTA_DE = `Cuenta: ${PROVEEDOR}`;
   const nodos = [];
   const conexiones = {};
   const aislados = new Set();
@@ -117,22 +347,60 @@ function generar({ extra = false } = {}) {
     return (nombre) => `${prefijo} · ${nombre}`;
   }
 
-  // 01: solo la fila de Gmail, con la cuenta de ejemplo.
+  // 01: solo la fila de Gmail (o la de Outlook personal, con sus nodos de Graph para las imágenes inline), con la cuenta
+  // de ejemplo.
   const w01 = leer('01-ingesta-correo.json');
-  const trigger = nodoDe(w01, w01.nodes.find((n) => n.type === 'n8n-nodes-base.gmailTrigger').name);
+  const trigger = nodoDe(w01, outlook ? 'Outlook: tu@outlook.com' : w01.nodes.find((n) => n.type === 'n8n-nodes-base.gmailTrigger').name);
   const cuenta = nodoDe(w01, w01.connections[trigger.name].main[0][0].node);
   const asignacion = (nombre) => cuenta.parameters.assignments.assignments.find((a) => a.name === nombre);
-  if (asignacion('_provider').value !== 'gmail' || asignacion('_account_kind').value !== 'personal'
+  if (asignacion('_provider').value !== (outlook ? 'outlook' : 'gmail') || asignacion('_account_kind').value !== 'personal'
     || asignacion('_attachments_downloaded').value !== true || trigger.parameters.options.downloadAttachments !== true) {
-    throw new Error('01: la fila de Gmail ya no es la esperada (gmail, personal, adjuntos descargados)');
+    throw new Error(`01: la fila de ${PROVEEDOR} ya no es la esperada (${PROVEEDOR.toLowerCase()}, personal, adjuntos descargados)`);
   }
   asignacion('_account').value = CUENTA;
-  const GMAIL = agregar({ ...trigger, name: 'Gmail', position: [-760, 0] });
-  const CUENTA_NODO = agregar({ ...cuenta, name: 'Cuenta: Gmail', position: [-540, 0] });
-  conectar(GMAIL, CUENTA_NODO);
+  const GUARDA_NOMBRE = 'Comprobar cuenta';
+  let CUENTA_NODO;
+  if (outlook) {
+    // La fila entera (trigger, Cuenta y los nodos de Graph de #127), tal cual, sin la dirección en los nombres. Sus
+    // nodos no se nombran entre sí: los dos que iban a «Comprobar cuenta» de 01 van a la guarda del 00.
+    const FILA = {
+      'Outlook: tu@outlook.com': 'Outlook',
+      'Cuenta: tu@outlook.com': CUENTA_DE,
+      '¿Inline sin descargar? tu@outlook.com': 'Inline · ¿Sin descargar?',
+      'Graph: lista de adjuntos tu@outlook.com': 'Inline · Graph: lista de adjuntos',
+      'Con la lista: tu@outlook.com': 'Inline · Con la lista',
+      'Partes inline: tu@outlook.com': 'Inline · Partes inline',
+      '¿Descargar? tu@outlook.com': 'Inline · ¿Descargar?',
+      'Graph: descargar tu@outlook.com': 'Inline · Graph: descargar',
+      'Con las descargas: tu@outlook.com': 'Inline · Con las descargas',
+      'Juntar inline: tu@outlook.com': 'Inline · Juntar inline',
+    };
+    const deFila = w01.nodes.filter((n) => n.name.endsWith('tu@outlook.com')).map((n) => n.name).sort();
+    if (JSON.stringify(deFila) !== JSON.stringify(Object.keys(FILA).sort())) throw new Error('01: la fila de Outlook ya no es la esperada');
+    const fin = nodoDe(w01, 'Juntar inline: tu@outlook.com').position;
+    const dx = -540 - fin[0];
+    const dy = -trigger.position[1];
+    for (const [de, a] of Object.entries(FILA)) {
+      const n = de === trigger.name ? trigger : de === cuenta.name ? cuenta : nodoDe(w01, de);
+      if (JSON.stringify(n.parameters).includes('$(')) throw new Error(`01: «${de}» nombra otro nodo`);
+      agregar({ ...n, name: a, position: [n.position[0] + dx, n.position[1] + dy] });
+    }
+    for (const de of Object.keys(FILA)) {
+      (w01.connections[de]?.main ?? []).forEach((rama, i) => (rama || []).forEach((c) => {
+        const destino = c.node === 'Comprobar cuenta' ? GUARDA_NOMBRE : FILA[c.node];
+        if (!destino) throw new Error(`01: «${de}» va a un nodo de fuera de la fila: ${c.node}`);
+        conectar(FILA[de], destino, { salida: i });
+      }));
+    }
+    CUENTA_NODO = CUENTA_DE;
+  } else {
+    const GMAIL = agregar({ ...trigger, name: 'Gmail', position: [-760, 0] });
+    CUENTA_NODO = agregar({ ...cuenta, name: CUENTA_DE, position: [-540, 0] });
+    conectar(GMAIL, CUENTA_NODO);
+  }
   // Ninguna prueba ejecuta el 00 con datos fake: aquí se rechaza cualquier dominio reservado, no solo CUENTA.
-  const GUARDA = code('Comprobar cuenta', [-320, 0], [
-    '// Para antes de guardar nada si «Cuenta: Gmail» sigue con la dirección de ejemplo del 00, con una plantilla del 01',
+  const GUARDA = code(GUARDA_NOMBRE, [-320, 0], [
+    `// Para antes de guardar nada si «${CUENTA_DE}» sigue con la dirección de ejemplo del 00, con una plantilla del 01`,
     '// (gmail/outlook/empresa) o con un dominio reservado (RFC 2606 y 6761): mail.upsert_email crearía una cuenta que no',
     '// es la tuya con tu correo dentro (#755, #765).',
     'const RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;',
@@ -141,15 +409,16 @@ function generar({ extra = false } = {}) {
     "  const cuenta = String(json._account ?? '').trim().toLowerCase();",
     '  const dominio = /^[^@\\s]+@([^@\\s]+)$/.exec(cuenta)?.[1];',
     '  if (!dominio) {',
-    "    throw new Error('«Cuenta: Gmail» no tiene una dirección válida en _account: escribe la tuya, en minúsculas. No se ha guardado nada.');",
+    `    throw new Error('«${CUENTA_DE}» no tiene una dirección válida en _account: escribe la tuya, en minúsculas. No se ha guardado nada.');`,
     '  }',
     '  if (PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) {',
-    '    throw new Error(`«Cuenta: Gmail» sigue con una dirección de ejemplo (@${dominio}) en _account: escribe tu dirección de Gmail, en minúsculas, en _account y en la salida de «04 · Por cuenta» (condición y nombre). No se ha guardado nada.`);',
+    '    throw new Error(`«' + CUENTA_DE + '» sigue con una dirección de ejemplo (@${dominio}) en _account: escribe tu dirección de ' + PROVEEDOR
+      + ', en minúsculas, en _account y en la salida de «04 · Por cuenta» (condición y nombre). No se ha guardado nada.`);',
     '  }',
     '}',
     'return $input.all();',
   ].join('\n'));
-  conectar(CUENTA_NODO, GUARDA);
+  if (!outlook) conectar(CUENTA_NODO, GUARDA);
 
   // 02 con 08 (una ejecución por correo en 02: aquí todos los correos a la vez; 08 ya los separa por email_id) y 03.
   const n02 = copiar('02-normalizar-y-guardar.json', '02', {
@@ -162,7 +431,19 @@ function generar({ extra = false } = {}) {
   const seguir = nodos.find((n) => n.name === n02('Seguir con reglas'));
   seguir.position = [nodos.find((n) => n.name === n02('Preparar adjuntos')).position[0] + 220, y - 300];
   conectar(n02('Preparar adjuntos'), n02('Seguir con reglas'));
-  copiar('03-reglas.json', '03', { entradas: { 'Llamado tras guardar': 'Llamado tras guardar' } });
+  copiar('03-reglas.json', '03', {
+    entradas: { 'Llamado tras guardar': 'Llamado tras guardar' },
+    // En Outlook las categorías solo son las de la taxonomía (04 · Encolar categorías): las reglas no ponen otras.
+    ajustar: outlook && ((nodo) => {
+      const p = nodo('Construir acciones').parameters;
+      const antes = 'const labels = list(e.provider === \'gmail\' ? e.add_labels_gmail : e.add_labels_outlook);';
+      if (p.jsCode.split(antes).length !== 2) throw new Error('03: «Construir acciones» ya no es el esperado');
+      p.jsCode = p.jsCode.replace(antes, [
+        '// Outlook (#893): solo las categorías administradas de la taxonomía, que pone 04 · Encolar categorías.',
+        "  const labels = e.provider === 'gmail' ? list(e.add_labels_gmail) : [];",
+      ].join('\n'));
+    }),
+  });
 
   const DESPUES = code('Después de la ingesta', [-540, y - 200], extra
     ? '// Un solo ítem para lo que sigue a la ingesta: la cola de acciones de esta cuenta (04). Adjuntos y embeddings los\n// procesa el tramo 13 del 00 principal.\nreturn [{ json: {} }];'
@@ -170,34 +451,101 @@ function generar({ extra = false } = {}) {
 
   // 04: la salida de Gmail; Construir petición (bloqueo de reenvíos m365) y la reserva (D35, modo estricto) son las de 04.
   // Encolar etiquetas recorre todas las cuentas en cada llamada: solo el 00 principal la lleva (#859).
+  // Outlook (#893): la salida de Outlook personal de 04 con las peticiones de Graph de categorías (049) en vez de
+  // etiquetas, y sin Encolar etiquetas (las categorías de esta cuenta las encola su propio «04 · Encolar categorías»).
+  const CUENTA_EXPR = `={{ String($('${CUENTA_DE}').params.assignments.assignments.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase() }}`;
   const n04 = copiar('04-ejecutor-acciones.json', '04', {
-    quitar: ['Ejecutar ahora', 'HTTP: tu@outlook.com', 'HTTP: tu@empresa.com', ...(extra ? ['Encolar etiquetas'] : [])],
+    quitar: outlook
+      ? ['Ejecutar ahora', 'HTTP: tu.cuenta@gmail.com', 'HTTP: tu.cuenta@gmail.com (leer)', '¿Leer de Gmail?', 'HTTP: tu@empresa.com', 'Encolar etiquetas']
+      : ['Ejecutar ahora', 'HTTP: tu@outlook.com', 'HTTP: tu@empresa.com', ...(extra ? ['Encolar etiquetas'] : [])],
     entradas: { 'Cada minuto': 'Entrada' },
-    renombrar: { 'HTTP: tu.cuenta@gmail.com': 'HTTP: Gmail', 'HTTP: tu.cuenta@gmail.com (leer)': 'HTTP: Gmail (leer)' },
+    renombrar: outlook
+      ? { 'HTTP: tu@outlook.com': 'HTTP: Outlook' }
+      : { 'HTTP: tu.cuenta@gmail.com': 'HTTP: Gmail', 'HTTP: tu.cuenta@gmail.com (leer)': 'HTTP: Gmail (leer)' },
     aislar: true,
     ajustar: (nodo) => {
       const reglas = nodo('Por cuenta').parameters.rules;
-      const [invalida, gmail] = reglas.values;
-      if (invalida.outputKey !== 'invalida' || gmail.outputKey !== 'tu.cuenta@gmail.com') throw new Error('04: «Por cuenta» ya no es el esperado');
-      gmail.conditions.conditions[0].rightValue = CUENTA;
-      gmail.outputKey = CUENTA;
-      reglas.values = [invalida, gmail];
+      const [invalida, gmail, deOutlook] = reglas.values;
+      if (invalida.outputKey !== 'invalida' || gmail.outputKey !== 'tu.cuenta@gmail.com' || deOutlook.outputKey !== 'tu@outlook.com') {
+        throw new Error('04: «Por cuenta» ya no es el esperado');
+      }
+      const propia = outlook ? deOutlook : gmail;
+      propia.conditions.conditions[0].rightValue = CUENTA;
+      propia.outputKey = CUENTA;
+      reglas.values = [invalida, propia];
       const sin = nodo('Sin nodo HTTP').parameters.assignments.assignments[0];
       if (!sin.value.includes('"04 Ejecutor de acciones"')) throw new Error('04: «Sin nodo HTTP» ya no es el esperado');
       sin.value = sin.value.replace('"04 Ejecutor de acciones"', `"${NOMBRE}"`);
       // Cada workflow de Gmail reserva solo las acciones de su cuenta (#797, mail.claim_actions de 035).
       const reservar = nodo('Reservar acciones').parameters;
       if (!reservar.query.includes('mail.claim_actions(20)')) throw new Error('04: «Reservar acciones» ya no es el esperado');
-      reservar.query = `-- Solo las acciones de la cuenta de «Cuenta: Gmail» (#797).\n${reservar.query.replace('mail.claim_actions(20)', 'mail.claim_actions(20, $1)')}`;
-      reservar.options = { ...(reservar.options || {}),
-        queryReplacement: "={{ String($('Cuenta: Gmail').params.assignments.assignments.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase() }}" };
+      reservar.query = `-- Solo las acciones de la cuenta de «${CUENTA_DE}» (#797).\n${reservar.query.replace('mail.claim_actions(20)', 'mail.claim_actions(20, $1)')}`;
+      reservar.options = { ...(reservar.options || {}), queryReplacement: CUENTA_EXPR };
+      if (outlook) ajustarOutlook04(nodo);
     },
   });
   conexiones[n04('Por cuenta')].main = [
     [{ node: n04('Resultado'), type: 'main', index: 0 }],
-    [{ node: n04('¿Leer de Gmail?'), type: 'main', index: 0 }],
+    [{ node: n04(outlook ? '¿Leer de Outlook?' : '¿Leer de Gmail?'), type: 'main', index: 0 }],
     [{ node: n04('Sin nodo HTTP'), type: 'main', index: 0 }],
   ];
+  if (outlook) {
+    // GET (categorías del correo y categorías maestras) por «HTTP: Outlook (leer)», sin cuerpo; lo demás, por «HTTP:
+    // Outlook». Tras leer las de un correo, «Combinar categorías» prepara el PATCH (o nada si no cambian).
+    const w04 = leer('04-ejecutor-acciones.json');
+    const posDe = (nombre) => nodos.find((n) => n.name === n04(nombre)).position;
+    const [px, py] = posDe('Por cuenta');
+    const leerGmail = nodoDe(w04, '¿Leer de Gmail?');
+    const si04 = (nombre, posicion, expr) => {
+      const p = JSON.parse(JSON.stringify(leerGmail.parameters));
+      p.conditions.conditions[0].id = uuid(`condicion 04 ${nombre}`);
+      p.conditions.conditions[0].leftValue = expr;
+      return agregar({ ...leerGmail, name: n04(nombre), position: posicion, parameters: p });
+    };
+    si04('¿Leer de Outlook?', [px + 140, py - 100], "={{ $json.request.method === 'GET' }}");
+    const http = nodoDe(w04, 'HTTP: tu@outlook.com');
+    agregar({ ...http, name: n04('HTTP: Outlook (leer)'), position: [px + 300, py - 260],
+      parameters: { method: 'GET', url: '={{ $json.request.url }}', authentication: 'predefinedCredentialType',
+        nodeCredentialType: 'microsoftOutlookOAuth2Api', options: http.parameters.options } });
+    code(n04('Combinar categorías'), [px + 520, py - 260], [
+      '// Categorías de un correo de Outlook (049): con las que tiene ahora, un PATCH que quita las administradas que ya no',
+      '// tocan y añade las nuevas; las demás (del usuario) se conservan. Si no cambia nada, no se llama a Graph. La lectura',
+      '// de las categorías maestras (sync_labels) y las lecturas fallidas pasan tal cual a «04 · Resultado».',
+      'return $input.all().map((item, i) => {',
+      `  const req = $('${n04('Construir petición')}').itemMatching(i).json;`,
+      '  const r = item.json;',
+      '  const cat = req.request?.categorias;',
+      '  if (!cat || Number(r.statusCode) !== 200 || !Array.isArray(r.body?.categories)) return { json: r, pairedItem: { item: i } };',
+      "  const actuales = r.body.categories.filter((c) => typeof c === 'string');",
+      '  const nuevas = [...new Set([...actuales.filter((c) => !cat.quitar.includes(c)), ...cat.poner])];',
+      '  if (nuevas.length === new Set(actuales).size && nuevas.every((c) => actuales.includes(c))) {',
+      '    return { json: { statusCode: 200, body: { id: r.body.id ?? null } }, pairedItem: { item: i } };',
+      '  }',
+      "  const url = req.request.url.split('?')[0];",
+      "  return { json: { ...req, request: { method: 'PATCH', url, body: { categories: nuevas } } }, pairedItem: { item: i } };",
+      '});',
+    ].join('\n'));
+    nodos.find((n) => n.name === n04('Combinar categorías')).onError = 'continueErrorOutput';
+    aislados.add(n04('Combinar categorías'));
+    si04('¿Cambian?', [px + 740, py - 260], "={{ $json.request?.method === 'PATCH' }}");
+    conectar(n04('¿Leer de Outlook?'), n04('HTTP: Outlook (leer)'));
+    conectar(n04('¿Leer de Outlook?'), n04('HTTP: Outlook'), { salida: 1 });
+    conectar(n04('HTTP: Outlook (leer)'), n04('Combinar categorías'));
+    conectar(n04('Combinar categorías'), n04('¿Cambian?'));
+    conectar(n04('¿Cambian?'), n04('HTTP: Outlook'));
+    conectar(n04('¿Cambian?'), n04('Resultado'), { salida: 1 });
+    // Tras reservar, como «Encolar etiquetas» en el 00 principal: lo que encola sale en la ejecución siguiente. Solo
+    // recorre esta cuenta (#859, #889).
+    const reservar = nodos.find((n) => n.name === n04('Reservar acciones'));
+    agregar({ ...nodoDe(w04, 'Encolar etiquetas'), name: n04('Encolar categorías'), position: [reservar.position[0], reservar.position[1] + 180],
+      onError: 'continueErrorOutput',
+      parameters: { operation: 'executeQuery', options: { queryReplacement: CUENTA_EXPR },
+        query: '-- Taxonomía 01–10 como categorías de Outlook con color (#893, migración 049): crear las que falten, colorearlas y\n'
+          + '-- un PATCH por correo que solo añade o quita categorías administradas, dentro del tope de etiquetas de 24 h de la\n'
+          + '-- cuenta. Solo esta cuenta (#859, #889).\nSELECT mail.enqueue_outlook_categories($1, 20) AS categorias;' } });
+    aislados.add(n04('Encolar categorías'));
+    conectar(n04('Entrada'), n04('Encolar categorías'));
+  }
   const cadaMinuto = nodoDe(leer('04-ejecutor-acciones.json'), 'Cada minuto');
   const MINUTO = agregar({ ...cadaMinuto, name: n04('Cada minuto'), position: [-760, nodos.find((n) => n.name === n04('Entrada')).position[1]] });
 
@@ -273,12 +621,25 @@ function generar({ extra = false } = {}) {
   }
   const AHORA = agregar({ ...nodoDe(w13, 'Ejecutar ahora'), name: 'Ejecutar ahora', position: [-760, -200] });
 
-  // Histórico de Gmail (#759): lotes de 20 por el mismo camino que el trigger (Cuenta: Gmail, Comprobar cuenta, 02, 08,
-  // 03, 04 y 13). El cursor, la conciliación con lo ya guardado y el ritmo según el freno de #670 están en la base (026).
   const H = (nombre) => `Histórico · ${nombre}`;
   const yh = y;
+  const postgres = (nombre, posicion, query) => agregar({ name: nombre, type: 'n8n-nodes-base.postgres', typeVersion: 2.6, position: posicion,
+    credentials: { postgres: { id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)' } }, onError: 'continueErrorOutput',
+    parameters: { operation: 'executeQuery', query, options: { queryReplacement: '={{ JSON.stringify($json) }}' } } });
+  const nuevoSi = (nombre, posicion, condicion, expr) => {
+    const p = JSON.parse(JSON.stringify(si.parameters));
+    p.conditions.conditions[0].id = uuid(condicion);
+    p.conditions.conditions[0].leftValue = expr;
+    return agregar({ ...si, name: nombre, position: posicion, parameters: p });
+  };
+  let CADA2;
+  if (outlook) {
+    CADA2 = historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE });
+  } else {
+  // Histórico de Gmail (#759): lotes de 20 por el mismo camino que el trigger (Cuenta: Gmail, Comprobar cuenta, 02, 08,
+  // 03, 04 y 13). El cursor, la conciliación con lo ya guardado y el ritmo según el freno de #670 están en la base (026).
   nota('Tramo histórico', [X0 - 40, yh - 160], '## Histórico de Gmail (#759)\nCada 2 min, un paso de `mail.history_step` (026): listar una página, pedir hasta 20 correos o esperar (reglas no activas, lote en curso, reintento o tope de 24 h del freno).', 520, 120);
-  const CADA2 = agregar({ name: H('Cada 2 minutos'), type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-760, yh],
+  CADA2 = agregar({ name: H('Cada 2 minutos'), type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-760, yh],
     parameters: { rule: { interval: [{ field: 'minutes', minutesInterval: 2 }] } } });
   code(H('Config'), [X0, yh], [
     '// La cuenta es la de «Cuenta: Gmail» (sus parámetros: este tramo no pasa por ese nodo antes de llamar a la API). Con',
@@ -294,9 +655,6 @@ function generar({ extra = false } = {}) {
     'if (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];',
     "return [{ json: { provider: 'gmail', account: cuenta, lote: 20, reserva: 40, acciones_por_correo: 3, q: '-in:sent -in:chats -in:drafts', por_pagina: 500 } }];",
   ].join('\n'));
-  const postgres = (nombre, posicion, query) => agregar({ name: nombre, type: 'n8n-nodes-base.postgres', typeVersion: 2.6, position: posicion,
-    credentials: { postgres: { id: 'mailhubPgApp0001', name: 'Postgres mailhub (escritura)' } }, onError: 'continueErrorOutput',
-    parameters: { operation: 'executeQuery', query, options: { queryReplacement: '={{ JSON.stringify($json) }}' } } });
   postgres(H('Siguiente paso'), [X0 + 220, yh], '-- Concilia y decide: listar, obtener (ids), esperar (motivo) o terminado (026).\nSELECT mail.history_step($1::jsonb) AS paso;');
   aislados.add(H('Siguiente paso'));
   const siListar = JSON.parse(JSON.stringify(si.parameters));
@@ -364,6 +722,7 @@ function generar({ extra = false } = {}) {
   conectar(H('Obtener mensaje'), CUENTA_NODO);
   conectar(H('Obtener mensaje'), H('Resumir fallo'), { salida: 1 });
   conectar(H('Resumir fallo'), H('Anotar fallo'));
+  }
   y = yh + 600;
 
   noop(FALLOS, [-760, y]);
@@ -393,7 +752,18 @@ function generar({ extra = false } = {}) {
   const periodicos = extra ? [] : [n14('Cada hora'), n14('A las 03:00'), n06('Cada día 07:00'), n16('Cada 3 minutos'), n17('Cada 2 minutos')];
   for (const t of periodicos) conectar(t, COMPROBAR);
 
-  if (extra) {
+  if (outlook) {
+    nota('Instrucciones', [-800, -560], [
+      '## 00 Mailhub Outlook cuenta (#893)',
+      'Lo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.',
+      '',
+      `- **No se configura a mano:** \`scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]\` pide la dirección por consola, la pone en \`_account\` (y el tipo en \`_account_kind\`) de \`${CUENTA_DE}\` y en \`04 · Por cuenta\`, asigna la credencial **Microsoft Outlook OAuth2** a \`Outlook\`, a los nodos \`Inline · Graph\`, \`04 · HTTP: Outlook\`, \`04 · HTTP: Outlook (leer)\`, \`Histórico · Listar página\` e \`Histórico · Obtener mensaje\`, importa con su id (\`mhOutlookCta000N\`) y publica. Con \`${CUENTA}\` no guarda nada (\`Comprobar cuenta\`).`,
+      '- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.',
+      '- **Nunca** borra, mueve a Elementos eliminados ni reenvía (ni personal ni m365; m365 además por la política de 009). Los borradores se crean sin enviarse. Un 404 (correo movido de carpeta o borrado: su id de Graph cambia) no se reintenta.',
+      '- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).',
+      `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,
+    ].join('\n'), 1100, 340);
+  } else if (extra) {
     nota('Instrucciones', [-800, -560], [
       '## 00 Mailhub Gmail cuenta extra (#797)',
       'Lo que es de cada cuenta Gmail: trigger, 02, 08, 03, 04 (solo las acciones de esta cuenta) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16, 17 y `04 · Encolar etiquetas`) lo hace el 00 principal para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.',
@@ -421,7 +791,7 @@ function generar({ extra = false } = {}) {
   }
 
   const workflow = {
-    id: extra ? ID_CUENTA : 'mhGmailCompleto0',
+    id: outlook ? ID_OUTLOOK : extra ? ID_CUENTA : 'mhGmailCompleto0',
     name: NOMBRE,
     active: false,
     // 18 guarda en mail.n8n_errors, redactado, cada ejecución que termina en error (#832).
@@ -436,8 +806,10 @@ function generar({ extra = false } = {}) {
     [CADA2, [H('Config'), COMPROBAR]],
     [H('Obtener mensaje'), [CUENTA_NODO, H('Resumir fallo')]],
     [MINUTO, [n04('Entrada'), COMPROBAR]],
-    [n04('Entrada'), extra ? [n04('Reservar acciones')] : [n04('Reservar acciones'), n04('Encolar etiquetas')]],
+    [n04('Entrada'), outlook ? [n04('Reservar acciones'), n04('Encolar categorías')]
+      : extra ? [n04('Reservar acciones')] : [n04('Reservar acciones'), n04('Encolar etiquetas')]],
     [n02('Preparar adjuntos'), [n08('Llamado desde 02'), n02('Seguir con reglas')]],
+    ...(outlook ? [[n04('¿Leer de Outlook?'), [n04('HTTP: Outlook (leer)'), n04('HTTP: Outlook')]]] : []),
     ...(extra ? [] : [
       [CADA15, [n13('Config'), COMPROBAR]],
       [n13('Preparar lote'), [...FASES.map((f) => n13(`Fase ${f}`)), n13('Reunir lote')]],
@@ -446,6 +818,9 @@ function generar({ extra = false } = {}) {
   ]);
   if (extra && nodos.some((n) => /^(09|10|12|13|14|06|16|17) · /.test(n.name) || n.name === n04('Encolar etiquetas'))) {
     throw new Error('la plantilla por cuenta lleva tramos comunes');
+  }
+  if (outlook && nodos.some((n) => /gmail/i.test(n.type) || n.parameters?.nodeCredentialType === 'gmailOAuth2')) {
+    throw new Error('la plantilla de Outlook lleva nodos o peticiones de Gmail');
   }
   return `${JSON.stringify(workflow, null, 2)}\n`;
 }
@@ -471,7 +846,7 @@ function comprobarEstructura(w, repartos) {
   }
 }
 
-const ARCHIVOS = [[ARCHIVO, {}], [ARCHIVO_CUENTA, { extra: true }]];
+const ARCHIVOS = [[ARCHIVO, {}], [ARCHIVO_CUENTA, { extra: true }], [ARCHIVO_OUTLOOK, { outlook: true }]];
 const distinto = (archivo, opciones) => {
   const actual = fs.existsSync(archivo) ? fs.readFileSync(archivo, 'utf8').replace(/\r\n/g, '\n') : null;
   return actual !== generar(opciones);
@@ -480,13 +855,13 @@ const distinto = (archivo, opciones) => {
 const desactualizados = () => ARCHIVOS.filter(([a, o]) => distinto(a, o)).map(([a]) => path.basename(a));
 const desactualizado = () => desactualizados().length > 0;
 
-module.exports = { generar, desactualizado, desactualizados, ARCHIVO, ARCHIVO_CUENTA, ID_CUENTA };
+module.exports = { generar, desactualizado, desactualizados, ARCHIVO, ARCHIVO_CUENTA, ID_CUENTA, ARCHIVO_OUTLOOK, ID_OUTLOOK };
 
 if (require.main === module) {
   if (process.argv.includes('--comprobar')) {
     const mal = desactualizados();
     console.log(mal.length ? `${mal.join(', ')} no coincide: ejecuta node scripts/generar-workflow-00.js`
-      : 'workflows/00-mailhub-gmail-completo.json y 00-mailhub-gmail-cuenta.json coinciden con lo que genera este script');
+      : 'workflows/00-mailhub-gmail-completo.json, 00-mailhub-gmail-cuenta.json y 00-mailhub-outlook-cuenta.json coinciden con lo que genera este script');
     process.exitCode = mal.length ? 1 : 0;
   } else {
     for (const [archivo, opciones] of ARCHIVOS) {
