@@ -6,7 +6,7 @@
 -- transaccion READ ONLY que se deshace) y la primera fila lo comprueba. No escribe, no crea objetos, no toma bloqueos de
 -- escritura y no devuelve contenido: solo numeros, nombres fijos de invariante, #id de cuenta e id de workflow. Nunca
 -- direcciones, asuntos, cuerpos, remitentes, nombres de archivo, textos de error ni ids de mensaje.
--- Umbrales y que mirar si falla: docs/invariantes.md. Necesita el esquema hasta la 035. Solo ASCII: va por stdin.
+-- Umbrales y que mirar si falla: docs/invariantes.md. Necesita el esquema hasta la 045. Solo ASCII: va por stdin.
 \set ON_ERROR_STOP 1
 \pset format unaligned
 \pset tuples_only on
@@ -111,6 +111,17 @@ WITH cfg AS (
       FROM mail.actions a JOIN mail.gmail_deleted d ON d.email_id = a.email_id
      WHERE d.detected_at < now() - interval '10 minutes'
        AND (a.status IN ('pending', 'running') OR (a.status = 'error' AND a.attempts < 3))
+    UNION ALL
+    -- Transitorias que se siguen reintentando (045) y las que no se repiten solas por si se duplican.
+    SELECT 36, 'acciones', 'acciones_reintentos_altos', count(*), 1, NULL, 0
+      FROM mail.actions a JOIN activa c ON c.provider = a.provider AND c.address = a.account
+     WHERE a.status = 'error' AND a.attempts BETWEEN 6 AND 98 AND mail.accion_reintentable(a.rule, a.action)
+       AND mail.error_transitorio(a.last_error)
+    UNION ALL
+    SELECT 37, 'acciones', 'acciones_no_repetibles_en_error', count(*), 1, NULL, 0
+      FROM mail.actions a
+     WHERE a.status = 'error' AND a.attempts BETWEEN 3 AND 98 AND a.action IN ('forward', 'draft_reply', 'draft_new', 'create_filter')
+       AND mail.error_transitorio(a.last_error)
     -- Topes por cuenta en 24 h -------------------------------------------------------------------------------------
     UNION ALL
     SELECT 40, 'topes', 'etiquetas_24h #' || c.id, count(a.id), mail.gmail_labels_daily_cap(c.address)::bigint,
@@ -145,6 +156,12 @@ WITH cfg AS (
     SELECT 55, 'antivirus', 'trozos_de_adjuntos_no_extraidos', count(*), NULL, 1, 0
       FROM mail.chunks k JOIN mail.attachments x ON x.id = k.attachment_id
      WHERE k.source = 'attachment' AND x.status <> 'extracted'
+    UNION ALL
+    -- Error reintentable (045) que ya no se reintenta: 5 vueltas agotadas o sin binario.
+    SELECT 56, 'antivirus', 'adjuntos_error_reintentos_agotados', count(*), 1, NULL, 0
+      FROM mail.attachments x LEFT JOIN mail.attachment_retries r ON r.attachment_id = x.id
+     WHERE x.status = 'error' AND mail.adjunto_error_reintentable(x.status_reason)
+       AND (coalesce(r.requeues, 0) >= 5 OR x.storage_path IS NULL)
     -- Datos: duplicados, huerfanos y vectorizacion -----------------------------------------------------------------
     UNION ALL
     SELECT 60, 'datos', 'correos_duplicados', count(*), NULL, 1, 0
@@ -202,12 +219,47 @@ WITH cfg AS (
            (SELECT count(*) FROM mail.history_import_ids i
              WHERE i.provider = h.provider AND i.account = h.account AND i.state = 'pendiente'), NULL, NULL, 1
       FROM mail.history_import h LEFT JOIN cuenta c ON c.provider = h.provider AND c.address = h.account
+    UNION ALL
+    -- Ids que siguen sin llegar tras 6 intentos (045: ya no se omiten, se reintentan cada 6 h).
+    SELECT 76, 'historico', 'historico_ids_muchos_intentos #' || coalesce(c.id::text, '?'),
+           (SELECT count(*) FROM mail.history_import_ids i
+             WHERE i.provider = h.provider AND i.account = h.account AND i.state IN ('pendiente', 'pedido') AND i.tries >= 6),
+           1, NULL, 0
+      FROM mail.history_import h LEFT JOIN cuenta c ON c.provider = h.provider AND c.address = h.account
+    UNION ALL
+    -- Horas desde la ultima reconciliacion del correo nuevo (045, cada 6 h con el historico terminado).
+    SELECT 77, 'historico', 'historico_reconciliacion_h #' || c.id,
+           CASE WHEN h.state <> 'terminado' THEN 0
+                ELSE greatest(0, floor(extract(epoch FROM now() - coalesce(h.reconciled_at, h.finished_at, h.started_at)) / 3600)) END::bigint,
+           13, NULL, 0
+      FROM mail.history_import h JOIN activa c ON c.provider = h.provider AND c.address = h.account
     -- Etiquetas de Gmail -------------------------------------------------------------------------------------------
     UNION ALL
     SELECT 80, 'etiquetas', 'reglas_no_activas', (mail.rules_mode() <> 'activo')::int::bigint, 1, NULL, 0
     UNION ALL
     SELECT 81, 'etiquetas', 'etiquetas_por_encolar #' || c.id, (SELECT count(*) FROM mail.gmail_labels_missing(c.address)), NULL, NULL, 1
       FROM activa c WHERE c.provider = 'gmail'
+    UNION ALL
+    -- Correos con un add_labels fallido sin remedio hace mas de 25 h que siguen sin esa etiqueta y sin otro en cola.
+    SELECT 82, 'etiquetas', 'etiquetas_fallidas_sin_aplicar_25h', count(DISTINCT a.email_id), 1, NULL, 0
+      FROM mail.actions a
+     WHERE a.action = 'add_labels' AND a.rule = 'mailhub-etiquetas' AND a.status = 'error' AND a.attempts BETWEEN 3 AND 98
+       AND a.updated_at < now() - interval '25 hours'
+       AND NOT EXISTS (SELECT 1 FROM mail.gmail_deleted d WHERE d.email_id = a.email_id)
+       AND NOT EXISTS (SELECT 1 FROM mail.actions b
+                        WHERE b.email_id = a.email_id AND b.action = 'add_labels' AND b.rule = 'mailhub-etiquetas'
+                          AND b.id > a.id AND b.status IN ('pending', 'running'))
+       AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(a.payload->'labelNames', '[]'::jsonb)) n
+                    WHERE n IN (SELECT m.name FROM mail.gmail_managed_labels m)
+                      AND NOT EXISTS (SELECT 1 FROM mail.gmail_label_applied ap WHERE ap.email_id = a.email_id AND ap.name = n))
+    -- Copias de seguridad (scripts\copia-diaria.ps1, 045) ------------------------------------------------------------
+    UNION ALL
+    SELECT 96, 'copias', 'copia_ultima_buena_h',
+           coalesce((SELECT greatest(0, floor(extract(epoch FROM now() - max(k.hecha_en)) / 3600))::bigint
+                       FROM obs.copias k WHERE k.ok), 99999), 26, 50, 0
+    UNION ALL
+    SELECT 97, 'copias', 'copia_ultima_fallida',
+           coalesce((SELECT (NOT k.ok)::int::bigint FROM obs.copias k ORDER BY k.hecha_en DESC, k.id DESC LIMIT 1), 0), NULL, 1, 0
 )
 SELECT r.area, r.nombre, CASE WHEN r.fallo IS NOT NULL THEN 'alta' ELSE 'media' END, r.valor,
        coalesce(nullif(concat_ws(';', 'aviso>=' || r.aviso, 'fallo>=' || r.fallo), ''), 'tendencia'),
