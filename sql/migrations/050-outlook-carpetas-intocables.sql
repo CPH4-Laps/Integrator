@@ -1300,7 +1300,7 @@ BEGIN
         SELECT 39, 'acciones', 'outlook_acciones_no_permitidas_hechas', count(*), NULL, 1, 0
           FROM mail.actions a
          WHERE a.provider = 'outlook' AND a.status IN ('running', 'done')
-           AND a.action NOT IN ('sync_labels', 'create_label', 'patch_label', 'add_labels', 'mark_read')
+           AND a.action NOT IN ('sync_labels', 'create_label', 'patch_label', 'add_labels', 'check_marca', 'mark_read')
         UNION ALL
         SELECT 40, 'topes', 'etiquetas_24h #' || c.id, count(a.id), mail.gmail_labels_daily_cap(c.address)::bigint,
                mail.gmail_labels_daily_cap(c.address)::bigint + 1, 0

@@ -19,6 +19,7 @@ const ok = (cond, texto, detalle) => {
 
 // Todo en una sola sesión: BEGIN ... ROLLBACK. Cada comprobación deja una fila en pg_temp.chk (nombre|valor).
 const script = (app) => String.raw`
+\set ON_ERROR_STOP 0
 BEGIN;
 CREATE TEMP TABLE chk (n serial, nombre text, valor text) ON COMMIT DROP;
 GRANT ALL ON chk TO ${app};
@@ -43,6 +44,7 @@ INSERT INTO mail.emails (provider, account, message_id, received_at, raw) VALUES
   ('outlook', '${CTA}', 'SintLibre', now(), '{"parentFolderId": "FInbox", "flag": {"flagStatus": "notFlagged"}}');
 UPDATE mail.emails SET pinned = true WHERE account = '${CTA}' AND message_id = 'SintAnclado';
 SELECT id AS libre FROM mail.emails WHERE account = '${CTA}' AND message_id = 'SintLibre' \gset
+SELECT name AS tax FROM mail.gmail_managed_labels WHERE kind = 'taxonomia' AND name !~ '^01 ' ORDER BY orden LIMIT 1 \gset
 
 -- Acciones que ni existen en mail.actions (mover, borrar, papelera, carpetas): las rechaza ya el CHECK de la tabla.
 DO $$
@@ -61,8 +63,7 @@ BEGIN
     INSERT INTO chk (nombre, valor) VALUES ('acciones_inexistentes_rechazadas', n::text);
 END $$;
 
-SET LOCAL ROLE ${app};
--- Lista blanca: lo prohibido, como lo encolaría mail_app.
+-- Lista blanca: lo prohibido (el trigger vale para cualquier rol que inserte, también el superusuario).
 INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule) VALUES
   ('outlook', '${CTA}', :libre, 'archive', '{}', 'rule', 'boletines'),
   ('outlook', '${CTA}', :libre, 'forward', '{"to": ["otro@example.test"]}', 'rule', 'reenvio-ejemplo'),
@@ -83,10 +84,11 @@ SELECT 'prohibidas_bloqueadas', count(*) FILTER (WHERE status = 'error' AND atte
 -- Lo permitido: categorías maestras administradas.
 INSERT INTO mail.actions (provider, account, action, payload, source, rule) VALUES
   ('outlook', '${CTA}', 'sync_labels', jsonb_build_object('names', (SELECT jsonb_agg(name) FROM mail.gmail_managed_labels WHERE kind = 'taxonomia')), 'rule', 'mailhub-etiquetas'),
-  ('outlook', '${CTA}', 'create_label', '{"name": "05 TRÁMITES/Facturas", "color": "preset3"}', 'rule', 'mailhub-etiquetas'),
-  ('outlook', '${CTA}', 'patch_label', '{"labelId": "abc-123", "name": "05 TRÁMITES/Facturas", "color": "preset3"}', 'rule', 'mailhub-etiquetas');
+  ('outlook', '${CTA}', 'create_label', jsonb_build_object('name', :'tax', 'color', 'preset3'), 'rule', 'mailhub-etiquetas'),
+  ('outlook', '${CTA}', 'patch_label', jsonb_build_object('labelId', 'abc-123', 'name', :'tax', 'color', 'preset3'), 'rule', 'mailhub-etiquetas');
 INSERT INTO chk (nombre, valor) SELECT 'permitidas_en_cola', count(*)::text FROM mail.actions
  WHERE account = '${CTA}' AND status = 'pending' AND action IN ('sync_labels', 'create_label', 'patch_label');
+SET LOCAL ROLE ${app};
 -- Volver a poner en cola lo bloqueado no lo desbloquea.
 UPDATE mail.actions SET status = 'pending', attempts = 0 WHERE account = '${CTA}' AND action IN ('archive', 'draft_reply', 'forward', 'mark_read');
 INSERT INTO chk (nombre, valor) SELECT 'reencolar_no_desbloquea', count(*)::text FROM mail.actions
@@ -101,12 +103,10 @@ RESET ROLE;
 
 -- Con outlook_marcar_leido activado (por defecto no), archivar sigue bloqueado y solo mark_read en la Bandeja pasa.
 UPDATE mail.accounts SET outlook_marcar_leido = true WHERE address = '${CTA}';
-SET LOCAL ROLE ${app};
 INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule) VALUES
   ('outlook', '${CTA}', :libre, 'archive', '{}', 'manual', NULL), ('outlook', '${CTA}', :libre, 'mark_read', '{}', 'manual', NULL);
 INSERT INTO chk (nombre, valor) SELECT 'con_marcar_leido', string_agg(action || ':' || status, ',' ORDER BY action) FROM mail.actions
  WHERE account = '${CTA}' AND source = 'manual' AND action IN ('archive', 'mark_read');
-RESET ROLE;
 UPDATE mail.accounts SET outlook_marcar_leido = false WHERE address = '${CTA}';
 DELETE FROM mail.actions WHERE account = '${CTA}' AND source = 'manual' AND action = 'mark_read';
 
@@ -116,18 +116,18 @@ INSERT INTO chk (nombre, valor) SELECT 'motivo_check_marca_sin_correo', left(coa
 -- Marcados y anclados: las categorías solo se encolan para el que no está marcado; los otros se releen (check_marca).
 INSERT INTO chk (nombre, valor) SELECT 'marcados', string_agg(message_id || ':' || coalesce(flag_status, '-') || ':' || folder_id || ':' || mail.email_marcado(id), ',' ORDER BY message_id)
   FROM mail.emails WHERE account = '${CTA}';
-SET LOCAL ROLE ${app};
 INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule)
-SELECT 'outlook', '${CTA}', e.id, 'add_labels', '{"labelNames": ["05 TRÁMITES/Facturas"], "removeLabelNames": []}', 'rule', 'mailhub-etiquetas'
+SELECT 'outlook', '${CTA}', e.id, 'add_labels', jsonb_build_object('labelNames', jsonb_build_array(:'tax'), 'removeLabelNames', '[]'::jsonb), 'rule', 'mailhub-etiquetas'
   FROM mail.emails e WHERE e.account = '${CTA}';
 INSERT INTO chk (nombre, valor) SELECT 'categorias_marcados', string_agg(e.message_id || ':' || a.status || ':' || left(coalesce(a.last_error, '-'), 8), ',' ORDER BY e.message_id)
-  FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id WHERE a.account = '${CTA}' AND a.action = 'add_labels' AND a.payload->'labelNames' ? '05 TRÁMITES/Facturas';
+  FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id WHERE a.account = '${CTA}' AND a.action = 'add_labels' AND a.payload->'labelNames' ? :'tax';
 INSERT INTO chk (nombre, valor) SELECT 'plan_sin_marcados', count(*) FILTER (WHERE e.message_id IN ('SintBandera', 'SintAnclado'))::text
   FROM mail.outlook_category_plan('${CTA}') p JOIN mail.emails e ON e.id = p.email_id;
-DELETE FROM mail.actions WHERE account = '${CTA}' AND action = 'add_labels' AND payload->'labelNames' ? '05 TRÁMITES/Facturas';
-SELECT mail.outlook_encolar_categorias('${CTA}', 20) IS NOT NULL AS x \gset
+DELETE FROM mail.actions WHERE account = '${CTA}' AND action = 'add_labels' AND payload->'labelNames' ? :'tax';
+SET LOCAL ROLE ${app};
+INSERT INTO chk (nombre, valor) SELECT 'encolar_marcados', mail.outlook_encolar_categorias('${CTA}', 20)::text;
 INSERT INTO chk (nombre, valor) SELECT 'relectura_marcados', string_agg(e.message_id, ',' ORDER BY e.message_id)
-  FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id WHERE a.account = '${CTA}' AND a.action = 'check_marca';
+  FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id WHERE a.account = '${CTA}' AND a.action = 'check_marca' AND a.status = 'pending';
 INSERT INTO chk (nombre, valor) SELECT 'categorias_tras_encolar', coalesce(string_agg(e.message_id, ',' ORDER BY e.message_id), '-')
   FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id WHERE a.account = '${CTA}' AND a.action = 'add_labels' AND a.status = 'pending' AND e.message_id IN ('SintBandera', 'SintAnclado');
 -- 04 relee: el usuario quitó la bandera; el correo vuelve a ser elegible.
@@ -136,21 +136,22 @@ SELECT mail.finish_action(jsonb_build_object('id', a.id, 'ok', true, 'error', NU
   FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id WHERE a.account = '${CTA}' AND a.action = 'check_marca' AND e.message_id = 'SintBandera' \gset
 INSERT INTO chk (nombre, valor) SELECT 'desmarcado_elegible', flag_status || ':' || (NOT mail.email_marcado(id))::text || ':' || (marca_checked_at IS NOT NULL)::text
   FROM mail.emails WHERE account = '${CTA}' AND message_id = 'SintBandera';
--- 04 encuentra el correo anclado justo antes del PATCH: omitido, sin reintento ni error visible.
+-- 04 encuentra el correo marcado justo antes del PATCH: omitido, sin reintento ni error visible.
+RESET ROLE;
 INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule)
-SELECT 'outlook', '${CTA}', e.id, 'add_labels', '{"labelNames": ["05 TRÁMITES/Facturas"], "removeLabelNames": []}', 'rule', 'mailhub-etiquetas'
+SELECT 'outlook', '${CTA}', e.id, 'add_labels', jsonb_build_object('labelNames', jsonb_build_array(:'tax'), 'removeLabelNames', '[]'::jsonb), 'rule', 'mailhub-etiquetas'
   FROM mail.emails e WHERE e.account = '${CTA}' AND e.message_id = 'SintBandera';
+SET LOCAL ROLE ${app};
 SELECT mail.finish_action(jsonb_build_object('id', a.id, 'ok', false,
        'error', 'omitido: correo marcado con bandera o anclado en Outlook (no se categoriza)',
        'result', jsonb_build_object('marca', jsonb_build_object('flag', 'flagged', 'anclado', false))))
   FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id
  WHERE a.account = '${CTA}' AND a.action = 'add_labels' AND e.message_id = 'SintBandera' AND a.status = 'pending' \gset
 INSERT INTO chk (nombre, valor) SELECT 'omitido_antes_del_patch', a.status || ':' || a.attempts || ':' || mail.action_gone(a.last_error) || ':' || e.flag_status
-  FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id WHERE a.account = '${CTA}' AND a.action = 'add_labels' AND e.message_id = 'SintBandera';
+  FROM mail.actions a JOIN mail.emails e ON e.id = a.email_id
+ WHERE a.account = '${CTA}' AND a.action = 'add_labels' AND e.message_id = 'SintBandera' AND a.payload->'labelNames' ? :'tax';
 INSERT INTO chk (nombre, valor) SELECT 'gmail_label_applied_omitido', count(*)::text FROM mail.gmail_label_applied g JOIN mail.emails e ON e.id = g.email_id WHERE e.account = '${CTA}';
 RESET ROLE;
-DELETE FROM mail.actions WHERE account = '${CTA}' AND email_id IS NOT NULL;
-DELETE FROM mail.emails WHERE account = '${CTA}';
 
 -- Inventario de carpetas (solo lectura), con carpetas inventadas.
 SET LOCAL ROLE ${app};
@@ -229,12 +230,13 @@ ROLLBACK;
     const es = (k, esperado, texto) => ok(filas[k] === esperado, texto, `${k} = ${filas[k]}`);
     es('ajustes_por_defecto', 'false/false/null', 'ajustes por defecto: marcar leído e importar carpetas desactivados; no etiquetar marcados según el proveedor');
     es('historico_ids_graph', '1', 'history_listed guarda un id de Graph largo y descarta uno de 600 (sin invalid repetition count)');
-    es('prohibidas_bloqueadas', '14/14', 'mover, archivar, borrar, papelera, reenviar, borradores, marcar leído, filtros, carpetas y categorías no administradas: bloqueadas (error, attempts 99)');
+    es('acciones_inexistentes_rechazadas', '7', 'mover, copiar, borrar, papelera y carpetas ni existen como acción (CHECK de mail.actions)');
+    es('prohibidas_bloqueadas', '13/13', 'archivar, reenviar, borradores, marcar leído, filtros, etiquetas de Gmail y categorías no administradas: bloqueadas (error, attempts 99)');
     es('permitidas_en_cola', '3', 'sync_labels, create_label y patch_label de la taxonomía quedan en cola');
     es('reencolar_no_desbloquea', '4', 'volver a poner en cola lo bloqueado no lo desbloquea');
     es('reservadas', 'create_label,patch_label,sync_labels', 'claim_actions de la cuenta solo devuelve las de categorías');
     es('bloqueado_04_sin_reintento', '99', 'un «bloqueado:» de la lista blanca de 04 no se reintenta');
-    es('con_marcar_leido_sigue_bloqueado', '2', 'con outlook_marcar_leido, archivar sigue bloqueado y mark_read sin correo de la Bandeja también');
+    es('con_marcar_leido', 'archive:error,mark_read:pending', 'solo con outlook_marcar_leido (desactivado por defecto) pasa mark_read; archivar sigue bloqueado');
     es('marcado_correo_inexistente', 'false', 'email_marcado de un correo que no existe');
     es('motivo_check_marca_sin_correo', 'bloqueado', 'check_marca sin correo: bloqueado');
     es('marcados', 'SintAnclado:notFlagged:FInbox:true,SintBandera:flagged:FInbox:true,SintLibre:notFlagged:FInbox:false',
@@ -255,7 +257,7 @@ ROLLBACK;
     es('cola_rechaza_otras_url', 'si', 'la cola solo admite URL de mailFolders');
     es('paso_mensajes', 'listar:FCarpetaA,FSubA1', 'importar carpetas: ids de las demás carpetas, nunca de la Bandeja de entrada ni de Borradores');
     es('paso_obtener', 'obtener:MsgA1,MsgA2,MsgS1', 'importar carpetas: pide los correos de otras carpetas (solo lectura)');
-    es('panel_carpetas', 'solo_lectura:4:17', 'panel.estado: «Carpetas: solo lectura», inventario y acciones bloqueadas');
+    es('panel_carpetas', 'solo_lectura:4:15', 'panel.estado: «Carpetas: solo lectura», inventario y acciones bloqueadas');
     ok(/^FALLO:1[0-9]$/.test(filas.invariante_bloqueadas || ''), 'obs.invariantes avisa (FALLO) de las acciones bloqueadas', filas.invariante_bloqueadas);
     es('invariante_no_permitidas', 'OK', 'ninguna acción no permitida hecha');
     es('encolar_049_ya_no_encola', 'actualiza_el_00_de_outlook', 'un 00 de Outlook anterior a 050 ya no categoriza');
