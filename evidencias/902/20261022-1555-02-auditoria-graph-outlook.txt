@@ -1,0 +1,53 @@
+# node scripts/auditar-graph-outlook.js --detalle (sin red ni datos: ids y direcciones example.test inventados)
+GET      Outlook  trigger: carpetas ["inbox"]
+GET      Inline · Graph: lista de adjuntos  =https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json.id) }}/attachments?$select=id,name,contentType,size,isInline,conte
+GET      Inline · Graph: descargar  =https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json._graph_mensaje) }}/attachments/{{ encodeURIComponent($json._graph_
+={{ $json.request.method }} 04 · HTTP: Outlook  ={{ $json.request.url }}
+GET      04 · HTTP: Outlook (leer)  ={{ $json.request.url }}
+GET      Histórico · Listar página  ={{ $json.url }}
+GET      Histórico · Obtener mensaje  nodo Microsoft Outlook: message/get
+GET      Carpetas · Listar  ={{ $json.url }}
+GET      Carpetas · Obtener mensaje  nodo Microsoft Outlook: message/get
+-        Construir petición: mark_read  sin petición (Acción no soportada: mark_read)
+-        Construir petición: archive  sin petición (Acción no soportada: archive)
+-        Construir petición: move  sin petición (Acción no soportada: move)
+-        Construir petición: copy  sin petición (Acción no soportada: copy)
+-        Construir petición: delete  sin petición (Acción no soportada: delete)
+-        Construir petición: trash  sin petición (Acción no soportada: trash)
+-        Construir petición: forward  sin petición (bloqueado: mailhub no reenvía desde Outlook (sin permiso Mail.Send))
+-        Construir petición: draft_reply  sin petición (Acción no soportada: draft_reply)
+-        Construir petición: draft_new  sin petición (Acción no soportada: draft_new)
+-        Construir petición: create_filter  sin petición (Acción no soportada: create_filter)
+-        Construir petición: check_label  sin petición (Acción no soportada: check_label)
+-        Construir petición: delete_label  sin petición (Acción no soportada: delete_label)
+-        Construir petición: list_ids  sin petición (Acción no soportada: list_ids)
+-        Construir petición: create_folder  sin petición (Acción no soportada: create_folder)
+GET      Construir petición: add_labels  /messages/AAMkAGFrZTAwMQ-_fake%3D?$select=id,categories,flag&$expand=singleValueExtendedProperties(%24filter%3Did%20eq%20'SystemTime%200x0F02')
+GET      Construir petición: check_marca  /messages/AAMkAGFrZTAwMQ-_fake%3D?$select=id,categories,flag&$expand=singleValueExtendedProperties(%24filter%3Did%20eq%20'SystemTime%200x0F02')
+GET      Construir petición: sync_labels  /outlook/masterCategories
+POST     Construir petición: create_label  /outlook/masterCategories
+PATCH    Construir petición: patch_label  /outlook/masterCategories/abc-123
+PATCH    Construir petición: mark_read (marcar_leido)  /messages/AAMkAGFrZTAwMQ-_fake%3D
+-        Construir petición: archive (marcar_leido)  sin petición (Acción no soportada: archive)
+-        Construir petición: move (marcar_leido)  sin petición (Acción no soportada: move)
+-        Construir petición: copy (marcar_leido)  sin petición (Acción no soportada: copy)
+-        Construir petición: delete (marcar_leido)  sin petición (Acción no soportada: delete)
+-        Construir petición: trash (marcar_leido)  sin petición (Acción no soportada: trash)
+-        Construir petición: forward (marcar_leido)  sin petición (bloqueado: mailhub no reenvía desde Outlook (sin permiso Mail.Send))
+-        Construir petición: draft_reply (marcar_leido)  sin petición (Acción no soportada: draft_reply)
+-        Construir petición: draft_new (marcar_leido)  sin petición (Acción no soportada: draft_new)
+-        Construir petición: create_filter (marcar_leido)  sin petición (Acción no soportada: create_filter)
+-        Construir petición: check_label (marcar_leido)  sin petición (Acción no soportada: check_label)
+-        Construir petición: delete_label (marcar_leido)  sin petición (Acción no soportada: delete_label)
+-        Construir petición: list_ids (marcar_leido)  sin petición (Acción no soportada: list_ids)
+-        Construir petición: create_folder (marcar_leido)  sin petición (Acción no soportada: create_folder)
+GET      Construir petición: add_labels (marcar_leido)  /messages/AAMkAGFrZTAwMQ-_fake%3D?$select=id,categories,flag&$expand=singleValueExtendedProperties(%24filter%3Did%20eq%20'SystemTime%200x0F02')
+GET      Construir petición: check_marca (marcar_leido)  /messages/AAMkAGFrZTAwMQ-_fake%3D?$select=id,categories,flag&$expand=singleValueExtendedProperties(%24filter%3Did%20eq%20'SystemTime%200x0F02')
+GET      Construir petición: sync_labels (marcar_leido)  /outlook/masterCategories
+POST     Construir petición: create_label (marcar_leido)  /outlook/masterCategories
+PATCH    Construir petición: patch_label (marcar_leido)  /outlook/masterCategories/abc-123
+bloquea  Lista blanca (las dos)  39 peticiones prohibidas
+-        Combinar categorías: correo con bandera  omitido (sin PATCH)
+-        Combinar categorías: correo con bandera completada  omitido (sin PATCH)
+-        Combinar categorías: correo con anclado  omitido (sin PATCH)
+ok    00 de Outlook: solo GET de lectura, PATCH de categories y POST/PATCH de masterCategories (y PATCH isRead solo con outlook_marcar_leido)

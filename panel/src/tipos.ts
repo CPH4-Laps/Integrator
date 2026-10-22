@@ -42,6 +42,34 @@ export type Cuenta = {
   } | null;
   freno: { usadas_24h: number; tope_24h: number };
   acciones: { pendientes: number; con_error: number };
+  /** Solo cuentas outlook, con la migración 051. */
+  carpetas?: Carpetas | null;
+};
+
+export type Carpetas = {
+  modo: 'solo_lectura';
+  marcar_leido: boolean;
+  importar_otras: boolean;
+  estado: 'carpetas' | 'mensajes' | 'terminado' | null;
+  leidas_en: string | null;
+  errores_seguidos: number;
+  ultimo_error: string | null;
+  total: number;
+  /** En el acceso remoto, cada nombre de la ruta llega enmascarado. */
+  inventario: { ruta: string | null; conocida: string | null; total: number | null; no_leidos: number | null }[];
+  otras_importados: number;
+  otras_pendientes: number;
+  acciones_bloqueadas: number;
+  /** Índice remitente→carpeta (053): solo números, nunca remitentes. */
+  indice?: {
+    activo: boolean;
+    carpetas_indexables: number;
+    carpetas_indexadas: number;
+    remitentes_unicos: number;
+    correos_indexados: number;
+    carpetas_con_categoria: number;
+    correos_con_sugerencia: number;
+  };
 };
 
 export type ColaIa = {
@@ -130,7 +158,7 @@ export type Estado = {
   };
   errores?: ErrorTecnico[];
   auditoria?: Auditoria[];
-  acceso?: { remoto: boolean; correos: boolean };
+  acceso?: { remoto: boolean; correos: boolean; informes: boolean };
 };
 
 export type Etiqueta = { nombre: string; categoria: string; subetiqueta: boolean; bg: string | null; fg: string | null; auto: boolean };
@@ -185,4 +213,4 @@ export type Correo = {
 };
 
 export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
-export type Informes = { carpeta: string; disponible: boolean; archivos: Informe[] };
+export type Informes = { carpeta: string; disponible: boolean; remoto?: boolean; archivos: Informe[] };

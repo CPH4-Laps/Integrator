@@ -130,7 +130,13 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "microsoftOutlookOAuth2Api",
         "options": {
-          "timeout": 60000
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
         }
       }
     },
@@ -217,6 +223,12 @@
               "responseFormat": "file",
               "outputPropertyName": "data"
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       }
@@ -296,7 +308,7 @@
         160
       ],
       "parameters": {
-        "jsCode": "const MAX_BODY = 20000;\nconst MAX_SNIPPET = 500;\n\n// jsonb rechaza los sustitutos UTF-16 sueltos y \\u0000; slice() puede partir un emoji por la mitad.\nconst wellFormed = (s) => s.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD').replace(/\\u0000/g, '');\nconst clip = (value, max) => {\n  if (value == null) return null;\n  const s = wellFormed(String(value)).slice(0, max);\n  return /[\\uD800-\\uDBFF]$/.test(s) ? s.slice(0, -1) : s;\n};\n\nconst htmlToText = (html) => String(html || '')\n  .replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<br\\s*\\/?>/gi, '\\n')\n  .replace(/<\\/(p|div|tr|li|h\\d)>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/gi, ' ')\n  .replace(/&lt;/gi, '<')\n  .replace(/&gt;/gi, '>')\n  .replace(/&quot;/gi, '\"')\n  .replace(/&#39;/gi, \"'\")\n  .replace(/&amp;/gi, '&')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/\\n\\s*\\n+/g, '\\n\\n')\n  .trim();\n\nconst oneLine = (value) => (value == null ? null : String(value).replace(/\\s+/g, ' ').trim());\n\n// Acepta \"Nombre <a@b.com>, c@d.com\", el formato de mailparser ({ value: [...] }) y el de Graph ({ emailAddress }).\nfunction parseAddresses(value) {\n  if (!value) return [];\n  if (Array.isArray(value)) return value.flatMap(parseAddresses);\n  if (typeof value === 'object') {\n    if (Array.isArray(value.value)) return value.value.flatMap(parseAddresses);\n    const ea = value.emailAddress ?? value;\n    return ea.address ? [{ address: String(ea.address).toLowerCase(), name: ea.name || null }] : [];\n  }\n  return String(value).split(/,(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)/).map((part) => {\n    const match = part.match(/^\\s*\"?([^\"<]*?)\"?\\s*<([^>]+)>\\s*$/);\n    if (match) return { address: match[2].trim().toLowerCase(), name: match[1].trim() || null };\n    const address = part.trim().toLowerCase();\n    return address.includes('@') ? { address, name: null } : null;\n  }).filter(Boolean);\n}\n\nfunction toIso(value) {\n  const date = value instanceof Date ? value : new Date(value);\n  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();\n}\n\n// Adjuntos (regla del spike #22, sección 4, y D2: las imágenes inline no cuentan como adjunto).\nconst base64Bytes = (data) => {\n  const s = String(data || '').replace(/\\s+/g, '');\n  return Math.floor((s.length * 3) / 4) - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0);\n};\n// `bytes` existe con binarios en disco (filesystem-v2); en memoria solo hay `data` en base64.\nconst binaryBytes = (b) => (Number.isFinite(b?.bytes) ? b.bytes : b?.data ? base64Bytes(b.data) : null);\n\nfunction attachmentsMeta(binary) {\n  return Object.entries(binary || {}).map(([clave, b]) => ({\n    clave,\n    nombre: b?.fileName ?? null,\n    mime_declarado: b?.mimeType ? String(b.mimeType).toLowerCase() : null,\n    bytes: binaryBytes(b),\n    inline: false,\n    cid: null,\n    es_cuerpo: false,\n  }));\n}\n\n// Gmail (mailparser) sustituye cada cid: inline por un data: URI en el html; se empareja por MIME y bytes.\nfunction gmailAttachments(m, binary) {\n  const meta = attachmentsMeta(binary);\n  const re = /src\\s*=\\s*[\"']?data:([\\w.+-]+\\/[\\w.+-]+);base64,([A-Za-z0-9+/=\\s]+)/gi;\n  const pending = [...String(m.html || '').matchAll(re)].map(([, mime, b64]) => ({ mime: mime.toLowerCase(), bytes: base64Bytes(b64) }));\n  for (const a of meta) {\n    const i = pending.findIndex((p) => p.mime === a.mime_declarado && p.bytes === a.bytes);\n    if (i >= 0) {\n      a.inline = true;\n      pending.splice(i, 1);\n    } else if (!a.nombre && a.mime_declarado === 'text/calendar') {\n      a.es_cuerpo = true; // invitación en el cuerpo, no un adjunto\n    }\n  }\n  if (meta.length > 0 || m._attachments_downloaded === true) {\n    return { has_attachments: meta.some((a) => !a.inline && !a.es_cuerpo), attachments_meta: meta };\n  }\n  // Sin binarios descargados: la cabecera es la única señal (multipart/mixed sin adjuntos da un falso positivo).\n  const contentType = String(m.headers?.['content-type'] ?? '');\n  return { has_attachments: /^(content-type:\\s*)?multipart\\/mixed\\b/i.test(contentType), attachments_meta: [] };\n}\n\n// Graph conserva cid: en el html. Un binario es inline si su nombre está en un cid; los cid que no coinciden\n// con ningún nombre (p. ej. cid:ii_xxx de Gmail) se asignan a las imágenes restantes, de menor a mayor tamaño.\n// Las partes que 01 pidió a Graph (_graph_inline, #127) llevan isInline y contentId de Graph; las que no se pudieron\n// descargar se anuncian igual, sin binario, y 08 las registra unscannable (missing_binary o too_large).\n// Algunos clientes codifican el cid: del html (cid:image001.png%4001DC...); Graph da el contentId con @. Se comparan\n// decodificados y en minúsculas; si la codificación está rota, tal cual (#512).\nconst claveCid = (c) => {\n  try {\n    return decodeURIComponent(String(c)).toLowerCase();\n  } catch {\n    return String(c).toLowerCase();\n  }\n};\n\nfunction outlookAttachments(m, binary) {\n  const graph = Array.isArray(m._graph_inline?.partes) ? m._graph_inline.partes.slice(0, 100) : [];\n  const deGraph = new Set(graph.map((p) => p.clave));\n  const meta = attachmentsMeta(Object.fromEntries(Object.entries(binary || {}).filter(([clave]) => !deGraph.has(clave))));\n  const html = String(m.body?.contentType).toLowerCase() === 'html' ? String(m.body?.content ?? '') : '';\n  const referencias = [...html.matchAll(/cid:([^\"'\\s>)]+)/gi)].map((match) => match[1]);\n  const cids = [...referencias];\n  for (const a of meta) {\n    const name = String(a.nombre ?? '').toLowerCase();\n    const i = name ? cids.findIndex((c) => claveCid(c) === name || claveCid(c).startsWith(`${name}@`)) : -1;\n    if (i >= 0) {\n      a.inline = true;\n      a.cid = cids.splice(i, 1)[0];\n    }\n  }\n  const images = meta.filter((a) => !a.inline && String(a.mime_declarado).toLowerCase().startsWith('image/'))\n    .sort((x, y) => (x.bytes ?? Infinity) - (y.bytes ?? Infinity));\n  for (const a of images) {\n    if (!cids.length) break;\n    a.inline = true;\n    a.cid = cids.shift();\n  }\n  for (const p of graph) {\n    const b = binary?.[p.clave];\n    meta.push({\n      clave: b ? p.clave : null,\n      nombre: p.nombre ?? b?.fileName ?? null,\n      mime_declarado: p.mime ? String(p.mime).toLowerCase() : (b?.mimeType ? String(b.mimeType).toLowerCase() : null),\n      bytes: b ? binaryBytes(b) : (Number.isSafeInteger(p.bytes) ? p.bytes : null),\n      inline: p.inline === true,\n      cid: p.cid ?? null,\n      es_cuerpo: false,\n      ...(b ? {} : { sin_binario: p.sin_binario === 'too_large' ? 'too_large' : 'missing_binary' }),\n    });\n  }\n  // Con hasAttachments = false, cada cid: único del html que no es de ninguna parte es una imagen inline que no llegó\n  // (Graph falló, devolvió menos partes o 01 no las pidió): 02 lo anuncia y el reenvío queda retenido (#127, 008).\n  let inlineSinObtener = 0;\n  if (m.hasAttachments !== true) {\n    const unicas = new Set(referencias.map(claveCid));\n    for (const a of meta) if (a.cid) unicas.delete(claveCid(a.cid));\n    inlineSinObtener = Math.min(Math.max(unicas.size - meta.filter((a) => a.inline && !a.cid).length, 0), 100);\n  }\n  // Con binarios manda lo descargado (hasAttachments puede ser true con solo inline); sin ellos, hasAttachments.\n  return {\n    has_attachments: meta.length > 0 ? meta.some((a) => !a.inline) : Boolean(m.hasAttachments),\n    attachments_meta: meta,\n    inline_sin_obtener: inlineSinObtener,\n  };\n}\n\nfunction fromGmail(m, binary) {\n  const labels = m.labelIds ?? (m.labels || []).map((label) => label.id ?? label);\n  const text = m.text ?? (m.html ? htmlToText(m.html) : null);\n  const from = parseAddresses(m.from ?? m.From)[0] || {};\n  const received = m.date ?? (m.internalDate ? Number(m.internalDate) : null);\n  return {\n    provider: 'gmail',\n    message_id: m.id,\n    internet_message_id: m.messageId ?? null,\n    thread_id: m.threadId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.to ?? m.To).map((a) => a.address),\n    cc_addrs: parseAddresses(m.cc ?? m.Cc).map((a) => a.address),\n    subject: m.subject ?? m.Subject ?? null,\n    snippet: clip(oneLine(m.snippet ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.snippet, MAX_BODY),\n    ...gmailAttachments(m, binary),\n    is_read: !labels.includes('UNREAD'),\n    labels,\n    received_at: toIso(received ?? Date.now()),\n    raw: { id: m.id, threadId: m.threadId ?? null, labelIds: labels, headers: m.headers ?? null, sizeEstimate: m.sizeEstimate ?? null },\n  };\n}\n\nfunction fromOutlook(m, binary) {\n  const body = m.body?.content ?? null;\n  const text = body == null ? null : (String(m.body.contentType).toLowerCase() === 'html' ? htmlToText(body) : body);\n  const from = parseAddresses(m.from ?? m.sender)[0] || {};\n  const { body: _body, _account, _provider, _account_kind, _attachments_downloaded, _graph_inline, ...raw } = m;\n  return {\n    provider: 'outlook',\n    message_id: m.id,\n    internet_message_id: m.internetMessageId ?? null,\n    thread_id: m.conversationId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.toRecipients).map((a) => a.address),\n    cc_addrs: parseAddresses(m.ccRecipients).map((a) => a.address),\n    subject: m.subject ?? null,\n    snippet: clip(oneLine(m.bodyPreview ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.bodyPreview, MAX_BODY),\n    ...outlookAttachments(m, binary),\n    is_read: typeof m.isRead === 'boolean' ? m.isRead : null,\n    labels: m.categories ?? [],\n    received_at: toIso(m.receivedDateTime ?? Date.now()),\n    raw,\n  };\n}\n\n// Se devuelve binary para que llegue a las etapas de adjuntos (el nodo Postgres siguiente no lo propaga).\nreturn $input.all().map(({ json: m, binary }) => {\n  const provider = m._provider;\n  const account = String(m._account || '').trim().toLowerCase();\n  if (!account.includes('@') || !['gmail', 'outlook'].includes(provider)) {\n    throw new Error('Faltan _account/_provider: revisa el nodo \"Cuenta: ...\" que va después del trigger en \"01 Ingesta de correo\".');\n  }\n  // Política M365: sin tipo explícito no se supone personal (la cuenta podría reenviar correo de empresa).\n  if (!['personal', 'm365'].includes(m._account_kind)) {\n    throw new Error(`Falta _account_kind (personal o m365) para ${account}: ponlo en el nodo \"Cuenta: ...\" de \"01 Ingesta de correo\". No se guarda nada sin él.`);\n  }\n  const email = provider === 'gmail' ? fromGmail(m, binary) : fromOutlook(m, binary);\n  if (!email.message_id) {\n    throw new Error(`Correo sin id recibido para ${account}`);\n  }\n  const item = { json: { ...email, account, account_kind: m._account_kind } };\n  if (binary) item.binary = binary;\n  return item;\n});"
+        "jsCode": "const MAX_BODY = 200000;\nconst MAX_SNIPPET = 500;\n\n// jsonb rechaza los sustitutos UTF-16 sueltos y \\u0000; slice() puede partir un emoji por la mitad.\nconst wellFormed = (s) => s.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD').replace(/\\u0000/g, '');\nconst clip = (value, max) => {\n  if (value == null) return null;\n  const s = wellFormed(String(value)).slice(0, max);\n  return /[\\uD800-\\uDBFF]$/.test(s) ? s.slice(0, -1) : s;\n};\n\nconst htmlToText = (html) => String(html || '')\n  .replace(/<(script|style)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<br\\s*\\/?>/gi, '\\n')\n  .replace(/<\\/(p|div|tr|li|h\\d)>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/gi, ' ')\n  .replace(/&lt;/gi, '<')\n  .replace(/&gt;/gi, '>')\n  .replace(/&quot;/gi, '\"')\n  .replace(/&#39;/gi, \"'\")\n  .replace(/&amp;/gi, '&')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/\\n\\s*\\n+/g, '\\n\\n')\n  .trim();\n\nconst oneLine = (value) => (value == null ? null : String(value).replace(/\\s+/g, ' ').trim());\n\n// Acepta \"Nombre <a@b.com>, c@d.com\", el formato de mailparser ({ value: [...] }) y el de Graph ({ emailAddress }).\nfunction parseAddresses(value) {\n  if (!value) return [];\n  if (Array.isArray(value)) return value.flatMap(parseAddresses);\n  if (typeof value === 'object') {\n    if (Array.isArray(value.value)) return value.value.flatMap(parseAddresses);\n    const ea = value.emailAddress ?? value;\n    return ea.address ? [{ address: String(ea.address).toLowerCase(), name: ea.name || null }] : [];\n  }\n  return String(value).split(/,(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)/).map((part) => {\n    const match = part.match(/^\\s*\"?([^\"<]*?)\"?\\s*<([^>]+)>\\s*$/);\n    if (match) return { address: match[2].trim().toLowerCase(), name: match[1].trim() || null };\n    const address = part.trim().toLowerCase();\n    return address.includes('@') ? { address, name: null } : null;\n  }).filter(Boolean);\n}\n\nfunction toIso(value) {\n  const date = value instanceof Date ? value : new Date(value);\n  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();\n}\n\n// Adjuntos (regla del spike #22, sección 4, y D2: las imágenes inline no cuentan como adjunto).\nconst base64Bytes = (data) => {\n  const s = String(data || '').replace(/\\s+/g, '');\n  return Math.floor((s.length * 3) / 4) - (s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0);\n};\n// `bytes` existe con binarios en disco (filesystem-v2); en memoria solo hay `data` en base64.\nconst binaryBytes = (b) => (Number.isFinite(b?.bytes) ? b.bytes : b?.data ? base64Bytes(b.data) : null);\n\nfunction attachmentsMeta(binary) {\n  return Object.entries(binary || {}).map(([clave, b]) => ({\n    clave,\n    nombre: b?.fileName ?? null,\n    mime_declarado: b?.mimeType ? String(b.mimeType).toLowerCase() : null,\n    bytes: binaryBytes(b),\n    inline: false,\n    cid: null,\n    es_cuerpo: false,\n  }));\n}\n\n// Gmail (mailparser) sustituye cada cid: inline por un data: URI en el html; se empareja por MIME y bytes.\nfunction gmailAttachments(m, binary) {\n  const meta = attachmentsMeta(binary);\n  const re = /src\\s*=\\s*[\"']?data:([\\w.+-]+\\/[\\w.+-]+);base64,([A-Za-z0-9+/=\\s]+)/gi;\n  const pending = [...String(m.html || '').matchAll(re)].map(([, mime, b64]) => ({ mime: mime.toLowerCase(), bytes: base64Bytes(b64) }));\n  for (const a of meta) {\n    const i = pending.findIndex((p) => p.mime === a.mime_declarado && p.bytes === a.bytes);\n    if (i >= 0) {\n      a.inline = true;\n      pending.splice(i, 1);\n    } else if (!a.nombre && a.mime_declarado === 'text/calendar') {\n      a.es_cuerpo = true; // invitación en el cuerpo, no un adjunto\n    }\n  }\n  if (meta.length > 0 || m._attachments_downloaded === true) {\n    return { has_attachments: meta.some((a) => !a.inline && !a.es_cuerpo), attachments_meta: meta };\n  }\n  // Sin binarios descargados: la cabecera es la única señal (multipart/mixed sin adjuntos da un falso positivo).\n  const contentType = String(m.headers?.['content-type'] ?? '');\n  return { has_attachments: /^(content-type:\\s*)?multipart\\/mixed\\b/i.test(contentType), attachments_meta: [] };\n}\n\n// Graph conserva cid: en el html. Un binario es inline si su nombre está en un cid; los cid que no coinciden\n// con ningún nombre (p. ej. cid:ii_xxx de Gmail) se asignan a las imágenes restantes, de menor a mayor tamaño.\n// Las partes que 01 pidió a Graph (_graph_inline, #127) llevan isInline y contentId de Graph; las que no se pudieron\n// descargar se anuncian igual, sin binario, y 08 las registra unscannable (missing_binary o too_large).\n// Algunos clientes codifican el cid: del html (cid:image001.png%4001DC...); Graph da el contentId con @. Se comparan\n// decodificados y en minúsculas; si la codificación está rota, tal cual (#512).\nconst claveCid = (c) => {\n  try {\n    return decodeURIComponent(String(c)).toLowerCase();\n  } catch {\n    return String(c).toLowerCase();\n  }\n};\n\nfunction outlookAttachments(m, binary) {\n  const graph = Array.isArray(m._graph_inline?.partes) ? m._graph_inline.partes.slice(0, 100) : [];\n  const deGraph = new Set(graph.map((p) => p.clave));\n  const meta = attachmentsMeta(Object.fromEntries(Object.entries(binary || {}).filter(([clave]) => !deGraph.has(clave))));\n  const html = String(m.body?.contentType).toLowerCase() === 'html' ? String(m.body?.content ?? '') : '';\n  const referencias = [...html.matchAll(/cid:([^\"'\\s>)]+)/gi)].map((match) => match[1]);\n  const cids = [...referencias];\n  for (const a of meta) {\n    const name = String(a.nombre ?? '').toLowerCase();\n    const i = name ? cids.findIndex((c) => claveCid(c) === name || claveCid(c).startsWith(`${name}@`)) : -1;\n    if (i >= 0) {\n      a.inline = true;\n      a.cid = cids.splice(i, 1)[0];\n    }\n  }\n  const images = meta.filter((a) => !a.inline && String(a.mime_declarado).toLowerCase().startsWith('image/'))\n    .sort((x, y) => (x.bytes ?? Infinity) - (y.bytes ?? Infinity));\n  for (const a of images) {\n    if (!cids.length) break;\n    a.inline = true;\n    a.cid = cids.shift();\n  }\n  for (const p of graph) {\n    const b = binary?.[p.clave];\n    meta.push({\n      clave: b ? p.clave : null,\n      nombre: p.nombre ?? b?.fileName ?? null,\n      mime_declarado: p.mime ? String(p.mime).toLowerCase() : (b?.mimeType ? String(b.mimeType).toLowerCase() : null),\n      bytes: b ? binaryBytes(b) : (Number.isSafeInteger(p.bytes) ? p.bytes : null),\n      inline: p.inline === true,\n      cid: p.cid ?? null,\n      es_cuerpo: false,\n      ...(b ? {} : { sin_binario: p.sin_binario === 'too_large' ? 'too_large' : 'missing_binary' }),\n    });\n  }\n  // Con hasAttachments = false, cada cid: único del html que no es de ninguna parte es una imagen inline que no llegó\n  // (Graph falló, devolvió menos partes o 01 no las pidió): 02 lo anuncia y el reenvío queda retenido (#127, 008).\n  let inlineSinObtener = 0;\n  if (m.hasAttachments !== true) {\n    const unicas = new Set(referencias.map(claveCid));\n    for (const a of meta) if (a.cid) unicas.delete(claveCid(a.cid));\n    inlineSinObtener = Math.min(Math.max(unicas.size - meta.filter((a) => a.inline && !a.cid).length, 0), 100);\n  }\n  // Con binarios manda lo descargado (hasAttachments puede ser true con solo inline); sin ellos, hasAttachments.\n  return {\n    has_attachments: meta.length > 0 ? meta.some((a) => !a.inline) : Boolean(m.hasAttachments),\n    attachments_meta: meta,\n    inline_sin_obtener: inlineSinObtener,\n  };\n}\n\nfunction fromGmail(m, binary) {\n  const labels = m.labelIds ?? (m.labels || []).map((label) => label.id ?? label);\n  const text = m.text ?? (m.html ? htmlToText(m.html) : null);\n  const from = parseAddresses(m.from ?? m.From)[0] || {};\n  const received = m.date ?? (m.internalDate ? Number(m.internalDate) : null);\n  return {\n    provider: 'gmail',\n    message_id: m.id,\n    internet_message_id: m.messageId ?? null,\n    thread_id: m.threadId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.to ?? m.To).map((a) => a.address),\n    cc_addrs: parseAddresses(m.cc ?? m.Cc).map((a) => a.address),\n    subject: m.subject ?? m.Subject ?? null,\n    snippet: clip(oneLine(m.snippet ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.snippet, MAX_BODY),\n    ...gmailAttachments(m, binary),\n    is_read: !labels.includes('UNREAD'),\n    labels,\n    received_at: toIso(received ?? Date.now()),\n    raw: { id: m.id, threadId: m.threadId ?? null, labelIds: labels, headers: m.headers ?? null, sizeEstimate: m.sizeEstimate ?? null },\n  };\n}\n\nfunction fromOutlook(m, binary) {\n  const body = m.body?.content ?? null;\n  const text = body == null ? null : (String(m.body.contentType).toLowerCase() === 'html' ? htmlToText(body) : body);\n  const from = parseAddresses(m.from ?? m.sender)[0] || {};\n  const { body: _body, _account, _provider, _account_kind, _attachments_downloaded, _graph_inline, ...raw } = m;\n  return {\n    provider: 'outlook',\n    message_id: m.id,\n    internet_message_id: m.internetMessageId ?? null,\n    thread_id: m.conversationId ?? null,\n    from_addr: from.address ?? null,\n    from_name: from.name ?? null,\n    to_addrs: parseAddresses(m.toRecipients).map((a) => a.address),\n    cc_addrs: parseAddresses(m.ccRecipients).map((a) => a.address),\n    subject: m.subject ?? null,\n    snippet: clip(oneLine(m.bodyPreview ?? text), MAX_SNIPPET),\n    body_text: clip(text ?? m.bodyPreview, MAX_BODY),\n    ...outlookAttachments(m, binary),\n    is_read: typeof m.isRead === 'boolean' ? m.isRead : null,\n    labels: m.categories ?? [],\n    received_at: toIso(m.receivedDateTime ?? Date.now()),\n    raw,\n  };\n}\n\n// Se devuelve binary para que llegue a las etapas de adjuntos (el nodo Postgres siguiente no lo propaga).\nreturn $input.all().map(({ json: m, binary }) => {\n  const provider = m._provider;\n  const account = String(m._account || '').trim().toLowerCase();\n  if (!account.includes('@') || !['gmail', 'outlook'].includes(provider)) {\n    throw new Error('Faltan _account/_provider: revisa el nodo \"Cuenta: ...\" que va después del trigger en \"01 Ingesta de correo\".');\n  }\n  // Política M365: sin tipo explícito no se supone personal (la cuenta podría reenviar correo de empresa).\n  if (!['personal', 'm365'].includes(m._account_kind)) {\n    throw new Error(`Falta _account_kind (personal o m365) para ${account}: ponlo en el nodo \"Cuenta: ...\" de \"01 Ingesta de correo\". No se guarda nada sin él.`);\n  }\n  const email = provider === 'gmail' ? fromGmail(m, binary) : fromOutlook(m, binary);\n  if (!email.message_id) {\n    throw new Error(`Correo sin id recibido para ${account}`);\n  }\n  const item = { json: { ...email, account, account_kind: m._account_kind } };\n  if (binary) item.binary = binary;\n  return item;\n});"
       }
     },
     {
@@ -709,7 +721,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT e.id AS email_id, e.provider, e.account, a.kind AS account_kind,\n       e.from_addr, e.from_name, e.subject, e.snippet, e.body_text,\n       e.labels, e.has_attachments, e.is_read,\n       coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS forwards_enabled\n  FROM mail.emails e\n  JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account\n WHERE e.id = $1::bigint;",
+        "query": "SELECT e.id AS email_id, e.provider, e.account, a.kind AS account_kind,\n       e.from_addr, e.from_name, e.subject, e.snippet, e.body_text,\n       e.labels, e.has_attachments, e.is_read,\n       coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS forwards_enabled,\n       a.outlook_marcar_leido, mail.outlook_en_bandeja(e.id, e.account) AS outlook_en_bandeja\n  FROM mail.emails e\n  JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account\n WHERE e.id = $1::bigint;",
         "options": {
           "queryReplacement": "={{ $json.email_id }}"
         }
@@ -1854,7 +1866,7 @@
         2280
       ],
       "parameters": {
-        "jsCode": "const fill = (template, e) => String(template).replace(/\\{(\\w+)\\}/g, (match, key) => ({\n  from: e.from_name || e.from_addr || '(desconocido)',\n  subject: e.subject || '(sin asunto)',\n  account: e.account,\n}[key] ?? match));\n\nconst list = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()) : []);\n\n// Simulacro, límite y freno (#670, migración 025): la base cuenta por lote (esta ejecución de 03) y por regla.\nconst lote = typeof $execution !== 'undefined' ? String($execution.id) : '';\nconst loteTotal = $('03 · Llamado tras guardar').all().length;\n\nreturn $input.all().map(({ json: e }) => {\n  const actions = [];\n  // Outlook (#893): solo las categorías administradas de la taxonomía, que pone 04 · Encolar categorías.\n  const labels = e.provider === 'gmail' ? list(e.add_labels_gmail) : [];\n\n  if (labels.length) {\n    actions.push({\n      action: 'add_labels',\n      rule: e.rule,\n      payload: e.provider === 'gmail' ? { labelIds: labels } : { categories: labels },\n    });\n  }\n  if (e.mark_read === true && e.is_read !== true) {\n    actions.push({ action: 'mark_read', rule: e.rule });\n  }\n  // Política: el correo de cuentas corporativas (m365) nunca se reenvía fuera (docs/setup-oauth.md, 2.3).\n  // D35: solo se encola si el usuario activó los reenvíos (scripts/reenvios.ps1 -Activar).\n  if (e.account_kind === 'personal' && e.forwards_enabled === true) {\n    for (const to of list(e.forward_to)) {\n      actions.push({ action: 'forward', rule: e.rule, payload: { to: [to] } });\n    }\n  }\n  // Archivar al final: en Outlook mover el mensaje cambia su id.\n  if (e.archive === true) {\n    actions.push({ action: 'archive', rule: e.rule });\n  }\n\n  return {\n    json: {\n      email_id: e.email_id,\n      rule: e.rule || '',\n      lote,\n      lote_total: loteTotal,\n      tags: list(e.tags),\n      notifications: e.notify ? [{ rule: e.rule, message: fill(e.notify, e) }] : [],\n      actions,\n    },\n  };\n});\n"
+        "jsCode": "const fill = (template, e) => String(template).replace(/\\{(\\w+)\\}/g, (match, key) => ({\n  from: e.from_name || e.from_addr || '(desconocido)',\n  subject: e.subject || '(sin asunto)',\n  account: e.account,\n}[key] ?? match));\n\nconst list = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string' && v.trim()) : []);\n\n// Simulacro, límite y freno (#670, migración 025): la base cuenta por lote (esta ejecución de 03) y por regla.\nconst lote = typeof $execution !== 'undefined' ? String($execution.id) : '';\nconst loteTotal = $('03 · Llamado tras guardar').all().length;\n\nreturn $input.all().map(({ json: e }) => {\n  const actions = [];\n  // Outlook (#893, #902, migración 051): las reglas no encolan nada en Outlook: ni categorías (solo la taxonomía, que\n  // pone 04 · Encolar categorías) ni archivar, mover, reenviar o borradores (las carpetas no se tocan). Marcar como\n  // leído, solo con outlook_marcar_leido y en la Bandeja de entrada.\n  if (e.mark_read === true && e.is_read !== true && e.outlook_marcar_leido === true && e.outlook_en_bandeja === true) {\n    actions.push({ action: 'mark_read', rule: e.rule });\n  }\n\n  return {\n    json: {\n      email_id: e.email_id,\n      rule: e.rule || '',\n      lote,\n      lote_total: loteTotal,\n      tags: list(e.tags),\n      notifications: e.notify && e.outlook_en_bandeja === true ? [{ rule: e.rule, message: fill(e.notify, e) }] : [],\n      actions,\n    },\n  };\n});\n"
       }
     },
     {
@@ -1931,7 +1943,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Solo las acciones de la cuenta de «Cuenta: Outlook» (#797).\nSELECT c.*, acc.kind AS account_kind\n  FROM mail.claim_actions(20, $1) c\n  LEFT JOIN mail.accounts acc ON acc.provider = c.provider AND acc.address = c.account\n ORDER BY c.id;",
+        "query": "-- Solo las acciones de la cuenta de «Cuenta: Outlook» (#797).\nSELECT c.*, acc.kind AS account_kind, acc.outlook_marcar_leido,\n       coalesce(acc.no_etiquetar_marcados, true) AS no_etiquetar_marcados,\n       coalesce((SELECT s.value FROM mail.settings s WHERE s.key = 'outlook_detectar_anclados'), 'on') <> 'off' AS detectar_anclados\n  FROM mail.claim_actions(20, $1) c\n  LEFT JOIN mail.accounts acc ON acc.provider = c.provider AND acc.address = c.account\n ORDER BY c.id;",
         "options": {
           "queryReplacement": "={{ String($('Cuenta: Outlook').params.assignments.assignments.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase() }}"
         }
@@ -1954,7 +1966,7 @@
         3900
       ],
       "parameters": {
-        "jsCode": "const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';\nconst GRAPH = 'https://graph.microsoft.com/v1.0/me';\n// Etiquetas administradas (#796, migración 035): la taxonomía 01–10 del usuario y las antiguas mailhub/*. Nunca se\n// crea, quita, colorea ni borra otra; 01 Urgente, Hoy y Esta semana son solo del usuario.\nconst ANTIGUA = /^mailhub(\\/[a-z0-9-]{1,40})?$/;\nconst TAXONOMIA = /^(0[1-9]|10) [A-ZÁÉÍÓÚÑ ]{3,40}(\\/[^/\\r\\n]{1,60})?$/;\nconst MANUAL = /^01 ACCIÓN\\/(Urgente|Hoy|Esta semana)$/;\nconst ID = /^Label_[A-Za-z0-9_-]{1,58}$/;\nconst administrada = (n) => typeof n === 'string' && (ANTIGUA.test(n) || TAXONOMIA.test(n));\nconst SIN_CORREO = ['draft_new', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter', 'list_ids'];\nconst color = (c) => (c && /^#[0-9a-f]{6}$/.test(c.backgroundColor) && /^#[0-9a-f]{6}$/.test(c.textColor)\n  ? { backgroundColor: c.backgroundColor, textColor: c.textColor } : undefined);\n\nconst b64url = (text) => Buffer.from(text, 'utf8').toString('base64')\n  .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\n// Los saltos de línea en una cabecera permitirían inyectar cabeceras nuevas (p. ej. Bcc).\nconst header = (value) => String(value ?? '').replace(/[\\r\\n]+/g, ' ').trim();\nconst encodeWord = (value) => (/^[\\x20-\\x7e]*$/.test(value)\n  ? value\n  : `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`);\n\nfunction mime({ to, subject, body, inReplyTo }) {\n  const lines = [\n    `To: ${to.map(header).join(', ')}`,\n    `Subject: ${encodeWord(header(subject))}`,\n    'MIME-Version: 1.0',\n    'Content-Type: text/plain; charset=UTF-8',\n    'Content-Transfer-Encoding: base64',\n  ];\n  if (inReplyTo) lines.push(`In-Reply-To: ${header(inReplyTo)}`, `References: ${header(inReplyTo)}`);\n  const encodedBody = Buffer.from(String(body ?? ''), 'utf8').toString('base64').replace(/.{76}/g, '$&\\r\\n');\n  return b64url(`${lines.join('\\r\\n')}\\r\\n\\r\\n${encodedBody}`);\n}\n\nconst withPrefix = (prefix, subject) => {\n  const s = subject || '';\n  return new RegExp(`^${prefix}:`, 'i').test(s) ? s : `${prefix}: ${s}`;\n};\n\nconst forwardedText = (e) => [\n  '---------- Mensaje reenviado ----------',\n  `De: ${e.from_name ? `${e.from_name} <${e.from_addr}>` : e.from_addr}`,\n  `Fecha: ${e.received_at}`,\n  `Asunto: ${e.subject ?? ''}`,\n  '',\n  e.body_text ?? '',\n].join('\\n');\n\nconst recipients = (list) => (list || []).map((address) => ({ emailAddress: { address } }));\n\nfunction gmailRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['UNREAD'] } };\n    case 'archive':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['INBOX'] } };\n    case 'add_labels': {\n      // Las de mailhub (035) traen labelNames: solo administradas, nunca las manuales de 01, y lo que se quita, solo\n      // etiquetas administradas con su id (las mailhub/* antiguas y las que ya no tocan). Las reglas de 03 solo añaden.\n      const nombres = Array.isArray(p.labelNames) ? p.labelNames : null;\n      const quitarNombres = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];\n      const quitar = Array.isArray(p.removeLabelIds) ? p.removeLabelIds : [];\n      if (nombres && (!nombres.every((n) => administrada(n) && !MANUAL.test(n)) || !(p.labelIds || []).every((x) => ID.test(x)))) return null;\n      if (quitar.length && (!nombres || quitar.length > quitarNombres.length || !quitar.every((x) => ID.test(x))\n        || !quitarNombres.every(administrada))) return null;\n      const body = { addLabelIds: p.labelIds || [] };\n      if (quitar.length) body.removeLabelIds = quitar;\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body };\n    }\n    // Etiquetas administradas (#769, #796): leerlas, crear las de la taxonomía con su color, colorear, comprobar que\n    // una antigua está vacía y borrarla. Filtros nativos (#798): solo «aplicar etiqueta» de la taxonomía.\n    case 'sync_labels':\n      return { method: 'GET', url: `${GMAIL}/labels`, names: Array.isArray(p.names) ? p.names.filter(administrada) : null };\n    case 'create_label':\n      return TAXONOMIA.test(p.name || '')\n        ? { method: 'POST', url: `${GMAIL}/labels`, body: { name: p.name, labelListVisibility: 'labelShow', messageListVisibility: 'show', color: color(p.color) } }\n        : null;\n    case 'patch_label':\n      return TAXONOMIA.test(p.name || '') && ID.test(p.labelId || '') && color(p.color)\n        ? { method: 'PATCH', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}`, body: { color: color(p.color) } }\n        : null;\n    case 'check_label':\n      return ANTIGUA.test(p.name || '') && ID.test(p.labelId || '')\n        ? { method: 'GET', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}` }\n        : null;\n    case 'delete_label':\n      return ANTIGUA.test(p.name || '') && ID.test(p.labelId || '')\n        ? { method: 'DELETE', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}` }\n        : null;\n    // Barrido de correos borrados en Gmail (035): solo los ids del buzón, 500 por página.\n    case 'list_ids':\n      if (p.pageToken !== undefined && !(typeof p.pageToken === 'string' && p.pageToken.length > 0 && p.pageToken.length <= 500)) return null;\n      return { method: 'GET', url: `${GMAIL}/messages?maxResults=500&fields=messages(id),nextPageToken${p.pageToken ? `&pageToken=${encodeURIComponent(p.pageToken)}` : ''}` };\n    case 'create_filter':\n      return TAXONOMIA.test(p.labelName || '') && !MANUAL.test(p.labelName) && ID.test(p.labelId || '')\n        && typeof p.query === 'string' && p.query.length > 0 && p.query.length <= 1500 && !/[\\r\\n]/.test(p.query)\n        ? { method: 'POST', url: `${GMAIL}/settings/filters`, body: { criteria: { query: p.query }, action: { addLabelIds: [p.labelId] } } }\n        : null;\n    case 'forward':\n      return { method: 'POST', url: `${GMAIL}/messages/send`, body: { raw: mime({ to: p.to, subject: withPrefix('Fwd', e.subject), body: forwardedText(e) }) } };\n    case 'draft_reply':\n      return {\n        method: 'POST',\n        url: `${GMAIL}/drafts`,\n        body: { message: { threadId: e.thread_id || undefined, raw: mime({ to: [e.from_addr], subject: withPrefix('Re', e.subject), body: p.body, inReplyTo: e.internet_message_id }) } },\n      };\n    case 'draft_new':\n      return { method: 'POST', url: `${GMAIL}/drafts`, body: { message: { raw: mime({ to: p.to, subject: p.subject, body: p.body }) } } };\n    default:\n      return null;\n  }\n}\n\n// Outlook (#893, migración 049): la taxonomía 01–10 son categorías de Outlook (masterCategories, color presetN). En un\n// correo, add_labels lee primero sus categorías (GET) y «04 · Combinar categorías» hace el PATCH solo con las\n// administradas que cambian: las del usuario se conservan. Nunca borra, mueve a Elementos eliminados ni reenvía.\nconst PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;\nconst CATEGORIA = /^[A-Za-z0-9-]{1,64}$/;\nfunction graphRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } };\n    case 'archive':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/move`, body: { destinationId: 'archive' } };\n    case 'add_labels': {\n      const poner = Array.isArray(p.labelNames) ? p.labelNames : null;\n      const quitar = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];\n      if (!poner || !poner.every((n) => TAXONOMIA.test(n) && !MANUAL.test(n)) || !quitar.every((n) => TAXONOMIA.test(n))) return null;\n      return { method: 'GET', url: `${GRAPH}/messages/${id}?$select=id,categories`, categorias: { poner, quitar } };\n    }\n    case 'sync_labels':\n      return { method: 'GET', url: `${GRAPH}/outlook/masterCategories`, names: Array.isArray(p.names) ? p.names.filter((n) => TAXONOMIA.test(n)) : [] };\n    case 'create_label':\n      return TAXONOMIA.test(p.name || '') && PRESET.test(p.color || '')\n        ? { method: 'POST', url: `${GRAPH}/outlook/masterCategories`, body: { displayName: p.name, color: p.color } }\n        : null;\n    case 'patch_label':\n      return TAXONOMIA.test(p.name || '') && CATEGORIA.test(p.labelId || '') && PRESET.test(p.color || '')\n        ? { method: 'PATCH', url: `${GRAPH}/outlook/masterCategories/${encodeURIComponent(p.labelId)}`, body: { color: p.color } }\n        : null;\n    // Borradores: se crean, nunca se envían (Mail.ReadWrite, sin Mail.Send).\n    case 'draft_reply':\n      return { method: 'POST', url: `${GRAPH}/messages/${id}/createReply`, body: { comment: p.body } };\n    case 'draft_new':\n      return { method: 'POST', url: `${GRAPH}/messages`, body: { subject: p.subject || '', body: { contentType: 'Text', content: p.body }, toRecipients: recipients(p.to) } };\n    default:\n      return null;\n  }\n}\n\nreturn $input.all().map(({ json: a }) => {\n  const base = { action_id: a.id, account: a.account, provider: a.provider, action: a.action };\n  // Política M365 (docs/setup-oauth.md, 2.3): aunque un forward llegue a la cola, solo sale de cuentas personal.\n  if (a.action === 'forward' && a.account_kind !== 'personal') {\n    return { json: { ...base, error: 'bloqueado: política M365 (el correo de cuentas m365 nunca se reenvía)' } };\n  }\n  // Outlook (#893): ninguna cuenta Outlook reenvía, ni personal ni m365 (la credencial no tiene Mail.Send).\n  if (a.action === 'forward' && a.provider === 'outlook') {\n    return { json: { ...base, error: 'bloqueado: mailhub no reenvía desde Outlook (sin permiso Mail.Send)' } };\n  }\n  if (!SIN_CORREO.includes(a.action) && !a.email) {\n    return { json: { ...base, error: 'El correo asociado ya no existe en la bandeja' } };\n  }\n  const request = a.provider === 'gmail' ? gmailRequest(a, a.email) : graphRequest(a, a.email);\n  if (!request) {\n    return { json: { ...base, error: `Acción no soportada: ${a.action}` } };\n  }\n  const { names, ...peticion } = request;\n  return { json: { ...base, error: '', request: peticion, ...(names ? { names } : {}) } };\n});\n"
+        "jsCode": "const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';\nconst GRAPH = 'https://graph.microsoft.com/v1.0/me';\n// Etiquetas administradas (#796, migración 035): la taxonomía 01–10 del usuario y las antiguas mailhub/*. Nunca se\n// crea, quita, colorea ni borra otra; 01 Urgente, Hoy y Esta semana son solo del usuario.\nconst ANTIGUA = /^mailhub(\\/[a-z0-9-]{1,40})?$/;\nconst TAXONOMIA = /^(0[1-9]|10) [A-ZÁÉÍÓÚÑ ]{3,40}(\\/[^/\\r\\n]{1,60})?$/;\nconst MANUAL = /^01 ACCIÓN\\/(Urgente|Hoy|Esta semana)$/;\nconst ID = /^Label_[A-Za-z0-9_-]{1,58}$/;\nconst administrada = (n) => typeof n === 'string' && (ANTIGUA.test(n) || TAXONOMIA.test(n));\nconst SIN_CORREO = ['draft_new', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter', 'list_ids'];\nconst color = (c) => (c && /^#[0-9a-f]{6}$/.test(c.backgroundColor) && /^#[0-9a-f]{6}$/.test(c.textColor)\n  ? { backgroundColor: c.backgroundColor, textColor: c.textColor } : undefined);\n\nconst b64url = (text) => Buffer.from(text, 'utf8').toString('base64')\n  .replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\n// Los saltos de línea en una cabecera permitirían inyectar cabeceras nuevas (p. ej. Bcc).\nconst header = (value) => String(value ?? '').replace(/[\\r\\n]+/g, ' ').trim();\nconst encodeWord = (value) => (/^[\\x20-\\x7e]*$/.test(value)\n  ? value\n  : `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`);\n\nfunction mime({ to, subject, body, inReplyTo }) {\n  const lines = [\n    `To: ${to.map(header).join(', ')}`,\n    `Subject: ${encodeWord(header(subject))}`,\n    'MIME-Version: 1.0',\n    'Content-Type: text/plain; charset=UTF-8',\n    'Content-Transfer-Encoding: base64',\n  ];\n  if (inReplyTo) lines.push(`In-Reply-To: ${header(inReplyTo)}`, `References: ${header(inReplyTo)}`);\n  const encodedBody = Buffer.from(String(body ?? ''), 'utf8').toString('base64').replace(/.{76}/g, '$&\\r\\n');\n  return b64url(`${lines.join('\\r\\n')}\\r\\n\\r\\n${encodedBody}`);\n}\n\nconst withPrefix = (prefix, subject) => {\n  const s = subject || '';\n  return new RegExp(`^${prefix}:`, 'i').test(s) ? s : `${prefix}: ${s}`;\n};\n\nconst forwardedText = (e) => [\n  '---------- Mensaje reenviado ----------',\n  `De: ${e.from_name ? `${e.from_name} <${e.from_addr}>` : e.from_addr}`,\n  `Fecha: ${e.received_at}`,\n  `Asunto: ${e.subject ?? ''}`,\n  '',\n  e.body_text ?? '',\n].join('\\n');\n\nconst recipients = (list) => (list || []).map((address) => ({ emailAddress: { address } }));\n\nfunction gmailRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['UNREAD'] } };\n    case 'archive':\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body: { removeLabelIds: ['INBOX'] } };\n    case 'add_labels': {\n      // Las de mailhub (035) traen labelNames: solo administradas, nunca las manuales de 01, y lo que se quita, solo\n      // etiquetas administradas con su id (las mailhub/* antiguas y las que ya no tocan). Las reglas de 03 solo añaden.\n      const nombres = Array.isArray(p.labelNames) ? p.labelNames : null;\n      const quitarNombres = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];\n      const quitar = Array.isArray(p.removeLabelIds) ? p.removeLabelIds : [];\n      if (nombres && (!nombres.every((n) => administrada(n) && !MANUAL.test(n)) || !(p.labelIds || []).every((x) => ID.test(x)))) return null;\n      if (quitar.length && (!nombres || quitar.length > quitarNombres.length || !quitar.every((x) => ID.test(x))\n        || !quitarNombres.every(administrada))) return null;\n      const body = { addLabelIds: p.labelIds || [] };\n      if (quitar.length) body.removeLabelIds = quitar;\n      return { method: 'POST', url: `${GMAIL}/messages/${id}/modify`, body };\n    }\n    // Etiquetas administradas (#769, #796): leerlas, crear las de la taxonomía con su color, colorear, comprobar que\n    // una antigua está vacía y borrarla. Filtros nativos (#798): solo «aplicar etiqueta» de la taxonomía.\n    case 'sync_labels':\n      return { method: 'GET', url: `${GMAIL}/labels`, names: Array.isArray(p.names) ? p.names.filter(administrada) : null };\n    case 'create_label':\n      return TAXONOMIA.test(p.name || '')\n        ? { method: 'POST', url: `${GMAIL}/labels`, body: { name: p.name, labelListVisibility: 'labelShow', messageListVisibility: 'show', color: color(p.color) } }\n        : null;\n    case 'patch_label':\n      return TAXONOMIA.test(p.name || '') && ID.test(p.labelId || '') && color(p.color)\n        ? { method: 'PATCH', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}`, body: { color: color(p.color) } }\n        : null;\n    case 'check_label':\n      return ANTIGUA.test(p.name || '') && ID.test(p.labelId || '')\n        ? { method: 'GET', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}` }\n        : null;\n    case 'delete_label':\n      return ANTIGUA.test(p.name || '') && ID.test(p.labelId || '')\n        ? { method: 'DELETE', url: `${GMAIL}/labels/${encodeURIComponent(p.labelId)}` }\n        : null;\n    // Barrido de correos borrados en Gmail (035): solo los ids del buzón, 500 por página.\n    case 'list_ids':\n      if (p.pageToken !== undefined && !(typeof p.pageToken === 'string' && p.pageToken.length > 0 && p.pageToken.length <= 500)) return null;\n      return { method: 'GET', url: `${GMAIL}/messages?maxResults=500&fields=messages(id),nextPageToken${p.pageToken ? `&pageToken=${encodeURIComponent(p.pageToken)}` : ''}` };\n    case 'create_filter':\n      return TAXONOMIA.test(p.labelName || '') && !MANUAL.test(p.labelName) && ID.test(p.labelId || '')\n        && typeof p.query === 'string' && p.query.length > 0 && p.query.length <= 1500 && !/[\\r\\n]/.test(p.query)\n        ? { method: 'POST', url: `${GMAIL}/settings/filters`, body: { criteria: { query: p.query }, action: { addLabelIds: [p.labelId] } } }\n        : null;\n    case 'forward':\n      return { method: 'POST', url: `${GMAIL}/messages/send`, body: { raw: mime({ to: p.to, subject: withPrefix('Fwd', e.subject), body: forwardedText(e) }) } };\n    case 'draft_reply':\n      return {\n        method: 'POST',\n        url: `${GMAIL}/drafts`,\n        body: { message: { threadId: e.thread_id || undefined, raw: mime({ to: [e.from_addr], subject: withPrefix('Re', e.subject), body: p.body, inReplyTo: e.internet_message_id }) } },\n      };\n    case 'draft_new':\n      return { method: 'POST', url: `${GMAIL}/drafts`, body: { message: { raw: mime({ to: p.to, subject: p.subject, body: p.body }) } } };\n    default:\n      return null;\n  }\n}\n\n// Outlook (#893, migración 049): la taxonomía 01–10 son categorías de Outlook (masterCategories, color presetN). En un\n// correo, add_labels lee primero sus categorías (GET) y «04 · Combinar categorías» hace el PATCH solo con las\n// administradas que cambian: las del usuario se conservan. Carpetas intocables (#902, migración 051): nada que mueva,\n// archive, copie, borre, envíe, responda, cree borradores ni toque carpetas; marcar como leído, solo con\n// outlook_marcar_leido. «04 · Lista blanca Graph» lo vuelve a comprobar justo antes de llamar a Graph.\nconst PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;\nconst CATEGORIA = /^[A-Za-z0-9-]{1,64}$/;\n// Anclado («Pin» de Outlook): Graph no tiene la propiedad; Outlook pone PidTagRenewTime2 (SystemTime 0x0F02) en el año\n// 4500. Si un día Graph la rechaza, mail.settings.outlook_detectar_anclados = 'off' la quita y queda solo la bandera.\nconst ANCLADO = `&$expand=${encodeURIComponent(\"singleValueExtendedProperties($filter=id eq 'SystemTime 0x0F02')\")}`;\nconst leerMarca = (a) => `?$select=id,categories,flag${a.detectar_anclados === false ? '' : ANCLADO}`;\nfunction graphRequest(a, e) {\n  const id = e ? encodeURIComponent(e.message_id) : null;\n  const p = a.payload || {};\n  switch (a.action) {\n    case 'mark_read':\n      return a.outlook_marcar_leido === true ? { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } } : null;\n    case 'add_labels': {\n      const poner = Array.isArray(p.labelNames) ? p.labelNames : null;\n      const quitar = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];\n      if (!poner || !poner.every((n) => TAXONOMIA.test(n) && !MANUAL.test(n)) || !quitar.every((n) => TAXONOMIA.test(n))) return null;\n      // Con la bandera y el anclado (051): marcado o anclado, no se toca («04 · Combinar categorías»).\n      return { method: 'GET', url: `${GRAPH}/messages/${id}${leerMarca(a)}`, categorias: { poner, quitar, respetar_marcados: a.no_etiquetar_marcados !== false } };\n    }\n    // Relectura de la bandera y el anclado de un correo marcado (051): si ya no lo está, vuelve a categorizarse.\n    case 'check_marca':\n      return { method: 'GET', url: `${GRAPH}/messages/${id}${leerMarca(a)}`, marca: true };\n    case 'sync_labels':\n      return { method: 'GET', url: `${GRAPH}/outlook/masterCategories`, names: Array.isArray(p.names) ? p.names.filter((n) => TAXONOMIA.test(n)) : [] };\n    case 'create_label':\n      return TAXONOMIA.test(p.name || '') && PRESET.test(p.color || '')\n        ? { method: 'POST', url: `${GRAPH}/outlook/masterCategories`, body: { displayName: p.name, color: p.color } }\n        : null;\n    case 'patch_label':\n      return TAXONOMIA.test(p.name || '') && CATEGORIA.test(p.labelId || '') && PRESET.test(p.color || '')\n        ? { method: 'PATCH', url: `${GRAPH}/outlook/masterCategories/${encodeURIComponent(p.labelId)}`, body: { color: p.color } }\n        : null;\n    default:\n      return null;\n  }\n}\n\nreturn $input.all().map(({ json: a }) => {\n  const base = { action_id: a.id, account: a.account, provider: a.provider, action: a.action, permitir_leido: a.outlook_marcar_leido === true };\n  // Política M365 (docs/setup-oauth.md, 2.3): aunque un forward llegue a la cola, solo sale de cuentas personal.\n  if (a.action === 'forward' && a.account_kind !== 'personal') {\n    return { json: { ...base, error: 'bloqueado: política M365 (el correo de cuentas m365 nunca se reenvía)' } };\n  }\n  // Outlook (#893): ninguna cuenta Outlook reenvía, ni personal ni m365 (la credencial no tiene Mail.Send).\n  if (a.action === 'forward' && a.provider === 'outlook') {\n    return { json: { ...base, error: 'bloqueado: mailhub no reenvía desde Outlook (sin permiso Mail.Send)' } };\n  }\n  if (!SIN_CORREO.includes(a.action) && !a.email) {\n    return { json: { ...base, error: 'El correo asociado ya no existe en la bandeja' } };\n  }\n  const request = a.provider === 'gmail' ? gmailRequest(a, a.email) : graphRequest(a, a.email);\n  if (!request) {\n    return { json: { ...base, error: `Acción no soportada: ${a.action}` } };\n  }\n  const { names, ...peticion } = request;\n  return { json: { ...base, error: '', request: peticion, ...(names ? { names } : {}) } };\n});\n"
       },
       "onError": "continueErrorOutput"
     },
@@ -2052,6 +2064,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       }
@@ -2091,7 +2109,7 @@
         3900
       ],
       "parameters": {
-        "jsCode": "// Outlook (#893, migración 049): sync_labels y create_label devuelven solo las categorías maestras administradas (la\n// lista que manda la base) con su color; nunca los nombres de las demás categorías del buzón.\nconst etiquetas = (req, body) => {\n  if (req.action === 'sync_labels') {\n    const lista = new Set(Array.isArray(req.names) ? req.names : []);\n    return (Array.isArray(body?.value) ? body.value : [])\n      .filter((c) => typeof c?.id === 'string' && lista.has(String(c?.displayName ?? '')))\n      .map((c) => ({ id: c.id, name: c.displayName, color: typeof c.color === 'string' ? c.color : null }));\n  }\n  if (req.action === 'create_label' && typeof body?.id === 'string') {\n    return [{ id: body.id, name: body.displayName, color: typeof body.color === 'string' ? body.color : null }];\n  }\n  return undefined;\n};\n\nconst describe = (value) => {\n  if (value == null) return '';\n  if (typeof value === 'string') return value;\n  return value.message ?? JSON.stringify(value);\n};\n\nreturn $input.all().map((item, index) => {\n  const req = $('04 · Construir petición').itemMatching(index).json;\n  const res = item.json;\n  const status = Number(res.statusCode ?? 0);\n  const ok = !req.error && !res.error && status >= 200 && status < 300;\n  const error = ok ? null : (req.error || describe(res.error) || `HTTP ${status}: ${describe(res.body?.error ?? res.body)}`);\n  return {\n    json: {\n      id: req.action_id,\n      ok,\n      error: error ? error.slice(0, 2000) : null,\n      result: ok ? { status, id: res.body?.id ?? null, labels: etiquetas(req, res.body) } : null,\n    },\n  };\n});\n"
+        "jsCode": "// Outlook (#893, migración 049): sync_labels y create_label devuelven solo las categorías maestras administradas (la\n// lista que manda la base) con su color; nunca los nombres de las demás categorías del buzón.\nconst etiquetas = (req, body) => {\n  if (req.action === 'sync_labels') {\n    const lista = new Set(Array.isArray(req.names) ? req.names : []);\n    return (Array.isArray(body?.value) ? body.value : [])\n      .filter((c) => typeof c?.id === 'string' && lista.has(String(c?.displayName ?? '')))\n      .map((c) => ({ id: c.id, name: c.displayName, color: typeof c.color === 'string' ? c.color : null }));\n  }\n  if (req.action === 'create_label' && typeof body?.id === 'string') {\n    return [{ id: body.id, name: body.displayName, color: typeof body.color === 'string' ? body.color : null }];\n  }\n  return undefined;\n};\n\nconst describe = (value) => {\n  if (value == null) return '';\n  if (typeof value === 'string') return value;\n  return value.message ?? JSON.stringify(value);\n};\n\nreturn $input.all().map((item, index) => {\n  const req = $('04 · Construir petición').itemMatching(index).json;\n  const res = item.json;\n  const status = Number(res.statusCode ?? 0);\n  // omitido (051): correo marcado con bandera o anclado justo antes de categorizarlo; marca: lo leído para la base.\n  const ok = !req.error && !res.error && !res.omitido && status >= 200 && status < 300;\n  const error = ok ? null : (req.error || describe(res.error) || res.omitido || `HTTP ${status}: ${describe(res.body?.error ?? res.body)}`);\n  const marca = res.marca && typeof res.marca === 'object' ? { marca: res.marca } : {};\n  return {\n    json: {\n      id: req.action_id,\n      ok,\n      error: error ? error.slice(0, 2000) : null,\n      result: ok ? { status, id: res.body?.id ?? null, labels: etiquetas(req, res.body), ...marca } : (marca.marca ? marca : null),\n    },\n  };\n});\n"
       },
       "onError": "continueErrorOutput"
     },
@@ -2175,6 +2193,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       }
@@ -2188,7 +2212,7 @@
         3640
       ],
       "parameters": {
-        "jsCode": "// Categorías de un correo de Outlook (049): con las que tiene ahora, un PATCH que quita las administradas que ya no\n// tocan y añade las nuevas; las demás (del usuario) se conservan. Si no cambia nada, no se llama a Graph. La lectura\n// de las categorías maestras (sync_labels) y las lecturas fallidas pasan tal cual a «04 · Resultado».\nreturn $input.all().map((item, i) => {\n  const req = $('04 · Construir petición').itemMatching(i).json;\n  const r = item.json;\n  const cat = req.request?.categorias;\n  if (!cat || Number(r.statusCode) !== 200 || !Array.isArray(r.body?.categories)) return { json: r, pairedItem: { item: i } };\n  const actuales = r.body.categories.filter((c) => typeof c === 'string');\n  const nuevas = [...new Set([...actuales.filter((c) => !cat.quitar.includes(c)), ...cat.poner])];\n  if (nuevas.length === new Set(actuales).size && nuevas.every((c) => actuales.includes(c))) {\n    return { json: { statusCode: 200, body: { id: r.body.id ?? null } }, pairedItem: { item: i } };\n  }\n  const url = req.request.url.split('?')[0];\n  return { json: { ...req, request: { method: 'PATCH', url, body: { categories: nuevas } } }, pairedItem: { item: i } };\n});"
+        "jsCode": "// Categorías de un correo de Outlook (049): con las que tiene ahora, un PATCH que quita las administradas que ya no\n// tocan y añade las nuevas; las demás (del usuario) se conservan. Si no cambia nada, no se llama a Graph.\n// Marcados y anclados (051): si el correo tiene bandera (flagged o complete) o está anclado justo ahora, no se\n// añade ni se quita nada y la base lo anota (omitido). La relectura (check_marca), la lectura de las categorías\n// maestras (sync_labels) y las lecturas fallidas pasan a «04 · Resultado».\nconst FLAGS = ['notFlagged', 'flagged', 'complete'];\n// Anclado: PidTagRenewTime2 (SystemTime 0x0F02) en el año 4000 o después.\nconst anclado = (b) => (Array.isArray(b?.singleValueExtendedProperties) ? b.singleValueExtendedProperties : [])\n  .some((p) => /0x0F02$/i.test(String(p?.id ?? '')) && Number(String(p?.value ?? '').slice(0, 4)) >= 4000);\nconst marcaDe = (b) => ({ flag: FLAGS.includes(b?.flag?.flagStatus) ? b.flag.flagStatus : null, anclado: anclado(b) });\nreturn $input.all().map((item, i) => {\n  const req = $('04 · Construir petición').itemMatching(i).json;\n  const r = item.json;\n  const leido = Number(r.statusCode) === 200 && r.body && typeof r.body === 'object';\n  if (req.request?.marca) {\n    return { json: leido ? { statusCode: 200, body: { id: r.body.id ?? null }, marca: marcaDe(r.body) } : r, pairedItem: { item: i } };\n  }\n  const cat = req.request?.categorias;\n  if (!cat || !leido || !Array.isArray(r.body.categories)) return { json: r, pairedItem: { item: i } };\n  const marca = marcaDe(r.body);\n  if (cat.respetar_marcados !== false && (marca.flag === 'flagged' || marca.flag === 'complete' || marca.anclado)) {\n    return {\n      json: { statusCode: 200, body: { id: r.body.id ?? null }, marca, omitido: 'omitido: correo marcado con bandera o anclado en Outlook (no se categoriza)' },\n      pairedItem: { item: i },\n    };\n  }\n  const actuales = r.body.categories.filter((c) => typeof c === 'string');\n  const nuevas = [...new Set([...actuales.filter((c) => !cat.quitar.includes(c)), ...cat.poner])];\n  if (nuevas.length === new Set(actuales).size && nuevas.every((c) => actuales.includes(c))) {\n    return { json: { statusCode: 200, body: { id: r.body.id ?? null }, marca }, pairedItem: { item: i } };\n  }\n  const url = req.request.url.split('?')[0];\n  return { json: { ...req, request: { method: 'PATCH', url, body: { categories: nuevas } } }, pairedItem: { item: i } };\n});"
       },
       "id": "caa49a85-f076-46c6-8fd5-a30c61da497d",
       "onError": "continueErrorOutput"
@@ -2228,6 +2252,100 @@
       }
     },
     {
+      "name": "04 · Lista blanca Graph (leer)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        3480
+      ],
+      "parameters": {
+        "jsCode": "// Lista blanca de Graph para Outlook (#902, migración 051), justo antes de «04 · HTTP: Outlook (leer)».\n// Solo pasan GET de lectura (las categorías de un correo y las categorías maestras).\n// Nada que mueva, copie, archive, borre, envíe, responda, cree borradores o toque carpetas (mailFolders): todo lo\n// demás sale con bloqueado = true y un error «bloqueado: ...» hacia «04 · Resultado», sin llamar a Graph.\nconst SOLO_LECTURA = true;\nconst ME = 'https://graph.microsoft.com/v1.0/me';\n// Lecturas de un correo: sus categorías, su bandera y (051) su anclado (PidTagRenewTime2), nada más.\nconst LECTURAS = ['?$select=id,categories', '?$select=id,categories,flag',\n  `?$select=id,categories,flag&$expand=${encodeURIComponent(\"singleValueExtendedProperties($filter=id eq 'SystemTime 0x0F02')\")}`];\nconst MENSAJE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/me\\/messages\\/[A-Za-z0-9_%.~-]{1,1600}$/;\nconst MAESTRA = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/me\\/outlook\\/masterCategories\\/[A-Za-z0-9-]{1,64}$/;\nconst TAXONOMIA = /^(0[1-9]|10) [A-ZÁÉÍÓÚÑ ]{3,40}(\\/[^/\\r\\n]{1,60})?$/;\nconst PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;\nconst claves = (b) => (b && typeof b === 'object' && !Array.isArray(b) ? Object.keys(b).sort().join(',') : null);\nfunction permitida(j) {\n  const r = j.request;\n  if (!r || typeof r !== 'object' || typeof r.url !== 'string' || typeof r.method !== 'string') return false;\n  const { method, url, body } = r;\n  if (method === 'GET') {\n    if (body !== undefined && body !== null) return false;\n    if (url === `${ME}/outlook/masterCategories`) return true;\n    const q = url.indexOf('?');\n    return q > 0 && LECTURAS.includes(url.slice(q)) && MENSAJE.test(url.slice(0, q));\n  }\n  if (SOLO_LECTURA) return false;\n  if (method === 'PATCH' && MENSAJE.test(url)) {\n    const k = claves(body);\n    if (k === 'categories') {\n      return Array.isArray(body.categories) && body.categories.length <= 50 && body.categories.every((c) => typeof c === 'string' && c.length <= 255);\n    }\n    return k === 'isRead' && body.isRead === true && j.permitir_leido === true;\n  }\n  if (method === 'POST' && url === `${ME}/outlook/masterCategories`) {\n    return claves(body) === 'color,displayName' && TAXONOMIA.test(body.displayName) && PRESET.test(body.color);\n  }\n  if (method === 'PATCH' && MAESTRA.test(url)) return claves(body) === 'color' && PRESET.test(body.color);\n  return false;\n}\nreturn $input.all().map((item, i) => {\n  const j = item.json;\n  if (permitida(j)) return { json: { ...j, bloqueado: false }, pairedItem: { item: i } };\n  const r = j.request && typeof j.request === 'object' ? j.request : {};\n  const ruta = String(r.url ?? '').replace(/^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0/, '').replace(/\\/messages\\/[^/?]+/, '/messages/{id}')\n    .replace(/\\?.*$/, '').slice(0, 80);\n  const metodo = String(r.method ?? '?').replace(/[^A-Z]/g, '').slice(0, 10);\n  return {\n    json: { ...j, request: null, bloqueado: true, error: `bloqueado: lista blanca de Graph (Outlook solo categorías): ${metodo} ${ruta}` },\n    pairedItem: { item: i },\n  };\n});"
+      },
+      "id": "a0b2ca32-9a9b-4fdb-83b9-a8e825559fd7"
+    },
+    {
+      "id": "bc91a466-4fd5-4496-8849-7d33a38f018e",
+      "name": "04 · ¿Permitida? (leer)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        3480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1a656d3-744c-4bfe-8d8c-6616050d3b7f",
+              "leftValue": "={{ $json.bloqueado === false }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "04 · Lista blanca Graph",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        3800
+      ],
+      "parameters": {
+        "jsCode": "// Lista blanca de Graph para Outlook (#902, migración 051), justo antes de «04 · HTTP: Outlook».\n// Solo pasan GET de lectura (las categorías de un correo y las categorías maestras), PATCH de categories de un mensaje,\n// POST y PATCH de categorías maestras de la taxonomía y, solo con outlook_marcar_leido, PATCH isRead.\n// Nada que mueva, copie, archive, borre, envíe, responda, cree borradores o toque carpetas (mailFolders): todo lo\n// demás sale con bloqueado = true y un error «bloqueado: ...» hacia «04 · Resultado», sin llamar a Graph.\nconst SOLO_LECTURA = false;\nconst ME = 'https://graph.microsoft.com/v1.0/me';\n// Lecturas de un correo: sus categorías, su bandera y (051) su anclado (PidTagRenewTime2), nada más.\nconst LECTURAS = ['?$select=id,categories', '?$select=id,categories,flag',\n  `?$select=id,categories,flag&$expand=${encodeURIComponent(\"singleValueExtendedProperties($filter=id eq 'SystemTime 0x0F02')\")}`];\nconst MENSAJE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/me\\/messages\\/[A-Za-z0-9_%.~-]{1,1600}$/;\nconst MAESTRA = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/me\\/outlook\\/masterCategories\\/[A-Za-z0-9-]{1,64}$/;\nconst TAXONOMIA = /^(0[1-9]|10) [A-ZÁÉÍÓÚÑ ]{3,40}(\\/[^/\\r\\n]{1,60})?$/;\nconst PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;\nconst claves = (b) => (b && typeof b === 'object' && !Array.isArray(b) ? Object.keys(b).sort().join(',') : null);\nfunction permitida(j) {\n  const r = j.request;\n  if (!r || typeof r !== 'object' || typeof r.url !== 'string' || typeof r.method !== 'string') return false;\n  const { method, url, body } = r;\n  if (method === 'GET') {\n    if (body !== undefined && body !== null) return false;\n    if (url === `${ME}/outlook/masterCategories`) return true;\n    const q = url.indexOf('?');\n    return q > 0 && LECTURAS.includes(url.slice(q)) && MENSAJE.test(url.slice(0, q));\n  }\n  if (SOLO_LECTURA) return false;\n  if (method === 'PATCH' && MENSAJE.test(url)) {\n    const k = claves(body);\n    if (k === 'categories') {\n      return Array.isArray(body.categories) && body.categories.length <= 50 && body.categories.every((c) => typeof c === 'string' && c.length <= 255);\n    }\n    return k === 'isRead' && body.isRead === true && j.permitir_leido === true;\n  }\n  if (method === 'POST' && url === `${ME}/outlook/masterCategories`) {\n    return claves(body) === 'color,displayName' && TAXONOMIA.test(body.displayName) && PRESET.test(body.color);\n  }\n  if (method === 'PATCH' && MAESTRA.test(url)) return claves(body) === 'color' && PRESET.test(body.color);\n  return false;\n}\nreturn $input.all().map((item, i) => {\n  const j = item.json;\n  if (permitida(j)) return { json: { ...j, bloqueado: false }, pairedItem: { item: i } };\n  const r = j.request && typeof j.request === 'object' ? j.request : {};\n  const ruta = String(r.url ?? '').replace(/^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0/, '').replace(/\\/messages\\/[^/?]+/, '/messages/{id}')\n    .replace(/\\?.*$/, '').slice(0, 80);\n  const metodo = String(r.method ?? '?').replace(/[^A-Z]/g, '').slice(0, 10);\n  return {\n    json: { ...j, request: null, bloqueado: true, error: `bloqueado: lista blanca de Graph (Outlook solo categorías): ${metodo} ${ruta}` },\n    pairedItem: { item: i },\n  };\n});"
+      },
+      "id": "f9a6aae0-6855-4a29-85c1-df435cd04cd6"
+    },
+    {
+      "id": "2da12c14-e59c-430f-8ea1-3bd6f1f720aa",
+      "name": "04 · ¿Permitida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        3800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6463ebf5-d754-4ec6-8ea7-e8675206566b",
+              "leftValue": "={{ $json.bloqueado === false }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
       "id": "6739ae43-475f-419c-8950-6159362acbb4",
       "name": "04 · Encolar categorías",
       "type": "n8n-nodes-base.postgres",
@@ -2241,7 +2359,7 @@
         "options": {
           "queryReplacement": "={{ String($('Cuenta: Outlook').params.assignments.assignments.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase() }}"
         },
-        "query": "-- Taxonomía 01–10 como categorías de Outlook con color (#893, migración 049): crear las que falten, colorearlas y\n-- un PATCH por correo que solo añade o quita categorías administradas, dentro del tope de etiquetas de 24 h de la\n-- cuenta. Solo esta cuenta (#859, #889).\nSELECT mail.enqueue_outlook_categories($1, 20) AS categorias;"
+        "query": "-- Taxonomía 01–10 como categorías de Outlook con color (#893, migración 049): crear las que falten, colorearlas y\n-- un PATCH por correo que solo añade o quita categorías administradas, dentro del tope de etiquetas de 24 h de la\n-- cuenta. Solo esta cuenta (#859, #889). Sin los correos marcados con bandera o anclados, que relee cada 6 h (051).\nSELECT mail.outlook_encolar_categorias($1, 20) AS categorias;"
       },
       "credentials": {
         "postgres": {
@@ -2425,6 +2543,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       },
@@ -2547,12 +2671,240 @@
       "id": "9a58a8b3-66b5-4809-878f-3f28cb9eb2f1"
     },
     {
+      "name": "Tramo carpetas",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        5140
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 140,
+        "content": "## Carpetas de Outlook (#902)\nSolo lectura: cada 6 h el inventario de carpetas (`mail.mail_folders`) y el índice remitente→carpeta (`mail.outlook_sender_folders`: solo remitente, carpeta, número y fechas; nunca copia de ningún correo). Nunca mueve, crea, renombra ni borra carpetas."
+      },
+      "id": "0341a914-cd92-4c7a-8455-e1deb2a4fcff"
+    },
+    {
+      "name": "Carpetas · Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -760,
+        5300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "1b6c9daa-d969-4a43-8e54-2aec3d6137df"
+    },
+    {
+      "name": "Carpetas · Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        5300
+      ],
+      "parameters": {
+        "jsCode": "// La cuenta es la de «Cuenta: Outlook». Con la dirección de ejemplo, una plantilla, un dominio reservado o sin dirección\n// no hace nada: ni API ni base (#755, #765).\nconst RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;\nconst PLANTILLA = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];\nconst asignaciones = $('Cuenta: Outlook').params?.assignments?.assignments ?? [];\nconst cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();\nconst dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];\nif (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];\nreturn [{ json: { provider: 'outlook', account: cuenta } }];"
+      },
+      "id": "30095b84-b6a1-4eef-81d8-ea7d34588df7"
+    },
+    {
+      "name": "Carpetas · Siguiente paso",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        220,
+        5300
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Listar carpetas o el índice de remitentes (solo GET) o esperar (051, 053).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "4f7aae29-7b16-4e76-8512-f9f087f2dc31"
+    },
+    {
+      "id": "e7d3fd4b-da45-4829-8bb1-b4a4b04d4c47",
+      "name": "Carpetas · ¿Listar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        5300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3b62b03b-a778-44f0-817f-2a87536ecceb",
+              "leftValue": "={{ $json.paso.accion === 'listar' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Carpetas · URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        5200
+      ],
+      "parameters": {
+        "jsCode": "// Solo GET de carpetas (mailFolders) de Graph; en las de mensajes, solo con $select=from,sender,parentFolderId,\n// receivedDateTime (ni asunto, ni cuerpo, ni $expand). Cualquier otra URL que llegara de la base se descarta aquí.\nconst RE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/[^?#]*mailFolders/i;\nconst SOLO = '$select=from,sender,parentFolderId,receivedDateTime';\nconst decod = (u) => { try { return decodeURIComponent(u); } catch { return null; } };\nconst mensajesOk = (u) => {\n  const d = decod(u);\n  return d !== null && d.toLowerCase().includes(SOLO.toLowerCase()) && !/\\$expand|body|subject|attachments|uniquebody|\\/\\$value/i.test(d);\n};\nconst paso = $input.first()?.json?.paso ?? {};\nreturn (Array.isArray(paso.urls) ? paso.urls : [])\n  .filter((u) => typeof u?.url === 'string' && u.url.length <= 4000 && RE.test(u.url) && ['conocida', 'carpetas', 'mensajes'].includes(u.kind))\n  .filter((u) => u.kind !== 'mensajes' || mensajesOk(u.url))\n  .slice(0, 10)\n  .map((u) => ({ json: { url: u.url, kind: u.kind, ref: u.ref ?? null } }));"
+      },
+      "id": "5500a654-30e8-4c2f-8209-76b9f95faa47"
+    },
+    {
+      "name": "Carpetas · Listar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        5200
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftOutlookOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
+        }
+      },
+      "id": "2e0e52fe-45e8-46aa-8c2f-e1fe2dc2ff41"
+    },
+    {
+      "name": "Carpetas · Leer respuestas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        5200
+      ],
+      "parameters": {
+        "jsCode": "// Carpetas: id, nombre, padre y totales. Mensajes: solo agregados por remitente (dirección en minúsculas, número y\n// primera y última fecha); nunca ids, asuntos ni cuerpos. Un 4xx/5xx va a la base con su código de Graph y su\n// Retry-After: la URL sigue en la cola y se espera (051).\nconst cfg = $('Carpetas · Config').first().json;\nconst ID = /^[A-Za-z0-9_=+\\/-]{1,512}$/;\nconst DIR = /^[^@\\s]{1,200}@[^@\\s]{1,119}$/;\nconst FECHA = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$/;\nconst n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);\nconst resultados = $input.all().map((item, i) => {\n  const u = $('Carpetas · URLs').itemMatching(i).json;\n  const r = item.json;\n  const status = Number(r.statusCode) || 0;\n  const b = r.body && typeof r.body === 'object' ? r.body : {};\n  const out = { url: u.url, kind: u.kind, ref: u.ref, status };\n  if (status !== 200) {\n    const espera = Number.parseInt(String(r.headers?.['retry-after'] ?? ''), 10);\n    if (espera > 0 && espera < 100000) out.retry_after_s = espera;\n    const codigo = String(b.error?.code ?? '');\n    if (/^[A-Za-z_.]{1,60}$/.test(codigo)) out.codigo = codigo;\n    return out;\n  }\n  const lista = u.kind === 'conocida' ? [b] : (Array.isArray(b.value) ? b.value : []);\n  if (u.kind === 'mensajes') {\n    const agregados = new Map();\n    for (const m of lista) {\n      const dir = String(m?.from?.emailAddress?.address ?? m?.sender?.emailAddress?.address ?? '').trim().toLowerCase();\n      if (!DIR.test(dir)) continue;\n      const f = FECHA.test(String(m?.receivedDateTime ?? '')) ? m.receivedDateTime : null;\n      const a = agregados.get(dir) ?? { s: dir, n: 0, primero: null, ultimo: null };\n      a.n += 1;\n      if (f && (!a.primero || f < a.primero)) a.primero = f;\n      if (f && (!a.ultimo || f > a.ultimo)) a.ultimo = f;\n      agregados.set(dir, a);\n    }\n    out.remitentes = [...agregados.values()];\n  } else {\n    out.carpetas = lista.filter((c) => ID.test(String(c?.id ?? ''))).map((c) => ({\n      id: c.id, nombre: Array.from(String(c.displayName ?? '')).slice(0, 255).join(''),\n      padre: ID.test(String(c.parentFolderId ?? '')) ? c.parentFolderId : null,\n      hijas: n(c.childFolderCount), total: n(c.totalItemCount), no_leidos: n(c.unreadItemCount), oculta: c.isHidden === true,\n    }));\n  }\n  const next = b['@odata.nextLink'];\n  if (typeof next === 'string' && next.startsWith('https://graph.microsoft.com/v1.0/') && next.length <= 4000) out.next = next;\n  return out;\n});\nreturn [{ json: { ...cfg, resultados } }];"
+      },
+      "id": "60d6c4dd-9f08-4f61-8430-45608e5c9f65",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "name": "Carpetas · Guardar",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        5200
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Guarda el inventario, las subcarpetas y los agregados por remitente de cada página (051, 053).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "94fb2823-fde3-433c-851e-7eef9149ece5"
+    },
+    {
+      "name": "Carpetas · Resumir fallo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        5500
+      ],
+      "parameters": {
+        "jsCode": "// Un solo fallo por ejecución para mail.outlook_carpetas_fallo, con el texto técnico sin direcciones.\nconst cfg = $('Carpetas · Config').first().json;\nconst j = $input.first()?.json ?? {};\nconst original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');\nconst texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');\nreturn [{ json: { provider: cfg.provider, account: cfg.account, error: texto } }];"
+      },
+      "id": "f703f8b2-c083-420a-83d7-eafd23e2ce30"
+    },
+    {
+      "name": "Carpetas · Anotar fallo",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1760,
+        5500
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Espera tras un fallo (051). message: para «Comprobar fallos».\nSELECT mail.outlook_carpetas_fallo($1::jsonb) AS fallo, 'Carpetas de Outlook: ' || ($1::jsonb->>'error') AS message;",
+        "options": {
+          "queryReplacement": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "97f0aac9-5a6a-4302-8d2b-c472278860fe"
+    },
+    {
       "name": "Fallos de los tramos",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
         -760,
-        5300
+        5900
       ],
       "parameters": {},
       "id": "cfa5f530-72bc-4e29-81d4-ec2573575667"
@@ -2563,7 +2915,7 @@
       "typeVersion": 2,
       "position": [
         -540,
-        5300
+        5900
       ],
       "parameters": {
         "jsCode": "// Los tramos 04, 08, 09, 10, 12, 13, 14 y 06 llevan sus errores a «Fallos de los tramos» para no frenar a los demás. Si alguno\n// falló, la ejecución termina en error aquí, cuando ya ha corrido todo, para que quede en Executions.\nif (!$('Fallos de los tramos').isExecuted) return [];\nconst j = $('Fallos de los tramos').first()?.json ?? {};\nconst mensaje = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').slice(0, 300);\nthrow new Error(`Falló algún tramo (los demás siguieron). Busca en esta ejecución los nodos con salida de error. Primer error: ${mensaje}`);"
@@ -2581,7 +2933,7 @@
       "parameters": {
         "width": 1100,
         "height": 340,
-        "content": "## 00 Mailhub Outlook cuenta (#893)\nLo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]` pide la dirección por consola, la pone en `_account` (y el tipo en `_account_kind`) de `Cuenta: Outlook` y en `04 · Por cuenta`, asigna la credencial **Microsoft Outlook OAuth2** a `Outlook`, a los nodos `Inline · Graph`, `04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhOutlookCta000N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.\n- **Nunca** borra, mueve a Elementos eliminados ni reenvía (ni personal ni m365; m365 además por la política de 009). Los borradores se crean sin enviarse. Un 404 (correo movido de carpeta o borrado: su id de Graph cambia) no se reintenta.\n- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
+        "content": "## 00 Mailhub Outlook cuenta (#893)\nLo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]` pide la dirección por consola, la pone en `_account` (y el tipo en `_account_kind`) de `Cuenta: Outlook` y en `04 · Por cuenta`, asigna la credencial **Microsoft Outlook OAuth2** a `Outlook`, a los nodos `Inline · Graph`, `04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhOutlookCta000N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.\n- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.\n- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).\n- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 053): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).\n- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
       },
       "id": "4d44e2c7-efdf-4eac-8a92-decfe7f04b28"
     }
@@ -3353,6 +3705,35 @@
       "main": [
         [
           {
+            "node": "04 · Lista blanca Graph (leer)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "04 · Lista blanca Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Lista blanca Graph (leer)": {
+      "main": [
+        [
+          {
+            "node": "04 · ¿Permitida? (leer)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · ¿Permitida? (leer)": {
+      "main": [
+        [
+          {
             "node": "04 · HTTP: Outlook (leer)",
             "type": "main",
             "index": 0
@@ -3360,7 +3741,7 @@
         ],
         [
           {
-            "node": "04 · HTTP: Outlook",
+            "node": "04 · Resultado",
             "type": "main",
             "index": 0
           }
@@ -3397,6 +3778,35 @@
       ]
     },
     "04 · ¿Cambian?": {
+      "main": [
+        [
+          {
+            "node": "04 · Lista blanca Graph",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "04 · Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · Lista blanca Graph": {
+      "main": [
+        [
+          {
+            "node": "04 · ¿Permitida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 · ¿Permitida?": {
       "main": [
         [
           {
@@ -3589,6 +3999,120 @@
         ]
       ]
     },
+    "Carpetas · Cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · Config",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Comprobar fallos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · Config": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · Siguiente paso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · Siguiente paso": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · ¿Listar?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · ¿Listar?": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · URLs": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · Listar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · Listar": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · Leer respuestas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Carpetas · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · Leer respuestas": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · Guardar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Carpetas · Resumir fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · Resumir fallo": {
+      "main": [
+        [
+          {
+            "node": "Carpetas · Anotar fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Histórico · Anotar fallo": {
       "main": [
         [
@@ -3632,6 +4156,30 @@
       ]
     },
     "04 · Encolar categorías": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · Guardar": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Fallos de los tramos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carpetas · Anotar fallo": {
       "main": [
         [],
         [
@@ -3701,6 +4249,11 @@
           },
           {
             "node": "Histórico · Config",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Carpetas · Config",
             "type": "main",
             "index": 0
           },

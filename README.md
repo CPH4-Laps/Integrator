@@ -528,6 +528,7 @@ Un panel en React para vigilar y operar mailhub sin terminal, en **http://127.0.
 .\scripts\panel.ps1 -Preparar -Arrancar -Abrir # claves en .env, clave del rol, levanta SOLO el panel y lo abre
 .\scripts\panel.ps1 -Abrir                     # abrirlo otra vez
 .\scripts\panel.ps1 -Parar                     # pararlo (los datos no cambian)
+.\scripts\panel.ps1 -RotarClave                # PANEL_TOKEN nuevo en .env y al portapapeles, sin mostrarlo; recrea SOLO el panel
 ```
 
 `-Arrancar` hace `docker compose --profile panel up -d --no-deps --build panel`: no reinicia ni recrea ningún otro servicio. La API exige la cabecera `X-Panel-Token` con `PANEL_TOKEN` de `.env` (`-Abrir` la pasa en el fragmento de la URL, que no llega al servidor), comprueba `Host` y `Origin` y solo acepta `POST` en los controles. La base se lee y se cambia con el rol `mail_panel`, que no puede leer ninguna tabla: solo ejecutar las funciones del esquema `panel`. Diseño, seguridad y API: [docs/panel.md](docs/panel.md). Para vigilarlo desde el móvil fuera de casa, solo por un canal privado (Dev Tunnel privado o Tailscale) y sin correos ni informes: [docs/acceso-remoto.md](docs/acceso-remoto.md).
@@ -585,7 +586,7 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 - mailhub no reenvía correos por su cuenta (D35): con los reenvíos desactivados, que es el valor por defecto, las reglas con `forward_to` no reenvían nada. Los `forward` cerrados mientras estaban desactivados no se envían al activarlos.
 - Si activas los reenvíos, el reenvío desde Gmail se envía como texto plano sin adjuntos. Desde Outlook se usa el reenvío nativo de Graph, que sí incluye adjuntos.
 - Al archivar en Outlook el mensaje cambia de id, así que una acción posterior sobre ese mismo correo fallará. Por eso el archivado siempre se ejecuta el último.
-- Del cuerpo solo se guarda el texto plano (hasta 20.000 caracteres). Los adjuntos se guardan en `mail_files` (08), pero aún no se extrae su texto.
+- Del cuerpo solo se guarda el texto plano (hasta 200.000 caracteres; los guardados antes en el tope de 20.000 se recuperan con `scripts\recuperar-cuerpos.ps1`, #904). Los adjuntos se guardan en `mail_files` (08), pero aún no se extrae su texto.
 - El correo de cuentas M365 corporativas queda copiado en tu Postgres local. Revisa que lo permita la política de tu empresa.
 
 ## Estructura

@@ -69,23 +69,31 @@ function reescribir(valor, nombres, donde) {
 const GRAPH_OUTLOOK = [
   '// Outlook (#893, migración 049): la taxonomía 01–10 son categorías de Outlook (masterCategories, color presetN). En un',
   '// correo, add_labels lee primero sus categorías (GET) y «04 · Combinar categorías» hace el PATCH solo con las',
-  '// administradas que cambian: las del usuario se conservan. Nunca borra, mueve a Elementos eliminados ni reenvía.',
+  '// administradas que cambian: las del usuario se conservan. Carpetas intocables (#902, migración 051): nada que mueva,',
+  '// archive, copie, borre, envíe, responda, cree borradores ni toque carpetas; marcar como leído, solo con',
+  '// outlook_marcar_leido. «04 · Lista blanca Graph» lo vuelve a comprobar justo antes de llamar a Graph.',
   'const PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;',
   'const CATEGORIA = /^[A-Za-z0-9-]{1,64}$/;',
+  '// Anclado («Pin» de Outlook): Graph no tiene la propiedad; Outlook pone PidTagRenewTime2 (SystemTime 0x0F02) en el año',
+  "// 4500. Si un día Graph la rechaza, mail.settings.outlook_detectar_anclados = 'off' la quita y queda solo la bandera.",
+  "const ANCLADO = `&$expand=${encodeURIComponent(\"singleValueExtendedProperties($filter=id eq 'SystemTime 0x0F02')\")}`;",
+  "const leerMarca = (a) => `?$select=id,categories,flag${a.detectar_anclados === false ? '' : ANCLADO}`;",
   'function graphRequest(a, e) {',
   '  const id = e ? encodeURIComponent(e.message_id) : null;',
   '  const p = a.payload || {};',
   '  switch (a.action) {',
   "    case 'mark_read':",
-  "      return { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } };",
-  "    case 'archive':",
-  "      return { method: 'POST', url: `${GRAPH}/messages/${id}/move`, body: { destinationId: 'archive' } };",
+  "      return a.outlook_marcar_leido === true ? { method: 'PATCH', url: `${GRAPH}/messages/${id}`, body: { isRead: true } } : null;",
   "    case 'add_labels': {",
   '      const poner = Array.isArray(p.labelNames) ? p.labelNames : null;',
   '      const quitar = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];',
   '      if (!poner || !poner.every((n) => TAXONOMIA.test(n) && !MANUAL.test(n)) || !quitar.every((n) => TAXONOMIA.test(n))) return null;',
-  "      return { method: 'GET', url: `${GRAPH}/messages/${id}?$select=id,categories`, categorias: { poner, quitar } };",
+  '      // Con la bandera y el anclado (051): marcado o anclado, no se toca («04 · Combinar categorías»).',
+  "      return { method: 'GET', url: `${GRAPH}/messages/${id}${leerMarca(a)}`, categorias: { poner, quitar, respetar_marcados: a.no_etiquetar_marcados !== false } };",
   '    }',
+  '    // Relectura de la bandera y el anclado de un correo marcado (051): si ya no lo está, vuelve a categorizarse.',
+  "    case 'check_marca':",
+  "      return { method: 'GET', url: `${GRAPH}/messages/${id}${leerMarca(a)}`, marca: true };",
   "    case 'sync_labels':",
   "      return { method: 'GET', url: `${GRAPH}/outlook/masterCategories`, names: Array.isArray(p.names) ? p.names.filter((n) => TAXONOMIA.test(n)) : [] };",
   "    case 'create_label':",
@@ -96,17 +104,69 @@ const GRAPH_OUTLOOK = [
   "      return TAXONOMIA.test(p.name || '') && CATEGORIA.test(p.labelId || '') && PRESET.test(p.color || '')",
   "        ? { method: 'PATCH', url: `${GRAPH}/outlook/masterCategories/${encodeURIComponent(p.labelId)}`, body: { color: p.color } }",
   '        : null;',
-  '    // Borradores: se crean, nunca se envían (Mail.ReadWrite, sin Mail.Send).',
-  "    case 'draft_reply':",
-  "      return { method: 'POST', url: `${GRAPH}/messages/${id}/createReply`, body: { comment: p.body } };",
-  "    case 'draft_new':",
-  "      return { method: 'POST', url: `${GRAPH}/messages`, body: { subject: p.subject || '', body: { contentType: 'Text', content: p.body }, toRecipients: recipients(p.to) } };",
   '    default:',
   '      return null;',
   '  }',
   '}',
   '',
 ].join('\n');
+// Lista blanca de Graph del 04 de Outlook (#902, migración 051), en un nodo justo antes de cada nodo HTTP. Lo exporta
+// también scripts/auditar-graph-outlook.js, que la prueba con todas las peticiones prohibidas.
+const LISTA_BLANCA_GRAPH = (soloLectura) => [
+  `// Lista blanca de Graph para Outlook (#902, migración 051), justo antes de ${soloLectura ? '«04 · HTTP: Outlook (leer)»' : '«04 · HTTP: Outlook»'}.`,
+  '// Solo pasan GET de lectura (las categorías de un correo y las categorías maestras)'
+    + (soloLectura ? '.' : ', PATCH de categories de un mensaje,'),
+  ...(soloLectura ? [] : ['// POST y PATCH de categorías maestras de la taxonomía y, solo con outlook_marcar_leido, PATCH isRead.']),
+  '// Nada que mueva, copie, archive, borre, envíe, responda, cree borradores o toque carpetas (mailFolders): todo lo',
+  '// demás sale con bloqueado = true y un error «bloqueado: ...» hacia «04 · Resultado», sin llamar a Graph.',
+  `const SOLO_LECTURA = ${soloLectura};`,
+  "const ME = 'https://graph.microsoft.com/v1.0/me';",
+  '// Lecturas de un correo: sus categorías, su bandera y (051) su anclado (PidTagRenewTime2), nada más.',
+  "const LECTURAS = ['?$select=id,categories', '?$select=id,categories,flag',",
+  "  `?$select=id,categories,flag&$expand=${encodeURIComponent(\"singleValueExtendedProperties($filter=id eq 'SystemTime 0x0F02')\")}`];",
+  'const MENSAJE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/me\\/messages\\/[A-Za-z0-9_%.~-]{1,1600}$/;',
+  'const MAESTRA = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/me\\/outlook\\/masterCategories\\/[A-Za-z0-9-]{1,64}$/;',
+  'const TAXONOMIA = /^(0[1-9]|10) [A-ZÁÉÍÓÚÑ ]{3,40}(\\/[^/\\r\\n]{1,60})?$/;',
+  'const PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;',
+  "const claves = (b) => (b && typeof b === 'object' && !Array.isArray(b) ? Object.keys(b).sort().join(',') : null);",
+  'function permitida(j) {',
+  '  const r = j.request;',
+  "  if (!r || typeof r !== 'object' || typeof r.url !== 'string' || typeof r.method !== 'string') return false;",
+  '  const { method, url, body } = r;',
+  "  if (method === 'GET') {",
+  '    if (body !== undefined && body !== null) return false;',
+  '    if (url === `${ME}/outlook/masterCategories`) return true;',
+  "    const q = url.indexOf('?');",
+  '    return q > 0 && LECTURAS.includes(url.slice(q)) && MENSAJE.test(url.slice(0, q));',
+  '  }',
+  '  if (SOLO_LECTURA) return false;',
+  "  if (method === 'PATCH' && MENSAJE.test(url)) {",
+  '    const k = claves(body);',
+  "    if (k === 'categories') {",
+  "      return Array.isArray(body.categories) && body.categories.length <= 50 && body.categories.every((c) => typeof c === 'string' && c.length <= 255);",
+  '    }',
+  "    return k === 'isRead' && body.isRead === true && j.permitir_leido === true;",
+  '  }',
+  "  if (method === 'POST' && url === `${ME}/outlook/masterCategories`) {",
+  "    return claves(body) === 'color,displayName' && TAXONOMIA.test(body.displayName) && PRESET.test(body.color);",
+  '  }',
+  "  if (method === 'PATCH' && MAESTRA.test(url)) return claves(body) === 'color' && PRESET.test(body.color);",
+  '  return false;',
+  '}',
+  'return $input.all().map((item, i) => {',
+  '  const j = item.json;',
+  '  if (permitida(j)) return { json: { ...j, bloqueado: false }, pairedItem: { item: i } };',
+  '  const r = j.request && typeof j.request === \'object\' ? j.request : {};',
+  "  const ruta = String(r.url ?? '').replace(/^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0/, '').replace(/\\/messages\\/[^/?]+/, '/messages/{id}')",
+  "    .replace(/\\?.*$/, '').slice(0, 80);",
+  "  const metodo = String(r.method ?? '?').replace(/[^A-Z]/g, '').slice(0, 10);",
+  '  return {',
+  '    json: { ...j, request: null, bloqueado: true, error: `bloqueado: lista blanca de Graph (Outlook solo categorías): ${metodo} ${ruta}` },',
+  '    pairedItem: { item: i },',
+  '  };',
+  '});',
+].join('\n');
+
 const RESULTADO_OUTLOOK = (construir) => [
   '// Outlook (#893, migración 049): sync_labels y create_label devuelven solo las categorías maestras administradas (la',
   '// lista que manda la base) con su color; nunca los nombres de las demás categorías del buzón.',
@@ -133,14 +193,16 @@ const RESULTADO_OUTLOOK = (construir) => [
   `  const req = $('${construir}').itemMatching(index).json;`,
   '  const res = item.json;',
   '  const status = Number(res.statusCode ?? 0);',
-  '  const ok = !req.error && !res.error && status >= 200 && status < 300;',
-  '  const error = ok ? null : (req.error || describe(res.error) || `HTTP ${status}: ${describe(res.body?.error ?? res.body)}`);',
+  '  // omitido (051): correo marcado con bandera o anclado justo antes de categorizarlo; marca: lo leído para la base.',
+  '  const ok = !req.error && !res.error && !res.omitido && status >= 200 && status < 300;',
+  '  const error = ok ? null : (req.error || describe(res.error) || res.omitido || `HTTP ${status}: ${describe(res.body?.error ?? res.body)}`);',
+  "  const marca = res.marca && typeof res.marca === 'object' ? { marca: res.marca } : {};",
   '  return {',
   '    json: {',
   '      id: req.action_id,',
   '      ok,',
   '      error: error ? error.slice(0, 2000) : null,',
-  '      result: ok ? { status, id: res.body?.id ?? null, labels: etiquetas(req, res.body) } : null,',
+  '      result: ok ? { status, id: res.body?.id ?? null, labels: etiquetas(req, res.body), ...marca } : (marca.marca ? marca : null),',
   '    },',
   '  };',
   '});',
@@ -162,6 +224,14 @@ function ajustarOutlook04(nodo) {
     '  }',
     antes,
   ].join('\n'));
+  const base = 'const base = { action_id: a.id, account: a.account, provider: a.provider, action: a.action };';
+  if (p.jsCode.split(base).length !== 2) throw new Error('04: «Construir petición» ya no es el esperado (base)');
+  p.jsCode = p.jsCode.replace(base, base.replace(' };', ', permitir_leido: a.outlook_marcar_leido === true };'));
+  const reservar = nodo('Reservar acciones').parameters;
+  const kind = 'SELECT c.*, acc.kind AS account_kind';
+  if (reservar.query.split(kind).length !== 2) throw new Error('04: «Reservar acciones» ya no es el esperado (kind)');
+  // nosemgrep: mailhub.sql-concatenado -- columnas fijas del generador en la consulta de 04, sin datos del correo ni de n8n
+  reservar.query = reservar.query.replace(kind, `${kind}, acc.outlook_marcar_leido,\n       coalesce(acc.no_etiquetar_marcados, true) AS no_etiquetar_marcados,\n       coalesce((SELECT s.value FROM mail.settings s WHERE s.key = 'outlook_detectar_anclados'), 'on') <> 'off' AS detectar_anclados`);
   const r = nodo('Resultado').parameters;
   if (!r.jsCode.includes("$('04 · Construir petición').itemMatching(index)")) throw new Error('04: «Resultado» ya no es el esperado');
   r.jsCode = RESULTADO_OUTLOOK('04 · Construir petición');
@@ -282,6 +352,131 @@ function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, c
   conectar(H('Obtener mensaje'), H('Resumir fallo'), { salida: 1 });
   conectar(H('Resumir fallo'), H('Anotar fallo'));
   return CADA2;
+}
+
+// Carpetas de Outlook (#902, migraciones 051 y 053): inventario de SOLO LECTURA de las carpetas (GET de mailFolders:
+// nombre, padre y totales) cada 6 h y el índice remitente→carpeta de las demás carpetas: GET de sus mensajes con solo
+// from, sender, parentFolderId y receivedDateTime, agregados aquí por remitente (número y fechas). De esas carpetas no
+// se guarda copia de ningún correo ni sus ids (decisión del usuario del 22-oct, 15:56).
+function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_DE }) {
+  const C = (nombre) => `Carpetas · ${nombre}`;
+  const ID = '/^[A-Za-z0-9_=+\\/-]{1,512}$/';
+  nota('Tramo carpetas', [X0 - 40, yc - 160], '## Carpetas de Outlook (#902)\nSolo lectura: cada 6 h el inventario de carpetas (`mail.mail_folders`) y el índice remitente→carpeta (`mail.outlook_sender_folders`: solo remitente, carpeta, número y fechas; nunca copia de ningún correo). Nunca mueve, crea, renombra ni borra carpetas.', 520, 140);
+  const CADA5 = agregar({ name: C('Cada 5 minutos'), type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-760, yc],
+    parameters: { rule: { interval: [{ field: 'minutes', minutesInterval: 5 }] } } });
+  code(C('Config'), [X0, yc], [
+    `// La cuenta es la de «${CUENTA_DE}». Con la dirección de ejemplo, una plantilla, un dominio reservado o sin dirección`,
+    '// no hace nada: ni API ni base (#755, #765).',
+    'const RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;',
+    "const PLANTILLA = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];",
+    `const asignaciones = $('${CUENTA_DE}').params?.assignments?.assignments ?? [];`,
+    "const cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();",
+    'const dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];',
+    'if (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];',
+    "return [{ json: { provider: 'outlook', account: cuenta } }];",
+  ].join('\n'));
+  postgres(C('Siguiente paso'), [X0 + 220, yc], '-- Listar carpetas o el índice de remitentes (solo GET) o esperar (051, 053).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;');
+  aislados.add(C('Siguiente paso'));
+  nuevoSi(C('¿Listar?'), [X0 + 440, yc], 'condicion carpetas listar', "={{ $json.paso.accion === 'listar' }}");
+  code(C('URLs'), [X0 + 660, yc - 100], [
+    '// Solo GET de carpetas (mailFolders) de Graph; en las de mensajes, solo con $select=from,sender,parentFolderId,',
+    '// receivedDateTime (ni asunto, ni cuerpo, ni $expand). Cualquier otra URL que llegara de la base se descarta aquí.',
+    'const RE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/[^?#]*mailFolders/i;',
+    "const SOLO = '$select=from,sender,parentFolderId,receivedDateTime';",
+    'const decod = (u) => { try { return decodeURIComponent(u); } catch { return null; } };',
+    'const mensajesOk = (u) => {',
+    '  const d = decod(u);',
+    "  return d !== null && d.toLowerCase().includes(SOLO.toLowerCase()) && !/\\$expand|body|subject|attachments|uniquebody|\\/\\$value/i.test(d);",
+    '};',
+    'const paso = $input.first()?.json?.paso ?? {};',
+    'return (Array.isArray(paso.urls) ? paso.urls : [])',
+    "  .filter((u) => typeof u?.url === 'string' && u.url.length <= 4000 && RE.test(u.url) && ['conocida', 'carpetas', 'mensajes'].includes(u.kind))",
+    "  .filter((u) => u.kind !== 'mensajes' || mensajesOk(u.url))",
+    '  .slice(0, 10)',
+    '  .map((u) => ({ json: { url: u.url, kind: u.kind, ref: u.ref ?? null } }));',
+  ].join('\n'));
+  agregar({ name: C('Listar'), type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: [X0 + 880, yc - 100],
+    onError: 'continueErrorOutput', retryOnFail: true, maxTries: 2, waitBetweenTries: 5000,
+    parameters: {
+      method: 'GET',
+      url: '={{ $json.url }}',
+      authentication: 'predefinedCredentialType',
+      nodeCredentialType: 'microsoftOutlookOAuth2Api',
+      options: { response: { response: { fullResponse: true, neverError: true } } },
+    } });
+  code(C('Leer respuestas'), [X0 + 1100, yc - 100], [
+    '// Carpetas: id, nombre, padre y totales. Mensajes: solo agregados por remitente (dirección en minúsculas, número y',
+    '// primera y última fecha); nunca ids, asuntos ni cuerpos. Un 4xx/5xx va a la base con su código de Graph y su',
+    '// Retry-After: la URL sigue en la cola y se espera (051).',
+    `const cfg = $('${C('Config')}').first().json;`,
+    `const ID = ${ID};`,
+    'const DIR = /^[^@\\s]{1,200}@[^@\\s]{1,119}$/;',
+    'const FECHA = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$/;',
+    'const n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);',
+    'const resultados = $input.all().map((item, i) => {',
+    `  const u = $('${C('URLs')}').itemMatching(i).json;`,
+    '  const r = item.json;',
+    '  const status = Number(r.statusCode) || 0;',
+    "  const b = r.body && typeof r.body === 'object' ? r.body : {};",
+    '  const out = { url: u.url, kind: u.kind, ref: u.ref, status };',
+    '  if (status !== 200) {',
+    "    const espera = Number.parseInt(String(r.headers?.['retry-after'] ?? ''), 10);",
+    '    if (espera > 0 && espera < 100000) out.retry_after_s = espera;',
+    "    const codigo = String(b.error?.code ?? '');",
+    '    if (/^[A-Za-z_.]{1,60}$/.test(codigo)) out.codigo = codigo;',
+    '    return out;',
+    '  }',
+    "  const lista = u.kind === 'conocida' ? [b] : (Array.isArray(b.value) ? b.value : []);",
+    "  if (u.kind === 'mensajes') {",
+    '    const agregados = new Map();',
+    '    for (const m of lista) {',
+    "      const dir = String(m?.from?.emailAddress?.address ?? m?.sender?.emailAddress?.address ?? '').trim().toLowerCase();",
+    '      if (!DIR.test(dir)) continue;',
+    "      const f = FECHA.test(String(m?.receivedDateTime ?? '')) ? m.receivedDateTime : null;",
+    '      const a = agregados.get(dir) ?? { s: dir, n: 0, primero: null, ultimo: null };',
+    '      a.n += 1;',
+    '      if (f && (!a.primero || f < a.primero)) a.primero = f;',
+    '      if (f && (!a.ultimo || f > a.ultimo)) a.ultimo = f;',
+    '      agregados.set(dir, a);',
+    '    }',
+    '    out.remitentes = [...agregados.values()];',
+    '  } else {',
+    "    out.carpetas = lista.filter((c) => ID.test(String(c?.id ?? ''))).map((c) => ({",
+    "      id: c.id, nombre: Array.from(String(c.displayName ?? '')).slice(0, 255).join(''),",
+    "      padre: ID.test(String(c.parentFolderId ?? '')) ? c.parentFolderId : null,",
+    '      hijas: n(c.childFolderCount), total: n(c.totalItemCount), no_leidos: n(c.unreadItemCount), oculta: c.isHidden === true,',
+    '    }));',
+    '  }',
+    "  const next = b['@odata.nextLink'];",
+    "  if (typeof next === 'string' && next.startsWith('https://graph.microsoft.com/v1.0/') && next.length <= 4000) out.next = next;",
+    '  return out;',
+    '});',
+    'return [{ json: { ...cfg, resultados } }];',
+  ].join('\n'));
+  nodos.find((n) => n.name === C('Leer respuestas')).onError = 'continueErrorOutput';
+  postgres(C('Guardar'), [X0 + 1320, yc - 100], '-- Guarda el inventario, las subcarpetas y los agregados por remitente de cada página (051, 053).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;');
+  aislados.add(C('Guardar'));
+  code(C('Resumir fallo'), [X0 + 1540, yc + 200], [
+    '// Un solo fallo por ejecución para mail.outlook_carpetas_fallo, con el texto técnico sin direcciones.',
+    `const cfg = $('${C('Config')}').first().json;`,
+    'const j = $input.first()?.json ?? {};',
+    "const original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');",
+    "const texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');",
+    'return [{ json: { provider: cfg.provider, account: cfg.account, error: texto } }];',
+  ].join('\n'));
+  postgres(C('Anotar fallo'), [X0 + 1760, yc + 200], "-- Espera tras un fallo (051). message: para «Comprobar fallos».\nSELECT mail.outlook_carpetas_fallo($1::jsonb) AS fallo, 'Carpetas de Outlook: ' || ($1::jsonb->>'error') AS message;");
+  aislados.add(C('Anotar fallo'));
+  conectar(CADA5, C('Config'));
+  conectar(C('Config'), C('Siguiente paso'));
+  conectar(C('Siguiente paso'), C('¿Listar?'));
+  conectar(C('¿Listar?'), C('URLs'));
+  conectar(C('URLs'), C('Listar'));
+  conectar(C('Listar'), C('Leer respuestas'));
+  conectar(C('Listar'), C('Resumir fallo'), { salida: 1 });
+  conectar(C('Leer respuestas'), C('Guardar'));
+  conectar(C('Leer respuestas'), C('Resumir fallo'), { salida: 1 });
+  conectar(C('Resumir fallo'), C('Anotar fallo'));
+  return CADA5;
 }
 
 function generar({ extra = false, outlook = false } = {}) {
@@ -434,14 +629,32 @@ function generar({ extra = false, outlook = false } = {}) {
   copiar('03-reglas.json', '03', {
     entradas: { 'Llamado tras guardar': 'Llamado tras guardar' },
     // En Outlook las categorías solo son las de la taxonomía (04 · Encolar categorías): las reglas no ponen otras.
+    // Carpetas intocables (#902, migración 051): en Outlook las reglas no encolan ninguna acción; marcar como leído, solo
+    // con outlook_marcar_leido y en la Bandeja de entrada (la base lo vuelve a comprobar).
     ajustar: outlook && ((nodo) => {
       const p = nodo('Construir acciones').parameters;
-      const antes = 'const labels = list(e.provider === \'gmail\' ? e.add_labels_gmail : e.add_labels_outlook);';
-      if (p.jsCode.split(antes).length !== 2) throw new Error('03: «Construir acciones» ya no es el esperado');
-      p.jsCode = p.jsCode.replace(antes, [
-        '// Outlook (#893): solo las categorías administradas de la taxonomía, que pone 04 · Encolar categorías.',
-        "  const labels = e.provider === 'gmail' ? list(e.add_labels_gmail) : [];",
-      ].join('\n'));
+      const ini = p.jsCode.indexOf("  const labels = list(e.provider === 'gmail' ? e.add_labels_gmail : e.add_labels_outlook);");
+      const fin = p.jsCode.indexOf('\n  return {\n    json: {\n      email_id');
+      if (ini < 0 || fin < ini || !p.jsCode.slice(ini, fin).includes("actions.push({ action: 'archive', rule: e.rule });")) {
+        throw new Error('03: «Construir acciones» ya no es el esperado');
+      }
+      p.jsCode = p.jsCode.slice(0, ini) + [
+        '  // Outlook (#893, #902, migración 051): las reglas no encolan nada en Outlook: ni categorías (solo la taxonomía, que',
+        '  // pone 04 · Encolar categorías) ni archivar, mover, reenviar o borradores (las carpetas no se tocan). Marcar como',
+        '  // leído, solo con outlook_marcar_leido y en la Bandeja de entrada.',
+        '  if (e.mark_read === true && e.is_read !== true && e.outlook_marcar_leido === true && e.outlook_en_bandeja === true) {',
+        "    actions.push({ action: 'mark_read', rule: e.rule });",
+        '  }',
+        '',
+      ].join('\n') + p.jsCode.slice(fin);
+      const avisos = 'notifications: e.notify ? ';
+      if (p.jsCode.split(avisos).length !== 2) throw new Error('03: «Construir acciones» ya no es el esperado (avisos)');
+      // Los correos de otras carpetas (solo lectura) no avisan: son antiguos y solo sirven para guías e informes.
+      p.jsCode = p.jsCode.replace(avisos, 'notifications: e.notify && e.outlook_en_bandeja === true ? ');
+      const q = nodo('Cargar correo').parameters;
+      const fwd = "coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS forwards_enabled";
+      if (q.query.split(fwd).length !== 2) throw new Error('03: «Cargar correo» ya no es el esperado');
+      q.query = q.query.replace(fwd, `${fwd},\n       a.outlook_marcar_leido, mail.outlook_en_bandeja(e.id, e.account) AS outlook_en_bandeja`);
     }),
   });
 
@@ -509,17 +722,35 @@ function generar({ extra = false, outlook = false } = {}) {
         nodeCredentialType: 'microsoftOutlookOAuth2Api', options: http.parameters.options } });
     code(n04('Combinar categorías'), [px + 520, py - 260], [
       '// Categorías de un correo de Outlook (049): con las que tiene ahora, un PATCH que quita las administradas que ya no',
-      '// tocan y añade las nuevas; las demás (del usuario) se conservan. Si no cambia nada, no se llama a Graph. La lectura',
-      '// de las categorías maestras (sync_labels) y las lecturas fallidas pasan tal cual a «04 · Resultado».',
+      '// tocan y añade las nuevas; las demás (del usuario) se conservan. Si no cambia nada, no se llama a Graph.',
+      '// Marcados y anclados (051): si el correo tiene bandera (flagged o complete) o está anclado justo ahora, no se',
+      '// añade ni se quita nada y la base lo anota (omitido). La relectura (check_marca), la lectura de las categorías',
+      '// maestras (sync_labels) y las lecturas fallidas pasan a «04 · Resultado».',
+      "const FLAGS = ['notFlagged', 'flagged', 'complete'];",
+      '// Anclado: PidTagRenewTime2 (SystemTime 0x0F02) en el año 4000 o después.',
+      'const anclado = (b) => (Array.isArray(b?.singleValueExtendedProperties) ? b.singleValueExtendedProperties : [])',
+      "  .some((p) => /0x0F02$/i.test(String(p?.id ?? '')) && Number(String(p?.value ?? '').slice(0, 4)) >= 4000);",
+      'const marcaDe = (b) => ({ flag: FLAGS.includes(b?.flag?.flagStatus) ? b.flag.flagStatus : null, anclado: anclado(b) });',
       'return $input.all().map((item, i) => {',
       `  const req = $('${n04('Construir petición')}').itemMatching(i).json;`,
       '  const r = item.json;',
+      "  const leido = Number(r.statusCode) === 200 && r.body && typeof r.body === 'object';",
+      '  if (req.request?.marca) {',
+      '    return { json: leido ? { statusCode: 200, body: { id: r.body.id ?? null }, marca: marcaDe(r.body) } : r, pairedItem: { item: i } };',
+      '  }',
       '  const cat = req.request?.categorias;',
-      '  if (!cat || Number(r.statusCode) !== 200 || !Array.isArray(r.body?.categories)) return { json: r, pairedItem: { item: i } };',
+      '  if (!cat || !leido || !Array.isArray(r.body.categories)) return { json: r, pairedItem: { item: i } };',
+      '  const marca = marcaDe(r.body);',
+      "  if (cat.respetar_marcados !== false && (marca.flag === 'flagged' || marca.flag === 'complete' || marca.anclado)) {",
+      '    return {',
+      "      json: { statusCode: 200, body: { id: r.body.id ?? null }, marca, omitido: 'omitido: correo marcado con bandera o anclado en Outlook (no se categoriza)' },",
+      '      pairedItem: { item: i },',
+      '    };',
+      '  }',
       "  const actuales = r.body.categories.filter((c) => typeof c === 'string');",
       '  const nuevas = [...new Set([...actuales.filter((c) => !cat.quitar.includes(c)), ...cat.poner])];',
       '  if (nuevas.length === new Set(actuales).size && nuevas.every((c) => actuales.includes(c))) {',
-      '    return { json: { statusCode: 200, body: { id: r.body.id ?? null } }, pairedItem: { item: i } };',
+      '    return { json: { statusCode: 200, body: { id: r.body.id ?? null }, marca }, pairedItem: { item: i } };',
       '  }',
       "  const url = req.request.url.split('?')[0];",
       "  return { json: { ...req, request: { method: 'PATCH', url, body: { categories: nuevas } } }, pairedItem: { item: i } };",
@@ -528,12 +759,24 @@ function generar({ extra = false, outlook = false } = {}) {
     nodos.find((n) => n.name === n04('Combinar categorías')).onError = 'continueErrorOutput';
     aislados.add(n04('Combinar categorías'));
     si04('¿Cambian?', [px + 740, py - 260], "={{ $json.request?.method === 'PATCH' }}");
-    conectar(n04('¿Leer de Outlook?'), n04('HTTP: Outlook (leer)'));
-    conectar(n04('¿Leer de Outlook?'), n04('HTTP: Outlook'), { salida: 1 });
+    // Lista blanca de Graph (#902, migración 051) justo antes de cada nodo HTTP: lo que no está en ella va a Resultado
+    // como error («bloqueado: ...», sin reintento) y nunca llega a Graph.
+    code(n04('Lista blanca Graph (leer)'), [px + 140, py - 420], LISTA_BLANCA_GRAPH(true));
+    si04('¿Permitida? (leer)', [px + 300, py - 420], '={{ $json.bloqueado === false }}');
+    code(n04('Lista blanca Graph'), [px + 960, py - 100], LISTA_BLANCA_GRAPH(false));
+    si04('¿Permitida?', [px + 1100, py - 100], '={{ $json.bloqueado === false }}');
+    conectar(n04('¿Leer de Outlook?'), n04('Lista blanca Graph (leer)'));
+    conectar(n04('¿Leer de Outlook?'), n04('Lista blanca Graph'), { salida: 1 });
+    conectar(n04('Lista blanca Graph (leer)'), n04('¿Permitida? (leer)'));
+    conectar(n04('¿Permitida? (leer)'), n04('HTTP: Outlook (leer)'));
+    conectar(n04('¿Permitida? (leer)'), n04('Resultado'), { salida: 1 });
     conectar(n04('HTTP: Outlook (leer)'), n04('Combinar categorías'));
     conectar(n04('Combinar categorías'), n04('¿Cambian?'));
-    conectar(n04('¿Cambian?'), n04('HTTP: Outlook'));
+    conectar(n04('¿Cambian?'), n04('Lista blanca Graph'));
     conectar(n04('¿Cambian?'), n04('Resultado'), { salida: 1 });
+    conectar(n04('Lista blanca Graph'), n04('¿Permitida?'));
+    conectar(n04('¿Permitida?'), n04('HTTP: Outlook'));
+    conectar(n04('¿Permitida?'), n04('Resultado'), { salida: 1 });
     // Tras reservar, como «Encolar etiquetas» en el 00 principal: lo que encola sale en la ejecución siguiente. Solo
     // recorre esta cuenta (#859, #889).
     const reservar = nodos.find((n) => n.name === n04('Reservar acciones'));
@@ -542,7 +785,8 @@ function generar({ extra = false, outlook = false } = {}) {
       parameters: { operation: 'executeQuery', options: { queryReplacement: CUENTA_EXPR },
         query: '-- Taxonomía 01–10 como categorías de Outlook con color (#893, migración 049): crear las que falten, colorearlas y\n'
           + '-- un PATCH por correo que solo añade o quita categorías administradas, dentro del tope de etiquetas de 24 h de la\n'
-          + '-- cuenta. Solo esta cuenta (#859, #889).\nSELECT mail.enqueue_outlook_categories($1, 20) AS categorias;' } });
+          + '-- cuenta. Solo esta cuenta (#859, #889). Sin los correos marcados con bandera o anclados, que relee cada 6 h (051).\n'
+          + 'SELECT mail.outlook_encolar_categorias($1, 20) AS categorias;' } });
     aislados.add(n04('Encolar categorías'));
     conectar(n04('Entrada'), n04('Encolar categorías'));
   }
@@ -633,8 +877,11 @@ function generar({ extra = false, outlook = false } = {}) {
     return agregar({ ...si, name: nombre, position: posicion, parameters: p });
   };
   let CADA2;
+  let CADA5;
+  const C = (nombre) => `Carpetas · ${nombre}`;
   if (outlook) {
     CADA2 = historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE });
+    CADA5 = carpetasOutlook({ yc: yh + 600, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE });
   } else {
   // Histórico de Gmail (#759): lotes de 20 por el mismo camino que el trigger (Cuenta: Gmail, Comprobar cuenta, 02, 08,
   // 03, 04 y 13). El cursor, la conciliación con lo ya guardado y el ritmo según el freno de #670 están en la base (026).
@@ -723,7 +970,7 @@ function generar({ extra = false, outlook = false } = {}) {
   conectar(H('Obtener mensaje'), H('Resumir fallo'), { salida: 1 });
   conectar(H('Resumir fallo'), H('Anotar fallo'));
   }
-  y = yh + 600;
+  y = yh + (outlook ? 1200 : 600);
 
   noop(FALLOS, [-760, y]);
   conectar(H('Anotar fallo'), FALLOS);
@@ -747,6 +994,10 @@ function generar({ extra = false, outlook = false } = {}) {
   conectar(AHORA, n04('Entrada'));
   if (!extra) conectar(AHORA, n13('Config'));
   conectar(AHORA, H('Config'));
+  if (outlook) {
+    conectar(AHORA, C('Config'));
+    conectar(CADA5, COMPROBAR);
+  }
   conectar(AHORA, COMPROBAR);
   conectar(CADA2, COMPROBAR);
   const periodicos = extra ? [] : [n14('Cada hora'), n14('A las 03:00'), n06('Cada día 07:00'), n16('Cada 3 minutos'), n17('Cada 2 minutos')];
@@ -759,7 +1010,9 @@ function generar({ extra = false, outlook = false } = {}) {
       '',
       `- **No se configura a mano:** \`scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]\` pide la dirección por consola, la pone en \`_account\` (y el tipo en \`_account_kind\`) de \`${CUENTA_DE}\` y en \`04 · Por cuenta\`, asigna la credencial **Microsoft Outlook OAuth2** a \`Outlook\`, a los nodos \`Inline · Graph\`, \`04 · HTTP: Outlook\`, \`04 · HTTP: Outlook (leer)\`, \`Histórico · Listar página\` e \`Histórico · Obtener mensaje\`, importa con su id (\`mhOutlookCta000N\`) y publica. Con \`${CUENTA}\` no guarda nada (\`Comprobar cuenta\`).`,
       '- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.',
-      '- **Nunca** borra, mueve a Elementos eliminados ni reenvía (ni personal ni m365; m365 además por la política de 009). Los borradores se crean sin enviarse. Un 404 (correo movido de carpeta o borrado: su id de Graph cambia) no se reintenta.',
+      '- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.',
+      '- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).',
+      '- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 053): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).',
       '- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).',
       `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,
     ].join('\n'), 1100, 340);
@@ -802,14 +1055,16 @@ function generar({ extra = false, outlook = false } = {}) {
   comprobarEstructura(workflow, [
     [GUARDA, [n02('Llamado desde ingesta'), DESPUES, COMPROBAR]],
     [DESPUES, extra ? [n04('Entrada')] : [n04('Entrada'), n13('Config')]],
-    [AHORA, extra ? [n04('Entrada'), H('Config'), COMPROBAR] : [n04('Entrada'), n13('Config'), H('Config'), COMPROBAR]],
+    [AHORA, outlook ? [n04('Entrada'), H('Config'), C('Config'), COMPROBAR]
+      : extra ? [n04('Entrada'), H('Config'), COMPROBAR] : [n04('Entrada'), n13('Config'), H('Config'), COMPROBAR]],
     [CADA2, [H('Config'), COMPROBAR]],
     [H('Obtener mensaje'), [CUENTA_NODO, H('Resumir fallo')]],
+    ...(outlook ? [[CADA5, [C('Config'), COMPROBAR]]] : []),
     [MINUTO, [n04('Entrada'), COMPROBAR]],
     [n04('Entrada'), outlook ? [n04('Reservar acciones'), n04('Encolar categorías')]
       : extra ? [n04('Reservar acciones')] : [n04('Reservar acciones'), n04('Encolar etiquetas')]],
     [n02('Preparar adjuntos'), [n08('Llamado desde 02'), n02('Seguir con reglas')]],
-    ...(outlook ? [[n04('¿Leer de Outlook?'), [n04('HTTP: Outlook (leer)'), n04('HTTP: Outlook')]]] : []),
+    ...(outlook ? [[n04('¿Leer de Outlook?'), [n04('Lista blanca Graph (leer)'), n04('Lista blanca Graph')]]] : []),
     ...(extra ? [] : [
       [CADA15, [n13('Config'), COMPROBAR]],
       [n13('Preparar lote'), [...FASES.map((f) => n13(`Fase ${f}`)), n13('Reunir lote')]],
@@ -821,6 +1076,13 @@ function generar({ extra = false, outlook = false } = {}) {
   }
   if (outlook && nodos.some((n) => /gmail/i.test(n.type) || n.parameters?.nodeCredentialType === 'gmailOAuth2')) {
     throw new Error('la plantilla de Outlook lleva nodos o peticiones de Gmail');
+  }
+  // Graph admite como mucho 4 peticiones a la vez por buzón (HTTP 429 «MailboxConcurrency»): cada nodo HTTP de Outlook
+  // las hace de una en una, con una pausa, en vez de todas a la vez (#902).
+  if (outlook) {
+    for (const n of nodos.filter((x) => x.type === 'n8n-nodes-base.httpRequest' && x.parameters?.nodeCredentialType === 'microsoftOutlookOAuth2Api')) {
+      n.parameters.options = { ...(n.parameters.options || {}), batching: { batch: { batchSize: 1, batchInterval: 300 } } };
+    }
   }
   return `${JSON.stringify(workflow, null, 2)}\n`;
 }

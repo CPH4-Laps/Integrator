@@ -417,11 +417,11 @@
     },
     {
       "id": "LARGO-01",
-      "descripcion": "Texto plano en Gmail de más de 20 000 caracteres: body_text se trunca a 20 000.",
+      "descripcion": "Texto plano en Gmail de más de 200 000 caracteres: body_text se trunca a 200 000.",
       "proveedor": "gmail",
       "cuenta": "fake.gmail@example.test",
       "archivo": "generados/LARGO-01.json",
-      "sha256": "16a5610c7e6dbfaf9d1347c3fa9177800fb7608e7cc7a9bc70a6b1c65c82a7b0",
+      "sha256": "4f2cdf97a5a32dc2fd15400c8c91b0364586ca2f35fda522dbb0ceda54f2fe04",
       "message_id": "1c1a5be7747865a9",
       "asunto": "Acta de la asamblea general (texto completo)",
       "remitente": "secretaria@almendros.example.test",
@@ -438,7 +438,7 @@
         "tags": [],
         "notificaciones": [],
         "acciones": [],
-        "body_text_longitud": 20000
+        "body_text_longitud": 200000
       }
     },
     {

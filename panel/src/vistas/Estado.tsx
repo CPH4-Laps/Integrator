@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { Barra, CajaError, Cargando, Chip, Vacio, useConfirmar } from '../comunes';
 import { duracion, fecha, hace, n } from '../formato';
-import type { ColaIa, Concurrencia, Cuenta, Estado as TEstado } from '../tipos';
+import type { Carpetas, ColaIa, Concurrencia, Cuenta, Estado as TEstado } from '../tipos';
 
 const ESPERAS: Record<string, string> = {
   reglas_pausado: 'esperando: reglas pausadas',
@@ -153,6 +153,8 @@ function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useCo
         Otras acciones: {n(c.acciones.pendientes)} pendientes · {n(c.acciones.con_error)} con error
       </p>
 
+      {c.carpetas && <CarpetasOutlook k={c.carpetas} />}
+
       {c.papelera !== null && (
         <div className="fila-control">
           <span>
@@ -178,6 +180,60 @@ function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useCo
         </div>
       )}
     </section>
+  );
+}
+
+const CONOCIDAS: Record<string, string> = {
+  inbox: 'Bandeja de entrada', drafts: 'Borradores', outbox: 'Bandeja de salida', sentitems: 'Enviados',
+  deleteditems: 'Elementos eliminados', junkemail: 'Correo no deseado', archive: 'Archivo',
+};
+
+// Carpetas de Outlook (#902, migración 051): mailhub solo las lee; nunca mueve, crea, renombra ni borra.
+function CarpetasOutlook({ k }: { k: Carpetas }) {
+  return (
+    <>
+      <h3>
+        Carpetas: <Chip tono="ok">solo lectura</Chip>
+      </h3>
+      <p className="nota">
+        mailhub nunca mueve, archiva, copia, borra ni reenvía en Outlook: solo pone o quita sus categorías 01–10 en la Bandeja de entrada.
+        Otras carpetas: no se copia ningún correo
+        {' · '}marcar como leído: {k.marcar_leido ? 'permitido en la Bandeja de entrada' : 'desactivado'}
+        {k.acciones_bloqueadas > 0 && <span className="aviso-texto"> · {n(k.acciones_bloqueadas)} acciones bloqueadas por la lista blanca</span>}
+      </p>
+      <p className="nota">
+        Inventario: {n(k.total)} carpetas{k.leidas_en ? ` · leído el ${fecha(k.leidas_en)}` : k.estado ? ' · leyendo…' : ' · aún sin leer'}
+        {k.errores_seguidos > 0 && <span className="aviso-texto"> · {n(k.errores_seguidos)} errores seguidos{k.ultimo_error ? `: ${k.ultimo_error}` : ''}</span>}
+      </p>
+      {k.indice && (
+        <p className="nota">
+          Índice remitente→carpeta: {k.indice.activo ? 'activo' : 'desactivado'} · {n(k.indice.carpetas_indexadas)} de {n(k.indice.carpetas_indexables)} carpetas
+          {' · '}{n(k.indice.remitentes_unicos)} remitentes · {n(k.indice.correos_indexados)} correos contados (sin copiar ninguno)
+          {' · '}{n(k.indice.carpetas_con_categoria)} carpetas con categoría · {n(k.indice.correos_con_sugerencia)} correos con carpeta sugerida
+        </p>
+      )}
+      {k.inventario.length > 0 && (
+        <details>
+          <summary>Ver carpetas</summary>
+          <div className="tabla-envoltura">
+          <table>
+            <thead>
+              <tr><th scope="col">Carpeta</th><th scope="col">Correos</th><th scope="col">Sin leer</th></tr>
+            </thead>
+            <tbody>
+              {k.inventario.map((f, i) => (
+                <tr key={i}>
+                  <td>{f.conocida ? CONOCIDAS[f.conocida] ?? f.ruta : f.ruta ?? '…'}</td>
+                  <td>{f.total === null ? '—' : n(f.total)}</td>
+                  <td>{f.no_leidos === null ? '—' : n(f.no_leidos)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          </div>
+        </details>
+      )}
+    </>
   );
 }
 

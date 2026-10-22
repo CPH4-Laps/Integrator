@@ -11,22 +11,29 @@
   -Abrir     Abre http://127.0.0.1:<PANEL_HOST_PORT> en el navegador con la clave en el fragmento (#clave=...), que el
              navegador no envia al servidor; el panel la guarda en la pestana y la quita de la barra de direcciones.
   -Parar     Para el contenedor del panel (docker compose --profile panel stop panel). Los datos no cambian.
+  -RotarClave Genera un PANEL_TOKEN nuevo, lo guarda en .env y lo copia al portapapeles sin mostrarlo, y recrea SOLO el
+             panel para que lo use (docker compose --profile panel up -d --no-deps panel). La clave anterior deja de
+             valer: guarda la nueva en tu gestor de contrasenas y vuelve a entrar en el panel (#915).
   Sin parametros muestra si el panel responde.
 
 .EXAMPLE
   .\scripts\panel.ps1 -Preparar -Arrancar -Abrir
+
+.EXAMPLE
+  .\scripts\panel.ps1 -RotarClave
 #>
 param(
     [switch]$Preparar,
     [switch]$Arrancar,
     [switch]$Abrir,
-    [switch]$Parar
+    [switch]$Parar,
+    [switch]$RotarClave
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $root '.env'
-if ($Parar -and ($Arrancar -or $Abrir)) { throw 'Usa -Parar solo.' }
+if ($Parar -and ($Arrancar -or $Abrir -or $RotarClave)) { throw 'Usa -Parar solo.' }
 if (-not (Test-Path $envFile)) { throw 'Falta .env. Ejecuta primero: .\scripts\new-env.ps1' }
 
 function Invoke-Docker {
@@ -74,6 +81,21 @@ function Set-ClavesPanel {
     }
 }
 
+# Sustituye PANEL_TOKEN por uno nuevo sin tocar el resto del archivo; el valor solo va al portapapeles.
+function Set-NuevaClavePanel {
+    $texto = [IO.File]::ReadAllText($envFile)
+    $nueva = New-Secret
+    if ($texto -match '(?m)^[ \t]*PANEL_TOKEN=') {
+        $texto = [regex]::Replace($texto, '(?m)^[ \t]*PANEL_TOKEN=[^\r\n]*', "PANEL_TOKEN=$nueva")
+    } else {
+        if ($texto.Length -and -not $texto.EndsWith("`n")) { $texto += [Environment]::NewLine }
+        $texto += "PANEL_TOKEN=$nueva" + [Environment]::NewLine
+    }
+    [IO.File]::WriteAllText($envFile, $texto, (New-Object Text.UTF8Encoding $false))
+    Set-Clipboard -Value $nueva
+    Write-Host 'PANEL_TOKEN nuevo guardado en .env y copiado al portapapeles (no se muestra). La clave anterior ya no vale.'
+}
+
 function Set-RolPanel([string]$Clave) {
     if ($Clave -notmatch '^[0-9a-f]{32,128}$') { throw 'PANEL_DB_PASSWORD debe ser hexadecimal (32-128). Vaciala en .env y repite -Preparar.' }
     $psql = 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
@@ -101,6 +123,16 @@ try {
         Invoke-Docker compose --profile panel stop panel
         Write-Host 'Panel parado.'
         return
+    }
+    if ($RotarClave) {
+        Set-NuevaClavePanel
+        $cfg = Read-Env
+        if (-not $Arrancar) {
+            Invoke-Docker compose --profile panel up -d --no-deps panel
+            $limite = (Get-Date).AddMinutes(2)
+            do { Start-Sleep -Seconds 2; $ok = Test-Panel $puerto } until ($ok -or (Get-Date) -gt $limite)
+            if (-not $ok) { throw 'El panel no responde. Revisa: docker compose --profile panel logs panel' }
+        }
     }
     if ($Arrancar) {
         if (-not $cfg['PANEL_TOKEN'] -or -not $cfg['PANEL_DB_PASSWORD']) { throw 'Faltan las claves del panel: ejecuta antes .\scripts\panel.ps1 -Preparar' }

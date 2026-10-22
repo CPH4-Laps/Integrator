@@ -1,0 +1,7 @@
+# .\scripts\semgrep.ps1 (sin red, --network none)
+Extraidos 223 nodos Code y 0 consultas SQL con expresion a .semgrep-tmp\nodos
+Reglas locales en /reglas.yml: 112 (13 propias)
+Reglas locales en /secretos.yml: 41 (3 propias)
+Semgrep sin red (--network none) termino con codigo 0 en 47 s
+Semgrep: 0 ERROR (bloquea), 29 WARNING (avisa), 0 INFO; 23 descartados con motivo en .semgrep/excepciones.json.
+(los 29 WARNING son de nodos copiados de 02, 03 y 04 ya revisados antes; ninguno de lo nuevo de #902)

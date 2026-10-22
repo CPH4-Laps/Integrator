@@ -4,10 +4,12 @@ FROM node:24.22.1-alpine@sha256:6a1c190e17215d844926b0677f4bf87273ff7d5e54db06d3
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY tsconfig.json tsconfig.server.json vite.config.ts index.html ./
+COPY tsconfig.json tsconfig.server.json tsconfig.test.json vite.config.ts index.html ./
 COPY src ./src
 COPY server ./server
-RUN npm run build
+COPY test ./test
+# Las pruebas del cifrado remoto (#915, vectores sinteticos) se ejecutan en cada construccion: si fallan, no hay imagen.
+RUN npm run build && npm test
 
 # Solo las dependencias de ejecucion (pg y las suyas), instaladas aparte para no arrastrar binarios de la construccion.
 FROM node:24.22.1-alpine@sha256:6a1c190e17215d844926b0677f4bf87273ff7d5e54db06d3b5b5863ab0b09a3d AS dependencias

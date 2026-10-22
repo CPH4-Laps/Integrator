@@ -120,7 +120,7 @@ En negrita, las tres extra que conservan lo ya construido: `Cursos gratis` (los 
 - **Correos borrados en Gmail:** antes de etiquetar, y luego una vez al día, 04 hace un barrido barato por cuenta (`list_ids`: `users.messages.list` solo con ids, 500 por página) y marca en `mail.gmail_deleted` los correos de la base que ya no están en el buzón (borrados, en la papelera o en spam). También un 404 de Gmail sobre un correo lo marca. Sus datos locales se conservan (guía de estudio, informes); no se vuelve a hacer nada con ellos en Gmail, sus acciones pendientes se cancelan y ni esas ni los 404 cuentan para el freno ni para el tope. Si un barrido dejara fuera más del 60 % de los correos de la cuenta, no marca nada (`mail.gmail_sweeps.state = 'sospechoso'`) y se repite al día siguiente.
 - **Vigilar:** `sql/conteos-colas.sql`: `gmail_categoria_NN` (correos con alguna etiqueta de cada categoría), `antiguas_aplicadas` y `antiguas_en_gmail` (llegan a 0 al terminar la migración), `taxonomia_ia_esperando`, `etiquetas_por_encolar`, `etiquetas_por_quitar` y `etiquetas_24h`.
 - **Pausar:** `.\scripts\reglas-modo.ps1 -Pausar` para el etiquetado, el histórico y las reglas; `-Activar` lo reanuda. Lo ya encolado se ejecuta.
-- **Volver a importar el `00`** (cambios del repo) sin perder la cuenta, la credencial ni el punto de lectura del trigger: `.\scripts\actualizar-00.ps1` (exporta de n8n, copia dirección, credencial y `staticData` al JSON del repo sin mostrarlos, importa, publica y reinicia n8n).
+- **Volver a importar el `00`** (cambios del repo) sin perder la cuenta, la credencial ni el punto de lectura del trigger: `.\scripts\actualizar-00.ps1` (exporta de n8n, copia dirección, credencial y `staticData` al JSON del repo sin mostrarlos, importa, publica y reinicia n8n). Con `-ViaApi` no reinicia nada: actualiza y publica el workflow con la API pública del propio n8n (PUT y activate), que vuelve a registrar sus triggers al momento y conserva el punto de lectura actual; necesita una API key de n8n (Settings > n8n API) en `C:\Code\Davi\n8n-api-key.txt` o en `-ClaveApi`, fuera del repo (#904).
 
 ### Más cuentas Gmail (#797)
 
@@ -133,11 +133,13 @@ Cada cuenta extra tiene su propio workflow, `00 Mailhub Gmail cuenta N` (`mhGmai
 
 ### Cuentas Outlook y Microsoft 365 (#893)
 
-Cada cuenta Outlook.com o Microsoft 365 tiene su propio workflow, `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`), de la plantilla `workflows/00-mailhub-outlook-cuenta.json`: su trigger (Bandeja de entrada), las imágenes inline por Graph, `02`, `08`, `03`, su `04` por Graph y su histórico por Graph. Lo común lo sigue haciendo el `00` principal de Gmail. Necesita la migración 049.
+Cada cuenta Outlook.com o Microsoft 365 tiene su propio workflow, `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`), de la plantilla `workflows/00-mailhub-outlook-cuenta.json`: su trigger (Bandeja de entrada), las imágenes inline por Graph, `02`, `08`, `03`, su `04` por Graph y su histórico por Graph. Lo común lo sigue haciendo el `00` principal de Gmail. Necesita las migraciones 049 y 051.
+
+**Tus carpetas no se tocan (#902):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Nunca mueve, archiva, borra, reenvía, responde ni crea borradores, y nunca crea, renombra ni borra carpetas. Lo impiden tres barreras: la base, `03` y la lista blanca de Graph de `04`. Además lee cada 6 h un inventario de tus carpetas, solo nombres y totales. De las demás carpetas no guarda copia de ningún correo. Detalle y lista blanca exacta: [docs/setup-oauth.md, 2.5](setup-oauth.md#25-carpetas-intocables-y-lista-blanca-de-outlook-902-migración-051).
 
 1. **Entra y credencial:** [docs/setup-oauth.md](setup-oauth.md), secciones 2.1 y 2.2 (permisos mínimos: `openid offline_access User.Read Mail.ReadWrite MailboxSettings.ReadWrite`, sin `Mail.Send`; *Allowed HTTP Request Domains* = `graph.microsoft.com`).
 2. **Conectarla:** `.\scripts\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>'` (con `-WhatIf`, en seco; `-Tipo m365` para una cuenta de trabajo). Qué esperar (histórico, categorías con colores, límites y diferencias con Gmail): [docs/setup-oauth.md, 2.4](setup-oauth.md#24-conectar-la-cuenta-a-mailhub-un-comando-893).
-3. **Filtros:** los XML de la sección siguiente son solo de Gmail. Las reglas de bandeja de Outlook (`messageRules`) quedan para más adelante.
+3. **Filtros:** los XML de la sección siguiente son solo de Gmail. mailhub no crea reglas de bandeja de Outlook (`messageRules`): las tuyas no se tocan.
 
 ### Filtros nativos de Gmail (#798)
 
@@ -749,7 +751,7 @@ Las inline que `08` filtra (píxel, icono, logo repetido) ya pasan por el antivi
 ### 5.2 Otros límites
 
 - Gmail reenvía como texto plano sin adjuntos; Outlook, con adjuntos.
-- Del cuerpo solo se guarda el texto plano, hasta 20 000 caracteres. El texto oculto del HTML (`display:none`) también llega a `body_text` ([#156](https://github.com/CPH4-Laps/Integrator/issues/156)): trata el contenido como no confiable en el chat y en el MCP.
+- Del cuerpo solo se guarda el texto plano, hasta 200 000 caracteres (antes 20 000). Los correos de Gmail guardados en el tope antiguo se recuperan de Gmail con `.\scripts\recuperar-cuerpos.ps1 -Id <00 de la cuenta>` (#904, migración 050): pide cada mensaje dentro de n8n con la credencial de la cuenta (`n8n execute`, sin reiniciar nada), guarda solo `body_text` si es más largo y borra sus trozos para que 12 los rehaga; un 404 deja el correo como está (`no_encontrado`). Es idempotente y solo imprime conteos. El texto oculto del HTML (`display:none`) también llega a `body_text` ([#156](https://github.com/CPH4-Laps/Integrator/issues/156)): trata el contenido como no confiable en el chat y en el MCP.
 - Las ejecuciones guardadas (desde #817, todas) conservan los binarios de sus correos en `n8n_data` hasta que n8n las purga, unas 49 horas después (o antes, al pasar de 6000). Con `EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`, los de las correctas se borran en el siguiente ciclo de purga, cada 15 minutos (comprobado en [#143](https://github.com/CPH4-Laps/Integrator/issues/143); detalle en el README, apartado «Binarios de las ejecuciones»).
 - Secreto de Azure caducado: todas las cuentas Microsoft dejan de sincronizar. Crea otro y pégalo en cada credencial.
 - Si cambias la contraseña de Google o revocas el acceso, pulsa **Reconnect** en la credencial.

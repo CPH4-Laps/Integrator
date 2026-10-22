@@ -1,0 +1,29 @@
+#915 - Pruebas del cifrado con vectores sinteticos, dentro de docker build (node 24.22.1-alpine), 22-10-2026 16:25
+Token inventado; ningun dato real.
+
+#17 [construir 9/9] RUN npm run build && npm test
+> mailhub-panel@0.1.0 build
+> npm run typecheck && vite build && tsc -p tsconfig.server.json
+> mailhub-panel@0.1.0 typecheck
+> mailhub-panel@0.1.0 test
+> tsc -p tsconfig.test.json && node --test "dist-test/test/*.test.js"
+✔ derivacion HKDF v1: vector fijo y dos claves distintas (3.125704ms)
+✔ HMAC: vector fijo e igual en WebCrypto y node:crypto (14.848328ms)
+✔ textos de firma y AAD iguales en las dos implementaciones (0.670796ms)
+✔ cifrado cruzado navegador -> servidor y servidor -> navegador (4.495779ms)
+✔ IV aleatorio de 96 bits por mensaje (1.007512ms)
+✔ texto cifrado alterado, AAD distinta o clave de otro token: no se descifra (4.792644ms)
+✔ verificacion: valida, HMAC incorrecto, timestamp viejo o futuro, nonce repetido, ruta o cuerpo cambiados (7.545451ms)
+✔ cache de nonces: caduca y tiene tope (0.401863ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 126.677698
+
+Tras semgrep (gcm-no-tag-length): authTagLength fijo en 16 al cifrar y descifrar y una comprobacion mas en la prueba 6 (etiqueta recortada a 4 bytes: rechazada); docker build con las 8 pruebas en verde.
+scripts/semgrep.ps1 (--network none, solo reglas de .semgrep/, ~40 s): 0 hallazgos ERROR y ninguno en panel/ ni en scripts/panel.ps1.
+Navegador (proxy local en 127.0.0.2 que imita el relay, token y carpeta falsos): clave incorrecta -> vuelve al acceso; clave correcta -> pestanas Estado, Etiquetas e Informes (sin Correos), chip 'Cifrado de extremo a extremo de aplicacion: activo', Markdown descifrado, HTML en el visor con sus estilos y su script inline; el marco no accede al panel (contentDocument null) y la clave no esta en sessionStorage ni localStorage.
