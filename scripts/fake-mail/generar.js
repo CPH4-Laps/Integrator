@@ -32,7 +32,7 @@ const { escenariosAdjuntos, MIB } = require('./adjuntos');
 
 const RAIZ = path.join(__dirname, '..', '..');
 const SEMILLA_POR_DEFECTO = 'mailhub-fake-v1';
-const MAX_BODY = 20000;
+const MAX_BODY = 200000;
 const VOLUMEN_CIFRADOS = 'mh-fixtures-cifrados';
 const USO = 'Uso: node scripts/fake-mail/generar.js [--seed <texto>] [--comprobar] [--grande]\n'
   + '     node scripts/fake-mail/generar.js --cifrados <directorio>   (solo dentro de un contenedor)\n'
@@ -498,11 +498,11 @@ function escenarios(azar) {
     },
     {
       id: 'LARGO-01',
-      descripcion: 'Texto plano en Gmail de más de 20 000 caracteres: body_text se trunca a 20 000.',
+      descripcion: 'Texto plano en Gmail de más de 200 000 caracteres: body_text se trunca a 200 000.',
       cuenta: CUENTAS.gmail,
       de: { nombre: 'Secretaría Los Almendros', direccion: 'secretaria@almendros.example.test' },
       asunto: 'Acta de la asamblea general (texto completo)',
-      texto: textoLargo(azar, 'LARGO-01', 21000),
+      texto: textoLargo(azar, 'LARGO-01', 201000),
       esperado: { regla: null, tags: [], notificaciones: [], acciones: [], body_text_longitud: MAX_BODY },
     },
   ];
