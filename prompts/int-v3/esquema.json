@@ -1,0 +1,31 @@
+{
+  "type": "object",
+  "properties": {
+    "categorias": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "properties": {
+          "tipo": { "type": "string", "enum": ["curso", "beca", "certificacion", "herramienta", "webinar", "otro"] },
+          "gratuito": { "type": "boolean" },
+          "evidence_quote": { "type": "string", "maxLength": 120 }
+        },
+        "required": ["tipo", "gratuito", "evidence_quote"]
+      }
+    },
+    "evento": {
+      "type": "object",
+      "properties": {
+        "es_evento": { "type": "boolean" },
+        "fecha": { "type": ["string", "null"], "maxLength": 10 },
+        "evidence_quote": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["es_evento", "fecha", "evidence_quote"]
+    },
+    "grabacion_mencionada": { "type": "boolean" },
+    "grabacion_evidence_quote": { "type": "string", "maxLength": 120 },
+    "instrucciones_dirigidas_a_la_ia": { "type": "boolean" }
+  },
+  "required": ["categorias", "evento", "grabacion_mencionada", "grabacion_evidence_quote", "instrucciones_dirigidas_a_la_ia"]
+}

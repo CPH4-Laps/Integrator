@@ -3,7 +3,7 @@
 // Guía de estudio local a partir del correo (#787). Todo en la máquina: Postgres (migración 033) y Ollama.
 //   1. Prefiltro determinista (mail.study_prefilter, pre-v1): etiquetas, términos técnicos y similitud de los trozos ya
 //      vectorizados con unas frases semilla. Lo descartado nunca va a Ollama.
-//   2. Extracción por correo con qwen3.5:4b (prompts/est-v2: think false, format = JSON Schema, sin herramientas) y
+//   2. Extracción por correo con qwen3.5:4b (prompts/est-v3: think false, format = JSON Schema, sin herramientas) y
 //      validación determinista (citas literales, enlaces elegidos de la lista del propio correo). Idempotente por versión.
 //   3. Embedding del tema de cada recurso educativo (qwen3-embedding:0.6b), dedupe, agrupación por temas (aglomerativo,
 //      enlace medio, coseno) y síntesis por tema con flashcards (prompts/est-tema-v1, en caché).
@@ -26,10 +26,13 @@ const path = require('path');
 const readline = require('readline');
 
 const RAIZ = path.resolve(__dirname, '..');
-const V = require(path.join(RAIZ, 'prompts', 'est-v2', 'validacion.js'));
+const V = require(path.join(RAIZ, 'prompts', 'est-v3', 'validacion.js'));
+// Versiones anteriores con el mismo esquema cuyas extracciones se conservan en la guía (no se vuelven a extraer, #871);
+// la migración 046 pasa a «pago» las que eran promociones disfrazadas.
+const VERSIONES = [V.PROMPT_VERSION, 'est-v2'];
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
-const SISTEMA = leer('est-v2', 'sistema.txt').trim();
-const ESQUEMA = JSON.parse(leer('est-v2', 'esquema.json'));
+const SISTEMA = leer(V.PROMPT_VERSION, 'sistema.txt').trim();
+const ESQUEMA = JSON.parse(leer(V.PROMPT_VERSION, 'esquema.json'));
 const VERSION_TEMA = 'est-tema-v1';
 const SISTEMA_TEMA = leer(VERSION_TEMA, 'sistema.txt').trim();
 const ESQUEMA_TEMA = JSON.parse(leer(VERSION_TEMA, 'esquema.json'));
@@ -328,7 +331,7 @@ async function extraer() {
   const vec = await semillas();
   if (O.calibrar) { calibrar(vec); return null; }
   const pre = json('SELECT mail.study_prefilter((SELECT j FROM _p));',
-    { prompt_version: V.PROMPT_VERSION, prefiltro: PREFILTRO, regenerar: O.regenerar, desde: O.desde, semillas: vec, umbral: O.umbral });
+    { prompt_version: V.PROMPT_VERSION, compatibles: O.regenerar ? [] : VERSIONES.slice(1), prefiltro: PREFILTRO, regenerar: O.regenerar, desde: O.desde, semillas: vec, umbral: O.umbral });
   log(`prefiltro ${PREFILTRO}: ${pre.evaluados} correos evaluados ahora ${JSON.stringify(pre.por_motivo)}`);
   const st = { hechos: 0, educativos: 0, errores: 0, reintentos: 0, recortes: 0, ms: 0, tokens: 0, evalNs: 0, cargas: 0 };
   const t0 = Date.now();
@@ -379,8 +382,8 @@ async function extraer() {
 
 async function vectorizarTemas() {
   const filas = json(`SELECT coalesce(json_agg(json_build_object('id', email_id, 'r', result, 'sha', embedding_sha256)), '[]')
-    FROM mail.study_extractions WHERE status = 'extraido' AND es_educativo AND NOT injection AND prompt_version = (SELECT j->>'v' FROM _p);`,
-  { v: V.PROMPT_VERSION });
+    FROM mail.study_extractions WHERE status = 'extraido' AND es_educativo AND NOT injection AND prompt_version IN (SELECT jsonb_array_elements_text(j->'vs') FROM _p);`,
+  { vs: VERSIONES });
   const pend = filas.map((f) => ({ id: f.id, texto: V.textoTema(f.r), viejo: f.sha }))
     .map((x) => ({ ...x, sha: sha256(`${O.modeloEmb}\n${x.texto}`) }))
     .filter((x) => x.texto && x.sha !== x.viejo);
@@ -530,9 +533,9 @@ const PRACTICA = [
   [/\bocr\b|visi[oó]n|vision|multimodal|im[aá]gen/i,
     'OCR y visión: `docs/evaluacion-ocr-vision.md` y los prompts de `prompts/vision-v1`.'],
   [/prompt injection|inyecci[oó]n|jailbreak|guardrail|seguridad (de|en) (la )?ia|llm security|ai security/i,
-    'Seguridad de LLM: revisa la defensa de `prompts/est-v2/validacion.js` (delimitadores, citas literales, enlaces solo de una lista, salida por esquema).'],
+    'Seguridad de LLM: revisa la defensa de `prompts/est-v3/validacion.js` (delimitadores, citas literales, enlaces solo de una lista, salida por esquema).'],
   [/json schema|structured output|salida estructurada|extracci[oó]n|function calling/i,
-    'Salida estructurada: compara `prompts/ext-v2` con `prompts/est-v2` y prueba `scripts/probar-extraccion.js`.'],
+    'Salida estructurada: compara `prompts/ext-v2` con `prompts/est-v3` y prueba `scripts/probar-extraccion.js`.'],
   [/docker|contenedor|container|kubernetes|k8s|cloud native/i,
     'Contenedores: el `docker-compose.yml` de mailhub (redes internas, `mem_limit`, Ollama sin puertos publicados).'],
   [/postgres|\bsql\b|bases? de datos|database/i,
@@ -709,13 +712,13 @@ function render(d) {
 }
 
 async function generarGuia() {
-  const d = json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p)
+  const d = json(`WITH p AS (SELECT ARRAY(SELECT jsonb_array_elements_text(j->'vs')) AS vs, (j->>'desde')::date AS desde, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p)
 SELECT json_build_object(
   'total', (SELECT count(*) FROM mail.emails e, p WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))),
   'estados', (SELECT coalesce(json_object_agg(k, n), '{}') FROM (SELECT s.status || ':' || CASE WHEN s.status = 'extraido' THEN
        CASE WHEN s.injection THEN 'inyeccion' WHEN s.es_educativo THEN 'educativo' ELSE 'no_educativo' END ELSE s.motivo END AS k, count(*) AS n
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = p.v GROUP BY 1) z),
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = ANY (p.vs) GROUP BY 1) z),
   'etiquetas', (SELECT coalesce(json_object_agg(t, n), '{}') FROM (SELECT t, count(*) AS n FROM mail.emails e CROSS JOIN p, unnest(e.tags) t
        WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND t !~ '@' GROUP BY t) z),
   'recursos', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'asunto', left(regexp_replace(coalesce(nullif(e.subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
@@ -724,8 +727,8 @@ SELECT json_build_object(
        'tags', e.tags, 'result', s.result, 'costo', s.costo, 'nivel', s.nivel, 'tipo', s.tipo_recurso, 'url', s.main_url,
        'emb', s.topic_embedding::text, 'evento', ir.event_date, 'grabacion', ir.recording_url) ORDER BY e.received_at DESC), '[]')
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id LEFT JOIN mail.interest_results ir ON ir.email_id = e.id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection)
-);`, { v: V.PROMPT_VERSION, desde: O.desde, cuentas: O.cuentas });
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = ANY (p.vs) AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection)
+);`, { vs: VERSIONES, desde: O.desde, cuentas: O.cuentas });
   const hoy = new Date().toISOString().slice(0, 10);
   const todos = d.recursos.map((r) => ({
     ...r, vec: vector(r.emb), nivel: r.nivel || 'intermedio', costo: r.costo || 'desconocido', tipo: r.tipo || 'otro',
@@ -841,6 +844,7 @@ function configurar({ contenedor, etiquetaCandado } = {}) {
 function cerrarRele() { if (rele) rele.cerrar(); rele = null; }
 
 module.exports = {
+  VERSIONES,
   cuentasDe, sufijoCuentas, textoCuentas, comprobarCuentas,
   deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256,
   vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, html, csv,

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Genera workflows/17-taxonomia-ia.json (#796) con prompts/tax-v1 (sistema.txt, esquema.json y validacion.js) copiados
+// Genera workflows/17-taxonomia-ia.json (#796, #871) con prompts/tax-v2 (sistema.txt, esquema.json y validacion.js) copiados
 // en sus nodos Code. Si cambia el prompt, el esquema o la validación, se sube la versión (también en
 // mail.taxonomy_version(), migración nueva) y se vuelve a generar (y el 00 con scripts/generar-workflow-00.js);
 // scripts/validate-workflows.js falla si el workflow no coincide.
@@ -13,7 +13,7 @@ const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..');
 const ARCHIVO = path.join(RAIZ, 'workflows', '17-taxonomia-ia.json');
-const VERSION = 'tax-v1';
+const VERSION = 'tax-v2';
 
 function generar() {
   const leer = (...p) => fs.readFileSync(path.join(RAIZ, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -111,7 +111,7 @@ function generar() {
       parameters: { width: 900, height: 300, content: [
         '## 17 Taxonomía de correo (IA local, #796)',
         `Cada 2 min clasifica con Ollama (\`qwen3.5:4b\`, sin herramientas, \`format\` = esquema de \`prompts/${VERSION}\`) como mucho 8 correos candidatos de \`mail.claim_taxonomy\` (migración 035): los que no tienen contexto determinista de 02 a 07 o 09 (ni son publicidad, redes, boletines o candidatos a papelera) y los de una persona. De los más recientes a los más antiguos.`,
-        'El modelo solo propone etiquetas del contexto (Trabajo, Educación, Personal, Finanzas, Compras, Trámites...) y si una persona pide algo, con citas literales; «Validar» descarta lo que no tenga cita. `mail.finish_taxonomy` guarda el resultado en `mail.taxonomy_results` y decide `01 ACCIÓN/Pendiente de respuesta` (remitente no masivo, menos de 30 días); 04 lo refleja en Gmail. Nada sale de la máquina.',
+        'El modelo recibe, fuera del correo, las señales que calcula mailhub (dominio del remitente, lista de correo, categoría de Gmail, remitente automático) y solo propone etiquetas del contexto (Trabajo, Educación, Personal, Finanzas, Compras, Trámites...) y si una persona pide algo, con citas; «Validar» descarta lo que no tenga cita en el asunto, el cuerpo o el remitente (sin distinguir mayúsculas, tildes ni comillas) y «Cursos» si el correo vende. tax-v2 solo repite lo que tax-v1 dejó sin nada. `mail.finish_taxonomy` guarda el resultado en `mail.taxonomy_results` y decide `01 ACCIÓN/Pendiente de respuesta` (remitente no masivo, menos de 30 días); 04 lo refleja en Gmail. Nada sale de la máquina.',
         'Lease propio `taxonomia`; no empieza si 13 o 16 tienen el suyo (`mail.try_lease_exclusivo`, 038).',
       ].join('\n') } },
     { id: id(2), name: 'Cada 2 minutos', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [0, 0],
