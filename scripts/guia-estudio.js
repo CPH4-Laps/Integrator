@@ -2,8 +2,10 @@
 'use strict';
 // Guía de estudio local a partir del correo (#787). Todo en la máquina: Postgres (migración 033) y Ollama.
 //   1. Prefiltro determinista (mail.study_prefilter, pre-v1): etiquetas, términos técnicos y similitud de los trozos ya
-//      vectorizados con unas frases semilla. Lo descartado nunca va a Ollama.
-//   2. Extracción por correo con qwen3.5:4b (prompts/est-v3: think false, format = JSON Schema, sin herramientas) y
+//      vectorizados con unas frases semilla. Lo descartado nunca va a Ollama. Después, el prefiltro ampliado (#898,
+//      prompts/est-v4/prefiltro-amplio.json) mira una sola vez los descartados «sin señal» con términos y semillas de
+//      temas no técnicos (magia, psicología, transformación física, becas, Notion, web) y rescata los que encajan.
+//   2. Extracción por correo con qwen3.5:4b (prompts/est-v4: think false, format = JSON Schema, sin herramientas) y
 //      validación determinista (citas literales, enlaces elegidos de la lista del propio correo). Idempotente por versión.
 //   3. Embedding del tema de cada recurso educativo (qwen3-embedding:0.6b), dedupe, agrupación por temas (aglomerativo,
 //      enlace medio, coseno) y síntesis por tema con flashcards (prompts/est-tema-v1, en caché).
@@ -16,7 +18,7 @@
 // los archivos lleva los ids (nunca la dirección).
 //
 //   node scripts/guia-estudio.js [--semanas 8] [--horas 6] [--desde AAAA-MM-DD] [--regenerar] [--solo-guia] [--sin-guia]
-//        [--cuenta 9,1485] [--max-correos N] [--carpeta DIR] [--max-temas 14] [--umbral 0.55] [--calibrar] [--contenedor NOMBRE]
+//        [--cuenta 9,1485] [--max-correos N] [--carpeta DIR] [--max-temas 18] [--umbral 0.55] [--calibrar] [--calibrar-amplio] [--contenedor NOMBRE]
 // Lo normal es llamarlo con scripts/guia-estudio.ps1.
 
 const { spawn, spawnSync } = require('child_process');
@@ -26,17 +28,21 @@ const path = require('path');
 const readline = require('readline');
 
 const RAIZ = path.resolve(__dirname, '..');
-const V = require(path.join(RAIZ, 'prompts', 'est-v3', 'validacion.js'));
-// Versiones anteriores con el mismo esquema cuyas extracciones se conservan en la guía (no se vuelven a extraer, #871);
-// la migración 047 pasa a «pago» las que eran promociones disfrazadas.
-const VERSIONES = [V.PROMPT_VERSION, 'est-v2'];
+const V = require(path.join(RAIZ, 'prompts', 'est-v4', 'validacion.js'));
+// Versiones anteriores con un esquema compatible cuyas extracciones se conservan en la guía (no se vuelven a extraer,
+// #871); la migración 047 pasa a «pago» las que eran promociones disfrazadas.
+const VERSIONES = [V.PROMPT_VERSION, 'est-v3', 'est-v2'];
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
 const SISTEMA = leer(V.PROMPT_VERSION, 'sistema.txt').trim();
 const ESQUEMA = JSON.parse(leer(V.PROMPT_VERSION, 'esquema.json'));
 const VERSION_TEMA = 'est-tema-v1';
 const SISTEMA_TEMA = leer(VERSION_TEMA, 'sistema.txt').trim();
 const ESQUEMA_TEMA = JSON.parse(leer(VERSION_TEMA, 'esquema.json'));
+// pre-v1 no cambia: con otra versión, mail.study_prefilter reiniciaría las filas ya extraídas.
 const PREFILTRO = 'pre-v1';
+const AMPLIO = JSON.parse(leer(V.PROMPT_VERSION, 'prefiltro-amplio.json'));
+const VERSION_TAX = 'tema-asig-v2';
+const TAX = JSON.parse(leer(VERSION_TAX, 'taxonomia.json'));
 
 function opcion(nombre, defecto) {
   const i = process.argv.indexOf(`--${nombre}`);
@@ -63,13 +69,14 @@ const O = {
   soloGuia: bandera('solo-guia'),
   sinGuia: bandera('sin-guia'),
   calibrar: bandera('calibrar'),
+  calibrarAmplio: bandera('calibrar-amplio'),
   cuentas: cuentasDe(opcion('cuenta', '')),
   maxCorreos: entero(opcion('max-correos', '0'), 0, 1000000, 0),
   carpeta: path.resolve(opcion('carpeta', 'C:\\Code\\Davi\\informes-mailhub')),
   contenedor: opcion('contenedor', ''),
   umbral: decimal(opcion('umbral', '0.55'), 0, 1, 0.55),
   umbralTema: decimal(opcion('umbral-tema', '0.62'), 0, 1, 0.62),
-  maxTemas: entero(opcion('max-temas', '14'), 2, 40, 14),
+  maxTemas: entero(opcion('max-temas', '18'), 2, 40, 18),
   red: opcion('red', 'mailhub_ollama_net'),
   ollama: opcion('ollama', 'http://ollama:11434'),
   imagen: opcion('imagen', `docker.n8n.io/n8nio/n8n:${process.env.N8N_VERSION || '2.42.6'}`),
@@ -289,6 +296,96 @@ ROLLBACK;`, vec);
   log(`calibración (conteos, sin contenido): ${JSON.stringify(r)}`);
 }
 
+// Prefiltro ampliado (#898): los descartados «sin señal» (de cualquier versión y cuenta) que aún no se miraron con esta
+// versión de prefiltro-amplio.json. Encajan si algún tema tiene bastantes términos distintos o, si no, si un trozo del
+// correo se parece a una semilla. Los que encajan pasan a pendientes de la versión vigente (se reservan antes que el
+// resto); los demás quedan 'sin_senal_amplio' con la versión en result. Sin Ollama salvo para las semillas (en caché).
+// Con aplicar = false (--calibrar-amplio) las dos actualizaciones no tocan ninguna fila: solo cuenta.
+const RESCATE = `BEGIN;
+DO $$ BEGIN PERFORM pg_advisory_xact_lock(787033); END $$;
+WITH p AS (SELECT j->>'ver' AS ver, j->>'v' AS v, (j->>'min_b')::int AS min_b, (j->>'min_c')::int AS min_c,
+                  (j->>'umbral')::float8 AS umbral, (j->>'extra')::float8 AS extra, (j->>'aplicar')::boolean AS aplicar,
+                  CASE WHEN j->>'desde' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN (j->>'desde')::date END AS desde,
+                  ARRAY(SELECT x->>'id' FROM jsonb_array_elements(j->'temas') x) AS ids,
+                  ARRAY(SELECT x->>'re' FROM jsonb_array_elements(j->'temas') x) AS res,
+                  ARRAY(SELECT x->>'id' FROM jsonb_array_elements(j->'semillas') x) AS sem_ids,
+                  ARRAY(SELECT (x->'v')::text::public.halfvec(1024) FROM jsonb_array_elements(j->'semillas') x) AS sem FROM _p),
+cand AS MATERIALIZED (
+  SELECT x.email_id, coalesce(e.tags && ARRAY['promocion', 'apps', 'redes', 'candidato-papelera'], false) AS promo,
+         coalesce(e.subject, '') || ' ' || left(coalesce(e.body_text, e.snippet, ''), 20000) AS texto
+    FROM mail.study_extractions x JOIN mail.emails e ON e.id = x.email_id, p
+   WHERE x.status = 'descartado' AND x.motivo IN ('sin_senal', 'sin_senal_amplio')
+     AND coalesce(x.result->>'prefiltro_amplio', '') <> p.ver
+     AND (p.desde IS NULL OR e.received_at >= p.desde)
+), t AS MATERIALIZED (
+  SELECT c.email_id, c.promo, CASE WHEN c.promo THEN p.min_c ELSE p.min_b END AS minimo,
+         (SELECT coalesce(jsonb_object_agg(p.ids[i], z.n), '{}') FROM generate_subscripts(p.ids, 1) i,
+                 LATERAL (SELECT count(DISTINCT lower(m[1]))::int AS n FROM regexp_matches(c.texto, p.res[i], 'gi') m) z
+           WHERE z.n > 0) AS por_tema
+    FROM cand c, p
+), s AS (
+  SELECT t.*, coalesce((SELECT max(value::int) FROM jsonb_each_text(t.por_tema)), 0) AS maxn FROM t
+), d AS (
+  SELECT s.email_id, s.por_tema, s.minimo, z.idx, z.sim,
+         CASE WHEN s.maxn >= s.minimo THEN 'tema_amplio'
+              WHEN z.sim >= p.umbral + CASE WHEN s.promo THEN p.extra ELSE 0 END THEN 'similitud_amplia'
+              ELSE 'sin_senal_amplio' END AS motivo
+    FROM s CROSS JOIN p
+    LEFT JOIN LATERAL (
+      SELECT i AS idx, max(1 - (ch.embedding <=> p.sem[i])) AS sim
+        FROM mail.chunks ch, generate_subscripts(p.sem, 1) i
+       WHERE s.maxn < s.minimo AND ch.email_id = s.email_id AND ch.attachment_id IS NULL
+       GROUP BY i ORDER BY 2 DESC LIMIT 1) z ON true
+), u1 AS (
+  UPDATE mail.study_extractions x
+     SET status = 'pendiente', prompt_version = p.v, motivo = d.motivo, attempts = 0, last_error = NULL, result = NULL, updated_at = now()
+    FROM d, p WHERE p.aplicar AND x.email_id = d.email_id AND d.motivo <> 'sin_senal_amplio' AND x.status = 'descartado'
+  RETURNING x.email_id
+), u2 AS (
+  UPDATE mail.study_extractions x
+     SET motivo = 'sin_senal_amplio', result = jsonb_build_object('prefiltro_amplio', p.ver), updated_at = now()
+    FROM d, p WHERE p.aplicar AND x.email_id = d.email_id AND d.motivo = 'sin_senal_amplio' AND x.status = 'descartado'
+  RETURNING x.email_id
+), tema AS (
+  SELECT d.email_id, k.key AS id FROM d, jsonb_each_text(d.por_tema) k WHERE d.motivo = 'tema_amplio' AND k.value::int >= d.minimo
+  UNION SELECT d.email_id, p.sem_ids[d.idx] FROM d, p WHERE d.motivo = 'similitud_amplia'
+)
+SELECT json_build_object('evaluados', (SELECT count(*) FROM d),
+  'por_motivo', (SELECT coalesce(json_object_agg(motivo, n), '{}') FROM (SELECT motivo, count(*) AS n FROM d GROUP BY motivo) z),
+  'por_tema', (SELECT coalesce(json_object_agg(id, n), '{}') FROM (SELECT id, count(*) AS n FROM tema GROUP BY id) z),
+  'por_cuenta', (SELECT coalesce(json_object_agg(cuenta, n), '{}') FROM (SELECT a.id AS cuenta, count(*) AS n
+       FROM d JOIN mail.emails e ON e.id = d.email_id JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account
+      WHERE d.motivo <> 'sin_senal_amplio' GROUP BY a.id) z),
+  'escritos', (SELECT count(*) FROM u1) + (SELECT count(*) FROM u2));
+COMMIT;`;
+
+async function semillasAmplias() {
+  const textos = Object.entries(AMPLIO.semillas).map(([id, q]) => ({ id, q: `Instruct: ${AMPLIO.instruccion}\nQuery: ${q}` }));
+  const clave = sha256(`${AMPLIO.version}\nsemillas\n${O.modeloEmb}\n${textos.map((x) => x.q).join('\n')}`);
+  const cache = json("SELECT result FROM mail.study_topic_cache WHERE cache_key = (SELECT j->>'k' FROM _p);", { k: clave });
+  if (cache && Array.isArray(cache.v) && cache.v.length === textos.length) return textos.map((x, i) => ({ id: x.id, v: cache.v[i] }));
+  try {
+    const v = await embed(textos.map((x) => x.q));
+    psql(`INSERT INTO mail.study_topic_cache (cache_key, prompt_version, model, result) SELECT j->>'k', j->>'pv', j->>'m', j->'r' FROM _p
+          ON CONFLICT (cache_key) DO UPDATE SET result = EXCLUDED.result, created_at = now();`, { k: clave, pv: AMPLIO.version, m: O.modeloEmb, r: { v } });
+    return textos.map((x, i) => ({ id: x.id, v: v[i] }));
+  } catch (e) {
+    log(`aviso: sin semillas del prefiltro ampliado (${e.message}); solo términos`);
+    return [];
+  }
+}
+
+async function rescatar(aplicar) {
+  const temas = Object.entries(AMPLIO.temas).map(([id, terminos]) => ({ id, re: `(${terminos.join('|')})` }));
+  const r = json(RESCATE, {
+    ver: AMPLIO.version, v: V.PROMPT_VERSION, min_b: AMPLIO.min_terminos, min_c: AMPLIO.min_terminos_promo, umbral: AMPLIO.umbral,
+    extra: AMPLIO.umbral_promo_extra, aplicar, desde: O.desde, temas, semillas: await semillasAmplias(),
+  });
+  log(`prefiltro ampliado ${AMPLIO.version}${aplicar ? '' : ' (calibración, sin cambios)'}: ${r.evaluados} descartados sin señal evaluados ${JSON.stringify(r.por_motivo)}`
+    + ` | rescatados por tema ${JSON.stringify(r.por_tema)} | por cuenta ${JSON.stringify(r.por_cuenta)}`);
+  return r;
+}
+
 // Sin --cuenta, mail.claim_study (033). Con --cuenta, la misma reserva solo entre los correos de esas cuentas, con el mismo
 // bloqueo consultivo para no solaparse con otro reparto.
 const RESERVAR_CUENTAS = `BEGIN;
@@ -299,7 +396,7 @@ DO $$ BEGIN
 END $$;
 WITH p AS (SELECT j->>'v' AS v, least(greatest((j->>'lote')::int, 1), 20) AS lote, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
 cand AS (
-  SELECT x.email_id, x.status, e.received_at
+  SELECT x.email_id, x.status, e.received_at, x.motivo IN ('tema_amplio', 'similitud_amplia') AS rescatado
     FROM mail.study_extractions x JOIN mail.emails e ON e.id = x.email_id, p
    WHERE x.prompt_version = p.v AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))
      AND (x.status = 'pendiente'
@@ -307,7 +404,7 @@ cand AS (
           OR (x.status = 'en_curso' AND x.attempts < 3 AND x.updated_at < now() - interval '15 minutes'))
 ), c AS (
   SELECT x.email_id FROM mail.study_extractions x JOIN cand ON cand.email_id = x.email_id
-   ORDER BY cand.received_at DESC, x.email_id DESC
+   ORDER BY cand.rescatado DESC, cand.received_at DESC, x.email_id DESC
    LIMIT (SELECT lote FROM p)
      FOR UPDATE OF x SKIP LOCKED
 ), u AS (
@@ -328,11 +425,13 @@ function reservar(lote) {
 }
 
 async function extraer() {
+  if (O.calibrarAmplio) { await rescatar(false); return null; }
   const vec = await semillas();
   if (O.calibrar) { calibrar(vec); return null; }
   const pre = json('SELECT mail.study_prefilter((SELECT j FROM _p));',
     { prompt_version: V.PROMPT_VERSION, compatibles: O.regenerar ? [] : VERSIONES.slice(1), prefiltro: PREFILTRO, regenerar: O.regenerar, desde: O.desde, semillas: vec, umbral: O.umbral });
   log(`prefiltro ${PREFILTRO}: ${pre.evaluados} correos evaluados ahora ${JSON.stringify(pre.por_motivo)}`);
+  await rescatar(true);
   const st = { hechos: 0, educativos: 0, errores: 0, reintentos: 0, recortes: 0, ms: 0, tokens: 0, evalNs: 0, cargas: 0 };
   const t0 = Date.now();
   while (!parar) {
@@ -401,11 +500,24 @@ async function vectorizarTemas() {
 // ---------------------------------------------------------------- 3. dedupe, temas y síntesis
 const NIVEL = { basico: 1, intermedio: 2, avanzado: 3 };
 const NIVEL_TXT = { basico: 'básico', intermedio: 'intermedio', avanzado: 'avanzado' };
-const TIPO_TXT = { tutorial: 'Tutorial', curso: 'Curso', beca: 'Beca', herramienta: 'Herramienta', webinar_grabado: 'Webinar grabado',
-  webinar_en_vivo: 'Webinar en vivo', paper: 'Paper', charla: 'Charla', noticia_tecnica: 'Noticia técnica', documentacion: 'Documentación',
-  oferta_de_pago: 'Oferta de pago', otro: 'Otro' };
-const MINUTOS = { tutorial: 45, curso: 240, beca: 20, herramienta: 30, webinar_grabado: 60, webinar_en_vivo: 60, paper: 90, charla: 45,
-  noticia_tecnica: 10, documentacion: 40, oferta_de_pago: 0, otro: 20 };
+const TIPO_TXT = { tutorial: 'Tutorial', curso: 'Curso', beca: 'Beca', programa_con_titulo: 'Programa con título', herramienta: 'Herramienta',
+  webinar_grabado: 'Webinar grabado', webinar_en_vivo: 'Webinar en vivo', paper: 'Paper', charla: 'Charla', noticia_tecnica: 'Noticia o artículo',
+  documentacion: 'Documentación', oferta_de_pago: 'Oferta de pago', otro: 'Otro' };
+const MINUTOS = { tutorial: 45, curso: 240, beca: 20, programa_con_titulo: 30, herramienta: 30, webinar_grabado: 60, webinar_en_vivo: 60, paper: 90,
+  charla: 45, noticia_tecnica: 10, documentacion: 40, oferta_de_pago: 0, otro: 20 };
+
+// Categorías de la taxonomía del informe por temas (prompts/tema-asig-v2) de un tema de la guía: las que aparecen en el
+// tema o los subtemas de al menos una cuarta parte de sus recursos (como mucho 3). Solo términos: sin Ollama.
+const CATEGORIAS = TAX.temas.map((t) => ({ id: t.id, nombre: t.nombre, re: new RegExp(t.terminos.join('|'), 'i') }));
+function categoriasDe(recursos) {
+  const n = new Map();
+  for (const r of recursos) {
+    const texto = [r.result.tema, ...(r.result.subtemas || [])].join(' | ').normalize('NFKC').toLowerCase();
+    for (const c of CATEGORIAS) if (c.re.test(texto)) n.set(c, (n.get(c) || 0) + 1);
+  }
+  const min = Math.max(1, Math.ceil(recursos.length / 4));
+  return [...n.entries()].filter(([, k]) => k >= min).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c.nombre);
+}
 const COSTO_TXT = { gratis: 'gratis', pago: 'pago', desconocido: 'sin precio indicado' };
 
 function vector(texto) {
@@ -533,9 +645,9 @@ const PRACTICA = [
   [/\bocr\b|visi[oó]n|vision|multimodal|im[aá]gen/i,
     'OCR y visión: `docs/evaluacion-ocr-vision.md` y los prompts de `prompts/vision-v1`.'],
   [/prompt injection|inyecci[oó]n|jailbreak|guardrail|seguridad (de|en) (la )?ia|llm security|ai security/i,
-    'Seguridad de LLM: revisa la defensa de `prompts/est-v3/validacion.js` (delimitadores, citas literales, enlaces solo de una lista, salida por esquema).'],
+    'Seguridad de LLM: revisa la defensa de `prompts/est-v4/validacion.js` (delimitadores, citas literales, enlaces solo de una lista, salida por esquema).'],
   [/json schema|structured output|salida estructurada|extracci[oó]n|function calling/i,
-    'Salida estructurada: compara `prompts/ext-v2` con `prompts/est-v3` y prueba `scripts/probar-extraccion.js`.'],
+    'Salida estructurada: compara `prompts/ext-v2` con `prompts/est-v4` y prueba `scripts/probar-extraccion.js`.'],
   [/docker|contenedor|container|kubernetes|k8s|cloud native/i,
     'Contenedores: el `docker-compose.yml` de mailhub (redes internas, `mem_limit`, Ollama sin puertos publicados).'],
   [/postgres|\bsql\b|bases? de datos|database/i,
@@ -605,7 +717,7 @@ function render(d) {
     ['Correos en el buzón (periodo analizado)', c.total],
     ['Útiles para estudiar (educativos, sin inyección)', `${c.utiles} (${pct(c.utiles)})`],
     ['No útiles o basura', `${c.total - c.utiles} (${pct(c.total - c.utiles)})`],
-    ['· descartados por el prefiltro sin señal técnica', c.sin_senal],
+    ['· descartados por el prefiltro sin señal (técnica ni de los temas ampliados)', c.sin_senal],
     ['· excluidos por ser banco, factura o seguridad (nunca van al modelo)', c.excluidos],
     ['· analizados por el modelo y no educativos', c.no_educativos],
     ['· con instrucciones dirigidas a la IA (excluidos)', c.inyeccion],
@@ -623,11 +735,11 @@ function render(d) {
 
   // Mapa de temas
   M.push('<a id="mapa-de-temas"></a>', '## Mapa de temas', '', 'Ordenados de lo más básico a lo más avanzado (nivel medio de sus recursos).', '',
-    '| # | Tema | Nivel medio | Recursos | Gratis | Horas aprox. | Prerequisitos |', '|---|---|---|---|---|---|---|',
-    ...temas.map((t) => `| ${t.n} | [${md(t.titulo)}](#tema-${t.n}) | ${t.nivelTxt} | ${t.recursos.length} | ${t.gratis} | ${(t.minutos / 60).toFixed(1)} | ${md(t.prerequisitos.join(', ')) || '-'} |`), '');
-  H.push('<section id="mapa-de-temas"><h2>Mapa de temas</h2><p class="nota">Ordenados de lo más básico a lo más avanzado (nivel medio de sus recursos).</p>',
-    '<table><tr><th>#</th><th>Tema</th><th>Nivel medio</th><th>Recursos</th><th>Gratis</th><th>Horas aprox.</th><th>Prerequisitos</th></tr>',
-    ...temas.map((t) => `<tr><td>${t.n}</td><td><a href="#tema-${t.n}">${html(t.titulo)}</a></td><td>${t.nivelTxt}</td><td>${t.recursos.length}</td><td>${t.gratis}</td><td>${(t.minutos / 60).toFixed(1)}</td><td>${html(t.prerequisitos.join(', ')) || '-'}</td></tr>`),
+    '| # | Tema | Categorías | Nivel medio | Recursos | Gratis | Horas aprox. | Prerequisitos |', '|---|---|---|---|---|---|---|---|',
+    ...temas.map((t) => `| ${t.n} | [${md(t.titulo)}](#tema-${t.n}) | ${md(t.categorias.join(', ')) || '-'} | ${t.nivelTxt} | ${t.recursos.length} | ${t.gratis} | ${(t.minutos / 60).toFixed(1)} | ${md(t.prerequisitos.join(', ')) || '-'} |`), '');
+  H.push('<section id="mapa-de-temas"><h2>Mapa de temas</h2><p class="nota">Ordenados de lo más básico a lo más avanzado (nivel medio de sus recursos). Las categorías son las del informe por temas.</p>',
+    '<table><tr><th>#</th><th>Tema</th><th>Categorías</th><th>Nivel medio</th><th>Recursos</th><th>Gratis</th><th>Horas aprox.</th><th>Prerequisitos</th></tr>',
+    ...temas.map((t) => `<tr><td>${t.n}</td><td><a href="#tema-${t.n}">${html(t.titulo)}</a></td><td>${html(t.categorias.join(', ')) || '-'}</td><td>${t.nivelTxt}</td><td>${t.recursos.length}</td><td>${t.gratis}</td><td>${(t.minutos / 60).toFixed(1)}</td><td>${html(t.prerequisitos.join(', ')) || '-'}</td></tr>`),
     '</table></section>');
 
   // Plan semanal
@@ -659,8 +771,9 @@ function render(d) {
 
   // Temas
   for (const t of temas) {
-    M.push(`<a id="tema-${t.n}"></a>`, `## ${t.n}. ${md(t.titulo)}`, '', `Nivel medio: ${t.nivelTxt}. Recursos: ${t.recursos.length}. Tiempo aproximado: ${(t.minutos / 60).toFixed(1)} h.`, '');
-    H.push(`<section id="tema-${t.n}"><h2>${t.n}. ${html(t.titulo)}</h2><p class="nota">Nivel medio: ${t.nivelTxt}. Recursos: ${t.recursos.length}. Tiempo aproximado: ${(t.minutos / 60).toFixed(1)} h.</p>`);
+    const cat = t.categorias.length ? ` Categorías: ${t.categorias.join(', ')}.` : '';
+    M.push(`<a id="tema-${t.n}"></a>`, `## ${t.n}. ${md(t.titulo)}`, '', `Nivel medio: ${t.nivelTxt}. Recursos: ${t.recursos.length}. Tiempo aproximado: ${(t.minutos / 60).toFixed(1)} h.${md(cat)}`, '');
+    H.push(`<section id="tema-${t.n}"><h2>${t.n}. ${html(t.titulo)}</h2><p class="nota">Nivel medio: ${t.nivelTxt}. Recursos: ${t.recursos.length}. Tiempo aproximado: ${(t.minutos / 60).toFixed(1)} h.${html(cat)}</p>`);
     if (t.que_aprender) { M.push('**Qué aprender.** ' + md(t.que_aprender), ''); H.push(`<p><strong>Qué aprender.</strong> ${html(t.que_aprender)}</p>`); }
     if (t.prerequisitos.length) { M.push(`**Prerequisitos.** ${t.prerequisitos.map(md).join(', ')}.`, ''); H.push(`<p><strong>Prerequisitos.</strong> ${t.prerequisitos.map(html).join(', ')}.</p>`); }
     if (t.ideas.length) {
@@ -752,7 +865,7 @@ SELECT json_build_object(
     for (const r of recursos) for (const c of r.result.conceptos) if (conceptos.length < 15 && !conceptos.some((x) => V.normalizar(x) === V.normalizar(c))) conceptos.push(c);
     const texto = [s.titulo, ...recursos.flatMap((r) => [r.result.tema, ...r.result.subtemas, ...r.result.conceptos])].join(' ');
     const nivelMedio = recursos.reduce((a, r) => a + NIVEL[r.nivel], 0) / recursos.length;
-    temas.push({ ...s, recursos, ideas, conceptos, nivelMedio, nivelTxt: nivelMedio < 1.5 ? 'básico' : nivelMedio < 2.5 ? 'intermedio' : 'avanzado',
+    temas.push({ ...s, recursos, ideas, conceptos, nivelMedio, categorias: categoriasDe(recursos), nivelTxt: nivelMedio < 1.5 ? 'básico' : nivelMedio < 2.5 ? 'intermedio' : 'avanzado',
       gratis: recursos.filter((r) => r.costo === 'gratis').length, minutos: recursos.filter((r) => !r.pasado).reduce((a, r) => a + minutosDe(r), 0),
       practica: PRACTICA.filter(([re]) => re.test(texto)).map(([, p]) => p) });
   }
@@ -762,7 +875,7 @@ SELECT json_build_object(
   const e = d.estados || {};
   const cuenta = (re) => Object.entries(e).filter(([k]) => re.test(k)).reduce((a, [, n]) => a + n, 0);
   const conteos = {
-    total: d.total, utiles: cuenta(/^extraido:educativo$/), sin_senal: cuenta(/^descartado:sin_senal$/), excluidos: cuenta(/^descartado:excluido$/),
+    total: d.total, utiles: cuenta(/^extraido:educativo$/), sin_senal: cuenta(/^descartado:sin_senal(_amplio)?$/), excluidos: cuenta(/^descartado:excluido$/),
     no_educativos: cuenta(/^extraido:no_educativo$/), inyeccion: cuenta(/^extraido:inyeccion$/), errores: cuenta(/^error:/),
     pendientes: cuenta(/^(pendiente|en_curso):/), recursos: unicos.length, duplicados: todos.length - unicos.length,
     gratis: unicos.filter((r) => r.costo === 'gratis').length, desconocido: unicos.filter((r) => r.costo === 'desconocido').length, pago: pago.length,
