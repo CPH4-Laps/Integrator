@@ -79,11 +79,12 @@ function Invoke-SqlN8n([string]$Sql) {
     @($r.Out | Where-Object { $_ -ne '' })
 }
 
-# La plantilla usa mail.enqueue_outlook_categories, el historico con ids de Graph y finish_action de 049.
-$migrada = @(Invoke-SqlN8n "SELECT count(*) FROM mail.schema_migrations WHERE version = '049-outlook-todo-en-uno';")
-if ($migrada[0] -ne '1') {
-    if (-not $seco) { throw 'Falta la migracion 049 en la base: aplicala antes con .\scripts\migrate.ps1 (tras .\scripts\backup.ps1). No se ha tocado nada.' }
-    Write-Warning 'EN SECO: la base aun no tiene la migracion 049; antes de conectar la cuenta hay que aplicarla (.\scripts\migrate.ps1).'
+# La plantilla usa mail.enqueue_outlook_categories y finish_action de 049, y la lista blanca de acciones, el
+# inventario de carpetas y el historico con ids de Graph de 051 (#902): sin la 051 no se conecta ninguna cuenta.
+$migrada = @(Invoke-SqlN8n "SELECT count(*) FROM mail.schema_migrations WHERE version IN ('049-outlook-todo-en-uno', '051-outlook-carpetas-intocables');")
+if ($migrada[0] -ne '2') {
+    if (-not $seco) { throw 'Faltan las migraciones 049 y 051 en la base: aplicalas antes con .\scripts\migrate.ps1 (tras .\scripts\backup.ps1). No se ha tocado nada.' }
+    Write-Warning 'EN SECO: la base aun no tiene las migraciones 049 y 051; antes de conectar la cuenta hay que aplicarlas (.\scripts\migrate.ps1).'
 }
 
 # Credencial: por su nombre exacto; si no la hay, se listan las Microsoft Outlook OAuth2 de n8n (solo el nombre).
@@ -192,7 +193,8 @@ do {
 if ($h.Code -ne 0) { throw 'n8n no respondio en 3 minutos tras el reinicio. Revisa: docker compose logs n8n' }
 Write-Host "Listo. El historico de la cuenta Outlook $Numero empieza en unos 2 minutos (si las reglas estan activas): la Bandeja de entrada, 20 correos cada 2 min."
 Write-Host 'Las categorias 01-10 con sus colores se crean en la cuenta en el primer minuto con las reglas activas, y los correos se categorizan dentro del tope de 3000 etiquetas en 24 h.'
-Write-Host 'mailhub nunca borra, mueve a Elementos eliminados ni reenvia desde Outlook; los borradores se crean sin enviarse.'
+Write-Host 'Carpetas: solo lectura. mailhub nunca mueve, archiva, copia, borra, reenvia, responde ni crea borradores, y nunca crea, renombra ni borra carpetas: solo pone o quita sus categorias 01-10 en la Bandeja de entrada.'
+Write-Host 'Inventario de tus carpetas (solo nombres y totales) en unos 5 minutos. De las demas carpetas no se guarda copia de ningun correo.'
 if ($Tipo -eq 'm365') {
     Write-Host 'Cuenta m365: politica de cumplimiento activa, su correo NUNCA se reenvia (docs/setup-oauth.md, 2.3).'
     Write-Host 'Si al conectar la credencial salio "Need admin approval", un administrador del tenant tiene que dar el consentimiento a la app (Entra > Enterprise applications > la app > Permissions > Grant admin consent).'

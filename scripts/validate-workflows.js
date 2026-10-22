@@ -113,4 +113,13 @@ try {
   fail('00-mailhub-gmail-completo.json', `scripts/generar-workflow-00.js no puede generarlo: ${error.message}`);
 }
 
+// Carpetas de Outlook intocables (#902): todo lo que el 00 de Outlook puede pedir a Graph está en la lista blanca.
+try {
+  const graph = require('./auditar-graph-outlook').auditar();
+  for (const f of graph.fallos) fail('00-mailhub-outlook-cuenta.json', f);
+  if (!graph.fallos.length) console.log(`ok    00 de Outlook: solo GET, PATCH de categories y masterCategories (${graph.prohibidas} peticiones prohibidas bloqueadas)`);
+} catch (error) {
+  fail('00-mailhub-outlook-cuenta.json', `scripts/auditar-graph-outlook.js no puede auditarlo: ${error.message}`);
+}
+
 process.exit(problems ? 1 : 0);

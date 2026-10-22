@@ -5,7 +5,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ErrorBd, llamar } from './db.js';
 import { listarInformes, servirInforme } from './informes.js';
-import { acceso, cabecerasComunes, comprobarOrigen, enmascararDireccion, ipCliente, Limite, navegador, tokenValido, type Acceso } from './seguridad.js';
+import { acceso, cabecerasComunes, comprobarOrigen, enmascararCarpetas, enmascararDireccion, ipCliente, Limite, navegador, tokenValido, type Acceso } from './seguridad.js';
 import { sondearServicios } from './servicios.js';
 
 class ErrorHttp extends Error {
@@ -117,7 +117,11 @@ function correosVisibles(a: Acceso): boolean {
 function estadoRemoto(estado: Record<string, unknown>, a: Acceso): Record<string, unknown> {
   const modo = { remoto: a.remoto, correos: correosVisibles(a) };
   if (!a.remoto || !Array.isArray(estado.cuentas)) return { ...estado, acceso: modo };
-  const cuentas = (estado.cuentas as Record<string, unknown>[]).map((c) => ({ ...c, direccion: enmascararDireccion(c.direccion) }));
+  const cuentas = (estado.cuentas as Record<string, unknown>[]).map((c) => ({
+    ...c,
+    direccion: enmascararDireccion(c.direccion),
+    ...(c.carpetas ? { carpetas: enmascararCarpetas(c.carpetas) } : {}),
+  }));
   return { ...estado, cuentas, acceso: modo };
 }
 

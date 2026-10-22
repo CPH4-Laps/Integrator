@@ -145,3 +145,19 @@ export function enmascararDireccion(d: unknown): unknown {
   const m = /^([^@]{0,2})[^@]*@(.+)$/.exec(d);
   return m ? `${m[1]}…@${m[2]}` : '…';
 }
+
+// Carpetas de Outlook (#902): en remoto, de cada nombre de la ruta solo la inicial, y sin el último error.
+export function enmascararCarpetas(k: unknown): unknown {
+  if (!k || typeof k !== 'object') return k;
+  const c = k as Record<string, unknown>;
+  const inventario = Array.isArray(c.inventario) ? c.inventario : [];
+  return {
+    ...c,
+    ultimo_error: c.ultimo_error ? '(oculto en el acceso remoto)' : null,
+    inventario: inventario.map((f) => {
+      const x = (f ?? {}) as Record<string, unknown>;
+      const ruta = typeof x.ruta === 'string' ? x.ruta.split('/').map((s) => `${Array.from(s)[0] ?? ''}…`).join('/') : null;
+      return { ...x, ruta };
+    }),
+  };
+}
