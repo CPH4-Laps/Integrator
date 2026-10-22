@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Genera workflows/16-correos-interesantes.json (#774) con prompts/int-v2 (sistema.txt, esquema.json y validacion.js)
+// Genera workflows/16-correos-interesantes.json (#774) con prompts/int-v3 (sistema.txt, esquema.json y validacion.js)
 // copiados en sus nodos Code. Si cambia el prompt, el esquema o la validación, se sube la versión y se vuelve a generar
 // (y el 00 con scripts/generar-workflow-00.js); scripts/validate-workflows.js falla si el workflow no coincide.
 // Uso (desde la raíz del repo):
@@ -12,7 +12,7 @@ const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..');
 const ARCHIVO = path.join(RAIZ, 'workflows', '16-correos-interesantes.json');
-const VERSION = 'int-v2';
+const VERSION = 'int-v3';
 
 function generar() {
   const leer = (...p) => fs.readFileSync(path.join(RAIZ, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -109,8 +109,8 @@ function generar() {
     { id: id(1), name: 'Instrucciones', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [0, -460],
       parameters: { width: 900, height: 300, content: [
         '## 16 Correos interesantes (IA local, #774)',
-        'Cada 3 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/int-v2`) como mucho 8 correos candidatos (prefiltro por palabras clave de `mail.claim_interest`, migración 030), de los más recientes a los más antiguos: correo nuevo e histórico.',
-        'El modelo solo extrae; «Validar» descarta lo que no tenga cita literal y decide fecha frente a hoy (America/Bogota) y enlaces de grabación. `mail.finish_interest` pone solo etiquetas `ia:curso-gratis`, `ia:herramienta-gratis`, `ia:webinar-vencido`, `ia:webinar-grabado` e `ia:webinar-proximo`; en Gmail salen como `mailhub/...` por 04 (028/029). Nada sale de la máquina.',
+        'Cada 3 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/int-v3`) como mucho 8 correos candidatos (prefiltro por palabras clave de `mail.claim_interest`, migración 030), de los más recientes a los más antiguos: correo nuevo e histórico.',
+        'El modelo solo extrae; «Validar» descarta lo que no tenga cita literal y decide fecha frente a hoy (America/Bogota) y enlaces de grabación. Gratis = sin coste para el destinatario: una cita o un correo con precio, descuento porcentual, cupón o pago nunca da «gratis» (int-v3 y `mail.email_is_promo`, migración 047, #871). `mail.finish_interest` pone solo etiquetas `ia:curso-gratis`, `ia:herramienta-gratis`, `ia:webinar-vencido`, `ia:webinar-grabado` e `ia:webinar-proximo`; en Gmail salen como `mailhub/...` por 04 (028/029). Nada sale de la máquina.',
         'Lease propio `interesantes`; no empieza si 13 o 17 tienen el suyo (`mail.try_lease_exclusivo`, 038). Informe local: `scripts\\informe-interesantes.ps1`.',
       ].join('\n') } },
     { id: id(2), name: 'Cada 3 minutos', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [0, 0],

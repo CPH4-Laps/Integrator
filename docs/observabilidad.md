@@ -56,7 +56,7 @@ El pipeline `loki.process "privacidad"` de `observabilidad/alloy/config.alloy` s
 | --- | --- |
 | `obs.cuentas()` | Por cuenta: histórico pendiente y en curso, errores seguidos, etiquetas por encolar y en cola, etiquetas y freno usados en 24 h con sus topes, acciones pendientes y con error |
 | `obs.adjuntos()` | Adjuntos por estado |
-| `obs.ia()` | Intereses (`int-v2`), taxonomía y embeddings: pendientes, en curso, con error y hechos en 1 h |
+| `obs.ia()` | Intereses (`int-v3`; pendiente = correo sin ninguna fila, #871), taxonomía y embeddings: pendientes, en curso, con error y hechos en 1 h |
 | `obs.n8n()` | Ejecuciones con error en 1 h y 24 h, colgadas más de 10 min y workflows publicados |
 | `obs.invariantes()` | Las filas de `sql/invariantes.sql` (sin la de sesión ni la comparación con la ejecución anterior) |
 
