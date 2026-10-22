@@ -162,13 +162,22 @@ class Rele {
     if (!this.vivo) return Promise.resolve({ ok: false, status: 0, error: 'relé no disponible' });
     const id = ++this.id;
     return new Promise((res) => {
-      this.pend.set(id, res);
+      // Con la máquina sin memoria, el stdin de docker run -i puede atascarse y la petición no llega nunca al relé.
+      const vigilante = setTimeout(() => {
+        if (!this.pend.has(id)) return;
+        log(`el relé no respondió en ${Math.round((timeout + 30000) / 1000)} s; lo reinicio`);
+        this.cerrar();
+        if (this.pend.has(id)) { this.pend.delete(id); res({ ok: false, status: 0, error: 'relé sin respuesta' }); }
+      }, timeout + 30000);
+      this.pend.set(id, (m) => { clearTimeout(vigilante); res(m); });
       this.p.stdin.write(`${JSON.stringify({ id, ruta, cuerpo, timeout })}\n`);
     });
   }
   cerrar() {
+    this.vivo = false;
     try { this.p.stdin.end(); } catch { /* ya cerrado */ }
-    spawnSync('docker', ['rm', '-f', this.nombre], { windowsHide: true });
+    spawnSync('docker', ['rm', '-f', this.nombre], { windowsHide: true, timeout: 120000 });
+    try { this.p.kill(); } catch { /* ya terminado */ }
   }
 }
 let rele = null;
