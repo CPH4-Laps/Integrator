@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// QA #917 / PR #919: casos adicionales sobre una base efímera del entorno compartido (datos sintéticos example.test,
+// todo dentro de BEGIN ... ROLLBACK). Se ejecuta desde la raíz del worktree integrado con develop.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const RAIZ = process.cwd();
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido'));
+
+const G = 'qa.gmail917@example.test';
+const O = 'qa.outlook917@example.test';
+const INTERNAS = ['add_labels', 'sync_labels', 'create_label', 'patch_label', 'check_label', 'delete_label', 'create_filter', 'list_ids', 'check_marca'];
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${d !== undefined ? ` -> ${d}` : ''}`); };
+
+const mig052 = fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', '052-acciones-internas-etiquetas.sql'), 'utf8');
+const deshacer = fs.readFileSync(path.join(RAIZ, 'sql', 'deshacer', '052-acciones-internas-etiquetas.sql'), 'utf8')
+  .replace(/^BEGIN;\s*$/m, '').replace(/^COMMIT;\s*$/m, '');
+
+const matrizOutlook = `
+SELECT string_agg(coalesce(mail.outlook_accion_motivo('${O}', x.a, x.r, x.p::jsonb, CASE WHEN x.c THEN :oc ELSE NULL END), 'PERMITIDA'), ' ; ' ORDER BY x.n)
+  FROM (VALUES
+    (1, 'forward', 'reenvio-ejemplo', '{"to":"otro@example.test"}', true),
+    (2, 'archive', 'archivar-ejemplo', '{}', true),
+    (3, 'mark_read', 'leer-ejemplo', '{}', true),
+    (4, 'add_labels', 'facturas', '{"labelNames":["01 Sintetica"]}', true),
+    (5, 'list_ids', 'mailhub-etiquetas', '{}', false),
+    (6, 'patch_label', 'mailhub-etiquetas', '{"labelId":"x","name":"no-taxonomia"}', false),
+    (7, 'check_label', 'mailhub-etiquetas', '{}', false),
+    (8, 'delete_label', 'mailhub-etiquetas', '{}', false),
+    (9, 'create_filter', 'mailhub-etiquetas', '{}', false),
+    (10, 'check_marca', 'mailhub-etiquetas', '{}', true),
+    (11, 'draft_reply', 'borrador-ejemplo', '{}', true)
+  ) x(n, a, r, p, c)`;
+
+const freno = `SELECT mail.rule_actions_24h('gmail', '${G}')`;
+const tope = `SELECT count(*) FROM mail.actions a WHERE a.source = 'rule' AND a.provider = 'gmail' AND a.account = '${G}'
+  AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action) AND NOT mail.action_gone(a.last_error)`;
+const reintentable = `SELECT string_agg(mail.accion_reintentable(r, a)::text, ',' ORDER BY r, a)
+  FROM unnest(ARRAY['mailhub-etiquetas','facturas']) r, unnest(ARRAY['mark_read','archive','add_labels','list_ids','patch_label','check_label','forward']) a`;
+
+const script = String.raw`
+\set ON_ERROR_STOP 1
+BEGIN;
+INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${G}', 'personal'), ('outlook', '${O}', 'm365');
+INSERT INTO mail.emails (provider, account, message_id, received_at) VALUES ('gmail', '${G}', 'QA917g', now()) RETURNING id AS gc \gset
+INSERT INTO mail.emails (provider, account, message_id, received_at) VALUES ('outlook', '${O}', 'QA917o', now()) RETURNING id AS oc \gset
+INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule)
+SELECT 'gmail', '${G}', CASE WHEN a IN ('add_labels', 'check_marca') THEN :gc END, a, '{}', 'rule', 'mailhub-etiquetas'
+  FROM unnest(ARRAY[${INTERNAS.map((a) => `'${a}'`).join(',')}]) a;
+INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule) VALUES
+  ('gmail', '${G}', :gc, 'mark_read', '{}', 'rule', 'leer-ejemplo'),
+  ('gmail', '${G}', :gc, 'archive', '{}', 'rule', 'archivar-ejemplo'),
+  ('gmail', '${G}', :gc, 'add_labels', '{"labelNames":["Sintetica"]}', 'rule', 'facturas');
+SELECT 'acl052|' || proacl::text FROM pg_proc WHERE oid = 'mail.is_label_action(text,text)'::regprocedure;
+SELECT 'cap052|' || mail.gmail_labels_daily_cap('${G}');
+SELECT 'freno052|' || (${freno});
+SELECT 'tope052|' || (${tope});
+SELECT 'reint052|' || (${reintentable});
+SELECT 'outlook052|' || (${matrizOutlook});
+SELECT 'defOutlook|' || (pg_get_functiondef('mail.outlook_accion_motivo(text,text,text,jsonb,bigint)'::regprocedure) ~ 'is_label_action')::text
+    || ',' || (pg_get_functiondef('mail.outlook_proteger_acciones()'::regprocedure) ~ 'is_label_action')::text;
+-- Deshacer (vuelve a 051) dentro de la misma transacción
+${deshacer}
+SELECT 'mig051|' || count(*) FROM mail.schema_migrations WHERE version = '052-acciones-internas-etiquetas';
+SELECT 'acl051|' || proacl::text FROM pg_proc WHERE oid = 'mail.is_label_action(text,text)'::regprocedure;
+SELECT 'cap051|' || mail.gmail_labels_daily_cap('${G}');
+SELECT 'freno051|' || (${freno});
+SELECT 'tope051|' || (${tope});
+SELECT 'reint051|' || (${reintentable});
+SELECT 'outlook051|' || (${matrizOutlook});
+-- Reaplicar 052 dos veces (idempotencia)
+${mig052}
+${mig052}
+SELECT 'frenoRe|' || (${freno});
+ROLLBACK;
+`;
+
+(async () => {
+  await E.asegurarEntorno({ servicios: ['postgres'] });
+  const db = await E.crearBase('qa-917', { migraciones: 'todas' });
+  try {
+    const v = (sql, rol) => db.valor(sql, rol);
+    ok(await v("SELECT string_agg(version, ',' ORDER BY version) FROM mail.schema_migrations WHERE version >= '051';") ===
+      '051-outlook-carpetas-intocables,052-acciones-internas-etiquetas,053-outlook-indice-remitentes', 'develop + PR: 051, 052 y 053 aplicadas en orden');
+    ok(await v(`SELECT bool_and(mail.is_label_action('mailhub-etiquetas', a)) FROM unnest(ARRAY[${INTERNAS.map((a) => `'${a}'`).join(',')}]) a;`) === 't',
+      'CA1: las 9 acciones internas de mailhub-etiquetas son de etiquetas');
+    ok(await v("SELECT bool_or(mail.is_label_action(r, a)) FROM unnest(ARRAY['facturas','leer-ejemplo',NULL]) r, unnest(ARRAY['add_labels','list_ids','patch_label','mark_read','archive','forward','draft_reply','draft_new']) a;") === 'f',
+      'CA2: otras reglas, y NULL, nunca son de etiquetas');
+    ok(await v("SELECT bool_or(mail.is_label_action('mailhub-etiquetas', a)) FROM unnest(ARRAY['mark_read','archive','forward','draft_reply','draft_new']) a;") === 'f',
+      'CA2: mark_read, archive, forward y borradores de mailhub-etiquetas no son de etiquetas');
+    ok(await v("SELECT has_function_privilege('mail_app', 'mail.is_label_action(text,text)', 'EXECUTE');") === 't',
+      'GRANT EXECUTE de 029 a mail_app conservado tras 052');
+    const out = String(await v(script));
+    const g = (k) => ((out.match(new RegExp(`^${k}\\|(.*)$`, 'm')) || [])[1]);
+    ok(g('freno052') === '3', 'CA3: freno 24 h con 052 = 3 (solo mark_read, archive y add_labels de reglas; las 9 internas no gastan)', g('freno052'));
+    ok(g('freno051') === '8', 'contraste: con la 051 (deshacer) el freno sería 8 (las 5 perdidas sí gastaban)', g('freno051'));
+    ok(g('tope052') === '9', 'tope de etiquetas: con 052 las 9 internas cuentan como de etiquetas (como en 035)', g('tope052'));
+    ok(g('cap052') === g('cap051') && g('cap052') !== undefined, 'tope diario de etiquetas (gmail_labels_daily_cap) igual con 051 y 052', `${g('cap052')} / ${g('cap051')}`);
+    ok(g('reint052') === g('reint051'), 'accion_reintentable sin cambios entre 051 y 052', g('reint052'));
+    ok(g('defOutlook') === 'false,false', 'CA4: lista blanca de Outlook (outlook_accion_motivo y su trigger) no usa is_label_action', g('defOutlook'));
+    ok(g('outlook052') === g('outlook051') && !!g('outlook052'), 'CA4: misma decisión de la lista blanca de Outlook con 051 y con 052 (11 casos)');
+    ok(/^bloqueado/.test((g('outlook052') || '').split(' ; ')[0]), 'M365: forward en cuenta outlook m365 bloqueado', (g('outlook052') || '').split(' ; ')[0]);
+    ok(g('acl052') === g('acl051') && !!g('acl052'), 'ACL de is_label_action idéntico con 051 y con 052', g('acl052'));
+    ok(g('mig051') === '0', 'deshacer/052 quita su fila de schema_migrations');
+    ok(g('frenoRe') === '3', 'reaplicar 052 dos veces: sin error y freno = 3 (idempotente)', g('frenoRe'));
+    ok(await v(`SELECT count(*) FROM mail.accounts WHERE address IN ('${G}', '${O}');`) === '0', 'ROLLBACK: no queda nada sintético');
+    ok(await v("SELECT mail.is_label_action('mailhub-etiquetas', 'list_ids');") === 't', 'tras el ROLLBACK sigue vigente la 052');
+    console.log('--- matriz Outlook con 052:\n  ' + (g('outlook052') || '').split(' ; ').join('\n  '));
+  } finally {
+    await E.borrarBase(db);
+  }
+  console.log(fallos ? `${fallos} FALLOS` : 'todo ok');
+  process.exitCode = fallos ? 1 : 0;
+})().catch((e) => { console.error(e); process.exitCode = 1; });

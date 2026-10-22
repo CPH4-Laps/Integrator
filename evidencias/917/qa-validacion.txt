@@ -1,0 +1,124 @@
+QA #917 / PR #919 - 22-oct-2026 ~17:50 (UTC-5). Arbol = fix/917 (cc40ce2) integrado con develop (26db4e8): migraciones 001-053.
+Entorno compartido mailhub-pruebas, base efimera por prueba (se borra al terminar), cuentas sinteticas example.test, todo en BEGIN ... ROLLBACK. Sin datos de correo reales; stack real no consultado.
+
+===== node qa-freno-052.js (prueba propia de QA, ver qa-freno-052.js.txt)
+node.exe : turno: slot-1.txt tras 0.1 s
+ok    develop + PR: 051, 052 y 053 aplicadas en orden
+ok    CA1: las 9 acciones internas de mailhub-etiquetas son de etiquetas
+ok    CA2: otras reglas, y NULL, nunca son de etiquetas
+ok    CA2: mark_read, archive, forward y borradores de mailhub-etiquetas no son de etiquetas
+ok    GRANT EXECUTE de 029 a mail_app conservado tras 052
+ok    CA3: freno 24 h con 052 = 3 (solo mark_read, archive y add_labels de reglas; las 9 internas no gastan) -> 3
+ok    contraste: con la 051 (deshacer) el freno sería 8 (las 5 perdidas sí gastaban) -> 8
+ok    tope de etiquetas: con 052 las 9 internas cuentan como de etiquetas (como en 035) -> 9
+ok    tope diario de etiquetas (gmail_labels_daily_cap) igual con 051 y 052 -> 3000 / 3000
+ok    accion_reintentable sin cambios entre 051 y 052 -> true,true,false,false,false,true,false,false,true,false,false,false,true,false
+ok    CA4: lista blanca de Outlook (outlook_accion_motivo y su trigger) no usa is_label_action -> false,false
+ok    CA4: misma decisión de la lista blanca de Outlook con 051 y con 052 (11 casos)
+ok    M365: forward en cuenta outlook m365 bloqueado -> bloqueado: Outlook solo categorías, nunca forward (las carpetas no se tocan)
+ok    ACL de is_label_action idéntico con 051 y con 052 -> {prueba=X/prueba,mail_app=X/prueba}
+ok    deshacer/052 quita su fila de schema_migrations
+ok    reaplicar 052 dos veces: sin error y freno = 3 (idempotente) -> 3
+ok    ROLLBACK: no queda nada sintético
+ok    tras el ROLLBACK sigue vigente la 052
+--- matriz Outlook con 052:
+  bloqueado: Outlook solo categorías, nunca forward (las carpetas no se tocan)
+  bloqueado: Outlook solo categorías, nunca archive (las carpetas no se tocan)
+  bloqueado: marcar como leído está desactivado en Outlook (outlook_marcar_leido)
+  bloqueado: en Outlook las reglas no ponen categorías (solo la taxonomía 01-10)
+  bloqueado: Outlook solo categorías, nunca list_ids (las carpetas no se tocan)
+  bloqueado: Outlook solo categorías administradas (patch_label no permitida)
+  bloqueado: Outlook solo categorías, nunca check_label (las carpetas no se tocan)
+  bloqueado: Outlook solo categorías, nunca delete_label (las carpetas no se tocan)
+  bloqueado: Outlook solo categorías, nunca create_filter (las carpetas no se tocan)
+  PERMITIDA
+  bloqueado: Outlook solo categorías, nunca draft_reply (las carpetas no se tocan)
+todo ok
+turno: slot-1.txt liberado (10.0 s)
+
+===== node tests/sql/probar-freno-052.js
+node.exe : turno: slot-1.txt tras 0.0 s
+ok    052 aplicada con init.sql y 001-051
+ok    las 9 acciones internas de mailhub-etiquetas cuentan como de etiquetas (035 + check_marca de 051)
+ok    de otra regla no cuentan como de etiquetas
+ok    leer, archivar, reenviar y borradores nunca cuentan como de etiquetas
+ok    con NULL devuelve false
+ok    freno de 24 h: list_ids, patch_label, check_label y sync_labels internos no gastan; add_labels de otra regla y mark_read sí
+ok    ROLLBACK: no queda nada de la cuenta sintética
+todo ok
+turno: slot-1.txt liberado (10.5 s)
+
+===== node tests/sql/probar-carpetas-051.js (regresion)
+node.exe : turno: slot-1.txt tras 0.0 s
+ok    051 aplicada con init.sql y 001-049
+ok    ajustes por defecto: marcar leído e importar carpetas desactivados; no etiquetar marcados según el proveedor
+ok    history_listed guarda un id de Graph largo y descarta uno de 600 (sin invalid repetition count)
+ok    mover, copiar, borrar, papelera y carpetas ni existen como acción (CHECK de mail.actions)
+ok    archivar, reenviar, borradores, marcar leído, filtros, etiquetas de Gmail y categorías no administradas: bloqueadas (error, attempts 99)
+ok    sync_labels, create_label y patch_label de la taxonomía quedan en cola
+ok    volver a poner en cola lo bloqueado no lo desbloquea
+ok    claim_actions de la cuenta solo devuelve las de categorías
+ok    un «bloqueado:» de la lista blanca de 04 no se reintenta
+ok    solo con outlook_marcar_leido (desactivado por defecto) pasa mark_read; archivar sigue bloqueado
+ok    email_marcado de un correo que no existe
+ok    check_marca sin correo: bloqueado
+ok    la bandera y la carpeta salen del raw; anclado y con bandera son «marcados»
+ok    no se encolan categorías para un correo con bandera ni para uno anclado (omitido), sí para el que no está marcado
+ok    outlook_category_plan no incluye correos marcados ni anclados
+ok    los marcados se releen (check_marca, GET)
+ok    outlook_encolar_categorias no encola categorías para los marcados
+ok    si el usuario quita la bandera, la relectura lo vuelve elegible
+ok    marcado justo antes del PATCH: omitido sin reintento, sin gastar tope y con la bandera guardada
+ok    lo omitido no se anota como categoría puesta
+ok    inventario: 7 carpetas conocidas y la raíz, solo GET
+ok    inventario: luego las subcarpetas de la que tiene hijas
+ok    inventario terminado sin importar otras carpetas
+ok    rutas con subcarpetas y carpetas conocidas
+ok    lectura terminada
+ok    la cola solo admite URL de mailFolders
+ok    aunque se active outlook_importar_carpetas, no se listan ni se copian correos de otras carpetas (decisión del 22-oct, 15:56)
+ok    ni se pide ningún correo de otras carpetas
+ok    panel.estado: «Carpetas: solo lectura», inventario y acciones bloqueadas
+ok    obs.invariantes avisa (FALLO) de las acciones bloqueadas
+ok    ninguna acción no permitida hecha
+ok    un 00 de Outlook anterior a 051 ya no categoriza
+ok    outlook_encolar_categorias funciona
+ok    ROLLBACK: no queda nada de la cuenta sintética
+ok    mail_reader solo lee el inventario
+ok    omitido (marcado o anclado) no gasta freno ni tope
+ok    check_marca cuenta como de etiquetas (no gasta el freno de 300)
+ok    obs.invariantes() sigue funcionando
+todo ok
+turno: slot-1.txt liberado (10.3 s)
+
+===== node tests/sql/probar-indice-053.js (regresion: 052 intercalada antes de 053)
+node.exe : turno: slot-1.txt tras 0.0 s
+ok    053 aplicada
+ok    la transacción de prueba se ejecuta entera
+ok    outlook_indice_remitentes activado por defecto
+ok    índice: solo las carpetas propias (también bajo la Bandeja de entrada), nunca Bandeja, Borradores, Enviados, Eliminados, No deseado ni Salida
+ok    índice: cada GET de mensajes pide solo from, sender, parentFolderId y receivedDateTime
+ok    índice: sigue la página siguiente (@odata.nextLink) de la misma carpeta
+ok    índice terminado
+ok    agregados: remitente, dominio, carpeta, número y fechas; las dos páginas suman 5
+ok    la tabla del índice no tiene columnas de ids de mensaje, asunto ni cuerpo
+ok    una dirección no válida no entra en el índice
+ok    tras la última página, cada carpeta indexada queda al día (indexed_at y full_indexed_at)
+ok    propuesta automática carpeta→categoría por el nombre (Facturas, Proyecto, Bancos)
+ok    carpeta sugerida: por remitente (≥ 3 y ≥ 60 %), por dominio (≥ 5) y ninguna si está repartido o es del dominio de la cuenta
+ok    la categoría de la carpeta sustituye a «Sin clasificar»
+ok    y se añade a lo que ya diga la taxonomía; sin taxonomía, nada
+ok    con la categoría de la carpeta desactivada no se añade nada
+ok    outlook_category_plan funciona con la carpeta sugerida
+ok    propuestas: 4 por remitente y 2 por dominio, con el conflicto marcado
+ok    ninguna propuesta de webmail ni del dominio de la cuenta
+ok    ninguna regla aprobada sin el usuario
+ok    refresco diario: solo lo recibido después del índice ($filter receivedDateTime gt) y sin borrar lo contado
+ok    panel.estado: el índice solo con números (5 remitentes, 19 correos, 3 carpetas)
+ok    mail_reader no ve el índice de remitentes ni las propuestas; sí la carpeta sugerida
+ok    ROLLBACK: no queda nada de la cuenta sintética
+todo ok
+turno: slot-1.txt liberado (10.1 s)
+
+===== node scripts/validate-workflows.js: codigo 0 (no se tocan workflows)
+===== migrate.ps1:112-122 aplica por diferencia de conjuntos: una 052 posterior a una 053 ya aplicada se aplica igual.
