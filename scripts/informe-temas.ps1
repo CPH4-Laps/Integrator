@@ -4,8 +4,8 @@
 
 .DESCRIPTION
   Llama a scripts/informe-temas.js, que reutiliza lo ya extraido por la guia de estudio (#787, mail.study_extractions):
-  no vuelve a analizar correos. Asigna cada recurso a uno o varios temas (Magia, Vision por computador, Inteligencia
-  artificial, Redes neuronales y los de prompts/tema-asig-v1/taxonomia.json) por terminos y similitud de embeddings, y
+  no vuelve a analizar correos. Asigna cada recurso a uno o varios temas (Magia, Becas y estudios con titulo, Transformacion
+  fisica, Psicologia, Prompts y Notion, Desarrollo web, los tecnicos de prompts/tema-asig-v2/taxonomia.json, #898) por terminos y similitud de embeddings, y
   solo pregunta a qwen3.5:4b para desempatar lo dudoso. Los vectores de los temas, los desempates y la sintesis por tema
   quedan en mail.study_topic_cache: volver a ejecutarlo sin cambios no llama a Ollama.
   Escribe informe-temas-<fecha>.html (pestanas Resumen, una por tema, Otros y Limpieza; buscador, filtros y orden) e

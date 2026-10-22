@@ -3,8 +3,9 @@
   Guia de estudio personal a partir del correo, con la IA local (#787). Nada sale de la maquina.
 
 .DESCRIPTION
-  Llama a scripts/guia-estudio.js: prefiltro (etiquetas, terminos tecnicos y similitud de embeddings), extraccion por
-  correo con qwen3.5:4b (prompts/est-v1, citas literales verificadas, enlaces elegidos de la lista del propio correo),
+  Llama a scripts/guia-estudio.js: prefiltro (etiquetas, terminos tecnicos y similitud de embeddings) y prefiltro ampliado
+  de temas no tecnicos (#898, prompts/est-v4/prefiltro-amplio.json), extraccion por correo con qwen3.5:4b (prompts/est-v4,
+  citas literales verificadas, enlaces elegidos de la lista del propio correo),
   agrupacion por temas con qwen3-embedding:0.6b, sintesis y flashcards por tema (prompts/est-tema-v1) y plan semanal.
   Escribe guia-estudio-<fecha>.md, guia-estudio-<fecha>.html y flashcards-<fecha>.csv (Anki) en -Carpeta, fuera de git.
   Lo ya extraido con la version vigente no se reprocesa: volver a ejecutarlo solo analiza correos nuevos y regenera la
@@ -37,10 +38,13 @@
   Como mucho este numero de correos al modelo en esta ejecucion (0 = todos los pendientes).
 
 .PARAMETER MaxTemas
-  Numero maximo de temas de la guia (por defecto 14).
+  Numero maximo de temas de la guia (por defecto 18).
 
 .PARAMETER Umbral
   Similitud minima con los temas tecnicos semilla para que un boletin o un correo sin clasificar pase el prefiltro.
+
+.PARAMETER CalibrarAmplio
+  Solo muestra cuantos correos descartados sin senal rescataria el prefiltro ampliado (por tema y cuenta); no cambia nada.
 
 .PARAMETER Calibrar
   Solo muestra cuantos correos superarian distintos umbrales de similitud (conteos); no cambia nada.
@@ -67,9 +71,10 @@ param(
     [switch]$Regenerar,
     [switch]$SoloGuia,
     [ValidateRange(0, 1000000)][int]$MaxCorreos = 0,
-    [ValidateRange(2, 40)][int]$MaxTemas = 14,
+    [ValidateRange(2, 40)][int]$MaxTemas = 18,
     [ValidateRange(0, 1)][double]$Umbral = 0.55,
     [switch]$Calibrar,
+    [switch]$CalibrarAmplio,
     [string]$Carpeta = 'C:\Code\Davi\informes-mailhub',
     [string]$Contenedor
 )
@@ -87,6 +92,7 @@ if ($SinGuia) { $nodeArgs += '--sin-guia' }
 if ($Regenerar) { $nodeArgs += '--regenerar' }
 if ($SoloGuia) { $nodeArgs += '--solo-guia' }
 if ($Calibrar) { $nodeArgs += '--calibrar' }
+if ($CalibrarAmplio) { $nodeArgs += '--calibrar-amplio' }
 if ($Contenedor) { $nodeArgs += @('--contenedor', $Contenedor) }
 
 $prev = [Console]::OutputEncoding

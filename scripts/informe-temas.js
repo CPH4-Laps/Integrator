@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 // Informe de estudio por temas (#792): un único HTML autocontenido con una pestaña por tema (y un .xlsx con una hoja por
-// tema), a partir de lo que ya extrajo la guía de estudio (#787, mail.study_extractions con est-v3 y las de est-v2 que conserva). No vuelve a analizar
-// correos. Asignación de temas (prompts/tema-asig-v1):
+// tema), a partir de lo que ya extrajo la guía de estudio (#787, mail.study_extractions con est-v4 y las de est-v3 y est-v2
+// que conserva). No vuelve a analizar correos. Asignación de temas (prompts/tema-asig-v2, #898: con Magia, Becas,
+// Transformación física, Psicología, Prompts y Notion y Desarrollo web):
 //   1. Términos del tema (regex de la taxonomía) en el tema y los subtemas del recurso: asignación directa.
 //   2. Términos en conceptos, ideas o asunto, confirmados por similitud (coseno entre el vector del tema del recurso,
 //      qwen3-embedding:0.6b, y el de la descripción de cada tema), o similitud alta por sí sola.
@@ -24,8 +25,8 @@ const G = require('./guia-estudio.js');
 const { escribirXlsx } = require('./xlsx-simple.js');
 
 const RAIZ = path.resolve(__dirname, '..');
-const V = require(path.join(RAIZ, 'prompts', 'est-v3', 'validacion.js'));
-const VERSION_ASIG = 'tema-asig-v1';
+const V = require(path.join(RAIZ, 'prompts', 'est-v4', 'validacion.js'));
+const VERSION_ASIG = 'tema-asig-v2';
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
 const TAX = JSON.parse(leer(VERSION_ASIG, 'taxonomia.json'));
 const SISTEMA_ASIG = leer(VERSION_ASIG, 'sistema.txt').trim();
@@ -223,6 +224,10 @@ SELECT json_build_object(
 
 // ---------------------------------------------------------------- render HTML
 const COSTO_TXT = { gratis: 'gratis', pago: 'pago', desconocido: 'desconocido' };
+// En la pestaña de becas el costo dice si la beca es de verdad: «gratis» exige cita literal y ninguna señal de venta (#871).
+const TEMA_BECAS = 'becas';
+const COSTO_BECA = { gratis: 'beca real/gratuita', pago: 'oferta de pago', desconocido: 'sin confirmar' };
+const costoTxt = (costo, idTema) => (idTema === TEMA_BECAS ? COSTO_BECA : COSTO_TXT)[costo];
 const METODO_TXT = { terminos: 'términos del tema', 'terminos+similitud': 'términos y similitud', similitud: 'similitud', modelo: 'desempate del modelo local' };
 const enlaceRec = (r) => r.url || null;
 
@@ -239,7 +244,7 @@ function filaRecurso(r, idTema, nombres) {
     + `<td><strong>${u ? `<a href="${html(u)}" rel="noopener noreferrer" target="_blank">${html(r.asunto)}</a>` : html(r.asunto)}</strong>`
     + `${res.tema ? `<div class="nota">${html(res.tema)}${det ? ` · ${html(det)}` : ''}</div>` : ''}`
     + `${ideas ? `<details><summary>Ideas clave</summary><ul>${ideas}</ul></details>` : ''}</td>`
-    + `<td>${html(G.TIPO_TXT[r.tipo] || r.tipo)}</td><td class="c-${html(r.costo)}">${COSTO_TXT[r.costo]}</td><td>${html(G.NIVEL_TXT[r.nivel] || r.nivel)}</td>`
+    + `<td>${html(G.TIPO_TXT[r.tipo] || r.tipo)}</td><td class="c-${html(r.costo)}">${costoTxt(r.costo, idTema)}</td><td>${html(G.NIVEL_TXT[r.nivel] || r.nivel)}</td>`
     + `<td>${G.minutosDe(r)} min</td>`
     + `<td>${u ? `<a href="${html(u)}" rel="noopener noreferrer" target="_blank">enlace</a>` : ''}${correo ? ` <a href="${html(correo)}" rel="noopener noreferrer" target="_blank">correo</a>` : ''}`
     + `${r.grabacion ? ` <a href="${html(r.grabacion)}" rel="noopener noreferrer" target="_blank">grabación</a>` : ''}${r.copias > 1 ? ` <span class="nota">(${r.copias} correos)</span>` : ''}</td>`
@@ -276,7 +281,7 @@ function norm(s){return s.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLo
 var filas=[].slice.call(document.querySelectorAll('tr.rec'));filas.forEach(function(r){r._t=norm(r.textContent);});
 function aplicar(){var w=norm(q.value.trim()).split(/\\s+/).filter(Boolean);
 panels.forEach(function(p){var n=0;[].forEach.call(p.querySelectorAll('tr.rec'),function(r){var ok=(!fc.value||r.getAttribute('data-costo')===fc.value)&&(!ft.value||r.getAttribute('data-tipo')===ft.value)&&(!fn.value||r.getAttribute('data-nivel')===fn.value)&&w.every(function(x){return r._t.indexOf(x)>=0;});r.hidden=!ok;if(ok)n++;});
-var v=p.querySelector('.visibles');if(v)v.textContent=n;var b=document.querySelector('.tabs button[data-tab="'+p.id+'"] .n');if(b&&p.hasAttribute('data-recursos'))b.textContent=n;});}
+[].forEach.call(p.querySelectorAll('.visibles'),function(v){var t=v.parentNode.nextElementSibling;v.textContent=t?t.querySelectorAll('tr.rec:not([hidden])').length:n;});var b=document.querySelector('.tabs button[data-tab="'+p.id+'"] .n');if(b&&p.hasAttribute('data-recursos'))b.textContent=n;});}
 function ordenar(){var asc=fo.value==='asc';[].forEach.call(document.querySelectorAll('table.recursos tbody'),function(tb){var rs=[].slice.call(tb.rows);rs.sort(function(a,b){var x=a.getAttribute('data-fecha'),y=b.getAttribute('data-fecha');return asc?(x<y?-1:x>y?1:0):(x<y?1:x>y?-1:0);});rs.forEach(function(r){tb.appendChild(r);});});}
 [q,fc,ft,fn].forEach(function(e){e.addEventListener('input',aplicar);e.addEventListener('change',aplicar);});
 fo.addEventListener('change',ordenar);
@@ -328,7 +333,14 @@ function render(d) {
     if (!t.recursos.length) { H.push('<p>No hay recursos de este tema en el periodo analizado.</p></section>'); continue; }
     if (t.ideas.length) H.push('<h3>Ideas clave</h3><ul>', ...t.ideas.map((i) => `<li>${html(i)}</li>`), '</ul>');
     if (t.conceptos.length) H.push('<h3>Conceptos a estudiar</h3><p class="chips">', ...t.conceptos.map(([c, n]) => `<span>${html(c)}${n > 1 ? ` <small>×${n}</small>` : ''}</span>`), '</p>');
-    H.push('<h3>Recursos</h3>', tablaRecursos(t.recursos, t.id, nombres));
+    if (t.id === TEMA_BECAS) {
+      for (const [costo, titulo, nota] of [['gratis', 'Becas reales o gratuitas', 'El correo dice que no cuesta nada (cita literal verificada) y no tiene señales de venta.'],
+        ['desconocido', 'Sin confirmar', 'El correo no dice el costo: compruébalo en la convocatoria antes de contar con ella.'],
+        ['pago', 'Ofertas de pago', 'Becas parciales, descuentos o programas que piden pagar algo: no son becas gratuitas.']]) {
+        const recs = t.recursos.filter((r) => r.costo === costo);
+        H.push(`<h3>${titulo} (${recs.length})</h3><p class="nota">${nota}</p>`, recs.length ? tablaRecursos(recs, t.id, nombres) : '<p>Ninguno.</p>');
+      }
+    } else H.push('<h3>Recursos</h3>', tablaRecursos(t.recursos, t.id, nombres));
     if (t.flashcards.length) H.push('<h3>Flashcards</h3>', ...t.flashcards.map((f) => `<details><summary>${html(f.pregunta)}</summary><p>${html(f.respuesta)}</p></details>`));
     H.push('</section>');
   }
@@ -362,7 +374,7 @@ function hojas(d) {
   const anchos = [11, 26, 60, 16, 12, 12, 9, 40, 9, 30, 30, 50];
   const filaRec = (r, id) => {
     const u = urlExcel(r.url); const c = G.enlaceCorreo(r); const g = r.grabacion ? urlExcel(r.grabacion) : null;
-    return [r.fecha, r.de, r.asunto, G.TIPO_TXT[r.tipo] || r.tipo, COSTO_TXT[r.costo], G.NIVEL_TXT[r.nivel] || r.nivel, G.minutosDe(r),
+    return [r.fecha, r.de, r.asunto, G.TIPO_TXT[r.tipo] || r.tipo, costoTxt(r.costo, id), G.NIVEL_TXT[r.nivel] || r.nivel, G.minutosDe(r),
       u ? { v: u, enlace: u } : '', c ? { v: 'correo', enlace: c } : '', g ? { v: g, enlace: g } : '',
       r.asig.filter((a) => a.id !== id).map((a) => nombres[a.id]).filter(Boolean).join(', '), [r.result.tema, ...(r.result.conceptos || [])].filter(Boolean).join(', ')];
   };
