@@ -1,0 +1,16 @@
+# Paneles de Grafana como codigo: los JSON de observabilidad/grafana/dashboards (montados en /etc/grafana/dashboards).
+# Desde la UI no se pueden guardar cambios: se editan en una copia, se exporta el JSON y se sube por PR.
+apiVersion: 1
+
+providers:
+  - name: mailhub
+    orgId: 1
+    folder: mailhub
+    folderUid: mailhub
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false
