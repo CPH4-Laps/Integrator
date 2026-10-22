@@ -13,6 +13,10 @@
   La consola solo muestra conteos, rutas y tamanos (nunca asuntos, remitentes ni enlaces).
   Para incluir correos nuevos, ejecuta antes .\scripts\guia-estudio.ps1.
 
+.PARAMETER Cuenta
+  Ids de mail.accounts (uno o varios, #860): solo los correos de esas cuentas, tambien en la pestana Limpieza. Los
+  archivos llevan los ids (informe-temas-c1485-<fecha>.html), nunca la direccion. Sin -Cuenta, todas.
+
 .PARAMETER Desde
   Solo correos recibidos desde esta fecha (AAAA-MM-DD). Tambien limita la pestana Limpieza.
 
@@ -38,8 +42,10 @@
   .\scripts\informe-temas.ps1
   .\scripts\informe-temas.ps1 -Desde 2026-06-01 -SoloGratis
   .\scripts\informe-temas.ps1 -Temas 'Robotica=robot, ROS, robotica'
+  .\scripts\informe-temas.ps1 -Cuenta 1485
 #>
 param(
+    [ValidateRange(1, 999999999)][int[]]$Cuenta,
     [ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Desde,
     [string[]]$Temas = @(),
     [switch]$SoloGratis,
@@ -51,6 +57,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $nodeArgs = @((Join-Path $PSScriptRoot 'informe-temas.js'), '--carpeta', $Carpeta)
+if ($Cuenta) { $nodeArgs += @('--cuenta', ($Cuenta -join ',')) }
 if ($Desde) { $nodeArgs += @('--desde', $Desde) }
 foreach ($t in $Temas) { if ($t -and $t.Trim()) { $nodeArgs += @('--tema', $t.Trim()) } }
 if ($SoloGratis) { $nodeArgs += '--solo-gratis' }

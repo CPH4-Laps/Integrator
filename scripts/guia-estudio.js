@@ -12,8 +12,11 @@
 // n8n, node con fetch), de una en una. psql corre dentro del contenedor de Postgres con SET ROLE mail_app.
 // La consola solo muestra conteos y tiempos: nunca asuntos, remitentes, enlaces ni temas.
 //
-//   node scripts/guia-estudio.js [--semanas 8] [--horas 6] [--desde AAAA-MM-DD] [--regenerar] [--solo-guia]
-//        [--max-correos N] [--carpeta DIR] [--max-temas 14] [--umbral 0.55] [--calibrar] [--contenedor NOMBRE]
+// Con --cuenta (ids de mail.accounts, #860) solo se extraen y entran en la guía los correos de esas cuentas; el nombre de
+// los archivos lleva los ids (nunca la dirección).
+//
+//   node scripts/guia-estudio.js [--semanas 8] [--horas 6] [--desde AAAA-MM-DD] [--regenerar] [--solo-guia] [--sin-guia]
+//        [--cuenta 9,1485] [--max-correos N] [--carpeta DIR] [--max-temas 14] [--umbral 0.55] [--calibrar] [--contenedor NOMBRE]
 // Lo normal es llamarlo con scripts/guia-estudio.ps1.
 
 const { spawn, spawnSync } = require('child_process');
@@ -39,6 +42,16 @@ function opcion(nombre, defecto) {
 const bandera = (n) => process.argv.includes(`--${n}`);
 const entero = (v, min, max, def) => (/^[0-9]+$/.test(String(v)) ? Math.min(Math.max(Number(v), min), max) : def);
 const decimal = (v, min, max, def) => (/^[0-9]+([.,][0-9]+)?$/.test(String(v)) ? Math.min(Math.max(Number(String(v).replace(',', '.')), min), max) : def);
+function cuentasDe(v) {
+  if (!v) return null;
+  if (!/^[0-9]{1,9}(,[0-9]{1,9})*$/.test(v)) throw new Error('--cuenta: ids de mail.accounts separados por comas');
+  return [...new Set(v.split(',').map(Number))].sort((a, b) => a - b);
+}
+// Sufijo de los archivos: los ids de las cuentas, nunca la dirección.
+const sufijoCuentas = (cuentas) => (cuentas ? `-c${cuentas.join('-')}` : '');
+// Filtro por cuenta para consultas con el CTE p (p.cuentas int[], NULL = todas) y el alias e de mail.emails.
+const FILTRO_CUENTA = '(p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))';
+const CUENTAS_P = "CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END";
 
 const O = {
   semanas: entero(opcion('semanas', '8'), 1, 52, 8),
@@ -46,7 +59,9 @@ const O = {
   desde: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(opcion('desde', '')) ? opcion('desde') : null,
   regenerar: bandera('regenerar'),
   soloGuia: bandera('solo-guia'),
+  sinGuia: bandera('sin-guia'),
   calibrar: bandera('calibrar'),
+  cuentas: cuentasDe(opcion('cuenta', '')),
   maxCorreos: entero(opcion('max-correos', '0'), 0, 1000000, 0),
   carpeta: path.resolve(opcion('carpeta', 'C:\\Code\\Davi\\informes-mailhub')),
   contenedor: opcion('contenedor', ''),
@@ -263,6 +278,44 @@ ROLLBACK;`, vec);
   log(`calibración (conteos, sin contenido): ${JSON.stringify(r)}`);
 }
 
+// Sin --cuenta, mail.claim_study (033). Con --cuenta, la misma reserva solo entre los correos de esas cuentas, con el mismo
+// bloqueo consultivo para no solaparse con otro reparto.
+const RESERVAR_CUENTAS = `BEGIN;
+DO $$ BEGIN
+  PERFORM pg_advisory_xact_lock(787034);
+  UPDATE mail.study_extractions SET status = 'error', updated_at = now(), last_error = coalesce(last_error, 'en_curso sin respuesta')
+   WHERE status = 'en_curso' AND attempts >= 3 AND updated_at < now() - interval '15 minutes';
+END $$;
+WITH p AS (SELECT j->>'v' AS v, least(greatest((j->>'lote')::int, 1), 20) AS lote, ${CUENTAS_P} AS cuentas FROM _p),
+cand AS (
+  SELECT x.email_id, x.status, e.received_at
+    FROM mail.study_extractions x JOIN mail.emails e ON e.id = x.email_id, p
+   WHERE x.prompt_version = p.v AND ${FILTRO_CUENTA}
+     AND (x.status = 'pendiente'
+          OR (x.status = 'error' AND x.attempts < 3 AND x.updated_at < now() - interval '10 minutes')
+          OR (x.status = 'en_curso' AND x.attempts < 3 AND x.updated_at < now() - interval '15 minutes'))
+), c AS (
+  SELECT x.email_id FROM mail.study_extractions x JOIN cand ON cand.email_id = x.email_id
+   ORDER BY cand.received_at DESC, x.email_id DESC
+   LIMIT (SELECT lote FROM p)
+     FOR UPDATE OF x SKIP LOCKED
+), u AS (
+  UPDATE mail.study_extractions x SET status = 'en_curso', attempts = x.attempts + 1, updated_at = now()
+    FROM c WHERE x.email_id = c.email_id
+  RETURNING x.email_id
+)
+SELECT json_build_object(
+  'correos', (SELECT coalesce(json_agg(json_build_object('email_id', e.id, 'subject', e.subject, 'from_name', e.from_name,
+      'from_addr', e.from_addr, 'received_at', e.received_at, 'body_text', left(coalesce(e.body_text, e.snippet, ''), 30000))
+      ORDER BY e.received_at DESC), '[]') FROM u JOIN mail.emails e ON e.id = u.email_id),
+  'pendientes', greatest(0, (SELECT count(*) FROM cand WHERE status IN ('pendiente', 'error')) - (SELECT count(*) FROM u)));
+COMMIT;`;
+
+function reservar(lote) {
+  if (!O.cuentas) return json('SELECT mail.claim_study((SELECT j FROM _p));', { prompt_version: V.PROMPT_VERSION, lote });
+  return json(RESERVAR_CUENTAS, { v: V.PROMPT_VERSION, lote, cuentas: O.cuentas });
+}
+
 async function extraer() {
   const vec = await semillas();
   if (O.calibrar) { calibrar(vec); return null; }
@@ -274,7 +327,7 @@ async function extraer() {
   while (!parar) {
     if (O.maxCorreos && st.hechos >= O.maxCorreos) break;
     const lote = Math.min(4, O.maxCorreos ? O.maxCorreos - st.hechos : 4);
-    const c = json('SELECT mail.claim_study((SELECT j FROM _p));', { prompt_version: V.PROMPT_VERSION, lote });
+    const c = reservar(lote);
     if (!c.correos.length) break;
     refrescarCandado();
     for (const correo of c.correos) {
@@ -483,7 +536,9 @@ const md = (t) => String(t ?? '').replace(/\s+/g, ' ').replace(/([\\`*_{}\[\]<>|
 const html = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const urlSegura = (u) => (typeof u === 'string' && /^https?:\/\/[^\s<>"'()\[\]{}|\\^`]+$/i.test(u) ? u : null);
 const csv = (t) => `"${String(t ?? '').replace(/"/g, '""')}"`;
-const enlaceCorreo = (r) => (r.provider === 'gmail' && /^[0-9a-f]{10,24}$/i.test(r.message_id || '') ? `https://mail.google.com/mail/u/0/#all/${r.message_id}` : null);
+// authuser abre el mensaje en la cuenta a la que pertenece (con varias cuentas en el navegador, /u/0/ es solo la primera).
+const enlaceCorreo = (r) => (r.provider === 'gmail' && /^[0-9a-f]{10,24}$/i.test(r.message_id || '')
+  ? `https://mail.google.com/mail/u/0/${r.cuenta ? `?authuser=${encodeURIComponent(r.cuenta)}` : ''}#all/${r.message_id}` : null);
 const minutosDe = (r) => r.result.minutos || MINUTOS[r.tipo] || 20;
 
 function planificar(temas) {
@@ -513,7 +568,7 @@ function render(d) {
   const { temas, plan, pago, conteos, fecha } = d;
   const M = [];
   const H = [];
-  const titulo = `Guía de estudio a partir de tu correo (${fecha})`;
+  const titulo = `Guía de estudio a partir de tu correo${textoCuentas()} (${fecha})`;
   M.push(`# ${titulo}`, '', 'Generada en tu máquina por `scripts/guia-estudio.ps1` (#787) con la IA local (Ollama). Solo para ti: no la compartas.',
     `Modelo ${md(O.modelo)}, prompts \`${V.PROMPT_VERSION}\` y \`${VERSION_TEMA}\`. Las ideas clave, los temas y las flashcards los redacta un modelo de 4B: verifícalos en el recurso original.`, '');
   M.push('## Índice', '', '- [Resumen del buzón](#resumen-del-buzon)', '- [Mapa de temas](#mapa-de-temas)', `- [Plan de ${O.semanas} semanas](#plan-semanal)`,
@@ -637,8 +692,8 @@ function render(d) {
   const notas = [
     'Las ideas clave solo se conservan si su cita aparece literalmente en el correo; los enlaces salen siempre del propio correo (el modelo elige un número de una lista, no escribe URLs).',
     'Los temas, el «qué aprender» y las flashcards son síntesis de un modelo local de 4B sin evaluación de calidad: pueden ser imprecisos.',
-    'El enlace «correo» abre el mensaje en Gmail (cuenta 0 del navegador; cambia /u/0/ si usas varias cuentas).',
-    `Regenerar: \`.\\scripts\\guia-estudio.ps1\` (solo procesa correos nuevos); parámetros \`-Semanas\`, \`-Horas\`, \`-Desde\`, \`-MaxTemas\`, \`-SoloGuia\` y \`-Regenerar\` (vuelve a analizar todo).`,
+    'El enlace «correo» abre el mensaje en la cuenta de Gmail a la que pertenece (parámetro authuser; el navegador tiene que tener abierta esa cuenta).',
+    `Regenerar: \`.\\scripts\\guia-estudio.ps1${O.cuentas ? ` -Cuenta ${O.cuentas.join(',')}` : ''}\` (solo procesa correos nuevos); parámetros \`-Cuenta\`, \`-Semanas\`, \`-Horas\`, \`-Desde\`, \`-MaxTemas\`, \`-SoloGuia\` y \`-Regenerar\` (vuelve a analizar todo).`,
   ];
   M.push('<a id="notas-y-limites"></a>', '## Notas y límites', '', ...notas.map((n) => `- ${n}`), '');
   H.push('<section id="notas-y-limites"><h2>Notas y límites</h2><ul>', ...notas.map((n) => `<li>${html(n).replace(/`([^`]+)`/g, '<code>$1</code>')}</li>`), '</ul></section></body></html>');
@@ -646,23 +701,23 @@ function render(d) {
 }
 
 async function generarGuia() {
-  const d = json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde FROM _p)
+  const d = json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, ${CUENTAS_P} AS cuentas FROM _p)
 SELECT json_build_object(
-  'total', (SELECT count(*) FROM mail.emails e, p WHERE (p.desde IS NULL OR e.received_at >= p.desde)),
+  'total', (SELECT count(*) FROM mail.emails e, p WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA}),
   'estados', (SELECT coalesce(json_object_agg(k, n), '{}') FROM (SELECT s.status || ':' || CASE WHEN s.status = 'extraido' THEN
        CASE WHEN s.injection THEN 'inyeccion' WHEN s.es_educativo THEN 'educativo' ELSE 'no_educativo' END ELSE s.motivo END AS k, count(*) AS n
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND s.prompt_version = p.v GROUP BY 1) z),
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA} AND s.prompt_version = p.v GROUP BY 1) z),
   'etiquetas', (SELECT coalesce(json_object_agg(t, n), '{}') FROM (SELECT t, count(*) AS n FROM mail.emails e CROSS JOIN p, unnest(e.tags) t
-       WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND t !~ '@' GROUP BY t) z),
+       WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA} AND t !~ '@' GROUP BY t) z),
   'recursos', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'asunto', left(regexp_replace(coalesce(nullif(e.subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
        'de', left(coalesce(nullif(e.from_name, ''), e.from_addr, ''), 80), 'dominio', lower(split_part(coalesce(e.from_addr, ''), '@', 2)),
-       'fecha', to_char(e.received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'), 'provider', e.provider, 'message_id', e.message_id,
+       'fecha', to_char(e.received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'), 'provider', e.provider, 'message_id', e.message_id, 'cuenta', e.account,
        'tags', e.tags, 'result', s.result, 'costo', s.costo, 'nivel', s.nivel, 'tipo', s.tipo_recurso, 'url', s.main_url,
        'emb', s.topic_embedding::text, 'evento', ir.event_date, 'grabacion', ir.recording_url) ORDER BY e.received_at DESC), '[]')
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id LEFT JOIN mail.interest_results ir ON ir.email_id = e.id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection)
-);`, { v: V.PROMPT_VERSION, desde: O.desde });
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA} AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection)
+);`, { v: V.PROMPT_VERSION, desde: O.desde, cuentas: O.cuentas });
   const hoy = new Date().toISOString().slice(0, 10);
   const todos = d.recursos.map((r) => ({
     ...r, vec: vector(r.emb), nivel: r.nivel || 'intermedio', costo: r.costo || 'desconocido', tipo: r.tipo || 'otro',
@@ -707,10 +762,11 @@ SELECT json_build_object(
   const sello = `${ahora.getFullYear()}-${p2(ahora.getMonth() + 1)}-${p2(ahora.getDate())}-${p2(ahora.getHours())}${p2(ahora.getMinutes())}`;
   const salida = render({ temas, plan, pago, conteos, fecha: `${sello.slice(0, 10)} ${p2(ahora.getHours())}:${p2(ahora.getMinutes())}` });
   fs.mkdirSync(O.carpeta, { recursive: true });
+  const suf = sufijoCuentas(O.cuentas);
   const archivos = {
-    md: path.join(O.carpeta, `guia-estudio-${sello}.md`),
-    html: path.join(O.carpeta, `guia-estudio-${sello}.html`),
-    csv: path.join(O.carpeta, `flashcards-${sello}.csv`),
+    md: path.join(O.carpeta, `guia-estudio${suf}-${sello}.md`),
+    html: path.join(O.carpeta, `guia-estudio${suf}-${sello}.html`),
+    csv: path.join(O.carpeta, `flashcards${suf}-${sello}.csv`),
   };
   fs.writeFileSync(archivos.md, salida.md, 'utf8');
   fs.writeFileSync(archivos.html, salida.html, 'utf8');
@@ -719,10 +775,21 @@ SELECT json_build_object(
   return { archivos, conteos, temas: temas.length, semanasConItems: plan.semanas.filter((s) => s.items.length).length, maxMinSemana: Math.max(0, ...plan.semanas.map((s) => s.minutos)), despues: plan.despues.length, sintesis: st };
 }
 
+const textoCuentas = (cuentas = O.cuentas) => (cuentas ? ` (cuenta${cuentas.length > 1 ? 's' : ''} ${cuentas.map((c) => `#${c}`).join(', ')})` : '');
+
+// Termina antes de llamar a Ollama si algún id no está en mail.accounts.
+function comprobarCuentas(cuentas) {
+  if (!cuentas) return;
+  const n = json('SELECT to_json(count(*)) FROM mail.accounts WHERE id IN (SELECT x::int FROM jsonb_array_elements_text((SELECT j FROM _p)) x);', cuentas);
+  if (n !== cuentas.length) throw new Error(`--cuenta: ${cuentas.length - n} de ${cuentas.length} ids no existen en mail.accounts`);
+}
+
 // ---------------------------------------------------------------- main
 async function main() {
   PG = contenedorPostgres();
   if (json("SELECT to_json(to_regclass('mail.study_extractions') IS NOT NULL);") !== true) throw new Error('falta la migración 033 (scripts/migrate.ps1)');
+  comprobarCuentas(O.cuentas);
+  if (O.cuentas) log(`cuentas: ${O.cuentas.map((c) => `#${c}`).join(', ')}`);
   process.on('SIGINT', () => { parar = true; log('interrupción: termino el correo en curso y salgo'); });
   await tomarCandado();
   try {
@@ -736,7 +803,7 @@ async function main() {
       const n = await vectorizarTemas();
       log(`embeddings de temas nuevos: ${n}`);
     }
-    if (parar) return;
+    if (parar || O.sinGuia) return;
     const g = await generarGuia();
     const tam = (f) => `${fs.statSync(f).size} B`;
     log(`guía: ${g.archivos.md} (${tam(g.archivos.md)})`);
@@ -766,6 +833,7 @@ function configurar({ contenedor, etiquetaCandado } = {}) {
 function cerrarRele() { if (rele) rele.cerrar(); rele = null; }
 
 module.exports = {
+  cuentasDe, sufijoCuentas, textoCuentas, comprobarCuentas, FILTRO_CUENTA, CUENTAS_P,
   deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256,
   vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, html, csv,
   O, VERSION_TEMA, NIVEL, NIVEL_TXT, TIPO_TXT, COSTO_TXT,
