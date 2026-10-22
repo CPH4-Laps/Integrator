@@ -169,8 +169,9 @@ function generar({ extra = false } = {}) {
     : '// Un solo ítem para lo que sigue a la ingesta: la cola de acciones (04) y el lote de adjuntos y embeddings (13).\nreturn [{ json: {} }];');
 
   // 04: la salida de Gmail; Construir petición (bloqueo de reenvíos m365) y la reserva (D35, modo estricto) son las de 04.
+  // Encolar etiquetas recorre todas las cuentas en cada llamada: solo el 00 principal la lleva (#859).
   const n04 = copiar('04-ejecutor-acciones.json', '04', {
-    quitar: ['Ejecutar ahora', 'HTTP: tu@outlook.com', 'HTTP: tu@empresa.com'],
+    quitar: ['Ejecutar ahora', 'HTTP: tu@outlook.com', 'HTTP: tu@empresa.com', ...(extra ? ['Encolar etiquetas'] : [])],
     entradas: { 'Cada minuto': 'Entrada' },
     renombrar: { 'HTTP: tu.cuenta@gmail.com': 'HTTP: Gmail', 'HTTP: tu.cuenta@gmail.com (leer)': 'HTTP: Gmail (leer)' },
     aislar: true,
@@ -395,10 +396,10 @@ function generar({ extra = false } = {}) {
   if (extra) {
     nota('Instrucciones', [-800, -560], [
       '## 00 Mailhub Gmail cuenta extra (#797)',
-      'Lo que es de cada cuenta Gmail: trigger, 02, 08, 03, 04 (solo las acciones de esta cuenta) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.',
+      'Lo que es de cada cuenta Gmail: trigger, 02, 08, 03, 04 (solo las acciones de esta cuenta) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16, 17 y `04 · Encolar etiquetas`) lo hace el 00 principal para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.',
       '',
       `- **No se configura a mano:** \`scripts\\agregar-cuenta-gmail.ps1 -Credencial '<nombre de la credencial>'\` pide la dirección por consola, la pone en \`_account\` de \`Cuenta: Gmail\` y en \`04 · Por cuenta\`, asigna la credencial a \`Gmail\`, \`04 · HTTP: Gmail\`, \`04 · HTTP: Gmail (leer)\`, \`Histórico · Listar página\` e \`Histórico · Obtener mensaje\`, importa con su id (\`mhGmailCuenta00N\`) y publica. Con \`${CUENTA}\` no guarda nada (\`Comprobar cuenta\`).`,
-      '- **Misma taxonomía, topes propios:** las etiquetas 01–10 las encola `04 · Encolar etiquetas` para todas las cuentas; cada cuenta tiene su tope de etiquetas (3000/24 h), su freno de 300/24 h y su histórico en `mail.history_import`.',
+      '- **Misma taxonomía, topes propios:** las etiquetas 01–10 las encola cada minuto `04 · Encolar etiquetas` del 00 principal para todas las cuentas (#859: aquí no está, recorrería todas las cuentas otra vez); cada cuenta tiene su tope de etiquetas (3000/24 h), su freno de 300/24 h y su histórico en `mail.history_import`.',
       `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,
     ].join('\n'), 1100, 300);
   } else {
@@ -435,7 +436,7 @@ function generar({ extra = false } = {}) {
     [CADA2, [H('Config'), COMPROBAR]],
     [H('Obtener mensaje'), [CUENTA_NODO, H('Resumir fallo')]],
     [MINUTO, [n04('Entrada'), COMPROBAR]],
-    [n04('Entrada'), [n04('Reservar acciones'), n04('Encolar etiquetas')]],
+    [n04('Entrada'), extra ? [n04('Reservar acciones')] : [n04('Reservar acciones'), n04('Encolar etiquetas')]],
     [n02('Preparar adjuntos'), [n08('Llamado desde 02'), n02('Seguir con reglas')]],
     ...(extra ? [] : [
       [CADA15, [n13('Config'), COMPROBAR]],
@@ -443,7 +444,9 @@ function generar({ extra = false } = {}) {
     ]),
     ...periodicos.map((t) => [t, [...Object.values(conexiones[t].main[0]).map((c) => c.node).filter((h) => h !== COMPROBAR), COMPROBAR]]),
   ]);
-  if (extra && nodos.some((n) => /^(09|10|12|13|14|06|16|17) · /.test(n.name))) throw new Error('la plantilla por cuenta lleva tramos comunes');
+  if (extra && nodos.some((n) => /^(09|10|12|13|14|06|16|17) · /.test(n.name) || n.name === n04('Encolar etiquetas'))) {
+    throw new Error('la plantilla por cuenta lleva tramos comunes');
+  }
   return `${JSON.stringify(workflow, null, 2)}\n`;
 }
 
