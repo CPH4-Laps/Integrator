@@ -20,7 +20,7 @@ Grafana: **http://127.0.0.1:3001** (otro puerto con `GRAFANA_HOST_PORT`), usuari
 | `docker-socket-proxy` | `tecnativa/docker-socket-proxy:v0.5.0` | Única vía a Docker. Solo `GET`/`HEAD` de `_ping`, `containers/json`, `networks` (lista), `containers/<id>/json` y `containers/<id>/logs`; el resto, 403 | `obs_docker` (interna) | 64 MiB |
 | `loki` | `grafana/loki:3.7.9` | Guarda los logs ya redactados (monolítico, filesystem en `loki_data`) | `obs_net` (interna) | 768 MiB |
 | `alloy` | `grafana/alloy:v1.21.1` | Descubre los contenedores del proyecto `mailhub`, lee sus logs, los redacta y los envía a Loki | `obs_net` y `obs_docker` | 256 MiB |
-| `grafana` | `grafana/grafana:13.2.4` | Paneles y alertas | `default` (postgres; publica en 127.0.0.1) y `obs_net` (loki) | 512 MiB |
+| `grafana` | `grafana/grafana:13.2.4` | Paneles y alertas | `default` (postgres; publica en 127.0.0.1) y `obs_net` (loki) | 768 MiB |
 
 Todos sin root (salvo el proxy, que necesita ser dueño del socket), con `read_only` (salvo Grafana: compose copia sus *secrets* dentro del contenedor y no puede con el disco de solo lectura; a cambio, las claves no salen en el *inspect*), `cap_drop: [ALL]`, `no-new-privileges`, límites de memoria, CPU y procesos y la rotación de logs común (`x-logging`). Healthchecks en el proxy (`/_ping`), Alloy (`/-/ready`) y Grafana (`/api/health`); la imagen de Loki es *distroless* (sin shell ni cliente HTTP) y su `/ready` lo comprueba `scripts\observabilidad.ps1`.
 
@@ -63,6 +63,12 @@ El pipeline `loki.process "privacidad"` de `observabilidad/alloy/config.alloy` s
 `obs.invariantes()` es una copia de `sql/invariantes.sql`: si cambias una invariante, cambia también la función en una migración nueva.
 
 **Grafana sin llamadas externas.** Sin estadísticas de uso, comprobación de versiones ni de plugins, noticias, gravatar, enlaces de opinión, plugins preinstalados ni descarga de claves de plugins, sin instantáneas (tampoco externas), sin paneles públicos y sin SMTP. Sin acceso anónimo ni registro. Cookies `SameSite=strict` (sin `Secure`, porque es HTTP en `127.0.0.1`), CSP activada, sin incrustar en otras webs. Las claves (`GRAFANA_ADMIN_PASSWORD`, `GRAFANA_SECRET_KEY`, que cifra lo que Grafana guarda en su base, y `GRAFANA_DB_PASSWORD`) llegan como *secrets* de compose: no salen en `docker inspect`. Loki y Alloy, sin estadísticas de uso (`analytics.reporting_enabled: false` y `--disable-reporting`). Loki, Alloy y el proxy solo están en redes internas (sin salida a Internet). Grafana no: necesita la red `default` para llegar a Postgres (como n8n y el panel), y en Docker Desktop cualquier red no interna tiene salida (hace NAT en su propia capa, aunque la red tenga desactivado el MASQUERADE). Por eso lo que garantiza que Grafana no llame fuera es la configuración de arriba, y `scripts\observabilidad.ps1 -Comprobar` cuenta sus conexiones TCP abiertas hacia IP públicas (debe ser 0).
+
+## Consumo medido (21-oct, stack real)
+
+En reposo, con unas 500 líneas por minuto (casi todas de Ollama): Loki ~115 MiB, Alloy ~68 MiB, docker-socket-proxy ~29 MiB y Grafana ~370 MiB (108 procesos); CPU por debajo del 2 % cada uno salvo picos de Loki al consultar o compactar. En disco: imágenes ~740 MB (Grafana 460, Alloy 213, Loki 46 y proxy 19) y, tras la primera hora, `loki_data` < 1 MB, `grafana_data` ~2 MB y `alloy_data` < 100 KB. En el primer arranque Alloy leyó unas 20 000 líneas antiguas del log de Docker y las descartó todas (`loki_process_dropped_lines_total{reason="antiguo"}`).
+
+Con el panel «Salud mailhub» abierto, cada refresco (5 min) hace tres consultas pesadas a Postgres: `obs.cuentas()` (~11 s) y `obs.invariantes()` (~9 s), por `mail.gmail_labels_missing`, y `obs.ia()` (~3 s), por `mail.taxonomy_labels`. Los tres gráficos de cuentas reutilizan la tabla (fuente «-- Dashboard --») y la alerta de invariantes va cada 15 min.
 
 ## Retención
 

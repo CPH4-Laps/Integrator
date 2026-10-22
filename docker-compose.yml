@@ -523,8 +523,9 @@ services:
     tmpfs: ["/tmp:size=64m"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 512m
-    memswap_limit: 512m
+    # En reposo ~370 MiB y 108 procesos (medido el 21-oct); el margen es para abrir paneles y evaluar alertas.
+    mem_limit: 768m
+    memswap_limit: 768m
     cpus: 1
     pids_limit: 256
     healthcheck:
