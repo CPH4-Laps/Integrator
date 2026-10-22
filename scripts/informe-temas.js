@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Informe de estudio por temas (#792): un único HTML autocontenido con una pestaña por tema (y un .xlsx con una hoja por
-// tema), a partir de lo que ya extrajo la guía de estudio (#787, mail.study_extractions con est-v2). No vuelve a analizar
+// tema), a partir de lo que ya extrajo la guía de estudio (#787, mail.study_extractions con est-v3 y las de est-v2 que conserva). No vuelve a analizar
 // correos. Asignación de temas (prompts/tema-asig-v1):
 //   1. Términos del tema (regex de la taxonomía) en el tema y los subtemas del recurso: asignación directa.
 //   2. Términos en conceptos, ideas o asunto, confirmados por similitud (coseno entre el vector del tema del recurso,
@@ -24,7 +24,7 @@ const G = require('./guia-estudio.js');
 const { escribirXlsx } = require('./xlsx-simple.js');
 
 const RAIZ = path.resolve(__dirname, '..');
-const V = require(path.join(RAIZ, 'prompts', 'est-v2', 'validacion.js'));
+const V = require(path.join(RAIZ, 'prompts', 'est-v3', 'validacion.js'));
 const VERSION_ASIG = 'tema-asig-v1';
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
 const TAX = JSON.parse(leer(VERSION_ASIG, 'taxonomia.json'));
@@ -195,7 +195,7 @@ function temaFrecuente(miembros) {
 
 // ---------------------------------------------------------------- datos
 function cargar() {
-  return G.json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, j->'utiles' AS utiles, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
+  return G.json(`WITH p AS (SELECT ARRAY(SELECT jsonb_array_elements_text(j->'vs')) AS vs, (j->>'desde')::date AS desde, j->'utiles' AS utiles, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
 lim AS (
   SELECT e.id, e.received_at, e.from_name, e.from_addr, e.subject, e.provider, e.message_id, e.account,
          e.tags && ARRAY(SELECT jsonb_array_elements_text(p.utiles)) AS util,
@@ -210,7 +210,7 @@ SELECT json_build_object(
        'tags', e.tags, 'result', s.result, 'costo', s.costo, 'nivel', s.nivel, 'tipo', s.tipo_recurso, 'url', s.main_url,
        'emb', s.topic_embedding::text, 'evento', ir.event_date, 'grabacion', ir.recording_url) ORDER BY e.received_at DESC), '[]')
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id LEFT JOIN mail.interest_results ir ON ir.email_id = e.id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection),
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = ANY (p.vs) AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection),
   'limpieza', (SELECT json_build_object('candidatos', count(*), 'util', count(*) FILTER (WHERE util), 'educ', count(*) FILTER (WHERE educ),
        'star', count(*) FILTER (WHERE star), 'imp', count(*) FILTER (WHERE imp), 'solape', count(*) FILTER (WHERE util OR educ OR star OR imp),
        'lista', coalesce(json_agg(json_build_object('fecha', to_char(received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'),
@@ -218,7 +218,7 @@ SELECT json_build_object(
             'asunto', left(regexp_replace(coalesce(nullif(subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
             'provider', provider, 'message_id', message_id, 'cuenta', account, 'util', util, 'educ', educ, 'star', star, 'imp', imp)
             ORDER BY received_at DESC) FILTER (WHERE util OR educ OR star OR imp), '[]')) FROM lim)
-);`, { v: V.PROMPT_VERSION, desde: O.desde, utiles: UTILES, cuentas: O.cuentas });
+);`, { vs: G.VERSIONES, desde: O.desde, utiles: UTILES, cuentas: O.cuentas });
 }
 
 // ---------------------------------------------------------------- render HTML

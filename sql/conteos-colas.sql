@@ -72,7 +72,7 @@ UNION ALL
 SELECT 'interes_' || r.status, '-', count(*)::text FROM mail.interest_results r GROUP BY r.status
 UNION ALL
 SELECT 'interes_sin_mirar', '-', count(*)::text FROM mail.emails e
- WHERE NOT EXISTS (SELECT 1 FROM mail.interest_results r WHERE r.email_id = e.id AND r.prompt_version = 'int-v2')
+ WHERE NOT EXISTS (SELECT 1 FROM mail.interest_results r WHERE r.email_id = e.id)
 UNION ALL
 SELECT 'interes_etiqueta_' || t, '-', count(*)::text FROM mail.emails e, unnest(e.tags) t WHERE t LIKE 'ia:%' GROUP BY t
 UNION ALL
