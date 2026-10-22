@@ -95,7 +95,7 @@ function Invoke-Psql([string]$Sql, [string]$Extra = '') {
     @($r.Out | Where-Object { $_ -ne '' })
 }
 function Show-Resumen {
-    $filas = Invoke-Psql 'SELECT cuenta, origen, estado, etiqueta, reglas, coalesce(correos, 0) FROM mail.sender_rules_resumen();'
+    $filas = @(Invoke-Psql 'SELECT cuenta, origen, estado, etiqueta, reglas, coalesce(correos, 0) FROM mail.sender_rules_resumen();')
     if (-not $filas.Count) { Write-Host 'No hay reglas por remitente.'; return }
     $filas | ForEach-Object {
         $c = $_ -split '\|'
@@ -109,7 +109,7 @@ try {
         $m = if ($Min) { "$Min" } else { 'NULL' }
         $p = if ($Proporcion) { $Proporcion.ToString([Globalization.CultureInfo]::InvariantCulture) } else { 'NULL' }
         $t = if ($Todos) { 'true' } else { 'false' }
-        $r = Invoke-Psql "BEGIN; SELECT mail.sender_rules_proponer($m, $p, $t)::text; COMMIT;"
+        $r = @(Invoke-Psql "BEGIN; SELECT mail.sender_rules_proponer($m, $p, $t)::text; COMMIT;")
         $j = $r[-1] | ConvertFrom-Json
         Write-Host "Propuestas por dominio (minimo $($j.min) correos clasificados, mayoria >= $($j.proporcion)): $($j.propuestas)"
         $j.por_etiqueta.PSObject.Properties | ForEach-Object { Write-Host ("  {0,4}  {1}" -f $_.Value, $_.Name) }
@@ -117,19 +117,19 @@ try {
         Write-Host 'Revisalas con -Exportar (CSV fuera de git) y activalas con -Aplicar (o -Activar -Id ...).'
     }
     if ($Aplicar) {
-        $r = Invoke-Psql "SELECT mail.sender_rules_aplicar($ids, 'dominio');"
+        $r = @(Invoke-Psql "SELECT mail.sender_rules_aplicar($ids, 'dominio');")
         Write-Host "Reglas por dominio activadas: $($r[-1]). 04 cambia las etiquetas en Gmail en los minutos siguientes (tope por cuenta)."
     }
     if ($Activar -or $Descartar) {
         if (-not $Id.Count) { throw 'Indica -Id con los ids de las reglas (los da el CSV de -Exportar).' }
         $estado = if ($Activar) { 'activa' } else { 'descartada' }
-        $r = Invoke-Psql "WITH u AS (UPDATE mail.sender_rules SET estado = '$estado' WHERE id = ANY ($ids) RETURNING 1) SELECT count(*) FROM u;"
+        $r = @(Invoke-Psql "WITH u AS (UPDATE mail.sender_rules SET estado = '$estado' WHERE id = ANY ($ids) RETURNING 1) SELECT count(*) FROM u;")
         Write-Host "Reglas marcadas como ${estado}: $($r[-1])."
     }
     if ($RecalcularPromo) {
-        $r = Invoke-Psql 'SELECT mail.promo_recalcular();'
+        $r = @(Invoke-Psql 'SELECT mail.promo_recalcular();')
         Write-Host "Senales recalculadas: $($r[-1]) correos cambiaron."
-        $r = Invoke-Psql 'SELECT mail.promo_corregir()::text;'
+        $r = @(Invoke-Psql 'SELECT mail.promo_corregir()::text;')
         $j = $r[-1] | ConvertFrom-Json
         Write-Host ("Corregido: {0} resultados de 16 sin gratis, {1} correos sin ia:*-gratis, {2} recursos de la guia a pago; remitentes promocionales activos: {3}." -f $j.intereses, $j.correos_sin_gratis, $j.guia_a_pago, $j.remitentes_promo)
     }
@@ -144,7 +144,7 @@ try {
     }
     if ($Listar -or -not ($Proponer -or $Aplicar -or $Activar -or $Descartar -or $RecalcularPromo -or $Exportar)) {
         Show-Resumen
-        $a = Invoke-Psql "SELECT key || '=' || value FROM mail.settings WHERE key ~ '^(reglas|promo)_remitente_' ORDER BY key;"
+        $a = @(Invoke-Psql "SELECT key || '=' || value FROM mail.settings WHERE key ~ '^(reglas|promo)_remitente_' ORDER BY key;")
         Write-Host ('Umbrales (mail.settings): ' + ($a -join ', '))
     }
 } finally {
