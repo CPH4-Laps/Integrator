@@ -1073,6 +1073,13 @@ function generar({ extra = false, outlook = false } = {}) {
   if (outlook && nodos.some((n) => /gmail/i.test(n.type) || n.parameters?.nodeCredentialType === 'gmailOAuth2')) {
     throw new Error('la plantilla de Outlook lleva nodos o peticiones de Gmail');
   }
+  // Graph admite como mucho 4 peticiones a la vez por buzón (HTTP 429 «MailboxConcurrency»): cada nodo HTTP de Outlook
+  // las hace de una en una, con una pausa, en vez de todas a la vez (#902).
+  if (outlook) {
+    for (const n of nodos.filter((x) => x.type === 'n8n-nodes-base.httpRequest' && x.parameters?.nodeCredentialType === 'microsoftOutlookOAuth2Api')) {
+      n.parameters.options = { ...(n.parameters.options || {}), batching: { batch: { batchSize: 1, batchInterval: 300 } } };
+    }
+  }
   return `${JSON.stringify(workflow, null, 2)}\n`;
 }
 
