@@ -44,14 +44,13 @@ const entero = (v, min, max, def) => (/^[0-9]+$/.test(String(v)) ? Math.min(Math
 const decimal = (v, min, max, def) => (/^[0-9]+([.,][0-9]+)?$/.test(String(v)) ? Math.min(Math.max(Number(String(v).replace(',', '.')), min), max) : def);
 function cuentasDe(v) {
   if (!v) return null;
-  if (!/^[0-9]{1,9}(,[0-9]{1,9})*$/.test(v)) throw new Error('--cuenta: ids de mail.accounts separados por comas');
-  return [...new Set(v.split(',').map(Number))].sort((a, b) => a - b);
+  const ids = String(v).split(',');
+  if (!ids.every((x) => /^[0-9]{1,9}$/.test(x))) throw new Error('--cuenta: ids de mail.accounts separados por comas');
+  return [...new Set(ids.map(Number))].sort((a, b) => a - b);
 }
 // Sufijo de los archivos: los ids de las cuentas, nunca la dirección.
 const sufijoCuentas = (cuentas) => (cuentas ? `-c${cuentas.join('-')}` : '');
-// Filtro por cuenta para consultas con el CTE p (p.cuentas int[], NULL = todas) y el alias e de mail.emails.
-const FILTRO_CUENTA = '(p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))';
-const CUENTAS_P = "CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END";
+// Las consultas filtradas por cuenta reciben {cuentas: [ids] | null} y lo leen en el CTE p como p.cuentas (int[], NULL = todas).
 
 const O = {
   semanas: entero(opcion('semanas', '8'), 1, 52, 8),
@@ -286,11 +285,11 @@ DO $$ BEGIN
   UPDATE mail.study_extractions SET status = 'error', updated_at = now(), last_error = coalesce(last_error, 'en_curso sin respuesta')
    WHERE status = 'en_curso' AND attempts >= 3 AND updated_at < now() - interval '15 minutes';
 END $$;
-WITH p AS (SELECT j->>'v' AS v, least(greatest((j->>'lote')::int, 1), 20) AS lote, ${CUENTAS_P} AS cuentas FROM _p),
+WITH p AS (SELECT j->>'v' AS v, least(greatest((j->>'lote')::int, 1), 20) AS lote, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
 cand AS (
   SELECT x.email_id, x.status, e.received_at
     FROM mail.study_extractions x JOIN mail.emails e ON e.id = x.email_id, p
-   WHERE x.prompt_version = p.v AND ${FILTRO_CUENTA}
+   WHERE x.prompt_version = p.v AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))
      AND (x.status = 'pendiente'
           OR (x.status = 'error' AND x.attempts < 3 AND x.updated_at < now() - interval '10 minutes')
           OR (x.status = 'en_curso' AND x.attempts < 3 AND x.updated_at < now() - interval '15 minutes'))
@@ -701,22 +700,22 @@ function render(d) {
 }
 
 async function generarGuia() {
-  const d = json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, ${CUENTAS_P} AS cuentas FROM _p)
+  const d = json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p)
 SELECT json_build_object(
-  'total', (SELECT count(*) FROM mail.emails e, p WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA}),
+  'total', (SELECT count(*) FROM mail.emails e, p WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))),
   'estados', (SELECT coalesce(json_object_agg(k, n), '{}') FROM (SELECT s.status || ':' || CASE WHEN s.status = 'extraido' THEN
        CASE WHEN s.injection THEN 'inyeccion' WHEN s.es_educativo THEN 'educativo' ELSE 'no_educativo' END ELSE s.motivo END AS k, count(*) AS n
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA} AND s.prompt_version = p.v GROUP BY 1) z),
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = p.v GROUP BY 1) z),
   'etiquetas', (SELECT coalesce(json_object_agg(t, n), '{}') FROM (SELECT t, count(*) AS n FROM mail.emails e CROSS JOIN p, unnest(e.tags) t
-       WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA} AND t !~ '@' GROUP BY t) z),
+       WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND t !~ '@' GROUP BY t) z),
   'recursos', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'asunto', left(regexp_replace(coalesce(nullif(e.subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
        'de', left(coalesce(nullif(e.from_name, ''), e.from_addr, ''), 80), 'dominio', lower(split_part(coalesce(e.from_addr, ''), '@', 2)),
        'fecha', to_char(e.received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'), 'provider', e.provider, 'message_id', e.message_id, 'cuenta', e.account,
        'tags', e.tags, 'result', s.result, 'costo', s.costo, 'nivel', s.nivel, 'tipo', s.tipo_recurso, 'url', s.main_url,
        'emb', s.topic_embedding::text, 'evento', ir.event_date, 'grabacion', ir.recording_url) ORDER BY e.received_at DESC), '[]')
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id LEFT JOIN mail.interest_results ir ON ir.email_id = e.id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${FILTRO_CUENTA} AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection)
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection)
 );`, { v: V.PROMPT_VERSION, desde: O.desde, cuentas: O.cuentas });
   const hoy = new Date().toISOString().slice(0, 10);
   const todos = d.recursos.map((r) => ({
@@ -833,7 +832,7 @@ function configurar({ contenedor, etiquetaCandado } = {}) {
 function cerrarRele() { if (rele) rele.cerrar(); rele = null; }
 
 module.exports = {
-  cuentasDe, sufijoCuentas, textoCuentas, comprobarCuentas, FILTRO_CUENTA, CUENTAS_P,
+  cuentasDe, sufijoCuentas, textoCuentas, comprobarCuentas,
   deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256,
   vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, html, csv,
   O, VERSION_TEMA, NIVEL, NIVEL_TXT, TIPO_TXT, COSTO_TXT,

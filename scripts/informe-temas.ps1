@@ -45,7 +45,8 @@
   .\scripts\informe-temas.ps1 -Cuenta 1485
 #>
 param(
-    [ValidateRange(1, 999999999)][int[]]$Cuenta,
+    # Texto y no [int[]]: con powershell -File llega '1485,5634' y en es-CO la coma se leeria como decimal.
+    [ValidatePattern('^\d{1,9}(,\d{1,9})*$')][string[]]$Cuenta,
     [ValidatePattern('^\d{4}-\d{2}-\d{2}$')][string]$Desde,
     [string[]]$Temas = @(),
     [switch]$SoloGratis,

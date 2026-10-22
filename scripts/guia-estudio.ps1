@@ -58,7 +58,8 @@
   .\scripts\guia-estudio.ps1 -SoloGuia -Cuenta 9,1485,5634
 #>
 param(
-    [ValidateRange(1, 999999999)][int[]]$Cuenta,
+    # Texto y no [int[]]: con powershell -File llega '1485,5634' y en es-CO la coma se leeria como decimal.
+    [ValidatePattern('^\d{1,9}(,\d{1,9})*$')][string[]]$Cuenta,
     [switch]$SinGuia,
     [ValidateRange(1, 52)][int]$Semanas = 8,
     [ValidateRange(0.5, 60)][double]$Horas = 6,

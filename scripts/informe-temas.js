@@ -195,14 +195,14 @@ function temaFrecuente(miembros) {
 
 // ---------------------------------------------------------------- datos
 function cargar() {
-  return G.json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, j->'utiles' AS utiles, ${G.CUENTAS_P} AS cuentas FROM _p),
+  return G.json(`WITH p AS (SELECT j->>'v' AS v, (j->>'desde')::date AS desde, j->'utiles' AS utiles, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
 lim AS (
   SELECT e.id, e.received_at, e.from_name, e.from_addr, e.subject, e.provider, e.message_id, e.account,
          e.tags && ARRAY(SELECT jsonb_array_elements_text(p.utiles)) AS util,
          EXISTS (SELECT 1 FROM mail.study_extractions s WHERE s.email_id = e.id AND s.status = 'extraido' AND s.es_educativo) AS educ,
          'STARRED' = ANY (e.labels) AS star, 'IMPORTANT' = ANY (e.labels) AS imp
     FROM mail.emails e, p
-   WHERE 'candidato-papelera' = ANY (e.tags) AND (p.desde IS NULL OR e.received_at >= p.desde) AND ${G.FILTRO_CUENTA})
+   WHERE 'candidato-papelera' = ANY (e.tags) AND (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)))
 SELECT json_build_object(
   'recursos', (SELECT coalesce(json_agg(json_build_object('id', e.id, 'asunto', left(regexp_replace(coalesce(nullif(e.subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
        'de', left(coalesce(nullif(e.from_name, ''), e.from_addr, ''), 80), 'dominio', lower(split_part(coalesce(e.from_addr, ''), '@', 2)),
@@ -210,7 +210,7 @@ SELECT json_build_object(
        'tags', e.tags, 'result', s.result, 'costo', s.costo, 'nivel', s.nivel, 'tipo', s.tipo_recurso, 'url', s.main_url,
        'emb', s.topic_embedding::text, 'evento', ir.event_date, 'grabacion', ir.recording_url) ORDER BY e.received_at DESC), '[]')
        FROM mail.study_extractions s JOIN mail.emails e ON e.id = s.email_id LEFT JOIN mail.interest_results ir ON ir.email_id = e.id, p
-      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND ${G.FILTRO_CUENTA} AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection),
+      WHERE (p.desde IS NULL OR e.received_at >= p.desde) AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account)) AND s.prompt_version = p.v AND s.status = 'extraido' AND s.es_educativo AND NOT s.injection),
   'limpieza', (SELECT json_build_object('candidatos', count(*), 'util', count(*) FILTER (WHERE util), 'educ', count(*) FILTER (WHERE educ),
        'star', count(*) FILTER (WHERE star), 'imp', count(*) FILTER (WHERE imp), 'solape', count(*) FILTER (WHERE util OR educ OR star OR imp),
        'lista', coalesce(json_agg(json_build_object('fecha', to_char(received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'),
