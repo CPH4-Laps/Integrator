@@ -1,11 +1,20 @@
 name: mailhub
 
+# Rotacion del log de Docker en todos los servicios (#831): json-file, 3 archivos de 10 MB por contenedor (30 MB como
+# mucho). Se aplica al recrear cada contenedor (docker compose up -d --force-recreate --no-deps <servicio>).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # postgres:17-alpine con pgvector (#83, plan 3.4 opcion A). compose la construye si falta (Internet solo entonces).
   # Cambiar de imagen recrea el contenedor sobre el mismo pg_data: antes, scripts/pasar-a-pgvector.ps1
   # (copia previa y recuento de filas) y, si hiciera falta, vuelta atras con docker/postgres/vuelta-atras.yml.
   postgres:
     image: mailhub-postgres:17-pgvector0.8.7
+    logging: *logging
     build:
       context: ./docker/postgres
       args:
@@ -17,6 +26,27 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       MAIL_APP_PASSWORD: ${MAIL_APP_PASSWORD}
       MAIL_READER_PASSWORD: ${MAIL_READER_PASSWORD}
+    # Log sin datos de correo (#829): ninguna sentencia ni parametro, tampoco al fallar; terse quita DETAIL, CONTEXT y
+    # HINT (llevan valores) y deja solo la linea ERROR. Sin las lineas de checkpoints y con la hora del stack.
+    # logging_collector sigue en off: el unico log es el de Docker.
+    command:
+      - postgres
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_duration_statement=-1
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+      - -c
+      - log_checkpoints=off
+      - -c
+      - log_timezone=${TIMEZONE:-America/Bogota}
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./sql/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
@@ -30,6 +60,7 @@ services:
 
   n8n:
     image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.42.6}
+    logging: *logging
     restart: unless-stopped
     depends_on:
       postgres:
@@ -53,6 +84,11 @@ services:
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
       N8N_HIRING_BANNER_ENABLED: "false"
+      # Log de n8n (#832): nivel info por la consola (docker compose logs n8n), nunca debug, que lleva datos de los
+      # items. n8n no escribe ahi los fallos de ejecucion: los guarda el workflow 18 en mail.n8n_errors.
+      N8N_LOG_LEVEL: info
+      N8N_LOG_OUTPUT: console
+      N8N_LOG_FORMAT: text
       # Historial de ejecuciones (#817, #818): tambien las correctas, 48 h y como mucho 6000 (~1,8 GB con ~245/h y
       # ~300 KB por ejecucion medidos, sobre todo la copia del workflow: unas 25 h). Incluyen el contenido de los correos
       # procesados: solo en la base local. Para no guardarlas: EXECUTIONS_DATA_SAVE_ON_SUCCESS=none en .env.
@@ -80,6 +116,7 @@ services:
   # clamd_net. av_net y clamd_net son internas (sin salida) y n8n no llega a clamd. Ninguno publica puertos.
   freshclam:
     image: clamav/clamav:1.5.4_base
+    logging: *logging
     restart: unless-stopped
     profiles: ["av"]
     user: clamav
@@ -111,6 +148,7 @@ services:
 
   clamd:
     image: clamav/clamav:1.5.4_base
+    logging: *logging
     restart: unless-stopped
     profiles: ["av"]
     user: clamav
@@ -144,6 +182,7 @@ services:
 
   clamav-rest:
     image: benzino77/clamav-rest-api:1.6.16
+    logging: *logging
     restart: unless-stopped
     profiles: ["av"]
     environment:
@@ -185,6 +224,7 @@ services:
   # (workflow 10, y solo adjuntos clean). No monta ningun volumen. La imagen ya corre sin root (UID 35002).
   tika:
     image: apache/tika:3.3.1.0-full
+    logging: *logging
     restart: unless-stopped
     profiles: ["tika"]
     networks: [ai_net]
@@ -213,6 +253,7 @@ services:
   # cuda-cache con modo 700 y propietario 1000, y sin ella chown -R no puede listarla y termina con error (#745).
   ollama-permisos:
     image: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+    logging: *logging
     restart: "no"
     profiles: ["ai"]
     entrypoint: ["chown", "-R", "1000:1000", "/datos"]
@@ -232,6 +273,7 @@ services:
   # modelos se descargan con scripts/descargar-modelo.ps1, que le da salida solo mientras dura la descarga.
   ollama:
     image: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+    logging: *logging
     restart: unless-stopped
     profiles: ["ai"]
     user: "1000:1000"
@@ -289,6 +331,7 @@ services:
   # La carpeta de informes se monta de solo lectura.
   panel:
     image: mailhub-panel:0.1.0
+    logging: *logging
     build:
       context: ./panel
     restart: unless-stopped
