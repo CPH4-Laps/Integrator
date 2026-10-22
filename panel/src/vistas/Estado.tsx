@@ -205,6 +205,13 @@ function CarpetasOutlook({ k }: { k: Carpetas }) {
         Inventario: {n(k.total)} carpetas{k.leidas_en ? ` · leído el ${fecha(k.leidas_en)}` : k.estado ? ' · leyendo…' : ' · aún sin leer'}
         {k.errores_seguidos > 0 && <span className="aviso-texto"> · {n(k.errores_seguidos)} errores seguidos{k.ultimo_error ? `: ${k.ultimo_error}` : ''}</span>}
       </p>
+      {k.indice && (
+        <p className="nota">
+          Índice remitente→carpeta: {k.indice.activo ? 'activo' : 'desactivado'} · {n(k.indice.carpetas_indexadas)} de {n(k.indice.carpetas_indexables)} carpetas
+          {' · '}{n(k.indice.remitentes_unicos)} remitentes · {n(k.indice.correos_indexados)} correos contados (sin copiar ninguno)
+          {' · '}{n(k.indice.carpetas_con_categoria)} carpetas con categoría · {n(k.indice.correos_con_sugerencia)} correos con carpeta sugerida
+        </p>
+      )}
       {k.inventario.length > 0 && (
         <details>
           <summary>Ver carpetas</summary>

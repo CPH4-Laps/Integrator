@@ -1,0 +1,26 @@
+# scripts\turno-prueba.ps1 -- node tests/sql/probar-indice-053.js (base efimera; transaccion con ROLLBACK; cuenta, carpetas y remitentes inventados example.test)
+ok    053 aplicada
+ok    la transacción de prueba se ejecuta entera
+ok    outlook_indice_remitentes activado por defecto
+ok    índice: solo las carpetas propias (también bajo la Bandeja de entrada), nunca Bandeja, Borradores, Enviados, Eliminados, No deseado ni Salida
+ok    índice: cada GET de mensajes pide solo from, sender, parentFolderId y receivedDateTime
+ok    índice: sigue la página siguiente (@odata.nextLink) de la misma carpeta
+ok    índice terminado
+ok    agregados: remitente, dominio, carpeta, número y fechas; las dos páginas suman 5
+ok    la tabla del índice no tiene columnas de ids de mensaje, asunto ni cuerpo
+ok    una dirección no válida no entra en el índice
+ok    tras la última página, cada carpeta indexada queda al día (indexed_at y full_indexed_at)
+ok    propuesta automática carpeta→categoría por el nombre (Facturas, Proyecto, Bancos)
+ok    carpeta sugerida: por remitente (≥ 3 y ≥ 60 %), por dominio (≥ 5) y ninguna si está repartido o es del dominio de la cuenta
+ok    la categoría de la carpeta sustituye a «Sin clasificar»
+ok    y se añade a lo que ya diga la taxonomía; sin taxonomía, nada
+ok    con la categoría de la carpeta desactivada no se añade nada
+ok    outlook_category_plan funciona con la carpeta sugerida
+ok    propuestas: 4 por remitente y 2 por dominio, con el conflicto marcado
+ok    ninguna propuesta de webmail ni del dominio de la cuenta
+ok    ninguna regla aprobada sin el usuario
+ok    refresco diario: solo lo recibido después del índice ($filter receivedDateTime gt) y sin borrar lo contado
+ok    panel.estado: el índice solo con números (5 remitentes, 19 correos, 3 carpetas)
+ok    mail_reader no ve el índice de remitentes ni las propuestas; sí la carpeta sugerida
+ok    ROLLBACK: no queda nada de la cuenta sintética
+todo ok
