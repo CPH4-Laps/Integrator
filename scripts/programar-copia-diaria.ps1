@@ -41,7 +41,7 @@ if ($Quitar) {
 }
 
 $bogota = [TimeZoneInfo]::FindSystemTimeZoneById('SA Pacific Standard Time')
-$hoy = [DateTime]::SpecifiedKind([DateTime]::Today, [DateTimeKind]::Unspecified)
+$hoy = [DateTime]::SpecifyKind([DateTime]::Today, [DateTimeKind]::Unspecified)
 $enBogota = $hoy.Add([TimeSpan]::Parse($HoraBogota))
 $local = [TimeZoneInfo]::ConvertTime($enBogota, $bogota, [TimeZoneInfo]::Local)
 
