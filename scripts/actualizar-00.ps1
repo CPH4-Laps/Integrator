@@ -27,13 +27,25 @@
 .PARAMETER SinReiniciar
   No reinicia n8n.
 
+.PARAMETER ViaApi
+  Sin reiniciar nada (#904): en lugar de import:workflow, publish:workflow y el reinicio, actualiza el workflow con la
+  API publica de n8n del propio servidor (PUT /api/v1/workflows/{id} y POST .../activate), que vuelve a registrar sus
+  triggers y schedules al momento. No manda el staticData: el servidor conserva el punto de lectura actual. Necesita
+  una API key de n8n (Settings > n8n API) en el archivo -ClaveApi, fuera del repo; nunca se imprime ni pasa por la
+  linea de comandos.
+
+.PARAMETER ClaveApi
+  Archivo con la API key de n8n para -ViaApi (por defecto C:\Code\Davi\n8n-api-key.txt).
+
 .EXAMPLE
   .\scripts\actualizar-00.ps1
 #>
 param(
     [ValidatePattern('^[A-Za-z0-9]{16}$')][string]$Id = 'mhGmailCompleto0',
     [string]$Path,
-    [switch]$SinReiniciar
+    [switch]$SinReiniciar,
+    [switch]$ViaApi,
+    [string]$ClaveApi = 'C:\Code\Davi\n8n-api-key.txt'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,6 +59,9 @@ if (-not $Path) {
 $parcheador = if ($outlook) { 'parchear-workflow-outlook.js' } else { 'parchear-workflow-gmail.js' }
 $archivo = if ([IO.Path]::IsPathRooted($Path)) { $Path } else { Join-Path $root $Path }
 if (-not (Test-Path -LiteralPath $archivo -PathType Leaf)) { throw "No existe $Path. No se ha tocado n8n." }
+if ($ViaApi -and -not (Test-Path -LiteralPath $ClaveApi -PathType Leaf)) {
+    throw "Falta la API key de n8n en $ClaveApi (Settings > n8n API > Create an API key). No se ha tocado n8n."
+}
 
 function Invoke-Docker([string[]]$Cmd) {
     $ErrorActionPreference = 'Continue'
@@ -59,6 +74,8 @@ $tag = [guid]::NewGuid().ToString('N').Substring(0, 10)
 $exportado = Join-Path ([IO.Path]::GetTempPath()) "mailhub-exp-$tag.json"
 $parcheado = Join-Path ([IO.Path]::GetTempPath()) "mailhub-imp-$tag.json"
 $remoto = "/tmp/mailhub-$tag.json"
+$remotoJs = "/tmp/mailhub-api-$tag.js"
+$remotoClave = "/tmp/mailhub-clave-$tag.txt"
 $nuevo = $null
 try {
     $r = Invoke-Docker @('compose', 'exec', '-T', 'n8n', 'n8n', 'export:workflow', "--id=$Id", "--output=$remoto")
@@ -79,6 +96,16 @@ try {
 
     $r = Invoke-Docker @('compose', 'cp', $parcheado, "n8n:$remoto")
     if ($r.Code -ne 0) { throw 'No se pudo copiar el workflow al contenedor.' }
+    if ($ViaApi) {
+        $r = Invoke-Docker @('compose', 'cp', (Join-Path $PSScriptRoot 'n8n-api-actualizar.js'), "n8n:$remotoJs")
+        if ($r.Code -ne 0) { throw 'No se pudo copiar el cliente de la API al contenedor.' }
+        $r = Invoke-Docker @('compose', 'cp', $ClaveApi, "n8n:$remotoClave")
+        if ($r.Code -ne 0) { throw 'No se pudo copiar la API key al contenedor.' }
+        $r = Invoke-Docker @('compose', 'exec', '-T', 'n8n', 'node', $remotoJs, $remoto, $remotoClave, $Id)
+        if ($r.Code -ne 0) { throw "La API de n8n no actualizo ${Id}: $($r.Out -replace '[^\s@]+@[^\s@]+', '<direccion>')" }
+        Write-Host $r.Out
+        return
+    }
     $r = Invoke-Docker @('compose', 'exec', '-T', 'n8n', 'n8n', 'import:workflow', "--input=$remoto")
     if ($r.Code -ne 0) { throw "Fallo la importacion de ${Id}: $($r.Out -replace '[^\s@]+@[^\s@]+', '<direccion>')" }
     Write-Host "$Id importado (sin publicar)."
@@ -86,7 +113,7 @@ try {
     if ($r.Code -ne 0) { throw "Importado pero NO publicado: publicalo desde la UI. $($r.Out -replace '[^\s@]+@[^\s@]+', '<direccion>')" }
     Write-Host "$Id publicado."
 } finally {
-    Invoke-Docker @('compose', 'exec', '-T', '-u', 'root', 'n8n', 'rm', '-f', $remoto) | Out-Null
+    Invoke-Docker @('compose', 'exec', '-T', '-u', 'root', 'n8n', 'rm', '-f', $remoto, $remotoJs, $remotoClave) | Out-Null
     Remove-Item -LiteralPath $exportado, $parcheado -ErrorAction SilentlyContinue
     if ($nuevo -and $nuevo -ne $archivo) { Remove-Item -LiteralPath $nuevo -ErrorAction SilentlyContinue }
 }
