@@ -268,7 +268,7 @@ es('paso_obtener', 'esperar:', 'ni se pide ningún correo de otras carpetas');
     ok(await v("SELECT has_table_privilege('mail_reader', 'mail.mail_folders', 'SELECT') AND NOT has_table_privilege('mail_reader', 'mail.mail_folders', 'INSERT') AND NOT has_table_privilege('mail_reader', 'mail.mail_folder_queue', 'SELECT');") === 't',
       'mail_reader solo lee el inventario');
     ok(await v("SELECT mail.action_gone('omitido: correo marcado con bandera o anclado (no se categoriza)');") === 't', 'omitido (marcado o anclado) no gasta freno ni tope');
-    ok(await v("SELECT NOT mail.is_label_action('mailhub-etiquetas', 'patch_label') AND mail.is_label_action('mailhub-etiquetas', 'check_marca');") === 't',
+    ok(await v("SELECT mail.is_label_action('mailhub-etiquetas', 'patch_label') AND mail.is_label_action('mailhub-etiquetas', 'check_marca');") === 't',
       'check_marca cuenta como de etiquetas (no gasta el freno de 300)');
     ok(Number(await v('SELECT count(*) FROM obs.invariantes();')) > 10, 'obs.invariantes() sigue funcionando');
   } finally {
