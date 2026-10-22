@@ -2787,7 +2787,7 @@
       ],
       "alwaysOutputData": true,
       "parameters": {
-        "jsCode": "// storage_path es relativa a ~/.n8n-files. La tabla ya impide rutas absolutas, \"\\\\\" y \"..\", y aquí además se\n// descartan los comodines (el nodo de lectura usa patrones glob). Las que no pasan quedan en \"error\" en Clasificar.\nconst cfg = $('09 · Config').first().json;\nconst RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;\nreturn $input.all()\n  .filter((item) => item.json.id && RUTA.test(item.json.storage_path ?? ''))\n  .map((item) => ({ json: { id: item.json.id, ruta: cfg.base + item.json.storage_path } }));"
+        "jsCode": "// storage_path es relativa a ~/.n8n-files. La tabla ya impide rutas absolutas, \"\\\\\" y \"..\", y aquí además se\n// descartan los comodines (el nodo de lectura usa patrones glob). Las que no pasan quedan en \"error\" en Clasificar.\nconst cfg = $('09 · Config').first().json;\nconst RUTA = /^[A-Za-z0-9_][A-Za-z0-9._-]*(\\/[A-Za-z0-9_][A-Za-z0-9._-]*)*$/;\nreturn $input.all().flatMap((item, i) => (item.json.id && RUTA.test(item.json.storage_path ?? '')\n  ? [{ json: { id: item.json.id, ruta: cfg.base + item.json.storage_path }, pairedItem: { item: i } }]\n  : []));"
       },
       "onError": "continueErrorOutput"
     },
