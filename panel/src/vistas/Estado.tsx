@@ -188,7 +188,7 @@ const CONOCIDAS: Record<string, string> = {
   deleteditems: 'Elementos eliminados', junkemail: 'Correo no deseado', archive: 'Archivo',
 };
 
-// Carpetas de Outlook (#902, migración 050): mailhub solo las lee; nunca mueve, crea, renombra ni borra.
+// Carpetas de Outlook (#902, migración 051): mailhub solo las lee; nunca mueve, crea, renombra ni borra.
 function CarpetasOutlook({ k }: { k: Carpetas }) {
   return (
     <>

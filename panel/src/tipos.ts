@@ -42,7 +42,7 @@ export type Cuenta = {
   } | null;
   freno: { usadas_24h: number; tope_24h: number };
   acciones: { pendientes: number; con_error: number };
-  /** Solo cuentas outlook, con la migración 050. */
+  /** Solo cuentas outlook, con la migración 051. */
   carpetas?: Carpetas | null;
 };
 

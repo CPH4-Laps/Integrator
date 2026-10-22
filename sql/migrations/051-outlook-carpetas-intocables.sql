@@ -1,4 +1,4 @@
--- 050: carpetas de Outlook intocables (#902, petición del usuario del 22-oct, 14:54: «no quiero que toques nada de esas
+-- 051: carpetas de Outlook intocables (#902, petición del usuario del 22-oct, 14:54: «no quiero que toques nada de esas
 -- carpetas»). La aplica scripts/migrate.ps1 como superusuario, en una transacción y una sola vez; volver a ejecutarla no
 -- cambia nada. Para las cuentas Gmail no cambia nada.
 --
@@ -26,7 +26,7 @@
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version = '049-outlook-todo-en-uno') THEN
-        RAISE EXCEPTION '050 necesita la 049-outlook-todo-en-uno aplicada antes';
+        RAISE EXCEPTION '051 necesita la 049-outlook-todo-en-uno aplicada antes';
     END IF;
 END $$;
 
@@ -681,9 +681,9 @@ GRANT EXECUTE ON FUNCTION mail.graph_id_valido(text) TO mail_app, mail_reader;
 REVOKE ALL ON FUNCTION mail.email_marcado(bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION mail.email_marcado(bigint) TO mail_app, mail_reader;
 
--- Encolar categorías y terminar acciones (las de 049 con lo de 050) -------------------------------------------------
--- El 00 de Outlook de 050 llama a mail.outlook_encolar_categorias: la de 049 con la relectura de los correos marcados.
--- La de 049 (mail.enqueue_outlook_categories) ya no encola nada: un 00 de Outlook anterior a 050 que siga en memoria
+-- Encolar categorías y terminar acciones (las de 049 con lo de 051) -------------------------------------------------
+-- El 00 de Outlook de 051 llama a mail.outlook_encolar_categorias: la de 049 con la relectura de los correos marcados.
+-- La de 049 (mail.enqueue_outlook_categories) ya no encola nada: un 00 de Outlook anterior a 051 que siga en memoria
 -- de n8n no categoriza hasta que se publique el nuevo (sin su lista blanca de Graph ni su comprobación de anclados).
 CREATE OR REPLACE FUNCTION mail.outlook_encolar_categorias(p_account text, p_limit int DEFAULT 20) RETURNS jsonb
 LANGUAGE plpgsql AS $$
@@ -827,7 +827,7 @@ BEGIN
             END IF;
         END IF;
         -- 4. Releer la bandera y el anclado de los correos marcados (como mucho cada 6 h por correo, 10 por pasada): si
-        -- el usuario los desmarca, vuelven a categorizarse en la pasada siguiente (050).
+        -- el usuario los desmarca, vuelven a categorizarse en la pasada siguiente (051).
         IF v_budget > 0 AND coalesce((SELECT a.no_etiquetar_marcados FROM mail.accounts a
                                        WHERE a.provider = 'outlook' AND a.address = v_acc), true) THEN
             INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule)
@@ -906,7 +906,7 @@ LANGUAGE sql AS $$
      WHERE a.id = (p->>'id')::bigint AND NOT coalesce((p->>'ok')::boolean, false) AND a.provider = 'outlook'
        AND a.email_id IS NOT NULL AND coalesce(p->>'error', '') ~ '^HTTP 404';
 
-    -- Outlook (050): la bandera y el anclado que 04 leyó justo antes de categorizar (add_labels omitido) o al releer
+    -- Outlook (051): la bandera y el anclado que 04 leyó justo antes de categorizar (add_labels omitido) o al releer
     -- (check_marca). Con la bandera quitada y sin anclar, el correo vuelve a categorizarse en la pasada siguiente.
     UPDATE mail.emails e
        SET flag_status = CASE WHEN p->'result'->'marca'->>'flag' IN ('notFlagged', 'flagged', 'complete')

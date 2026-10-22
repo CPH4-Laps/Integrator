@@ -80,11 +80,11 @@ function Invoke-SqlN8n([string]$Sql) {
 }
 
 # La plantilla usa mail.enqueue_outlook_categories y finish_action de 049, y la lista blanca de acciones, el
-# inventario de carpetas y el historico con ids de Graph de 050 (#902): sin la 050 no se conecta ninguna cuenta.
-$migrada = @(Invoke-SqlN8n "SELECT count(*) FROM mail.schema_migrations WHERE version IN ('049-outlook-todo-en-uno', '050-outlook-carpetas-intocables');")
+# inventario de carpetas y el historico con ids de Graph de 051 (#902): sin la 051 no se conecta ninguna cuenta.
+$migrada = @(Invoke-SqlN8n "SELECT count(*) FROM mail.schema_migrations WHERE version IN ('049-outlook-todo-en-uno', '051-outlook-carpetas-intocables');")
 if ($migrada[0] -ne '2') {
-    if (-not $seco) { throw 'Faltan las migraciones 049 y 050 en la base: aplicalas antes con .\scripts\migrate.ps1 (tras .\scripts\backup.ps1). No se ha tocado nada.' }
-    Write-Warning 'EN SECO: la base aun no tiene las migraciones 049 y 050; antes de conectar la cuenta hay que aplicarlas (.\scripts\migrate.ps1).'
+    if (-not $seco) { throw 'Faltan las migraciones 049 y 051 en la base: aplicalas antes con .\scripts\migrate.ps1 (tras .\scripts\backup.ps1). No se ha tocado nada.' }
+    Write-Warning 'EN SECO: la base aun no tiene las migraciones 049 y 051; antes de conectar la cuenta hay que aplicarlas (.\scripts\migrate.ps1).'
 }
 
 # Credencial: por su nombre exacto; si no la hay, se listan las Microsoft Outlook OAuth2 de n8n (solo el nombre).

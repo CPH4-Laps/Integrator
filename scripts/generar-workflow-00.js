@@ -69,7 +69,7 @@ function reescribir(valor, nombres, donde) {
 const GRAPH_OUTLOOK = [
   '// Outlook (#893, migración 049): la taxonomía 01–10 son categorías de Outlook (masterCategories, color presetN). En un',
   '// correo, add_labels lee primero sus categorías (GET) y «04 · Combinar categorías» hace el PATCH solo con las',
-  '// administradas que cambian: las del usuario se conservan. Carpetas intocables (#902, migración 050): nada que mueva,',
+  '// administradas que cambian: las del usuario se conservan. Carpetas intocables (#902, migración 051): nada que mueva,',
   '// archive, copie, borre, envíe, responda, cree borradores ni toque carpetas; marcar como leído, solo con',
   '// outlook_marcar_leido. «04 · Lista blanca Graph» lo vuelve a comprobar justo antes de llamar a Graph.',
   'const PRESET = /^preset([0-9]|1[0-9]|2[0-4])$/;',
@@ -88,10 +88,10 @@ const GRAPH_OUTLOOK = [
   '      const poner = Array.isArray(p.labelNames) ? p.labelNames : null;',
   '      const quitar = Array.isArray(p.removeLabelNames) ? p.removeLabelNames : [];',
   '      if (!poner || !poner.every((n) => TAXONOMIA.test(n) && !MANUAL.test(n)) || !quitar.every((n) => TAXONOMIA.test(n))) return null;',
-  '      // Con la bandera y el anclado (050): marcado o anclado, no se toca («04 · Combinar categorías»).',
+  '      // Con la bandera y el anclado (051): marcado o anclado, no se toca («04 · Combinar categorías»).',
   "      return { method: 'GET', url: `${GRAPH}/messages/${id}${leerMarca(a)}`, categorias: { poner, quitar, respetar_marcados: a.no_etiquetar_marcados !== false } };",
   '    }',
-  '    // Relectura de la bandera y el anclado de un correo marcado (050): si ya no lo está, vuelve a categorizarse.',
+  '    // Relectura de la bandera y el anclado de un correo marcado (051): si ya no lo está, vuelve a categorizarse.',
   "    case 'check_marca':",
   "      return { method: 'GET', url: `${GRAPH}/messages/${id}${leerMarca(a)}`, marca: true };",
   "    case 'sync_labels':",
@@ -110,10 +110,10 @@ const GRAPH_OUTLOOK = [
   '}',
   '',
 ].join('\n');
-// Lista blanca de Graph del 04 de Outlook (#902, migración 050), en un nodo justo antes de cada nodo HTTP. Lo exporta
+// Lista blanca de Graph del 04 de Outlook (#902, migración 051), en un nodo justo antes de cada nodo HTTP. Lo exporta
 // también scripts/auditar-graph-outlook.js, que la prueba con todas las peticiones prohibidas.
 const LISTA_BLANCA_GRAPH = (soloLectura) => [
-  `// Lista blanca de Graph para Outlook (#902, migración 050), justo antes de ${soloLectura ? '«04 · HTTP: Outlook (leer)»' : '«04 · HTTP: Outlook»'}.`,
+  `// Lista blanca de Graph para Outlook (#902, migración 051), justo antes de ${soloLectura ? '«04 · HTTP: Outlook (leer)»' : '«04 · HTTP: Outlook»'}.`,
   '// Solo pasan GET de lectura (las categorías de un correo y las categorías maestras)'
     + (soloLectura ? '.' : ', PATCH de categories de un mensaje,'),
   ...(soloLectura ? [] : ['// POST y PATCH de categorías maestras de la taxonomía y, solo con outlook_marcar_leido, PATCH isRead.']),
@@ -121,7 +121,7 @@ const LISTA_BLANCA_GRAPH = (soloLectura) => [
   '// demás sale con bloqueado = true y un error «bloqueado: ...» hacia «04 · Resultado», sin llamar a Graph.',
   `const SOLO_LECTURA = ${soloLectura};`,
   "const ME = 'https://graph.microsoft.com/v1.0/me';",
-  '// Lecturas de un correo: sus categorías, su bandera y (050) su anclado (PidTagRenewTime2), nada más.',
+  '// Lecturas de un correo: sus categorías, su bandera y (051) su anclado (PidTagRenewTime2), nada más.',
   "const LECTURAS = ['?$select=id,categories', '?$select=id,categories,flag',",
   "  `?$select=id,categories,flag&$expand=${encodeURIComponent(\"singleValueExtendedProperties($filter=id eq 'SystemTime 0x0F02')\")}`];",
   'const MENSAJE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/me\\/messages\\/[A-Za-z0-9_%.~-]{1,1600}$/;',
@@ -193,7 +193,7 @@ const RESULTADO_OUTLOOK = (construir) => [
   `  const req = $('${construir}').itemMatching(index).json;`,
   '  const res = item.json;',
   '  const status = Number(res.statusCode ?? 0);',
-  '  // omitido (050): correo marcado con bandera o anclado justo antes de categorizarlo; marca: lo leído para la base.',
+  '  // omitido (051): correo marcado con bandera o anclado justo antes de categorizarlo; marca: lo leído para la base.',
   '  const ok = !req.error && !res.error && !res.omitido && status >= 200 && status < 300;',
   '  const error = ok ? null : (req.error || describe(res.error) || res.omitido || `HTTP ${status}: ${describe(res.body?.error ?? res.body)}`);',
   "  const marca = res.marca && typeof res.marca === 'object' ? { marca: res.marca } : {};",
@@ -353,7 +353,7 @@ function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, c
   return CADA2;
 }
 
-// Carpetas de Outlook (#902, migración 050): inventario de SOLO LECTURA de las carpetas (GET de mailFolders: nombre,
+// Carpetas de Outlook (#902, migración 051): inventario de SOLO LECTURA de las carpetas (GET de mailFolders: nombre,
 // padre y totales, nunca contenido) cada 6 h y, con outlook_importar_carpetas, los correos de las demás carpetas por el
 // mismo camino que el histórico, en solo lectura (la base no deja ninguna acción sobre ellos).
 function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE }) {
@@ -373,7 +373,7 @@ function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conec
     'if (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];',
     "return [{ json: { provider: 'outlook', account: cuenta, lote: 20 } }];",
   ].join('\n'));
-  postgres(C('Siguiente paso'), [X0 + 220, yc], '-- Listar carpetas (GET), obtener correos de otras carpetas en solo lectura o esperar (050).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;');
+  postgres(C('Siguiente paso'), [X0 + 220, yc], '-- Listar carpetas (GET), obtener correos de otras carpetas en solo lectura o esperar (051).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;');
   aislados.add(C('Siguiente paso'));
   nuevoSi(C('¿Listar?'), [X0 + 440, yc], 'condicion carpetas listar', "={{ $json.paso.accion === 'listar' }}");
   code(C('URLs'), [X0 + 660, yc - 100], [
@@ -396,7 +396,7 @@ function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conec
     } });
   code(C('Leer respuestas'), [X0 + 1100, yc - 100], [
     '// Solo metadatos de carpetas (id, nombre, padre y totales) o ids de mensajes: nunca asuntos, remitentes ni cuerpos.',
-    '// Un 4xx/5xx va a la base con su código de Graph y su Retry-After: la URL sigue en la cola y se espera (050).',
+    '// Un 4xx/5xx va a la base con su código de Graph y su Retry-After: la URL sigue en la cola y se espera (051).',
     `const cfg = $('${C('Config')}').first().json;`,
     `const ID = ${ID};`,
     'const n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);',
@@ -430,7 +430,7 @@ function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conec
     'return [{ json: { ...cfg, resultados } }];',
   ].join('\n'));
   nodos.find((n) => n.name === C('Leer respuestas')).onError = 'continueErrorOutput';
-  postgres(C('Guardar'), [X0 + 1320, yc - 100], '-- Guarda el inventario (solo lectura), las subcarpetas y los ids de otras carpetas que pedir (050).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;');
+  postgres(C('Guardar'), [X0 + 1320, yc - 100], '-- Guarda el inventario (solo lectura), las subcarpetas y los ids de otras carpetas que pedir (051).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;');
   aislados.add(C('Guardar'));
   code(C('Ids del lote'), [X0 + 660, yc + 100], [
     '// Un ítem por correo de otra carpeta que pedir (como mucho 20, solo con outlook_importar_carpetas); si no, nada.',
@@ -455,7 +455,7 @@ function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conec
     "const texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');",
     'return [{ json: { provider: cfg.provider, account: cfg.account, error: texto } }];',
   ].join('\n'));
-  postgres(C('Anotar fallo'), [X0 + 1760, yc + 200], "-- Espera y devuelve a pendiente lo pedido que no llegó (050). message: para «Comprobar fallos».\nSELECT mail.outlook_carpetas_fallo($1::jsonb) AS fallo, 'Carpetas de Outlook: ' || ($1::jsonb->>'error') AS message;");
+  postgres(C('Anotar fallo'), [X0 + 1760, yc + 200], "-- Espera y devuelve a pendiente lo pedido que no llegó (051). message: para «Comprobar fallos».\nSELECT mail.outlook_carpetas_fallo($1::jsonb) AS fallo, 'Carpetas de Outlook: ' || ($1::jsonb->>'error') AS message;");
   aislados.add(C('Anotar fallo'));
   conectar(CADA5, C('Config'));
   conectar(C('Config'), C('Siguiente paso'));
@@ -624,7 +624,7 @@ function generar({ extra = false, outlook = false } = {}) {
   copiar('03-reglas.json', '03', {
     entradas: { 'Llamado tras guardar': 'Llamado tras guardar' },
     // En Outlook las categorías solo son las de la taxonomía (04 · Encolar categorías): las reglas no ponen otras.
-    // Carpetas intocables (#902, migración 050): en Outlook las reglas no encolan ninguna acción; marcar como leído, solo
+    // Carpetas intocables (#902, migración 051): en Outlook las reglas no encolan ninguna acción; marcar como leído, solo
     // con outlook_marcar_leido y en la Bandeja de entrada (la base lo vuelve a comprobar).
     ajustar: outlook && ((nodo) => {
       const p = nodo('Construir acciones').parameters;
@@ -634,7 +634,7 @@ function generar({ extra = false, outlook = false } = {}) {
         throw new Error('03: «Construir acciones» ya no es el esperado');
       }
       p.jsCode = p.jsCode.slice(0, ini) + [
-        '  // Outlook (#893, #902, migración 050): las reglas no encolan nada en Outlook: ni categorías (solo la taxonomía, que',
+        '  // Outlook (#893, #902, migración 051): las reglas no encolan nada en Outlook: ni categorías (solo la taxonomía, que',
         '  // pone 04 · Encolar categorías) ni archivar, mover, reenviar o borradores (las carpetas no se tocan). Marcar como',
         '  // leído, solo con outlook_marcar_leido y en la Bandeja de entrada.',
         '  if (e.mark_read === true && e.is_read !== true && e.outlook_marcar_leido === true && e.outlook_en_bandeja === true) {',
@@ -718,7 +718,7 @@ function generar({ extra = false, outlook = false } = {}) {
     code(n04('Combinar categorías'), [px + 520, py - 260], [
       '// Categorías de un correo de Outlook (049): con las que tiene ahora, un PATCH que quita las administradas que ya no',
       '// tocan y añade las nuevas; las demás (del usuario) se conservan. Si no cambia nada, no se llama a Graph.',
-      '// Marcados y anclados (050): si el correo tiene bandera (flagged o complete) o está anclado justo ahora, no se',
+      '// Marcados y anclados (051): si el correo tiene bandera (flagged o complete) o está anclado justo ahora, no se',
       '// añade ni se quita nada y la base lo anota (omitido). La relectura (check_marca), la lectura de las categorías',
       '// maestras (sync_labels) y las lecturas fallidas pasan a «04 · Resultado».',
       "const FLAGS = ['notFlagged', 'flagged', 'complete'];",
@@ -754,7 +754,7 @@ function generar({ extra = false, outlook = false } = {}) {
     nodos.find((n) => n.name === n04('Combinar categorías')).onError = 'continueErrorOutput';
     aislados.add(n04('Combinar categorías'));
     si04('¿Cambian?', [px + 740, py - 260], "={{ $json.request?.method === 'PATCH' }}");
-    // Lista blanca de Graph (#902, migración 050) justo antes de cada nodo HTTP: lo que no está en ella va a Resultado
+    // Lista blanca de Graph (#902, migración 051) justo antes de cada nodo HTTP: lo que no está en ella va a Resultado
     // como error («bloqueado: ...», sin reintento) y nunca llega a Graph.
     code(n04('Lista blanca Graph (leer)'), [px + 140, py - 420], LISTA_BLANCA_GRAPH(true));
     si04('¿Permitida? (leer)', [px + 300, py - 420], '={{ $json.bloqueado === false }}');
@@ -780,7 +780,7 @@ function generar({ extra = false, outlook = false } = {}) {
       parameters: { operation: 'executeQuery', options: { queryReplacement: CUENTA_EXPR },
         query: '-- Taxonomía 01–10 como categorías de Outlook con color (#893, migración 049): crear las que falten, colorearlas y\n'
           + '-- un PATCH por correo que solo añade o quita categorías administradas, dentro del tope de etiquetas de 24 h de la\n'
-          + '-- cuenta. Solo esta cuenta (#859, #889). Sin los correos marcados con bandera o anclados, que relee cada 6 h (050).\n'
+          + '-- cuenta. Solo esta cuenta (#859, #889). Sin los correos marcados con bandera o anclados, que relee cada 6 h (051).\n'
           + 'SELECT mail.outlook_encolar_categorias($1, 20) AS categorias;' } });
     aislados.add(n04('Encolar categorías'));
     conectar(n04('Entrada'), n04('Encolar categorías'));
@@ -1005,8 +1005,8 @@ function generar({ extra = false, outlook = false } = {}) {
       '',
       `- **No se configura a mano:** \`scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]\` pide la dirección por consola, la pone en \`_account\` (y el tipo en \`_account_kind\`) de \`${CUENTA_DE}\` y en \`04 · Por cuenta\`, asigna la credencial **Microsoft Outlook OAuth2** a \`Outlook\`, a los nodos \`Inline · Graph\`, \`04 · HTTP: Outlook\`, \`04 · HTTP: Outlook (leer)\`, \`Histórico · Listar página\` e \`Histórico · Obtener mensaje\`, importa con su id (\`mhOutlookCta000N\`) y publica. Con \`${CUENTA}\` no guarda nada (\`Comprobar cuenta\`).`,
       '- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.',
-      '- **Carpetas intocables (#902, migración 050):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.',
-      '- **Marcados y anclados (050):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).',
+      '- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.',
+      '- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).',
       '- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Con `outlook_importar_carpetas` (`scripts\\\\outlook-carpetas.ps1`), también los correos de las demás carpetas (salvo Borradores y Bandeja de salida), sin categorías ni acciones.',
       '- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).',
       `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,

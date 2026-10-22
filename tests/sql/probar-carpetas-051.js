@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Comprueba la migración 050 (#902) sin datos de correo: una base efímera del entorno compartido con init.sql y todas
+// Comprueba la migración 051 (#902) sin datos de correo: una base efímera del entorno compartido con init.sql y todas
 // las migraciones de la rama, y todo lo demás dentro de una transacción que se deshace (ROLLBACK) con una cuenta
 // outlook sintética (example.test). Sin correos: acciones sin correo o sobre un id de correo inexistente, carpetas e ids
 // de Graph inventados. Nunca toca el stack real.
-//   node tests/sql/probar-carpetas-050.js
+//   node tests/sql/probar-carpetas-051.js
 'use strict';
 
 const path = require('path');
@@ -214,17 +214,17 @@ INSERT INTO chk (nombre, valor) SELECT 'panel_carpetas', c->'carpetas'->>'modo' 
 INSERT INTO chk (nombre, valor) SELECT 'invariante_bloqueadas', estado || ':' || valor FROM obs.invariantes() WHERE nombre = 'outlook_acciones_bloqueadas_7d';
 INSERT INTO chk (nombre, valor) SELECT 'invariante_no_permitidas', estado FROM obs.invariantes() WHERE nombre = 'outlook_acciones_no_permitidas_hechas';
 INSERT INTO chk (nombre, valor) SELECT 'encolar_049_ya_no_encola', mail.enqueue_outlook_categories('${CTA}', 20)->>'motivo';
-INSERT INTO chk (nombre, valor) SELECT 'encolar_050', coalesce(mail.outlook_encolar_categorias('${CTA}', 20)->>'motivo', '?');
+INSERT INTO chk (nombre, valor) SELECT 'encolar_051', coalesce(mail.outlook_encolar_categorias('${CTA}', 20)->>'motivo', '?');
 SELECT nombre || '|' || coalesce(valor, 'NULL') FROM chk ORDER BY n;
 ROLLBACK;
 `;
 
 (async () => {
   await E.asegurarEntorno({ servicios: ['postgres'] });
-  const db = await E.crearBase('carpetas-050', { migraciones: 'todas' });
+  const db = await E.crearBase('carpetas-051', { migraciones: 'todas' });
   try {
     const v = (sql, rol) => db.valor(sql, rol);
-    ok(await v("SELECT count(*) FROM mail.schema_migrations WHERE version = '050-outlook-carpetas-intocables';") === '1', '050 aplicada con init.sql y 001-049');
+    ok(await v("SELECT count(*) FROM mail.schema_migrations WHERE version = '051-outlook-carpetas-intocables';") === '1', '051 aplicada con init.sql y 001-049');
     const app = db.roles.mail_app.usuario;
     const filas = Object.fromEntries((await v(script(app))).split('\n').map((l) => l.split('|')));
     const es = (k, esperado, texto) => ok(filas[k] === esperado, texto, `${k} = ${filas[k]}`);
@@ -260,8 +260,8 @@ ROLLBACK;
     es('panel_carpetas', 'solo_lectura:4:15', 'panel.estado: «Carpetas: solo lectura», inventario y acciones bloqueadas');
     ok(/^FALLO:1[0-9]$/.test(filas.invariante_bloqueadas || ''), 'obs.invariantes avisa (FALLO) de las acciones bloqueadas', filas.invariante_bloqueadas);
     es('invariante_no_permitidas', 'OK', 'ninguna acción no permitida hecha');
-    es('encolar_049_ya_no_encola', 'actualiza_el_00_de_outlook', 'un 00 de Outlook anterior a 050 ya no categoriza');
-    ok(Boolean(filas.encolar_050) && filas.encolar_050 !== '?', 'outlook_encolar_categorias funciona', filas.encolar_050);
+    es('encolar_049_ya_no_encola', 'actualiza_el_00_de_outlook', 'un 00 de Outlook anterior a 051 ya no categoriza');
+    ok(Boolean(filas.encolar_051) && filas.encolar_051 !== '?', 'outlook_encolar_categorias funciona', filas.encolar_051);
     ok(await v("SELECT count(*) FROM mail.accounts WHERE provider = 'outlook';") === '0', 'ROLLBACK: no queda nada de la cuenta sintética');
     ok(await v("SELECT has_table_privilege('mail_reader', 'mail.mail_folders', 'SELECT') AND NOT has_table_privilege('mail_reader', 'mail.mail_folders', 'INSERT') AND NOT has_table_privilege('mail_reader', 'mail.mail_folder_queue', 'SELECT');") === 't',
       'mail_reader solo lee el inventario');

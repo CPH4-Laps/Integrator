@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Consulta o cambia por cuenta Outlook los dos ajustes de carpetas (#902, migracion 050): importar las demas carpetas en
+  Consulta o cambia por cuenta Outlook los dos ajustes de carpetas (#902, migracion 051): importar las demas carpetas en
   solo lectura y marcar como leido. Los dos estan desactivados por defecto.
 
 .DESCRIPTION
@@ -63,7 +63,7 @@ try {
     & docker compose cp $tmp postgres:/tmp/mailhub-carpetas.sql 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo copiar el SQL al contenedor de Postgres.' }
     $out = & docker compose exec -T postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/mailhub-carpetas.sql; r=$?; rm -f /tmp/mailhub-carpetas.sql; exit $r' 2>&1
-    if ($LASTEXITCODE -ne 0) { throw 'Fallo psql (sin detalles para no mostrar datos). Comprueba que la migracion 050 esta aplicada.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo psql (sin detalles para no mostrar datos). Comprueba que la migracion 051 esta aplicada.' }
 } finally {
     Pop-Location
     Remove-Item $tmp -ErrorAction SilentlyContinue

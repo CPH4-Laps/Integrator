@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Auditoría estática de todo lo que el 00 de Outlook (workflows/00-mailhub-outlook-cuenta.json) puede pedir a Graph
-// (#902, migración 050): lista cada nodo que habla con Graph con su método y su URL, ejecuta «04 · Construir petición»
+// (#902, migración 051): lista cada nodo que habla con Graph con su método y su URL, ejecuta «04 · Construir petición»
 // con todas las acciones posibles y las dos «04 · Lista blanca Graph» con todas las peticiones prohibidas (mover,
 // copiar, archivar, borrar, carpetas, reglas, reenviar, responder, enviar, borradores...) y comprueba que solo quedan
 // GET de lectura, PATCH de categories y POST/PATCH de masterCategories (y PATCH isRead solo con outlook_marcar_leido).
@@ -140,7 +140,7 @@ function auditar() {
     const item = { ...p.item, permitir_leido: p.leido };
     if (!pasa(guardas[cual], item)) fallos.push(`Lista blanca (${cual}) bloquea lo que produce Construir petición para ${p.accion}`);
   }
-  // 4. Marcados y anclados (050): «04 · Combinar categorías» con un mensaje sintético con bandera, completado, anclado y
+  // 4. Marcados y anclados (051): «04 · Combinar categorías» con un mensaje sintético con bandera, completado, anclado y
   // sin marcar. Solo el último lleva a un PATCH de categories.
   const combinar = nodo('04 · Combinar categorías').parameters.jsCode;
   const add = producidas.find((p) => p.accion === 'add_labels' && !p.leido).item;
