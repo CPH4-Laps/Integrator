@@ -1,0 +1,123 @@
+{
+  "version": "tema-asig-v2",
+  "instruccion": "Given a study topic category, retrieve learning resources whose topic belongs to that category",
+  "temas": [
+    {
+      "id": "magia",
+      "nombre": "Magia",
+      "semilla_usuario": true,
+      "descripcion": "Magia en sentido amplio: lo angélico, lo divino y lo demoníaco, magia y poder extradimensional, esoterismo, espiritualidad, ocultismo, energía, rituales, tarot, astrología, meditación, chakras, reiki, alquimia, cábala y también el ilusionismo.",
+      "terminos": ["\\bmagia\\b", "\\bmag[oa]s?\\b", "\\bmagic(k|ians?)?\\b(?! ?(links?|leap|mouse|keyboard|quadrant))", "ilusionis", "cartomagia", "prestidigitaci", "mentalis", "esot[eé]ric", "esoteris", "ocultis", "\\boccult", "espiritual", "spiritual", "ang[eé]lic", "arc[aá]ngel", "[aá]ngeles", "\\bangels?\\b(?! ?(investors?|list))", "demon[ií]", "\\bdemons?\\b", "divinidad", "\\bdivin[oa]s?\\b", "\\bdeidad", "\\bdios(a|es|as)?\\b", "goddess", "chakra", "reiki", "\\btarot", "astrolog", "numerolog", "hor[oó]scop", "hechiz", "\\bspells?\\b", "brujer", "witch", "\\bwicca", "conjur", "invocaci", "ritual", "grimori", "alquimi", "alchemy", "herm[eé]tic", "c[aá]bala", "kabbal", "akash", "extradimensional", "interdimensional", "multidimensional", "\\bastral\\b", "cham[aá]n", "shaman", "\\brunas?\\b", "\\bsigil", "ley de (la )?atracci", "law of attraction", "manifestaci[oó]n", "meditaci", "meditation", "\\bmantra", "energ[ií]a (espiritual|vital|universal|sutil|c[oó]smica|divina|angelical)", "energy healing", "sanaci[oó]n", "m[ií]stic", "\\bmystic", "tercer ojo", "third eye", "kundalini", "sobrenatural", "supernatural", "paranormal", "metaf[ií]sic"]
+    },
+    {
+      "id": "becas",
+      "nombre": "Becas, ayudas y estudios con título",
+      "semilla_usuario": true,
+      "descripcion": "Becas y ayudas para estudiar y opciones de estudio profesional con título o cartón: grados, pregrados, posgrados, maestrías, doctorados, MBA, especializaciones y certificaciones oficiales, convocatorias y admisiones. Una beca parcial o con pago es una oferta de pago.",
+      "terminos": ["\\bbecas?\\b", "becad[oa]", "scholarship", "fellowship", "ayudas? (econ[oó]mica|para estudiar|al estudio|para la formaci)", "convocatoria", "\\bgrants?\\b", "posgrado", "postgrado", "maestr[ií]a", "\\bm[aá]ster", "master'?s degree", "doctorado", "\\bph\\.?d\\b", "\\bmba\\b", "pregrado", "licenciatura", "carrera universitaria", "grado universitario", "estudios universitarios", "university degree", "\\bbachelor", "titulaci[oó]n", "t[ií]tulo (oficial|universitario|profesional)", "certificaci[oó]n (oficial|profesional|internacional)", "diplomado", "especializaci[oó]n", "admisi[oó]n", "\\badmissions?\\b", "icetex", "fulbright", "chevening", "\\bdaad\\b", "erasmus", "colfuturo", "fully[ -]funded", "estudiar en el exterior", "study abroad", "educaci[oó]n superior", "higher education"]
+    },
+    {
+      "id": "fisica",
+      "nombre": "Transformación física",
+      "semilla_usuario": true,
+      "descripcion": "Transformación física: fitness, entrenamiento de fuerza y cardio, rutinas de ejercicio, nutrición y dietas, pérdida de grasa, ganancia muscular, composición corporal, movilidad, yoga, running y hábitos de salud física.",
+      "terminos": ["\\bfitness", "gimnasio", "\\bgym\\b", "entrenamiento (de fuerza|funcional|f[ií]sico|de resistencia|en casa|personal)", "strength training", "personal trainer", "\\bworkouts?\\b", "ejercicio f[ií]sico", "hacer ejercicio", "physical exercise", "rutinas? de (ejercicio|entrenamiento|gimnasio)", "hipertrofia", "hypertroph", "m[uú]scul", "\\bmuscle", "\\bcardio\\b", "\\bhiit\\b", "calistenia", "calisthenics", "nutrici[oó]n", "\\bnutrition", "\\bdietas?\\b", "\\bdiets?\\b", "prote[ií]na", "\\bprotein", "ayuno intermitente", "intermittent fasting", "\\bketo", "p[eé]rdida de (peso|grasa)", "bajar de peso", "weight loss", "fat loss", "grasa corporal", "body fat", "composici[oó]n corporal", "calor[ií]as", "\\bcalorie", "\\bmacros\\b", "\\byoga\\b", "\\bpilates", "\\brunning\\b", "marat[oó]n", "movilidad", "h[aá]bitos saludables", "vida saludable", "salud f[ií]sica", "suplement", "creatina", "creatine", "transformaci[oó]n f[ií]sica", "body transformation"]
+    },
+    {
+      "id": "psicologia",
+      "nombre": "Psicología",
+      "semilla_usuario": true,
+      "descripcion": "Psicología y salud mental: emociones, inteligencia emocional, ansiedad, depresión, autoestima, terapia, trauma, apego, neurociencia, sesgos cognitivos, conducta, mindfulness y bienestar psicológico.",
+      "terminos": ["psicolog", "psycholog", "psic[oó]log", "psicoterap", "psychotherap", "\\bterapia", "\\btherap", "salud mental", "mental health", "ansiedad", "\\banxiety", "depresi[oó]n", "\\bdepression", "autoestima", "self-?esteem", "inteligencia emocional", "emotional intelligence", "emocion", "\\bemotion", "\\btrauma", "\\bapego\\b", "attachment (style|theory)", "neurocienc", "neuroscien", "sesgos? cognitiv", "cognitive bias", "\\bconducta", "comportamiento humano", "human behavio", "mindfulness", "resiliencia", "resilience", "\\bburnout", "neuroplasticidad", "psiquiatr", "psychiatr", "bienestar (emocional|mental|psicol[oó]gico)", "well-?being"]
+    },
+    {
+      "id": "notion",
+      "nombre": "Prompts y plantillas de Notion",
+      "semilla_usuario": true,
+      "descripcion": "Prompts y plantillas: prompts para ChatGPT y otras IA, ingeniería de prompts, plantillas de Notion, segundo cerebro, organización personal y productividad con Notion u otras herramientas.",
+      "terminos": ["\\bnotion\\b", "plantillas? (de|para) (notion|productividad|organizaci|planificaci)", "notion templates?", "templates? (for|de) (notion|productivity)", "\\bprompts?\\b", "prompt engineering", "ingenier[ií]a de prompts", "megaprompt", "segundo cerebro", "second brain", "productividad", "productivity", "gesti[oó]n del tiempo", "time management", "organizaci[oó]n personal", "\\bplanners?\\b", "planificador", "\\bobsidian\\b", "\\bgtd\\b"]
+    },
+    {
+      "id": "web",
+      "nombre": "Desarrollo web",
+      "semilla_usuario": true,
+      "descripcion": "Desarrollo web y front-end: HTML, CSS, JavaScript y TypeScript en el navegador, CodePen, frameworks web (React, Vue, Angular, Svelte, Next.js, Astro, Tailwind), diseño web responsive, animaciones, accesibilidad y WordPress.",
+      "terminos": ["codepen", "\\bhtml5?\\b", "\\bcss3?\\b", "tailwind", "\\bbootstrap\\b", "\\bsvelte", "\\bastro\\b", "\\bvue", "\\bangular\\b", "next\\.?js", "\\breact\\b", "front-?end", "desarrollo web", "web development", "web design", "dise[ñn]o web", "responsive", "\\bfigma\\b", "three\\.?js", "\\bwebgl\\b", "animaci[oó]n(es)? (css|web)", "css animation", "flexbox", "css grid", "wordpress", "landing pages?", "javascript", "typescript", "\\bjquery", "\\bdom\\b", "web components?", "accesibilidad web", "web accessibility", "\\bux\\b", "\\bui\\b"]
+    },
+    {
+      "id": "vision",
+      "nombre": "Visión por computador",
+      "semilla_usuario": true,
+      "descripcion": "Visión por computador: procesamiento de imágenes y vídeo, detección y segmentación de objetos, reconocimiento facial, OCR, OpenCV, YOLO y modelos de visión.",
+      "terminos": ["visi[oó]n (por|artificial|computacional)", "computer vision", "\\bopencv\\b", "\\byolo(v?[0-9]+)?\\b", "detecci[oó]n de (objetos|rostros)", "object detection", "segmentaci[oó]n (de im|sem[aá]ntica)", "image (segmentation|recognition|classification|processing)", "procesamiento de (im[aá]genes|v[ií]deo)", "reconocimiento (facial|de im[aá]genes|de objetos)", "face recognition", "\\bocr\\b", "vision (models?|language|transformers?)", "\\bvlms?\\b", "stable diffusion", "generaci[oó]n de im[aá]genes", "image generation", "im[aá]genes m[eé]dicas", "medical imaging", "depth estimation"]
+    },
+    {
+      "id": "ia",
+      "nombre": "Inteligencia artificial (general y LLM)",
+      "semilla_usuario": true,
+      "descripcion": "Inteligencia artificial en general y modelos de lenguaje grandes (LLM): IA generativa, ChatGPT, Gemini, Claude, prompts, agentes de IA y uso responsable de la IA.",
+      "terminos": ["inteligencia artificial", "artificial intelligence", "\\bi\\.?a\\.?\\b", "\\bai\\b", "\\bllms?\\b", "large language models?", "modelos? de lenguaje", "\\bchatgpt\\b", "\\bgpt-?[0-9o]", "\\bgemini\\b", "\\bclaude\\b", "\\bcopilot\\b", "\\bopenai\\b", "anthropic", "ia generativa", "generative ai", "\\bgen ?ai\\b", "prompt", "agentes? de ia", "ai agents?", "agentic", "ia responsable", "responsible ai"]
+    },
+    {
+      "id": "redes",
+      "nombre": "Redes neuronales y deep learning",
+      "semilla_usuario": true,
+      "descripcion": "Redes neuronales y deep learning: machine learning, entrenamiento de modelos, backpropagation, transformers, CNN, PyTorch, TensorFlow y fine-tuning.",
+      "terminos": ["redes? neuronal", "neural net", "deep learning", "aprendizaje profundo", "machine learning", "aprendizaje autom[aá]tico", "\\bml\\b", "pytorch", "tensorflow", "\\bkeras\\b", "\\btransformers?\\b", "backprop", "retropropagaci", "fine-?tun", "ajuste fino", "\\bcnns?\\b", "\\brnns?\\b", "\\blstm\\b", "descenso (de|del) gradiente", "gradient descent", "perceptr[oó]n", "attention mechanism", "mecanismo de atenci[oó]n", "scikit", "entrenamiento de (modelos|redes)", "model training", "reinforcement learning", "aprendizaje por refuerzo", "\\bgans?\\b", "diffusion models?"]
+    },
+    {
+      "id": "llm-locales",
+      "nombre": "LLM locales y Ollama",
+      "descripcion": "Modelos de lenguaje locales y abiertos: Ollama, llama.cpp, LM Studio, cuantización GGUF, Hugging Face, Qwen, Gemma, Llama y Mistral en tu propio equipo.",
+      "terminos": ["\\bollama\\b", "llama\\.?cpp", "\\bgguf\\b", "cuantizaci", "quantiz", "modelos? (de lenguaje )?locales?", "local (llms?|models?|ai)", "lm ?studio", "\\bmlx\\b", "\\bvllm\\b", "on-?device", "hugging ?face", "\\bqwen", "\\bgemma\\b", "\\bllama ?[0-9]", "\\bmistral\\b", "\\bdeepseek\\b", "open[- ]?(source|weights?) (models?|llms?)", "modelos? abiertos", "pesos abiertos"]
+    },
+    {
+      "id": "rag",
+      "nombre": "RAG, embeddings y búsqueda",
+      "descripcion": "Recuperación aumentada (RAG), embeddings, bases de datos vectoriales y búsqueda semántica o híbrida: pgvector, reranking y grafos de conocimiento.",
+      "terminos": ["\\brag\\b", "retrieval", "recuperaci[oó]n aumentada", "embeddings?", "(b[uú]squeda|bases? de datos) vectorial", "vector (search|databases?|stores?|db)", "b[uú]squeda (sem[aá]ntica|h[ií]brida)", "semantic search", "hybrid search", "pgvector", "pinecone", "weaviate", "qdrant", "chroma ?db", "milvus", "rerank", "knowledge graphs?", "grafos? de conocimiento", "graphrag", "elasticsearch", "opensearch"]
+    },
+    {
+      "id": "mlops",
+      "nombre": "MLOps e infraestructura de IA",
+      "descripcion": "MLOps e infraestructura de IA: GPU y CUDA, inferencia y despliegue de modelos, evaluación y observabilidad de LLM, coste y rendimiento.",
+      "terminos": ["\\bmlops\\b", "\\bllmops\\b", "\\bgpus?\\b", "\\bcuda\\b", "\\bnvidia\\b", "inference", "inferencia", "model serving", "despliegue de modelos", "model deployment", "evaluaci[oó]n de (llms?|modelos)", "\\bevals?\\b", "observabilidad (de|para) (ia|llms?)", "llm observability", "mlflow", "kubeflow", "\\btriton\\b", "\\btpus?\\b", "\\bnpus?\\b"]
+    },
+    {
+      "id": "cloud",
+      "nombre": "Cloud native y Kubernetes",
+      "descripcion": "Cloud native, contenedores y Kubernetes: Docker, CNCF, KubeCon, DevOps, ingeniería de plataformas, observabilidad (OpenTelemetry, Prometheus), AWS, Azure y Google Cloud.",
+      "terminos": ["kubernetes", "\\bk8s\\b", "cloud native", "nativ[oa] (de|en) la nube", "\\bcncf\\b", "kubecon", "\\bdocker\\b", "contenedor", "\\bcontainers?\\b", "\\bhelm\\b", "serverless", "\\baws\\b", "amazon web services", "\\bazure\\b", "google cloud", "\\bgcp\\b", "terraform", "\\bdevops\\b", "platform engineering", "ingenier[ií]a de plataformas", "opentelemetry", "observability", "observabilidad", "prometheus", "grafana", "service mesh", "\\bistio\\b", "argo ?cd", "gitops", "\\bcloud\\b", "la nube"]
+    },
+    {
+      "id": "software",
+      "nombre": "Desarrollo de software",
+      "descripcion": "Programación y desarrollo de software: Python, JavaScript, TypeScript, Java, Rust, Go, Node.js, APIs, backend, frameworks, Git, pruebas y buenas prácticas.",
+      "terminos": ["javascript", "typescript", "node\\.?js", "back-?end", "\\bapis?\\b", "graphql", "\\bpython\\b", "\\brust\\b", "\\bgolang\\b", "\\bjava\\b", "\\.net\\b", "programaci[oó]n", "programming", "desarrollo de software", "software development", "ingenier[ií]a de software", "software engineering", "\\bgit(hub)?\\b", "clean code", "c[oó]digo limpio", "pruebas unitarias", "unit tests?"]
+    },
+    {
+      "id": "seguridad",
+      "nombre": "Seguridad informática",
+      "descripcion": "Ciberseguridad y seguridad informática: vulnerabilidades, malware, phishing, hacking ético, OWASP, criptografía, identidad y seguridad de la IA.",
+      "terminos": ["ciberseguridad", "cybersecurity", "seguridad (inform[aá]tica|de la informaci[oó]n|en la nube|de aplicaciones|de (la )?ia)", "\\bsecurity\\b", "vulnerab", "malware", "phishing", "pentest", "hacking", "\\bowasp\\b", "zero trust", "ransomware", "prompt injection", "inyecci[oó]n de prompts", "criptograf", "cryptograph", "autenticaci[oó]n", "authentication", "forense"]
+    },
+    {
+      "id": "datos",
+      "nombre": "Datos y bases de datos",
+      "descripcion": "Datos y bases de datos: SQL, PostgreSQL, ciencia y análisis de datos, ingeniería de datos, ETL, visualización, estadística y Power BI.",
+      "terminos": ["bases? de datos", "databases?", "\\bsql\\b", "postgres", "mysql", "mongodb", "\\bredis\\b", "ciencia de datos", "data science", "an[aá]lisis de datos", "data analy", "anal[ií]tica", "analytics", "ingenier[ií]a de datos", "data engineering", "big data", "\\bspark\\b", "\\betl\\b", "data warehouse", "lakehouse", "power ?bi", "tableau", "\\bpandas\\b", "estad[ií]stica", "statistics", "visualizaci[oó]n de datos", "data visualization"]
+    },
+    {
+      "id": "automatizacion",
+      "nombre": "Automatización y agentes",
+      "descripcion": "Automatización de flujos y agentes: n8n, Zapier, integraciones, Model Context Protocol (MCP), LangChain y agentes que usan herramientas.",
+      "terminos": ["\\bn8n\\b", "automatizaci", "automation", "\\bworkflows?\\b", "flujos? de trabajo", "zapier", "make\\.com", "\\bmcp\\b", "model context protocol", "langchain", "langgraph", "crewai", "autogen", "\\bagentes?\\b", "\\bagents?\\b", "agentic", "\\brpa\\b", "no-?code", "low-?code"]
+    },
+    {
+      "id": "carrera",
+      "nombre": "Carrera y empleo",
+      "descripcion": "Carrera profesional y empleo: ofertas de trabajo, entrevistas, hoja de vida, LinkedIn, bootcamps, liderazgo, emprendimiento y habilidades blandas (las becas y los estudios con título tienen su propio tema).",
+      "terminos": ["\\bempleos?\\b", "ofertas? de (trabajo|empleo)", "\\bjobs?\\b", "carrera profesional", "\\bcareers?\\b", "bootcamp", "entrevistas? (de trabajo|t[eé]cnicas?)", "job interviews?", "curr[ií]cul", "hoja de vida", "\\bresume\\b", "linkedin", "habilidades blandas", "soft skills", "liderazgo", "leadership", "emprendimiento", "entrepreneur", "\\bstartups?\\b"]
+    }
+  ]
+}
