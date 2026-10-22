@@ -1,4 +1,4 @@
-#906 y #915 - Pruebas HTTP sinteticas del panel en un contenedor aparte (mailhub-panel:prueba-906, 127.0.0.1:18906), 22-10-2026 16:27
+#906 y #915 - Pruebas HTTP sinteticas del panel en un contenedor aparte (mailhub-panel:prueba-906, 127.0.0.1:18906), 22-10-2026 16:35
 Sin base de datos (por eso /api/correos permitido da 503), token falso, PANEL_ALLOWED_HOSTS=demo-5680.example.test, carpeta de informes falsa
 con nombres y contenido inventados. "tunel" = Host localhost:5680 + X-Forwarded-Host/For/Proto (lo que envia el relay de Dev Tunnels).
 Columnas de las peticiones locales: codigo HTTP, CSP aislada (sandbox), Content-Disposition, Cache-Control. humo-remoto.mjs firma y descifra con el token falso.
@@ -37,10 +37,10 @@ local (sin cambios):
 {"nivel":"aviso","evento":"firma-remota","motivo":"formato"}
 {"nivel":"aviso","evento":"firma-remota","motivo":"repetido"}
 {"nivel":"aviso","evento":"firma-remota","motivo":"firma"}
-{"t":"2026-10-22T21:25:47.678Z","nivel":"info","evento":"informe-remoto","archivo":"reglas-remitente-sintetico.csv","resultado":"bloqueado","descarga":false}
-{"t":"2026-10-22T21:25:47.683Z","nivel":"info","evento":"informe-remoto","archivo":"filtros-gmail-sintetico.xml","resultado":"bloqueado","descarga":false}
-{"t":"2026-10-22T21:25:47.704Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.md","resultado":"servido","descarga":false}
-{"t":"2026-10-22T21:25:47.722Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-sintetica.html","resultado":"sin-cifrar","descarga":false}
+{"t":"2026-10-22T21:33:39.989Z","nivel":"info","evento":"informe-remoto","archivo":"reglas-remitente-sintetico.csv","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T21:33:39.997Z","nivel":"info","evento":"informe-remoto","archivo":"filtros-gmail-sintetico.xml","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T21:33:40.016Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.md","resultado":"servido","descarga":false}
+{"t":"2026-10-22T21:33:40.034Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-sintetica.html","resultado":"sin-cifrar","descarga":false}
 
 === Por defecto (PANEL_REMOTO_INFORMES y PANEL_REMOTO_CORREOS sin definir) ===
   ok    local /api/estado con X-Panel-Token: 200 en JSON sin cifrar (HTTP 200)
@@ -70,4 +70,4 @@ local (sin cambios):
 === PANEL_REMOTO_INFORMES=si (valor no valido) ===
 Error: PANEL_REMOTO_INFORMES debe ser true o false
 
-Typecheck y docker build del panel (tsc + vite build + 8 pruebas de cifrado) en verde; scripts/semgrep.ps1: 0 ERROR, nada en panel/.
+Typecheck y docker build del panel (tsc + vite build + 8 pruebas de cifrado) en verde tras rebasar sobre develop (#902); scripts/semgrep.ps1: 0 ERROR, nada en panel/.
