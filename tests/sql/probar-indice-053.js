@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Comprueba la migración 052 (#902, fase 2): índice remitente→carpeta de Outlook, carpeta sugerida, categoría por
+// Comprueba la migración 053 (#902, fase 2): índice remitente→carpeta de Outlook, carpeta sugerida, categoría por
 // carpeta y propuestas de reglas. Base efímera del entorno compartido con init.sql y todas las migraciones; todo dentro
 // de una transacción que se deshace (ROLLBACK), con una cuenta sintética, carpetas y remitentes inventados
 // (example.test) y dos filas técnicas sin asunto ni cuerpo. Nunca toca el stack real.
-//   node tests/sql/probar-indice-052.js
+//   node tests/sql/probar-indice-053.js
 'use strict';
 
 const path = require('path');
@@ -27,11 +27,11 @@ const rem = (s, n, ultimo = '2026-10-10T10:00:00Z') => ({ s, n, primero: '2026-0
 
 (async () => {
   await E.asegurarEntorno({ servicios: ['postgres'] });
-  const db = await E.crearBase('indice-052', { migraciones: 'todas' });
+  const db = await E.crearBase('indice-053', { migraciones: 'todas' });
   const app = db.roles.mail_app.usuario;
   const reader = db.roles.mail_reader.usuario;
   try {
-    ok(await db.valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '052-outlook-indice-remitentes';") === '1', '052 aplicada');
+    ok(await db.valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '053-outlook-indice-remitentes';") === '1', '053 aplicada');
     const paso = `mail.outlook_carpetas_paso(${js({ account: CTA })})`;
     const guardar = (res) => `mail.outlook_carpetas_guardar(${js({ account: CTA, resultados: res })})`;
     const conocidas = [

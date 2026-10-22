@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Propuestas de reglas de bandeja de Outlook a partir del indice remitente-carpeta (#902, migracion 052): informe local
+  Propuestas de reglas de bandeja de Outlook a partir del indice remitente-carpeta (#902, migracion 053): informe local
   y, aparte y solo si el usuario lo pide, aprobacion de las que elija.
 
 .DESCRIPTION
@@ -44,7 +44,7 @@ function Invoke-Sql([string]$Sql, [string]$Copiar) {
         & docker compose cp $tmp "postgres:/tmp/mailhub-reglas-olk-$tag.sql" 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo copiar el SQL al contenedor de Postgres.' }
         $out = & docker compose exec -T postgres sh -c "psql -X -q -At -v ON_ERROR_STOP=1 -U `"`$POSTGRES_USER`" -d `"`$POSTGRES_DB`" -f /tmp/mailhub-reglas-olk-$tag.sql; r=`$?; rm -f /tmp/mailhub-reglas-olk-$tag.sql; exit `$r" 2>&1
-        if ($LASTEXITCODE -ne 0) { throw 'Fallo psql (sin detalles para no mostrar datos). Comprueba que la migracion 052 esta aplicada.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Fallo psql (sin detalles para no mostrar datos). Comprueba que la migracion 053 esta aplicada.' }
         if ($Copiar) {
             & docker compose cp "postgres:/tmp/mailhub-reglas-olk-$tag.csv" $Copiar 2>&1 | Out-Null
             $c = $LASTEXITCODE

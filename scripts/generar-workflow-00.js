@@ -354,7 +354,7 @@ function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, c
   return CADA2;
 }
 
-// Carpetas de Outlook (#902, migraciones 051 y 052): inventario de SOLO LECTURA de las carpetas (GET de mailFolders:
+// Carpetas de Outlook (#902, migraciones 051 y 053): inventario de SOLO LECTURA de las carpetas (GET de mailFolders:
 // nombre, padre y totales) cada 6 h y el índice remitente→carpeta de las demás carpetas: GET de sus mensajes con solo
 // from, sender, parentFolderId y receivedDateTime, agregados aquí por remitente (número y fechas). De esas carpetas no
 // se guarda copia de ningún correo ni sus ids (decisión del usuario del 22-oct, 15:56).
@@ -375,7 +375,7 @@ function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conec
     'if (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];',
     "return [{ json: { provider: 'outlook', account: cuenta } }];",
   ].join('\n'));
-  postgres(C('Siguiente paso'), [X0 + 220, yc], '-- Listar carpetas o el índice de remitentes (solo GET) o esperar (051, 052).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;');
+  postgres(C('Siguiente paso'), [X0 + 220, yc], '-- Listar carpetas o el índice de remitentes (solo GET) o esperar (051, 053).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;');
   aislados.add(C('Siguiente paso'));
   nuevoSi(C('¿Listar?'), [X0 + 440, yc], 'condicion carpetas listar', "={{ $json.paso.accion === 'listar' }}");
   code(C('URLs'), [X0 + 660, yc - 100], [
@@ -454,7 +454,7 @@ function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conec
     'return [{ json: { ...cfg, resultados } }];',
   ].join('\n'));
   nodos.find((n) => n.name === C('Leer respuestas')).onError = 'continueErrorOutput';
-  postgres(C('Guardar'), [X0 + 1320, yc - 100], '-- Guarda el inventario, las subcarpetas y los agregados por remitente de cada página (051, 052).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;');
+  postgres(C('Guardar'), [X0 + 1320, yc - 100], '-- Guarda el inventario, las subcarpetas y los agregados por remitente de cada página (051, 053).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;');
   aislados.add(C('Guardar'));
   code(C('Resumir fallo'), [X0 + 1540, yc + 200], [
     '// Un solo fallo por ejecución para mail.outlook_carpetas_fallo, con el texto técnico sin direcciones.',
@@ -1012,7 +1012,7 @@ function generar({ extra = false, outlook = false } = {}) {
       '- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.',
       '- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.',
       '- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).',
-      '- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 052): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).',
+      '- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 053): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).',
       '- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).',
       `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,
     ].join('\n'), 1100, 340);

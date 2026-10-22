@@ -170,7 +170,7 @@ function auditar() {
     return vm.runInNewContext(`(function () {\n${combinar}\n})()`, { $input, $ })[0].json;
   })();
   if (rel.request || rel.marca?.anclado !== true || rel.marca?.flag !== 'notFlagged') fallos.push('la relectura (check_marca) no devuelve solo la bandera y el anclado');
-  // 5. Índice remitente→carpeta (052): «Carpetas · URLs» solo deja GET de mailFolders y, en los de mensajes, solo con
+  // 5. Índice remitente→carpeta (053): «Carpetas · URLs» solo deja GET de mailFolders y, en los de mensajes, solo con
   // $select=from,sender,parentFolderId,receivedDateTime; «Carpetas · Leer respuestas» solo devuelve agregados por
   // remitente, nunca ids, asuntos ni cuerpos.
   const M = 'https://graph.microsoft.com/v1.0/me/mailFolders/AAMkCarpeta/messages';

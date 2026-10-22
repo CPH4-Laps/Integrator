@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Informe local de propuestas de reglas de Outlook (#902, migración 052) a partir del CSV que saca
+// Informe local de propuestas de reglas de Outlook (#902, migración 053) a partir del CSV que saca
 // scripts\proponer-reglas-outlook.ps1 de mail.outlook_rule_proposals. Escribe reglas-outlook-<fecha>.html y .csv en la
 // carpeta de informes (fuera de git) y solo imprime conteos: los remitentes y las carpetas son datos personales.
 // Uso: node scripts/informe-reglas-outlook.js --csv <entrada.csv> --salida <carpeta> --fecha <yyyyMMdd-HHmm>

@@ -1,4 +1,4 @@
--- 052: índice remitente→carpeta de Outlook (#902, fase 2; decisión del usuario del 22-oct, 15:56: «NO quiero que de
+-- 053: índice remitente→carpeta de Outlook (#902, fase 2; decisión del usuario del 22-oct, 15:56: «NO quiero que de
 -- esos correos guardes copia del correo, sino del REMITENTE y su UBICACIÓN»). La aplica scripts/migrate.ps1 como
 -- superusuario, en una transacción y una sola vez; volver a ejecutarla no cambia nada. Gmail no cambia.
 --
@@ -26,7 +26,7 @@
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM mail.schema_migrations WHERE version = '051-outlook-carpetas-intocables') THEN
-        RAISE EXCEPTION '052 necesita la 051-outlook-carpetas-intocables aplicada antes';
+        RAISE EXCEPTION '053 necesita la 051-outlook-carpetas-intocables aplicada antes';
     END IF;
 END $$;
 

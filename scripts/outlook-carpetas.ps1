@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Consulta o cambia por cuenta Outlook los ajustes de carpetas (#902, migraciones 051 y 052): indice remitente-carpeta,
+  Consulta o cambia por cuenta Outlook los ajustes de carpetas (#902, migraciones 051 y 053): indice remitente-carpeta,
   marcar como leido y la categoria 01-10 de cada carpeta.
 
 .DESCRIPTION
@@ -94,7 +94,7 @@ try {
     & docker compose cp $tmp postgres:/tmp/mailhub-carpetas.sql 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo copiar el SQL al contenedor de Postgres.' }
     $out = & docker compose exec -T postgres sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /tmp/mailhub-carpetas.sql; r=$?; rm -f /tmp/mailhub-carpetas.sql; exit $r' 2>&1
-    if ($LASTEXITCODE -ne 0) { throw 'Fallo psql (sin detalles para no mostrar datos). Comprueba que las migraciones 051 y 052 estan aplicadas.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Fallo psql (sin detalles para no mostrar datos). Comprueba que las migraciones 051 y 053 estan aplicadas.' }
 } finally {
     Pop-Location
     Remove-Item $tmp -ErrorAction SilentlyContinue

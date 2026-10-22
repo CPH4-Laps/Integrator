@@ -60,7 +60,7 @@ export type Carpetas = {
   otras_importados: number;
   otras_pendientes: number;
   acciones_bloqueadas: number;
-  /** Índice remitente→carpeta (052): solo números, nunca remitentes. */
+  /** Índice remitente→carpeta (053): solo números, nunca remitentes. */
   indice?: {
     activo: boolean;
     carpetas_indexables: number;
