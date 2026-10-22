@@ -170,6 +170,43 @@ function auditar() {
     return vm.runInNewContext(`(function () {\n${combinar}\n})()`, { $input, $ })[0].json;
   })();
   if (rel.request || rel.marca?.anclado !== true || rel.marca?.flag !== 'notFlagged') fallos.push('la relectura (check_marca) no devuelve solo la bandera y el anclado');
+  // 5. Índice remitente→carpeta (053): «Carpetas · URLs» solo deja GET de mailFolders y, en los de mensajes, solo con
+  // $select=from,sender,parentFolderId,receivedDateTime; «Carpetas · Leer respuestas» solo devuelve agregados por
+  // remitente, nunca ids, asuntos ni cuerpos.
+  const M = 'https://graph.microsoft.com/v1.0/me/mailFolders/AAMkCarpeta/messages';
+  const SOLO = '$select=from,sender,parentFolderId,receivedDateTime';
+  const urlsIndice = [
+    ['mensajes', `${M}?${SOLO}&$top=500`, true],
+    ['mensajes', `${M}?%24select=from%2Csender%2CparentFolderId%2CreceivedDateTime&%24top=500&%24skip=500`, true],
+    ['mensajes', `${M}?$select=id,subject&$top=500`, false],
+    ['mensajes', `${M}?${SOLO},body&$top=500`, false],
+    ['mensajes', `${M}?${SOLO}&$expand=attachments`, false],
+    ['mensajes', `${M}/AAMkMsg/$value?${SOLO}`, false],
+    ['carpetas', `${GRAPH}/messages?${SOLO}`, false],
+    ['conocida', `${GRAPH}/mailFolders/inbox?$select=id,displayName`, true],
+  ];
+  const urlsCod = nodo('Carpetas · URLs').parameters.jsCode;
+  for (const [kind, url, debe] of urlsIndice) {
+    const sale = vm.runInNewContext(`(function () {\n${urlsCod}\n})()`, { $input: { first: () => ({ json: { paso: { urls: [{ url, kind, ref: 'AAMkCarpeta' }] } } }) } }).length === 1;
+    if (sale !== debe) fallos.push(`Carpetas · URLs ${debe ? 'bloquea' : 'deja pasar'}: ${kind} ${url.replace('https://graph.microsoft.com/v1.0', '')}`);
+  }
+  const leerCod = nodo('Carpetas · Leer respuestas').parameters.jsCode;
+  const pagina = { statusCode: 200, body: { value: [
+    { id: 'AAMkMsg1', subject: 'Asunto secreto', bodyPreview: 'cuerpo', from: { emailAddress: { address: 'Remitente@Example.test', name: 'Nombre' } }, receivedDateTime: '2026-10-01T10:00:00Z' },
+    { id: 'AAMkMsg2', from: { emailAddress: { address: 'remitente@example.test' } }, receivedDateTime: '2026-10-02T10:00:00Z' },
+    { id: 'AAMkMsg3', sender: { emailAddress: { address: 'otro@example.test' } }, receivedDateTime: '2026-10-03T10:00:00Z' },
+  ] } };
+  const leido = vm.runInNewContext(`(function () {\n${leerCod}\n})()`, {
+    $input: { all: () => [{ json: pagina }] },
+    $: (n) => (n === 'Carpetas · Config' ? { first: () => ({ json: { provider: 'outlook', account: 'cuenta@example.test' } }) }
+      : { itemMatching: () => ({ json: { url: `${M}?${SOLO}`, kind: 'mensajes', ref: 'AAMkCarpeta' } }) }),
+  })[0].json;
+  const texto = JSON.stringify(leido);
+  const rem = leido.resultados[0].remitentes || [];
+  if (/AAMkMsg|Asunto secreto|cuerpo|Nombre/.test(texto) || rem.length !== 2 || rem.find((x) => x.s === 'remitente@example.test')?.n !== 2) {
+    fallos.push('Carpetas · Leer respuestas devuelve algo más que agregados por remitente');
+  }
+  filas.push(['Carpetas · URLs / Leer respuestas', 'GET', `${urlsIndice.length} URL probadas; solo agregados por remitente`]);
   return { fallos, filas, prohibidas: prohibidas.length };
 }
 

@@ -9,15 +9,73 @@ El panel solo escucha en `127.0.0.1:5680`. Para vigilar mailhub desde el móvil 
 | Requisitos | VS Code abierto con el puerto reenviado | Tailscale instalado en el PC y en el móvil, con la misma cuenta |
 | Prohibido | Visibilidad **Public** del puerto | **Tailscale Funnel** (publica en Internet) |
 
-Por eso en remoto el panel, por defecto, **no** sirve contenido de correos.
+Por eso en remoto el panel, por defecto, **no** sirve contenido de correos ni informes.
 
 ## Qué se ve y qué no en remoto
 
-Una petición es remota si llega por un proxy (Dev Tunnels y Tailscale `serve` fijan `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto`, que el cliente no puede quitar) o con un `Host` que no es de loopback.
+Una petición es remota si llega por un proxy (Dev Tunnels y Tailscale `serve` fijan `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto`, que el cliente no puede quitar) o con un `Host` que no es de loopback. Dos interruptores independientes deciden lo que se ve; uno no abre el otro:
 
-- **Se ve:** Estado (reglas, servicios, concurrencia, cuentas con la dirección enmascarada `ab…@dominio`, histórico, etiquetas pendientes, IA, errores técnicos redactados, auditoría) y Etiquetas (recuentos, sin enlace a los correos). La cabecera muestra «Acceso remoto · sin correos».
-- **No se ve:** las pestañas Correos e Informes desaparecen y `/api/correos`, `/api/correos/<id>`, `/api/informes` y `/informes/...` responden 403. Solo se muestran si pones `PANEL_REMOTO_CORREOS=true` en `.env` (no recomendado con Dev Tunnels).
+| Variable (`.env`) | Por defecto | `true` en remoto |
+| --- | --- | --- |
+| `PANEL_REMOTO_CORREOS` | `false`: pestaña Correos oculta, `/api/correos` y `/api/correos/<id>` 403 | Buscador y detalle de correos (no recomendado con Dev Tunnels) |
+| `PANEL_REMOTO_INFORMES` (#906) | `false`: pestaña Informes oculta, `/api/informes` y `/informes/...` 403 | Pestaña Informes con la lista blanca de abajo |
+
+- **Se ve siempre:** Estado (reglas, servicios, concurrencia, cuentas con la dirección enmascarada `ab…@dominio`, histórico, etiquetas pendientes, IA, errores técnicos redactados, auditoría) y Etiquetas (recuentos; sin enlace a los correos si Correos está oculto). La cabecera muestra «Acceso remoto · sin correos» mientras Correos esté oculto.
 - **Controles:** igual que en local, con la clave del panel y su diálogo de confirmación (Pausar disponible; Activar exige escribir `ACTIVAR`). La fila de `panel.auditoria` queda marcada como remota: `ip` empieza por `remoto` y `navegador` por `[remoto <host>]`.
+
+### Informes en remoto (`PANEL_REMOTO_INFORMES=true`)
+
+Decisión del usuario del 22-oct: el túnel es privado (solo su cuenta de GitHub), va por HTTPS y el panel pide su clave, así que los informes pueden verse fuera de casa; Correos sigue oculto.
+
+- **Se listan y se sirven** solo archivos de `informes-mailhub` (raíz y hasta dos niveles de subcarpetas) cuyo nombre cumple una de estas reglas, sin distinguir mayúsculas:
+  - extensión `.html`, `.md` o `.xlsx` (guías de estudio, informes por temas, análisis por remitente, `vigilancia-mailhub.md`, correos interesantes);
+  - `flashcards-<letras, números y guiones>.csv` (tarjetas de estudio).
+- **No se listan y responden 403** (en local siguen disponibles): `reglas-remitente-*.csv` (dominios de remitentes exportados) y cualquier otro `.csv`, `filtros-gmail-*.xml` (filtros de Gmail con dominios) y cualquier otra extensión (`.txt`, `.log`, `.json`, `.pdf`, `.xml`, `.sql`, `.ps1`, `.js`...). La regla se aplica por el nombre, exista o no el archivo.
+- **Cifrados:** en remoto los archivos no se sirven por `/informes/...` (responde 403); se piden por `POST /api/informes/archivo` con la ruta dentro del cuerpo cifrado y llegan cifrados (ver [Cifrado de aplicación](#cifrado-de-aplicación-en-remoto-915)). El navegador los descifra: los HTML se muestran en el visor aislado, los Markdown en la propia página y los Excel y CSV se descargan ya descifrados.
+- **Igual que en local:** solo lectura (la carpeta se monta `:ro`), path traversal bloqueado (`..`, barras invertidas, enlaces simbólicos) y HTML aislado con su propia CSP (`sandbox` sin `allow-same-origin` y sin red: sus scripts no ven el panel ni su clave). En remoto el HTML descifrado se pinta dentro de `/visor-informe.html`, un marco del panel con esa misma CSP que recibe el HTML por `postMessage`. Un `blob:` o un `srcdoc` heredarían la CSP del panel y romperían los estilos y scripts del informe. En local siguen `Content-Disposition` y `Cache-Control: no-store`.
+- **Auditoría:** cada archivo pedido en remoto deja en el log del panel (`docker compose logs panel`) una línea `{"evento":"informe-remoto","t":"<hora UTC>","archivo":"<ruta>","resultado":"servido|bloqueado|sin-cifrar|no-existe","descarga":true|false}`, sin el contenido ni la IP.
+
+**Privacidad:** los informes contienen datos derivados de tus correos (asuntos, remitentes, enlaces y extractos). Con el Dev Tunnel el HTTPS solo llega hasta el relay de Microsoft (`*.devtunnels.ms`), que termina el TLS y ve las peticiones tal como salen del navegador. Por eso en remoto el panel añade su propio cifrado de aplicación (sección siguiente), con los límites que se explican allí. Con Tailscale `serve` (opción 2) el cifrado es extremo a extremo hasta tu PC.
+
+**Desactivarlo:** pon `PANEL_REMOTO_INFORMES=false` (o borra la línea) en `.env` y recrea solo el panel con `docker compose --profile panel up -d --build --no-deps panel`. Para cortar todo el acceso remoto, deja de reenviar el puerto (ver abajo).
+
+## Cifrado de aplicación en remoto (#915)
+
+Siempre activo en remoto, sin variable que lo apague; en local (`127.0.0.1`) no cambia nada y los scripts siguen usando `X-Panel-Token`.
+
+- **La clave no viaja.** En remoto escribes `PANEL_TOKEN` en el navegador y se queda solo en la memoria de la pestaña: no va a `sessionStorage` ni a cookies, y al recargar hay que volver a escribirla. El navegador (WebCrypto) y el panel (`node:crypto`) derivan de ella con HKDF-SHA-256 dos claves distintas: una HMAC-SHA-256 para autenticar y una AES-256-GCM para cifrar. La sal es `mailhub-panel-e2e-v1` y las info son `mailhub-panel auth v1` y `mailhub-panel cifrado v1`. Una petición remota con `X-Panel-Token` responde 401: así el panel antiguo, que la mandaba en claro, deja de funcionar en remoto en vez de seguir exponiéndola.
+- **Peticiones firmadas.** Cada petición lleva `X-Panel-Ts` (milisegundos), `X-Panel-Nonce` (16 bytes aleatorios) y `X-Panel-Firma`. La firma es el HMAC de la versión, el método, la ruta con su query, el timestamp, el nonce y el SHA-256 del cuerpo. El panel admite ±60 s de diferencia de hora (si el móvil va desfasado, corrige una vez con la hora del PC) y anota cada nonce durante 2 minutos: una petición repetida, con otra firma o fuera de hora responde 401 «Clave incorrecta o sesión caducada». Las firmas incorrectas cuentan para el límite de 20 fallos por minuto y quedan en el log (`evento: firma-remota`, solo el motivo).
+- **Cuerpos y respuestas cifrados.** Los controles (pausar o activar reglas, papelera, reintentar el histórico) envían su cuerpo cifrado. Toda respuesta a una petición autenticada (estado, etiquetas, lista y archivos de Informes, también los errores 403, 404 o 500) sale como `application/octet-stream` con `X-Panel-Cifrado: v1` y el formato IV aleatorio de 96 bits, texto cifrado y etiqueta GCM. La AAD es la versión, el método, la ruta, el timestamp y el nonce de la petición, así que una respuesta no se puede reutilizar para otra. El navegador rechaza cualquier respuesta remota correcta que no venga cifrada. Siguen en claro el código HTTP, el tamaño, las rutas de la API (no los nombres de los informes, que van en el cuerpo) y los 401 y 429 anteriores a la autenticación.
+- **Interfaz.** La cabecera muestra «Cifrado de extremo a extremo de aplicación: activo». Si la firma o el descifrado fallan, vuelve a la pantalla de la clave con «Clave incorrecta o sesión caducada».
+- **CSP.** La del panel solo añade `frame-src 'self'` para el visor de informes; ningún dominio externo.
+
+### Lo que protege y lo que no
+
+- **Protege contra la lectura pasiva del relay**, es decir, sus registros o una inspección del tráfico descifrado: sin la clave no ve ni la clave ni los datos, y no puede repetir ni alterar peticiones sin que se note.
+- **No protege contra un intermediario activo.** El HTML y el JavaScript del panel también llegan por el relay, así que quien controle el relay podría cambiar el script para capturar la clave cuando la escribes y, con ella, todo lo demás. Subresource Integrity no lo evita, porque el HTML que declara los hashes también pasa por el relay. Por eso no es un cifrado de extremo a extremo perfecto: es una capa contra la lectura pasiva.
+- **La protección completa es Tailscale** (`serve`, [#883](https://github.com/CPH4-Laps/Integrator/issues/883)): el TLS y WireGuard terminan en tu PC y ningún tercero ve ni sirve el JavaScript.
+
+### Rotar la clave
+
+Hasta el 22-oct la clave viajaba en claro hasta el relay en la cabecera `X-Panel-Token`. Rótala ahora y cada vez que sospeches que se ha visto:
+
+```powershell
+.\scripts\panel.ps1 -RotarClave
+```
+
+Genera un `PANEL_TOKEN` nuevo, lo guarda en `.env` y lo copia al portapapeles sin mostrarlo, y recrea solo el panel (`--no-deps`: n8n y Postgres no se tocan). Guarda la clave nueva en tu gestor de contraseñas y vuelve a entrar en el panel en local y en el móvil; la anterior deja de valer.
+
+### Comprobarlo
+
+- Pruebas con vectores sintéticos (derivación, HMAC, cifrado y descifrado entre WebCrypto y `node:crypto`, timestamp viejo, nonce repetido, HMAC incorrecto, texto cifrado alterado): `panel/test/cifrado.test.ts`. Se ejecutan en cada `docker build` del panel, y si fallan no se genera la imagen.
+- Humo contra el panel en marcha, imitando el relay, sin mostrar la clave ni el host y sin abrir informes:
+
+  ```powershell
+  $env:PANEL_TOKEN = (Select-String -Path .env -Pattern '^PANEL_TOKEN=(.+)$').Matches[0].Groups[1].Value
+  $env:HUMO_HOST = ((Select-String -Path .env -Pattern '^PANEL_ALLOWED_HOSTS=(.+)$').Matches[0].Groups[1].Value -split ',')[0].Trim()
+  node panel\test\humo-remoto.mjs
+  Remove-Item Env:PANEL_TOKEN, Env:HUMO_HOST
+  ```
 - **Cabeceras:** en remoto por HTTPS, `Strict-Transport-Security`; siempre CSP `connect-src 'self'`, `X-Frame-Options: DENY` y `Cache-Control: no-store` en la API. La CSP no admite ningún dominio de Microsoft ni de Tailscale: todo es mismo origen.
 
 ## Configuración (`.env`)
@@ -26,7 +84,10 @@ Una petición es remota si llega por un proxy (Dev Tunnels y Tailscale `serve` f
 # Hosts exactos host[:puerto], separados por comas, sin comodines. 127.0.0.1 y localhost se aceptan siempre.
 PANEL_ALLOWED_HOSTS=demo-5680.example.test
 PANEL_REMOTO_CORREOS=false
+PANEL_REMOTO_INFORMES=false
 ```
+
+Un valor distinto de `true` o `false` en cualquiera de los dos impide arrancar el panel.
 
 El servidor valida `Host`, `X-Forwarded-Host` y `Origin` contra esa lista exacta: un reenvío desde un host que no está en ella responde 403 (motivo `reenvio` en el log) y una entrada con `*`, esquema o ruta impide arrancar el panel. Tras cambiar `.env`, recrea **solo** el panel:
 

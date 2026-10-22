@@ -48,6 +48,7 @@ export const config = {
   token: texto('PANEL_TOKEN'),
   hostsRemotos: hostsRemotos('PANEL_ALLOWED_HOSTS'),
   remotoCorreos: booleano('PANEL_REMOTO_CORREOS', false),
+  remotoInformes: booleano('PANEL_REMOTO_INFORMES', false),
   db: {
     host: texto('PANEL_DB_HOST', 'postgres'),
     port: puerto('PANEL_DB_PORT', '5432'),

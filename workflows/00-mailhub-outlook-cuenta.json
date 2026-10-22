@@ -130,7 +130,13 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "microsoftOutlookOAuth2Api",
         "options": {
-          "timeout": 60000
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
         }
       }
     },
@@ -216,6 +222,12 @@
             "response": {
               "responseFormat": "file",
               "outputPropertyName": "data"
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
             }
           }
         }
@@ -2052,6 +2064,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       }
@@ -2174,6 +2192,12 @@
             "response": {
               "fullResponse": true,
               "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
             }
           }
         }
@@ -2519,6 +2543,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       },
@@ -2651,7 +2681,7 @@
       "parameters": {
         "width": 520,
         "height": 140,
-        "content": "## Carpetas de Outlook (#902)\nSolo lectura: cada 6 h el inventario de carpetas (`mail.mail_folders`, GET de `mailFolders`) de las demás carpetas nunca se guarda copia de ningún correo. Nunca mueve, crea, renombra ni borra carpetas."
+        "content": "## Carpetas de Outlook (#902)\nSolo lectura: cada 6 h el inventario de carpetas (`mail.mail_folders`) y el índice remitente→carpeta (`mail.outlook_sender_folders`: solo remitente, carpeta, número y fechas; nunca copia de ningún correo). Nunca mueve, crea, renombra ni borra carpetas."
       },
       "id": "0341a914-cd92-4c7a-8455-e1deb2a4fcff"
     },
@@ -2684,7 +2714,7 @@
         5300
       ],
       "parameters": {
-        "jsCode": "// La cuenta es la de «Cuenta: Outlook». Con la dirección de ejemplo, una plantilla, un dominio reservado o sin dirección\n// no hace nada: ni API ni base (#755, #765). lote: correos de otras carpetas por ejecución.\nconst RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;\nconst PLANTILLA = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];\nconst asignaciones = $('Cuenta: Outlook').params?.assignments?.assignments ?? [];\nconst cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();\nconst dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];\nif (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];\nreturn [{ json: { provider: 'outlook', account: cuenta, lote: 20 } }];"
+        "jsCode": "// La cuenta es la de «Cuenta: Outlook». Con la dirección de ejemplo, una plantilla, un dominio reservado o sin dirección\n// no hace nada: ni API ni base (#755, #765).\nconst RESERVADO = /(^|\\.)(test|example|invalid|localhost)$|(^|\\.)example\\.(com|net|org)$/;\nconst PLANTILLA = ['tu.cuenta@gmail.com', 'tu@outlook.com', 'tu@empresa.com'];\nconst asignaciones = $('Cuenta: Outlook').params?.assignments?.assignments ?? [];\nconst cuenta = String(asignaciones.find((a) => a.name === '_account')?.value ?? '').trim().toLowerCase();\nconst dominio = /^[^@\\s=]+@([^@\\s]+)$/.exec(cuenta)?.[1];\nif (!dominio || PLANTILLA.includes(cuenta) || RESERVADO.test(dominio)) return [];\nreturn [{ json: { provider: 'outlook', account: cuenta } }];"
       },
       "id": "30095b84-b6a1-4eef-81d8-ea7d34588df7"
     },
@@ -2705,7 +2735,7 @@
       "onError": "continueErrorOutput",
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Listar carpetas (GET), obtener correos de otras carpetas en solo lectura o esperar (051).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;",
+        "query": "-- Listar carpetas o el índice de remitentes (solo GET) o esperar (051, 053).\nSELECT mail.outlook_carpetas_paso($1::jsonb) AS paso;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json) }}"
         }
@@ -2755,7 +2785,7 @@
         5200
       ],
       "parameters": {
-        "jsCode": "// Solo GET de carpetas (mailFolders) de Graph: cualquier otra URL que llegara de la base se descarta aquí.\nconst RE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/[^?#]*mailFolders/i;\nconst paso = $input.first()?.json?.paso ?? {};\nreturn (Array.isArray(paso.urls) ? paso.urls : [])\n  .filter((u) => typeof u?.url === 'string' && u.url.length <= 4000 && RE.test(u.url) && ['conocida', 'carpetas', 'mensajes'].includes(u.kind))\n  .slice(0, 10)\n  .map((u) => ({ json: { url: u.url, kind: u.kind, ref: u.ref ?? null } }));"
+        "jsCode": "// Solo GET de carpetas (mailFolders) de Graph; en las de mensajes, solo con $select=from,sender,parentFolderId,\n// receivedDateTime (ni asunto, ni cuerpo, ni $expand). Cualquier otra URL que llegara de la base se descarta aquí.\nconst RE = /^https:\\/\\/graph\\.microsoft\\.com\\/v1\\.0\\/[^?#]*mailFolders/i;\nconst SOLO = '$select=from,sender,parentFolderId,receivedDateTime';\nconst decod = (u) => { try { return decodeURIComponent(u); } catch { return null; } };\nconst mensajesOk = (u) => {\n  const d = decod(u);\n  return d !== null && d.toLowerCase().includes(SOLO.toLowerCase()) && !/\\$expand|body|subject|attachments|uniquebody|\\/\\$value/i.test(d);\n};\nconst paso = $input.first()?.json?.paso ?? {};\nreturn (Array.isArray(paso.urls) ? paso.urls : [])\n  .filter((u) => typeof u?.url === 'string' && u.url.length <= 4000 && RE.test(u.url) && ['conocida', 'carpetas', 'mensajes'].includes(u.kind))\n  .filter((u) => u.kind !== 'mensajes' || mensajesOk(u.url))\n  .slice(0, 10)\n  .map((u) => ({ json: { url: u.url, kind: u.kind, ref: u.ref ?? null } }));"
       },
       "id": "5500a654-30e8-4c2f-8209-76b9f95faa47"
     },
@@ -2782,6 +2812,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       },
@@ -2796,7 +2832,7 @@
         5200
       ],
       "parameters": {
-        "jsCode": "// Solo metadatos de carpetas (id, nombre, padre y totales) o ids de mensajes: nunca asuntos, remitentes ni cuerpos.\n// Un 4xx/5xx va a la base con su código de Graph y su Retry-After: la URL sigue en la cola y se espera (051).\nconst cfg = $('Carpetas · Config').first().json;\nconst ID = /^[A-Za-z0-9_=+\\/-]{1,512}$/;\nconst n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);\nconst resultados = $input.all().map((item, i) => {\n  const u = $('Carpetas · URLs').itemMatching(i).json;\n  const r = item.json;\n  const status = Number(r.statusCode) || 0;\n  const b = r.body && typeof r.body === 'object' ? r.body : {};\n  const out = { url: u.url, kind: u.kind, ref: u.ref, status };\n  if (status !== 200) {\n    const espera = Number.parseInt(String(r.headers?.['retry-after'] ?? ''), 10);\n    if (espera > 0 && espera < 100000) out.retry_after_s = espera;\n    const codigo = String(b.error?.code ?? '');\n    if (/^[A-Za-z_.]{1,60}$/.test(codigo)) out.codigo = codigo;\n    return out;\n  }\n  const lista = u.kind === 'conocida' ? [b] : (Array.isArray(b.value) ? b.value : []);\n  if (u.kind === 'mensajes') {\n    out.ids = lista.map((m) => String(m?.id ?? '')).filter((id) => ID.test(id));\n  } else {\n    out.carpetas = lista.filter((c) => ID.test(String(c?.id ?? ''))).map((c) => ({\n      id: c.id, nombre: Array.from(String(c.displayName ?? '')).slice(0, 255).join(''),\n      padre: ID.test(String(c.parentFolderId ?? '')) ? c.parentFolderId : null,\n      hijas: n(c.childFolderCount), total: n(c.totalItemCount), no_leidos: n(c.unreadItemCount), oculta: c.isHidden === true,\n    }));\n  }\n  const next = b['@odata.nextLink'];\n  if (typeof next === 'string' && next.startsWith('https://graph.microsoft.com/v1.0/') && next.length <= 4000) out.next = next;\n  return out;\n});\nreturn [{ json: { ...cfg, resultados } }];"
+        "jsCode": "// Carpetas: id, nombre, padre y totales. Mensajes: solo agregados por remitente (dirección en minúsculas, número y\n// primera y última fecha); nunca ids, asuntos ni cuerpos. Un 4xx/5xx va a la base con su código de Graph y su\n// Retry-After: la URL sigue en la cola y se espera (051).\nconst cfg = $('Carpetas · Config').first().json;\nconst ID = /^[A-Za-z0-9_=+\\/-]{1,512}$/;\nconst DIR = /^[^@\\s]{1,200}@[^@\\s]{1,119}$/;\nconst FECHA = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?Z$/;\nconst n = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);\nconst resultados = $input.all().map((item, i) => {\n  const u = $('Carpetas · URLs').itemMatching(i).json;\n  const r = item.json;\n  const status = Number(r.statusCode) || 0;\n  const b = r.body && typeof r.body === 'object' ? r.body : {};\n  const out = { url: u.url, kind: u.kind, ref: u.ref, status };\n  if (status !== 200) {\n    const espera = Number.parseInt(String(r.headers?.['retry-after'] ?? ''), 10);\n    if (espera > 0 && espera < 100000) out.retry_after_s = espera;\n    const codigo = String(b.error?.code ?? '');\n    if (/^[A-Za-z_.]{1,60}$/.test(codigo)) out.codigo = codigo;\n    return out;\n  }\n  const lista = u.kind === 'conocida' ? [b] : (Array.isArray(b.value) ? b.value : []);\n  if (u.kind === 'mensajes') {\n    const agregados = new Map();\n    for (const m of lista) {\n      const dir = String(m?.from?.emailAddress?.address ?? m?.sender?.emailAddress?.address ?? '').trim().toLowerCase();\n      if (!DIR.test(dir)) continue;\n      const f = FECHA.test(String(m?.receivedDateTime ?? '')) ? m.receivedDateTime : null;\n      const a = agregados.get(dir) ?? { s: dir, n: 0, primero: null, ultimo: null };\n      a.n += 1;\n      if (f && (!a.primero || f < a.primero)) a.primero = f;\n      if (f && (!a.ultimo || f > a.ultimo)) a.ultimo = f;\n      agregados.set(dir, a);\n    }\n    out.remitentes = [...agregados.values()];\n  } else {\n    out.carpetas = lista.filter((c) => ID.test(String(c?.id ?? ''))).map((c) => ({\n      id: c.id, nombre: Array.from(String(c.displayName ?? '')).slice(0, 255).join(''),\n      padre: ID.test(String(c.parentFolderId ?? '')) ? c.parentFolderId : null,\n      hijas: n(c.childFolderCount), total: n(c.totalItemCount), no_leidos: n(c.unreadItemCount), oculta: c.isHidden === true,\n    }));\n  }\n  const next = b['@odata.nextLink'];\n  if (typeof next === 'string' && next.startsWith('https://graph.microsoft.com/v1.0/') && next.length <= 4000) out.next = next;\n  return out;\n});\nreturn [{ json: { ...cfg, resultados } }];"
       },
       "id": "60d6c4dd-9f08-4f61-8430-45608e5c9f65",
       "onError": "continueErrorOutput"
@@ -2818,53 +2854,12 @@
       "onError": "continueErrorOutput",
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Guarda el inventario (solo lectura), las subcarpetas y los ids de otras carpetas que pedir (051).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;",
+        "query": "-- Guarda el inventario, las subcarpetas y los agregados por remitente de cada página (051, 053).\nSELECT mail.outlook_carpetas_guardar($1::jsonb) AS guardado;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json) }}"
         }
       },
       "id": "94fb2823-fde3-433c-851e-7eef9149ece5"
-    },
-    {
-      "name": "Carpetas · Ids del lote",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        660,
-        5400
-      ],
-      "parameters": {
-        "jsCode": "// Un ítem por correo de otra carpeta que pedir (como mucho 20, solo con outlook_importar_carpetas); si no, nada.\nconst paso = $input.first()?.json?.paso ?? {};\nif (paso.accion !== 'obtener' || !Array.isArray(paso.ids)) return [];\nreturn paso.ids.filter((id) => /^[A-Za-z0-9_=+\\/-]{1,512}$/.test(id)).slice(0, 20).map((id) => ({ json: { id } }));"
-      },
-      "id": "87e64116-c296-48aa-8ad3-e99426ea7a3f"
-    },
-    {
-      "name": "Carpetas · Obtener mensaje",
-      "type": "n8n-nodes-base.microsoftOutlook",
-      "typeVersion": 2,
-      "position": [
-        880,
-        5400
-      ],
-      "onError": "continueErrorOutput",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
-      "parameters": {
-        "resource": "message",
-        "operation": "get",
-        "messageId": {
-          "__rl": true,
-          "value": "={{ $json.id }}",
-          "mode": "id"
-        },
-        "output": "raw",
-        "options": {
-          "downloadAttachments": true,
-          "attachmentsPrefix": "attachment_"
-        }
-      },
-      "id": "bfcd3f5b-3d9c-4ec5-87a8-f49b944b1ce3"
     },
     {
       "name": "Carpetas · Resumir fallo",
@@ -2875,7 +2870,7 @@
         5500
       ],
       "parameters": {
-        "jsCode": "// Un solo fallo por ejecución para mail.outlook_carpetas_fallo, con el texto técnico sin direcciones (nunca el correo).\nconst cfg = $('Carpetas · Config').first().json;\nconst j = $input.first()?.json ?? {};\nconst original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');\nconst texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');\nreturn [{ json: { provider: cfg.provider, account: cfg.account, error: texto } }];"
+        "jsCode": "// Un solo fallo por ejecución para mail.outlook_carpetas_fallo, con el texto técnico sin direcciones.\nconst cfg = $('Carpetas · Config').first().json;\nconst j = $input.first()?.json ?? {};\nconst original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');\nconst texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');\nreturn [{ json: { provider: cfg.provider, account: cfg.account, error: texto } }];"
       },
       "id": "f703f8b2-c083-420a-83d7-eafd23e2ce30"
     },
@@ -2896,7 +2891,7 @@
       "onError": "continueErrorOutput",
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Espera y devuelve a pendiente lo pedido que no llegó (051). message: para «Comprobar fallos».\nSELECT mail.outlook_carpetas_fallo($1::jsonb) AS fallo, 'Carpetas de Outlook: ' || ($1::jsonb->>'error') AS message;",
+        "query": "-- Espera tras un fallo (051). message: para «Comprobar fallos».\nSELECT mail.outlook_carpetas_fallo($1::jsonb) AS fallo, 'Carpetas de Outlook: ' || ($1::jsonb->>'error') AS message;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json) }}"
         }
@@ -2938,7 +2933,7 @@
       "parameters": {
         "width": 1100,
         "height": 340,
-        "content": "## 00 Mailhub Outlook cuenta (#893)\nLo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]` pide la dirección por consola, la pone en `_account` (y el tipo en `_account_kind`) de `Cuenta: Outlook` y en `04 · Por cuenta`, asigna la credencial **Microsoft Outlook OAuth2** a `Outlook`, a los nodos `Inline · Graph`, `04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhOutlookCta000N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.\n- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.\n- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).\n- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). De las demás carpetas no se copia ningún correo.\n- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
+        "content": "## 00 Mailhub Outlook cuenta (#893)\nLo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]` pide la dirección por consola, la pone en `_account` (y el tipo en `_account_kind`) de `Cuenta: Outlook` y en `04 · Por cuenta`, asigna la credencial **Microsoft Outlook OAuth2** a `Outlook`, a los nodos `Inline · Graph`, `04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhOutlookCta000N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.\n- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.\n- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).\n- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 053): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).\n- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
       },
       "id": "4d44e2c7-efdf-4eac-8a92-decfe7f04b28"
     }
@@ -4057,13 +4052,6 @@
             "type": "main",
             "index": 0
           }
-        ],
-        [
-          {
-            "node": "Carpetas · Ids del lote",
-            "type": "main",
-            "index": 0
-          }
         ]
       ]
     },
@@ -4101,35 +4089,6 @@
         [
           {
             "node": "Carpetas · Guardar",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Carpetas · Resumir fallo",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Carpetas · Ids del lote": {
-      "main": [
-        [
-          {
-            "node": "Carpetas · Obtener mensaje",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Carpetas · Obtener mensaje": {
-      "main": [
-        [
-          {
-            "node": "Cuenta: Outlook",
             "type": "main",
             "index": 0
           }

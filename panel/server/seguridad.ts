@@ -53,6 +53,7 @@ export const CSP_PANEL = [
   "img-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self'",
+  "frame-src 'self'",
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -70,6 +71,21 @@ export const CSP_INFORME = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
+
+// Visor de informes HTML descifrados en el navegador (acceso remoto, #915): la misma CSP aislada, pero se puede
+// enmarcar (solo contiene un script que espera el HTML por postMessage, sin datos).
+export const CSP_VISOR = CSP_INFORME.replace("; frame-ancestors 'none'", '');
+
+export const VISOR_HTML = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe</title></head><body><script>
+addEventListener('message', function (e) {
+  var d = e.data;
+  if (e.source !== parent || !d || d.tipo !== 'mailhub-informe' || typeof d.html !== 'string') return;
+  document.open();
+  document.write(d.html);
+  document.close();
+});
+parent.postMessage({ tipo: 'mailhub-visor-listo' }, '*');
+</script></body></html>`;
 
 export function cabecerasComunes(res: ServerResponse, a: Acceso): void {
   if (a.remoto && a.https) res.setHeader('Strict-Transport-Security', 'max-age=31536000');

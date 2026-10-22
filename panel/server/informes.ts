@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { lstat, readdir, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { config } from './config.js';
@@ -22,9 +22,19 @@ const TIPOS: Record<string, Tipo> = {
 const MAX_ARCHIVOS = 500;
 const MAX_PROFUNDIDAD = 2;
 
+// En remoto (PANEL_REMOTO_INFORMES=true), solo guias, informes y tarjetas de estudio. Fuera: los CSV de dominios de
+// remitentes (reglas-remitente-*.csv) y cualquier otro CSV, los XML de filtros de Gmail (llevan dominios) y el resto
+// de extensiones (.txt, .log, .json, .pdf...). Se decide por el nombre, exista o no el archivo.
+const REMOTO: RegExp[] = [/\.(?:html|md|xlsx)$/i, /^flashcards-[A-Za-z0-9-]{1,120}\.csv$/i];
+
+export function permitidoEnRemoto(relativa: string): boolean {
+  const nombre = relativa.split('/').pop() ?? '';
+  return REMOTO.some((p) => p.test(nombre));
+}
+
 export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
 
-export async function listarInformes(): Promise<{ carpeta: string; disponible: boolean; archivos: Informe[] }> {
+export async function listarInformes(remoto: boolean): Promise<{ carpeta: string; disponible: boolean; remoto: boolean; archivos: Informe[] }> {
   const archivos: Informe[] = [];
   let disponible = true;
   async function recorrer(dir: string, relativa: string, nivel: number): Promise<void> {
@@ -42,7 +52,7 @@ export async function listarInformes(): Promise<{ carpeta: string; disponible: b
         await recorrer(path.join(dir, e.name), rel, nivel + 1);
       } else if (e.isFile()) {
         const ext = path.extname(e.name).toLowerCase();
-        if (!TIPOS[ext]) continue;
+        if (!TIPOS[ext] || (remoto && !permitidoEnRemoto(rel))) continue;
         const st = await lstat(path.join(dir, e.name));
         archivos.push({ ruta: rel, nombre: e.name, carpeta: relativa, bytes: st.size, modificado: st.mtime.toISOString(), tipo: ext.slice(1) });
       }
@@ -50,7 +60,7 @@ export async function listarInformes(): Promise<{ carpeta: string; disponible: b
   }
   await recorrer(config.informes, '', 0);
   archivos.sort((a, b) => b.modificado.localeCompare(a.modificado));
-  return { carpeta: 'informes-mailhub', disponible, archivos };
+  return { carpeta: 'informes-mailhub', disponible, remoto, archivos };
 }
 
 // Resuelve /informes/<ruta> dentro de la carpeta montada: sin .., sin barras invertidas, sin enlaces simbolicos y
@@ -74,6 +84,15 @@ async function resolver(relativa: string): Promise<{ archivo: string; tipo: Tipo
   } catch {
     return null;
   }
+}
+
+// Archivo entero en memoria para cifrarlo (acceso remoto, #915). El contenedor tiene 256 MB: los mayores son de ~2 MB.
+const MAX_CIFRADO = 32 * 1024 * 1024;
+
+export async function leerInforme(relativa: string): Promise<Buffer | null> {
+  const r = await resolver(relativa);
+  if (!r || r.bytes > MAX_CIFRADO) return null;
+  return readFile(r.archivo);
 }
 
 export async function servirInforme(relativa: string, descargar: boolean, res: ServerResponse, soloCabeceras: boolean): Promise<boolean> {
