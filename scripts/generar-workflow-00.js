@@ -423,7 +423,8 @@ function generar({ extra = false } = {}) {
     id: extra ? ID_CUENTA : 'mhGmailCompleto0',
     name: NOMBRE,
     active: false,
-    settings: { executionOrder: 'v1' },
+    // 18 guarda en mail.n8n_errors, redactado, cada ejecución que termina en error (#832).
+    settings: { executionOrder: 'v1', errorWorkflow: 'mhRegistroErr018' },
     nodes: nodos,
     connections: conexiones,
   };

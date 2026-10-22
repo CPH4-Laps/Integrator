@@ -3,7 +3,8 @@
   "name": "00 Mailhub Gmail cuenta 2",
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "errorWorkflow": "mhRegistroErr018"
   },
   "nodes": [
     {
@@ -155,9 +156,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT * FROM mail.upsert_email($1::jsonb);",
+        "query": "-- con_ejecucion (040, #834): la fila guarda el id de esta ejecución de n8n.\nSELECT * FROM mail.upsert_email(mail.con_ejecucion($1::jsonb));",
         "options": {
-          "queryReplacement": "={{ JSON.stringify($json) }}",
+          "queryReplacement": "={{ JSON.stringify({ ...$json, _n8n_execution_id: $execution.id }) }}",
           "queryBatching": "independently"
         }
       },
@@ -246,9 +247,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Antes de llamar a 08 se anotan las partes del correo (inline incluidos, como las anunciará 08): si 08 falla\n-- antes de registrarlas, el modo estricto (#225) retiene el reenvío también en los correos con solo imágenes inline\n-- (has_attachments = false). También cuántas imágenes inline de Outlook no se pudieron obtener de Graph (#127): con\n-- alguna, el reenvío queda retenido aunque el modo estricto esté apagado. Si esto falla, 02 se detiene antes de 03 y\n-- no se crea ningún reenvío.\nSELECT ((mail.register_attachments($1::jsonb))->>'email_id')::bigint AS email_id;",
+        "query": "-- Antes de llamar a 08 se anotan las partes del correo (inline incluidos, como las anunciará 08): si 08 falla\n-- antes de registrarlas, el modo estricto (#225) retiene el reenvío también en los correos con solo imágenes inline\n-- (has_attachments = false). También cuántas imágenes inline de Outlook no se pudieron obtener de Graph (#127): con\n-- alguna, el reenvío queda retenido aunque el modo estricto esté apagado. Si esto falla, 02 se detiene antes de 03 y\n-- no se crea ningún reenvío.\nSELECT ((mail.register_attachments(mail.con_ejecucion($1::jsonb)))->>'email_id')::bigint AS email_id;",
         "options": {
-          "queryReplacement": "={{ JSON.stringify({ email_id: $json.email_id, parts: Math.min(($('02 · Normalizar').item.json.attachments_meta || []).length, 100), inline_missing: Math.min($('02 · Normalizar').item.json.inline_sin_obtener || 0, 100), attachments: [] }) }}",
+          "queryReplacement": "={{ JSON.stringify({ email_id: $json.email_id, parts: Math.min(($('02 · Normalizar').item.json.attachments_meta || []).length, 100), inline_missing: Math.min($('02 · Normalizar').item.json.inline_sin_obtener || 0, 100), attachments: [], _n8n_execution_id: $execution.id }) }}",
           "queryBatching": "independently"
         }
       },
@@ -1700,9 +1701,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT mail.apply_rules_guarded($1::jsonb) AS result;",
+        "query": "-- con_ejecucion (040, #834): las acciones que cree guardan el id de esta ejecución de n8n.\nSELECT mail.apply_rules_guarded(mail.con_ejecucion($1::jsonb)) AS result;",
         "options": {
-          "queryReplacement": "={{ JSON.stringify($json) }}",
+          "queryReplacement": "={{ JSON.stringify({ ...$json, _n8n_execution_id: $execution.id }) }}",
           "queryBatching": "independently"
         }
       },

@@ -291,7 +291,8 @@ async function extraer() {
       const ms = Date.now() - t;
       let p;
       if (!r.ok || !r.json) {
-        p = { email_id: correo.email_id, ok: false, error: r.ok ? `json_no_valido (${r.diag})` : r.error, duration_ms: ms };
+        p = { email_id: correo.email_id, model: O.modelo, ok: false,
+          error: `${r.ok ? `json_no_valido (${r.diag})` : r.error} (modelo ${O.modelo}, ${ms} ms)`, duration_ms: ms };
         st.errores++;
       } else {
         const v = V.validar(r.json, entrada);
