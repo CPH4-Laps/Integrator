@@ -5,7 +5,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ErrorBd, llamar } from './db.js';
 import { listarInformes, servirInforme } from './informes.js';
-import { cabecerasComunes, comprobarOrigen, ipCliente, Limite, navegador, tokenValido } from './seguridad.js';
+import { acceso, cabecerasComunes, comprobarOrigen, enmascararDireccion, ipCliente, Limite, navegador, tokenValido, type Acceso } from './seguridad.js';
 import { sondearServicios } from './servicios.js';
 
 class ErrorHttp extends Error {
@@ -109,7 +109,19 @@ function filtroTexto(u: URL, nombre: string, max: number): string | undefined {
   return v;
 }
 
-async function api(req: IncomingMessage, res: ServerResponse, u: URL): Promise<void> {
+// En remoto, sin PANEL_REMOTO_CORREOS=true, nada que muestre contenido de correos: ni la busqueda ni los informes HTML.
+function correosVisibles(a: Acceso): boolean {
+  return !a.remoto || config.remotoCorreos;
+}
+
+function estadoRemoto(estado: Record<string, unknown>, a: Acceso): Record<string, unknown> {
+  const modo = { remoto: a.remoto, correos: correosVisibles(a) };
+  if (!a.remoto || !Array.isArray(estado.cuentas)) return { ...estado, acceso: modo };
+  const cuentas = (estado.cuentas as Record<string, unknown>[]).map((c) => ({ ...c, direccion: enmascararDireccion(c.direccion) }));
+  return { ...estado, cuentas, acceso: modo };
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso): Promise<void> {
   const ruta = u.pathname;
   const metodo = req.method ?? 'GET';
 
@@ -128,8 +140,8 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL): Promise<v
     if (escrituras.superado()) throw new ErrorHttp(429, 'Demasiados cambios en un minuto');
     escrituras.sumar();
     const cuerpo = await leerJson(req);
-    const ip = ipCliente(req);
-    const nav = navegador(req);
+    const ip = ipCliente(req, a);
+    const nav = navegador(req, a);
     let r: unknown;
     if (ruta === '/api/reglas') {
       const modo = cuerpo.modo;
@@ -147,7 +159,7 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL): Promise<v
       }
     }
     cacheEstado.invalidar();
-    console.log(JSON.stringify({ nivel: 'info', evento: 'control', ruta: ruta.replace(/[0-9]+/g, 'N') }));
+    console.log(JSON.stringify({ nivel: 'info', evento: 'control', ruta: ruta.replace(/[0-9]+/g, 'N'), remoto: a.remoto }));
     enviarJson(res, 200, r);
     return;
   }
@@ -156,8 +168,11 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL): Promise<v
     res.setHeader('Allow', 'GET');
     throw new ErrorHttp(405, 'Solo GET');
   }
-  if (ruta === '/api/estado') return enviarJson(res, 200, await cacheEstado.obtener());
+  if (ruta === '/api/estado') return enviarJson(res, 200, estadoRemoto(await cacheEstado.obtener(), a));
   if (ruta === '/api/etiquetas') return enviarJson(res, 200, await cacheEtiquetas.obtener());
+  if ((ruta === '/api/informes' || ruta.startsWith('/api/correos')) && !correosVisibles(a)) {
+    throw new ErrorHttp(403, 'Correos e informes no se muestran en el acceso remoto (PANEL_REMOTO_CORREOS=false)');
+  }
   if (ruta === '/api/informes') return enviarJson(res, 200, await listarInformes());
   if (ruta === '/api/correos') {
     const pagina = Number(u.searchParams.get('pagina') ?? '0');
@@ -227,8 +242,8 @@ async function estatico(res: ServerResponse, ruta: string, soloCabeceras: boolea
   }
 }
 
-async function atender(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  cabecerasComunes(res);
+async function atender(req: IncomingMessage, res: ServerResponse, a: Acceso): Promise<void> {
+  cabecerasComunes(res, a);
   const metodo = req.method ?? 'GET';
   let u: URL;
   try {
@@ -239,12 +254,12 @@ async function atender(req: IncomingMessage, res: ServerResponse): Promise<void>
   if (u.pathname === '/healthz' && metodo === 'GET') return enviarJson(res, 200, { ok: true });
 
   const esApi = u.pathname.startsWith('/api/');
-  const rechazo = comprobarOrigen(req, metodo !== 'GET' && metodo !== 'HEAD');
+  const rechazo = comprobarOrigen(req, metodo !== 'GET' && metodo !== 'HEAD', a);
   if (rechazo) {
-    console.log(JSON.stringify({ nivel: 'aviso', evento: 'rechazo', motivo: rechazo.motivo }));
-    throw new ErrorHttp(rechazo.estado, 'Peticion rechazada: abre el panel en http://127.0.0.1:' + config.puertoPublico);
+    console.log(JSON.stringify({ nivel: 'aviso', evento: 'rechazo', motivo: rechazo.motivo, remoto: a.remoto }));
+    throw new ErrorHttp(rechazo.estado, 'Peticion rechazada: abre el panel en http://127.0.0.1:' + config.puertoPublico + ' o en un host de PANEL_ALLOWED_HOSTS');
   }
-  if (esApi) return api(req, res, u);
+  if (esApi) return api(req, res, u, a);
 
   if (metodo !== 'GET' && metodo !== 'HEAD') {
     res.setHeader('Allow', 'GET, HEAD');
@@ -252,6 +267,7 @@ async function atender(req: IncomingMessage, res: ServerResponse): Promise<void>
   }
   const soloCabeceras = metodo === 'HEAD';
   if (u.pathname.startsWith('/informes/')) {
+    if (!correosVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto');
     let relativa: string;
     try {
       relativa = decodeURIComponent(u.pathname.slice('/informes/'.length));
@@ -267,13 +283,14 @@ async function atender(req: IncomingMessage, res: ServerResponse): Promise<void>
 
 const servidor = http.createServer((req, res) => {
   const inicio = Date.now();
+  const a = acceso(req);
   res.on('finish', () => {
     // Sin la query (puede llevar texto de busqueda) ni cabeceras.
     const ruta = (req.url ?? '').split('?')[0]!.replace(/\/[0-9]+(?=\/|$)/g, '/N');
     const esInforme = ruta.startsWith('/informes/');
-    console.log(JSON.stringify({ t: new Date().toISOString(), metodo: req.method, ruta: esInforme ? '/informes/...' : ruta.slice(0, 80), estado: res.statusCode, ms: Date.now() - inicio }));
+    console.log(JSON.stringify({ t: new Date().toISOString(), metodo: req.method, ruta: esInforme ? '/informes/...' : ruta.slice(0, 80), estado: res.statusCode, ms: Date.now() - inicio, ...(a.remoto ? { remoto: true } : {}) }));
   });
-  atender(req, res).catch((e: unknown) => {
+  atender(req, res, a).catch((e: unknown) => {
     const estado = e instanceof ErrorHttp || e instanceof ErrorBd ? e.estado : 500;
     const mensaje = e instanceof ErrorHttp || e instanceof ErrorBd ? e.message : 'Error interno';
     if (!(e instanceof ErrorHttp || e instanceof ErrorBd)) {
@@ -291,7 +308,16 @@ servidor.headersTimeout = 10_000;
 servidor.keepAliveTimeout = 5_000;
 servidor.maxHeadersCount = 50;
 servidor.listen(config.escucha, '0.0.0.0', () => {
-  console.log(JSON.stringify({ nivel: 'info', evento: 'arranque', puerto: config.escucha, publico: `127.0.0.1:${config.puertoPublico}` }));
+  console.log(
+    JSON.stringify({
+      nivel: 'info',
+      evento: 'arranque',
+      puerto: config.escucha,
+      publico: `127.0.0.1:${config.puertoPublico}`,
+      hostsRemotos: config.hostsRemotos.length,
+      remotoCorreos: config.remotoCorreos,
+    }),
+  );
 });
 
 for (const senal of ['SIGTERM', 'SIGINT'] as const) {

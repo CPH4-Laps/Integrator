@@ -29,6 +29,11 @@ export function olvidarClave(): void {
   sessionStorage.removeItem(CLAVE);
 }
 
+// Abierto por un host que no es de loopback (Dev Tunnel o Tailscale): el panel no usa cookies, pero el tunel si
+// (su sesion de GitHub). La redireccion a su login no se sigue: la CSP la bloquearia y el error no diria nada.
+export const remoto = !['127.0.0.1', 'localhost'].includes(window.location.hostname);
+const CADUCADA = 'La sesión del túnel ha caducado: recarga la página (te pedirá iniciar sesión otra vez).';
+
 async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
   const token = clave();
   if (!token) throw new ErrorApi(401, 'Falta la clave del panel');
@@ -36,14 +41,22 @@ async function pedir<T>(ruta: string, opciones: RequestInit = {}): Promise<T> {
   try {
     r = await fetch(ruta, {
       ...opciones,
-      credentials: 'omit',
+      credentials: remoto ? 'same-origin' : 'omit',
+      redirect: 'manual',
       cache: 'no-store',
-      headers: { ...(opciones.headers ?? {}), 'X-Panel-Token': token },
+      headers: {
+        ...(opciones.headers ?? {}),
+        'X-Panel-Token': token,
+        ...(remoto ? { 'X-Tunnel-Skip-AntiPhishing-Page': 'true' } : {}),
+      },
     });
   } catch {
-    throw new ErrorApi(0, 'No se pudo conectar con el panel. ¿Está arrancado el contenedor?');
+    throw new ErrorApi(0, remoto ? CADUCADA : 'No se pudo conectar con el panel. ¿Está arrancado el contenedor?');
   }
   const tipo = r.headers.get('content-type') ?? '';
+  if (r.type === 'opaqueredirect' || (r.status >= 300 && r.status < 400) || (remoto && tipo.includes('text/html'))) {
+    throw new ErrorApi(0, remoto ? CADUCADA : `Respuesta inesperada del panel (HTTP ${r.status})`);
+  }
   const cuerpo: unknown = tipo.includes('application/json') ? await r.json().catch(() => null) : null;
   if (!r.ok) {
     const mensaje = (cuerpo as { error?: string } | null)?.error ?? `Error HTTP ${r.status}`;

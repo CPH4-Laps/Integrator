@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { api, clave, guardarClave, olvidarClave } from './api';
+import { api, clave, guardarClave, olvidarClave, remoto } from './api';
 import { Chip, useCarga } from './comunes';
 import { hace, soloHora } from './formato';
 import type { Estado } from './tipos';
@@ -15,6 +15,7 @@ const PESTANAS = [
   { id: 'informes', nombre: 'Informes' },
 ] as const;
 type Pestana = (typeof PESTANAS)[number]['id'];
+const CON_CORREOS: readonly Pestana[] = ['correos', 'informes'];
 const REFRESCO_MS = 20_000;
 
 function Acceso({ alEntrar, motivo }: { alEntrar: () => void; motivo: string | null }) {
@@ -67,13 +68,17 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
   const noAutorizado = useCallback(() => salir('La clave no es correcta o ha cambiado.'), [salir]);
   const estado = useCarga(() => api.get<Estado>('/api/estado'), [], REFRESCO_MS, noAutorizado);
   const botones = useRef<(HTMLButtonElement | null)[]>([]);
+  // Hasta saber lo que dice el servidor, en remoto se asume lo mas restrictivo.
+  const conCorreos = estado.datos?.acceso?.correos ?? !remoto;
+  const pestanas = PESTANAS.filter((p) => conCorreos || !CON_CORREOS.includes(p.id));
+  const actual = pestanas.some((p) => p.id === pestana) ? pestana : 'estado';
 
   const teclas = (e: KeyboardEvent, i: number) => {
-    const total = PESTANAS.length;
+    const total = pestanas.length;
     const destino = e.key === 'ArrowRight' ? (i + 1) % total : e.key === 'ArrowLeft' ? (i - 1 + total) % total : e.key === 'Home' ? 0 : e.key === 'End' ? total - 1 : -1;
     if (destino < 0) return;
     e.preventDefault();
-    setPestana(PESTANAS[destino]!.id);
+    setPestana(pestanas[destino]!.id);
     botones.current[destino]?.focus();
   };
 
@@ -85,6 +90,7 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
       </a>
       <header className="cabecera">
         <h1>mailhub</h1>
+        {(estado.datos?.acceso?.remoto ?? remoto) && <Chip tono="aviso">Acceso remoto{conCorreos ? '' : ' · sin correos'}</Chip>}
         {modo && (
           <Chip tono={modo === 'activo' ? 'ok' : modo === 'pausado' ? 'error' : 'aviso'}>
             Reglas {modo === 'activo' ? 'activas' : modo === 'pausado' ? 'pausadas' : 'en simulacro'}
@@ -106,7 +112,7 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
         </button>
       </header>
       <nav className="pestanas" role="tablist" aria-label="Secciones">
-        {PESTANAS.map((p, i) => (
+        {pestanas.map((p, i) => (
           <button
             key={p.id}
             ref={(el) => {
@@ -115,9 +121,9 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
             type="button"
             role="tab"
             id={`pestana-${p.id}`}
-            aria-selected={pestana === p.id}
+            aria-selected={actual === p.id}
             aria-controls="contenido"
-            tabIndex={pestana === p.id ? 0 : -1}
+            tabIndex={actual === p.id ? 0 : -1}
             onClick={() => setPestana(p.id)}
             onKeyDown={(e) => teclas(e, i)}
           >
@@ -125,19 +131,23 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
           </button>
         ))}
       </nav>
-      <main id="contenido" role="tabpanel" aria-labelledby={`pestana-${pestana}`} tabIndex={-1}>
-        {pestana === 'estado' && <VistaEstado estado={estado.datos} error={estado.error} recargar={estado.recargar} />}
-        {pestana === 'etiquetas' && (
+      <main id="contenido" role="tabpanel" aria-labelledby={`pestana-${actual}`} tabIndex={-1}>
+        {actual === 'estado' && <VistaEstado estado={estado.datos} error={estado.error} recargar={estado.recargar} />}
+        {actual === 'etiquetas' && (
           <VistaEtiquetas
             alNoAutorizado={noAutorizado}
-            alBuscar={(cuenta, etiqueta) => {
-              setFiltros({ ...FILTROS_VACIOS, cuenta: String(cuenta), etiqueta });
-              setPestana('correos');
-            }}
+            alBuscar={
+              conCorreos
+                ? (cuenta, etiqueta) => {
+                    setFiltros({ ...FILTROS_VACIOS, cuenta: String(cuenta), etiqueta });
+                    setPestana('correos');
+                  }
+                : null
+            }
           />
         )}
-        {pestana === 'correos' && <VistaCorreos cuentas={estado.datos?.cuentas ?? []} inicial={filtros} alNoAutorizado={noAutorizado} />}
-        {pestana === 'informes' && <VistaInformes alNoAutorizado={noAutorizado} />}
+        {actual === 'correos' && <VistaCorreos cuentas={estado.datos?.cuentas ?? []} inicial={filtros} alNoAutorizado={noAutorizado} />}
+        {actual === 'informes' && <VistaInformes alNoAutorizado={noAutorizado} />}
       </main>
     </>
   );

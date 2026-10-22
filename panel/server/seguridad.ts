@@ -2,9 +2,49 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { config } from './config.js';
 
-const hostsValidos = new Set([`127.0.0.1:${config.puertoPublico}`, `localhost:${config.puertoPublico}`]);
-const origenesValidos = new Set([...hostsValidos].map((h) => `http://${h}`));
+const hostsLocales = new Set([`127.0.0.1:${config.puertoPublico}`, `localhost:${config.puertoPublico}`]);
+const origenesLocales = new Set([...hostsLocales].map((h) => `http://${h}`));
+const hostsRemotos = new Set(config.hostsRemotos.filter((h) => !hostsLocales.has(h)));
+// El relay de Dev Tunnels reescribe el Origin de su propio host a http(s)://localhost[:puerto]; un Origin ajeno lo deja
+// intacto (y se rechaza). Solo se aceptan si la peticion llega por un reenvio de un host de la lista.
+const origenesReescritos = new Set([
+  ...origenesLocales,
+  `https://localhost:${config.puertoPublico}`,
+  'http://localhost',
+  'https://localhost',
+]);
 const resumenToken = createHash('sha256').update(config.token).digest();
+
+function primero(valor: string | string[] | undefined): string | undefined {
+  const v = Array.isArray(valor) ? valor[0] : valor;
+  const p = v?.split(',')[0]?.trim().toLowerCase();
+  return p ? p.slice(0, 255) : undefined;
+}
+
+export type Acceso = {
+  remoto: boolean;
+  reenviado: boolean;
+  https: boolean;
+  // Host que ve el navegador: X-Forwarded-Host si hay reenvio (Dev Tunnels reescribe Host a localhost), si no Host.
+  visible: string;
+  ipReenviada: string | undefined;
+};
+
+// Remoto = llega por un proxy (Dev Tunnels y Tailscale serve fijan X-Forwarded-*, que el cliente no puede quitar)
+// o con un Host que no es de loopback. Un navegador local no envia ninguna de esas cabeceras.
+export function acceso(req: IncomingMessage): Acceso {
+  const h = req.headers;
+  const reenviado = ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'forwarded'].some((k) => h[k] !== undefined);
+  const host = (h.host ?? '').toLowerCase();
+  const visible = primero(h['x-forwarded-host']) ?? host;
+  return {
+    remoto: reenviado || !hostsLocales.has(host),
+    reenviado,
+    https: primero(h['x-forwarded-proto']) === 'https',
+    visible,
+    ipReenviada: primero(h['x-forwarded-for']),
+  };
+}
 
 export const CSP_PANEL = [
   "default-src 'none'",
@@ -31,7 +71,8 @@ export const CSP_INFORME = [
   "frame-ancestors 'none'",
 ].join('; ');
 
-export function cabecerasComunes(res: ServerResponse): void {
+export function cabecerasComunes(res: ServerResponse, a: Acceso): void {
+  if (a.remoto && a.https) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -43,14 +84,21 @@ export function cabecerasComunes(res: ServerResponse): void {
 
 export type Rechazo = { estado: number; motivo: string };
 
-// Anti DNS rebinding (Host) y anti CSRF (Origin y Sec-Fetch-Site). Sin CORS: ninguna respuesta lleva Access-Control-*.
-export function comprobarOrigen(req: IncomingMessage, esEscritura: boolean): Rechazo | null {
+// Anti DNS rebinding (Host) y anti CSRF (Origin y Sec-Fetch-Site), contra la lista exacta de hosts (PANEL_ALLOWED_HOSTS).
+// Sin CORS: ninguna respuesta lleva Access-Control-*.
+export function comprobarOrigen(req: IncomingMessage, esEscritura: boolean, a: Acceso): Rechazo | null {
   const host = (req.headers.host ?? '').toLowerCase();
-  if (!hostsValidos.has(host)) return { estado: 403, motivo: 'host' };
+  if (!hostsLocales.has(host) && !hostsRemotos.has(host)) return { estado: 403, motivo: 'host' };
+  if (a.reenviado && !hostsRemotos.has(a.visible)) return { estado: 403, motivo: 'reenvio' };
   const sitio = req.headers['sec-fetch-site'];
   if (sitio !== undefined && sitio !== 'same-origin' && sitio !== 'none') return { estado: 403, motivo: 'sitio' };
-  const origen = req.headers.origin;
-  if (origen !== undefined && !origenesValidos.has(origen.toLowerCase())) return { estado: 403, motivo: 'origen' };
+  const origen = req.headers.origin?.toLowerCase();
+  if (origen !== undefined) {
+    const valido = a.remoto
+      ? origen === `https://${a.visible}` || (a.reenviado && origenesReescritos.has(origen))
+      : origenesLocales.has(origen);
+    if (!valido) return { estado: 403, motivo: 'origen' };
+  }
   if (esEscritura && origen === undefined) return { estado: 403, motivo: 'sin-origen' };
   return null;
 }
@@ -80,10 +128,20 @@ export class Limite {
   }
 }
 
-export function ipCliente(req: IncomingMessage): string {
-  return (req.socket.remoteAddress ?? '?').slice(0, 64);
+// En remoto la auditoria lo dice en las dos columnas: la IP del socket es la del reenvio local, no la del movil.
+export function ipCliente(req: IncomingMessage, a: Acceso): string {
+  const ip = req.socket.remoteAddress ?? '?';
+  return (a.remoto ? `remoto ${a.ipReenviada ?? ip}` : ip).slice(0, 64);
 }
 
-export function navegador(req: IncomingMessage): string {
-  return String(req.headers['user-agent'] ?? '?').replace(/[\r\n]/g, ' ').slice(0, 200);
+export function navegador(req: IncomingMessage, a: Acceso): string {
+  const ua = String(req.headers['user-agent'] ?? '?');
+  return (a.remoto ? `[remoto ${a.visible}] ${ua}` : ua).replace(/[\r\n]/g, ' ').slice(0, 200);
+}
+
+// Solo usuario y dominio abreviados: en remoto el trafico pasa por un tercero (relay o coordinacion).
+export function enmascararDireccion(d: unknown): unknown {
+  if (typeof d !== 'string') return d;
+  const m = /^([^@]{0,2})[^@]*@(.+)$/.exec(d);
+  return m ? `${m[1]}…@${m[2]}` : '…';
 }

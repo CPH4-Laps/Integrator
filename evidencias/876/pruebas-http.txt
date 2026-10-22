@@ -1,0 +1,49 @@
+#876 - Pruebas HTTP sinteticas del servidor del panel (22-oct-2026, 08:2x, Windows, node dist/server/index.js)
+Sin base de datos (PANEL_DB_HOST=127.0.0.1:1, por eso local /api/correos da 503 y no 403), token falso,
+PANEL_ALLOWED_HOSTS=demo-5680.example.test, PANEL_REMOTO_CORREOS sin definir (false). Sin correos ni datos reales.
+"tunel" = Host: localhost:5680 + X-Forwarded-Host: demo-5680.example.test + X-Forwarded-For: 198.51.100.7 + X-Forwarded-Proto: https
+(lo que envia el relay de Dev Tunnels). "tailscale" = Host: demo-5680.example.test + X-Forwarded-For + X-Forwarded-Proto: https.
+
+local /api/correos (sin BD: no debe ser 403)               503 Service Unavailable HSTS=False
+local host ajeno                                           403 Forbidden          HSTS=False
+local origin ajeno                                         403 Forbidden          HSTS=False
+tunel /api/correos                                         403 Forbidden          HSTS=True
+tunel /api/correos/123                                     403 Forbidden          HSTS=True
+tunel /api/informes                                        403 Forbidden          HSTS=True
+tunel /informes/x.html                                     403 Forbidden          HSTS=True
+tunel con X-Forwarded-Host fuera de la lista               403 Forbidden          HSTS=True
+reenvio sin host de la lista (proxy desconocido)           403 Forbidden          HSTS=False
+tunel POST activar sin ACTIVAR (Origin del tunel)          400 Bad Request        HSTS=True
+tunel POST activar sin ACTIVAR (Origin reescrito)          400 Bad Request        HSTS=True
+tunel POST con Origin ajeno                                403 Forbidden          HSTS=True
+tunel POST sin Origin                                      403 Forbidden          HSTS=True
+tailscale (Host conservado) /api/correos                   403 Forbidden          HSTS=True
+tunel sin clave                                            401 Unauthorized       HSTS=True
+
+--- log del servidor (sin datos) ---
+{"nivel":"info","evento":"arranque","puerto":18876,"publico":"127.0.0.1:5680","hostsRemotos":1,"remotoCorreos":false}
+{"nivel":"aviso","evento":"rechazo","motivo":"host","remoto":true}
+{"nivel":"aviso","evento":"rechazo","motivo":"origen","remoto":false}
+{"nivel":"aviso","evento":"rechazo","motivo":"reenvio","remoto":true}
+{"nivel":"aviso","evento":"rechazo","motivo":"reenvio","remoto":true}
+{"nivel":"aviso","evento":"rechazo","motivo":"origen","remoto":true}
+{"nivel":"aviso","evento":"rechazo","motivo":"sin-origen","remoto":true}
+
+PANEL_ALLOWED_HOSTS=*.example.test -> el panel no arranca:
+Error: PANEL_ALLOWED_HOSTS: "*.example.test" no es un host exacto (sin comodines, esquema ni ruta)
+
+Validacion de PANEL_ALLOWED_HOSTS (config.ts, sin regex anidadas tras el aviso detect-redos de semgrep):
+demo-5680.example.test                                       ok 1
+127.0.0.1:5680,localhost:5680,demo-5680.example.test         ok 3
+equipo.tailnet-demo.example.test:8443                        ok 1
+*.example.test                                               error
+https://demo.example.test                                    error
+demo.example.test/ruta                                       error
+sinpunto                                                     error
+
+Typecheck (cliente y servidor) en verde; docker build de panel/ (node 24, vite build) en verde; scripts/semgrep.ps1
+(--network none, 40 s) sin hallazgos ERROR y sin hallazgos en panel/ tras el cambio.
+
+Comprobacion de privacidad del Dev Tunnel real (sin cookies, solo codigo y dominio de la redireccion):
+/ -> 302 redirige a: global.rel.tunnels.api.visualstudio.com/auth/github
+/api/estado -> 302 redirige a: global.rel.tunnels.api.visualstudio.com/auth/github
