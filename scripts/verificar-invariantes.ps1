@@ -64,7 +64,8 @@ $sql = [IO.File]::ReadAllText($sqlPath, [Text.Encoding]::UTF8)
 if ($sql -match '[^\x00-\x7F]') { Salir-Error 'sql/invariantes.sql debe ser solo ASCII (se pasa por stdin).' }
 
 if (-not $Container) {
-    $ids = @(& docker ps -q --filter "label=com.docker.compose.project=$Proyecto" --filter 'label=com.docker.compose.service=postgres' 2>$null)
+    # oneoff=False: los clientes de prueba (docker run de la misma imagen) heredan project y service de la imagen (#907).
+    $ids = @(& docker ps -q --filter "label=com.docker.compose.project=$Proyecto" --filter 'label=com.docker.compose.service=postgres' --filter 'label=com.docker.compose.oneoff=False' 2>$null)
     if ($LASTEXITCODE -ne 0 -or $ids.Count -ne 1) { Salir-Error "no hay un contenedor postgres en marcha en el proyecto $Proyecto" }
     $Container = $ids[0]
 }

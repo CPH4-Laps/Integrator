@@ -12,6 +12,7 @@ Lo fusionado en `develop` después de `v0.15.0` y aún no desplegado en el stack
 
 ### Issues resueltos
 
+- [#907](https://github.com/CPH4-Laps/Integrator/issues/907) los clientes de prueba del entorno compartido (`mailhub-pruebas-cliente-*`, `docker run` de la imagen de compose) heredan las etiquetas `project=mailhub` y `service=postgres` y se confundían con el Postgres real: `verificar-invariantes.ps1` salía con código 3 mientras hubiera pruebas y `guia-estudio.js` habría elegido el cliente más nuevo. Ambos (y `tests/qa/probar-invariantes.js`) filtran además por `com.docker.compose.oneoff=False`. Sin despliegue: solo scripts
 - [#902](https://github.com/CPH4-Laps/Integrator/issues/902), fase 2: índice remitente→carpeta de Outlook (petición del usuario del 22-oct, 15:56: de las demás carpetas «no copia del correo, sino del REMITENTE y su UBICACIÓN»).
   - Migración 053: `mail.outlook_sender_folders` guarda solo agregados (remitente, dominio, carpeta, número de correos y primera y última fecha), sin ids, asuntos ni cuerpos.
   - El tramo `Carpetas` del 00 de Outlook los cuenta con GET de `messages?$select=from,sender,parentFolderId,receivedDateTime`. Recorre página a página por `@odata.nextLink`, es reanudable y espera el `Retry-After`. Lo rehace entero cada 7 días y suma solo lo nuevo cada 20 h. Indexa las carpetas propias (también las que cuelgan de la Bandeja de entrada); nunca la Bandeja de entrada, Borradores, Enviados, Eliminados, No deseado ni Salida, ni lo que cuelga de ellas.

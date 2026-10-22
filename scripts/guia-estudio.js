@@ -97,8 +97,10 @@ let PG = null;
 let ETIQUETA_CANDADO = 'guia-estudio #787';
 function contenedorPostgres() {
   if (O.contenedor) return O.contenedor;
+  // oneoff=False: los clientes de prueba (docker run de la misma imagen) heredan project y service de la imagen (#907).
   const r = spawnSync('docker', ['ps', '--filter', 'label=com.docker.compose.project=mailhub', '--filter',
-    'label=com.docker.compose.service=postgres', '--format', '{{.Names}}'], { encoding: 'utf8', windowsHide: true });
+    'label=com.docker.compose.service=postgres', '--filter', 'label=com.docker.compose.oneoff=False', '--format', '{{.Names}}'],
+    { encoding: 'utf8', windowsHide: true });
   const n = (r.stdout || '').trim().split(/\s+/)[0];
   if (!n) throw new Error('no encuentro el contenedor postgres del proyecto mailhub (¿está arrancado?)');
   return n;

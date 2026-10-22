@@ -1,0 +1,20 @@
+QA #907 / PR #909 - 22-oct-2026 17:38 (UTC-5), commit 9fae101, solo lectura, sin datos de correo
+Contenedores en marcha con project=mailhub service=postgres:
+  mailhub-pruebas-cliente-b07fdfeb  oneoff=(sin etiqueta)
+  mailhub-pruebas-cliente-e28aab40  oneoff=(sin etiqueta)
+  mailhub-postgres-1                oneoff=False
+  (mailhub-pruebas-postgres-1 es project=mailhub-pruebas: no entra en ningun filtro)
+docker ps filtro antiguo (project+service): 3 contenedores
+docker ps filtro nuevo (+ oneoff=False): mailhub-postgres-1
+
+verificar-invariantes.ps1 -Json sin -Container
+  develop : codigo 3 {"error":"no hay un contenedor postgres en marcha en el proyecto mailhub","codigo":3}
+  rama    : codigo 1 resumen {"OK":99,"AVISO":3,"FALLO":0}
+  rama con -Container mailhub-postgres-1: codigo 1 resumen {"OK":99,"AVISO":3,"FALLO":0} (identico: mismo contenedor)
+
+guia-estudio.js contenedorPostgres() evaluada aislada (sin ejecutar la guia, O={}):
+  rama    : mailhub-postgres-1
+  develop : mailhub-pruebas-cliente-b07fdfeb   <- el bug
+node --check scripts/guia-estudio.js: 0 ; node --check tests/qa/probar-invariantes.js: 0
+Otros puntos que buscan el Postgres por etiqueta: scripts/recuperar-cuerpos.ps1:48 ya filtra oneoff=False en develop (#911).
+descargar-modelo.ps1 usa docker compose ps (seguro).
