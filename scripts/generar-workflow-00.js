@@ -343,7 +343,8 @@ function generar({ extra = false } = {}) {
     '// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo).',
     "const cfg = $('Histórico · Config').first().json;",
     'const j = $input.first()?.json ?? {};',
-    "const texto = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ').slice(0, 200);",
+    "// Por code points: un corte a mitad de un emoji haría rechazar el jsonb (#830).",
+    "const texto = Array.from(String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');",
     'return [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: $input.all().length } }];',
   ].join('\n'));
   postgres(H('Anotar fallo'), [X0 + 1980, yh + 200], "-- Espera exponencial y devuelve a pendiente lo pedido que no llegó (026). message: para «Comprobar fallos».\nSELECT mail.history_failed($1::jsonb) AS fallo, 'Histórico de Gmail: ' || ($1::jsonb->>'error') AS message;");
@@ -422,7 +423,8 @@ function generar({ extra = false } = {}) {
     id: extra ? ID_CUENTA : 'mhGmailCompleto0',
     name: NOMBRE,
     active: false,
-    settings: { executionOrder: 'v1' },
+    // 18 guarda en mail.n8n_errors, redactado, cada ejecución que termina en error (#832).
+    settings: { executionOrder: 'v1', errorWorkflow: 'mhRegistroErr018' },
     nodes: nodos,
     connections: conexiones,
   };
