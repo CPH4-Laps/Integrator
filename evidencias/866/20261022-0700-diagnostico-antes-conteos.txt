@@ -1,0 +1,89 @@
+== historico: ids por cuenta y estado
+ cuenta |   state   |  n   | max_tries 
+--------+-----------+------+-----------
+      9 | importado | 1470 |         1
+   1485 | importado | 5697 |         3
+   1485 | pendiente |  303 |         0
+   5634 | importado | 1536 |         2
+   5634 | pendiente |  464 |         0
+
+== historico: cursor por cuenta (error tecnico redactado)
+ cuenta |   state   | errors_in_row | esperando |   last_wait    |                                        ultimo_error                                        
+--------+-----------+---------------+-----------+----------------+--------------------------------------------------------------------------------------------
+      9 | terminado |             0 |           |                | 2026-10-21 04:55 The credential "Gmail account" needs to be reconnected. (item 0)
+   1485 | listando  |             0 |           | reglas_pausado | 2026-10-22 11:25 The connection to the server was closed unexpectedly, perhaps it is offli
+   5634 | listando  |             0 |           | reglas_pausado | 2026-10-22 10:36 The connection to the server was closed unexpectedly, perhaps it is offli
+
+== acciones por cuenta, estado, tipo (etiquetas/otras), intentos
+ cuenta | status |   tipo    | intentos |  n  
+--------+--------+-----------+----------+-----
+      9 | error  | etiquetas | 3-98     | 100
+      9 | error  | etiquetas | 99       |  37
+
+== acciones en error por clase de error (cuenta, clase)
+ cuenta |    clase    | vivas | definitivas | canceladas 
+--------+-------------+-------+-------------+------------
+      9 | 404/borrado |     0 |           0 |         35
+      9 | credencial  |     0 |         100 |          0
+      9 | otro        |     0 |           0 |          2
+
+== errores "otro" (texto tecnico redactado, top 8)
+                          error                          | count 
+---------------------------------------------------------+-------
+ The credential "Gmail account" needs to be reconnected. |   100
+
+== etiquetas: plan pendiente (por poner/quitar) y aplicadas por cuenta
+ cuenta | plan_pendiente | por_poner | correos_con_etiqueta 
+--------+----------------+-----------+----------------------
+      9 |              1 |         1 |                  826
+   1485 |             47 |        47 |                 5501
+   5634 |              7 |         7 |                 1537
+
+== add_labels en error definitivo cuyo correo sigue sin la etiqueta (por cuenta)
+ cuenta | correos 
+--------+---------
+
+== adjuntos por estado y motivo
+   status    |     motivo      | n  | sin_ruta 
+-------------+-----------------+----+----------
+ blocked     | mime_mismatch   |  9 |        9
+ clean       | pending_ocr     | 24 |        0
+ clean       | pending_vision  |  1 |        0
+ error       | ocr_fallido     |  3 |        0
+ extracted   | -               | 90 |        0
+ extracting  | ocr_en_curso    |  5 |        0
+ skipped     | archive         | 16 |        0
+ skipped     | icon            | 34 |       34
+ skipped     | ocr_sin_texto   |  3 |        0
+ skipped     | repeated_logo   |  8 |        0
+ skipped     | tracking_pixel  | 26 |       26
+ skipped     | unsupported     |  8 |        0
+ unscannable | encrypted       |  1 |        0
+ unscannable | limits_exceeded | 35 |       35
+
+== adjuntos en error: clase del ultimo error
+   motivo    |    clase    | count 
+-------------+-------------+-------
+ ocr_fallido | transitorio |     3
+
+== atascados (lease/en curso caducado)
+                 que                 | count 
+-------------------------------------+-------
+ acciones running >15min             |     0
+ adjuntos scanning/extracting >30min |     0
+ historico pedido >15min             |     0
+ leases vencidos sin terminar        |     0
+
+== n8n: ejecuciones de hoy por estado
+ status  | count 
+---------+-------
+ crashed |     1
+ error   |    15
+ running |     3
+ success |  1091
+
+== n8n: crashed de hoy por workflow
+    workflowId    | count |          primera           |           ultima           
+------------------+-------+----------------------------+----------------------------
+ mhGmailCuenta002 |     1 | 2026-10-22 08:59:11.036+00 | 2026-10-22 08:59:11.036+00
+
