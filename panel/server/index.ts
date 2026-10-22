@@ -47,7 +47,7 @@ class Cache<T> {
   }
 }
 
-const cacheEstado = new Cache(15_000, async () => {
+const cacheEstado = new Cache(60_000, async () => {
   const [bd, servicios, concurrencia] = await Promise.all([
     llamar<Record<string, unknown>>('SELECT panel.estado() AS j').then(
       (j) => ({ ok: true as const, j }),

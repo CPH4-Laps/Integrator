@@ -21,7 +21,7 @@ Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_
 
 | Función | Qué hace |
 | --- | --- |
-| `panel.estado()` | Cuentas (`#id`, proveedor, dirección enmascarada), histórico, etiquetas (por encolar, por quitar, pendientes, hechas, con error), tope de etiquetas y freno de 24 h, IA local, lote 13, n8n (publicados, errores y colgadas), errores técnicos redactados (sin direcciones ni identificadores largos), modo de reglas y las últimas 15 filas de auditoría. Tarda unos segundos: el servidor la guarda 15 s y nunca lanza dos a la vez |
+| `panel.estado()` | Cuentas (`#id`, proveedor, dirección enmascarada), histórico, etiquetas (por encolar, por quitar, pendientes, hechas, con error), tope de etiquetas y freno de 24 h, IA local, lote 13, n8n (publicados, errores y colgadas), errores técnicos redactados (sin direcciones ni identificadores largos), modo de reglas y las últimas 15 filas de auditoría. Tarda unos segundos: el servidor la guarda 60 s para todas las pestañas (se renueva al instante tras un cambio hecho desde el panel), nunca lanza dos a la vez y la pestaña oculta no refresca |
 | `panel.etiquetas()` | Correos por etiqueta y por categoría 01–10 de cada cuenta Gmail, con los colores de `mail.gmail_managed_labels` (la subetiqueta sin color toma el de su categoría) |
 | `panel.buscar_correos(p)` | Buscador: `cuenta`, `etiqueta` (con sus subetiquetas), `desde`/`hasta` (`AAAA-MM-DD`), `q` (texto completo, asunto o remitente), 25 por página |
 | `panel.correo(id)` | Detalle de un correo: cabeceras, texto (hasta 200 000 caracteres), etiquetas y adjuntos (nombre, tipo, tamaño y estado; nunca el binario) |
