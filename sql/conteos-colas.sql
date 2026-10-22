@@ -86,7 +86,7 @@ SELECT 'lote13_adjuntos_' || a.status, '-', count(*)::text
 UNION ALL
 SELECT 'lote13_embeddings_pendientes', '-', (SELECT count(*) FROM mail.embedding_pending('qwen3-embedding:0.6b'))::text
 UNION ALL
-SELECT 'lote13_ultimo', '-', coalesce(to_char(b.last_finished, 'HH24:MI') || ' ' || (b.last_stats->>'duracion_s') || ' s', '?')
+SELECT 'lote13_ultimo', '-', coalesce(to_char(b.last_finished AT TIME ZONE 'America/Bogota', 'HH24:MI') || ' ' || (b.last_stats->>'duracion_s') || ' s', '?')
   FROM mail.batch_runs b WHERE b.name = 'orquestador_lotes'
 ORDER BY 1, 2;
 ROLLBACK;
