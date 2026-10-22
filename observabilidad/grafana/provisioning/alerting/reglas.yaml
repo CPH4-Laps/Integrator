@@ -1,0 +1,253 @@
+# Reglas de alerta de Grafana como codigo (perfil "obs"). Se ven en Alertas > Reglas de alerta, carpeta «mailhub
+# alertas», y no se pueden editar desde la UI. No hay contact points externos ni SMTP: las alertas solo se ven en Grafana.
+# La expresion de la alerta de fuga es la de observabilidad/alloy/config.alloy y scripts\observabilidad.ps1 -Comprobar.
+apiVersion: 1
+
+groups:
+  # Logs (Loki): cada minuto.
+  - orgId: 1
+    name: mailhub-logs
+    folder: mailhub alertas
+    interval: 1m
+    rules:
+      - uid: mh-fuga-logs
+        title: "Fuga: dirección, token o cabecera sin redactar en Loki"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mailhub-loki
+            model:
+              refId: A
+              queryType: instant
+              editorMode: code
+              expr: >-
+                sum(count_over_time({proyecto="mailhub"} |~ `(?i:[a-z0-9!#$%&'*+/=?^_{|}~.-]+(@|%40)[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,})|ya29\.[0-9A-Za-z._-]+|1//0[0-9A-Za-z_-]{20,}|eyJ[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}\.[0-9A-Za-z_-]{8,}|(?i:bearer\s+[a-z0-9._~+/=-]{8,})|(?i:(refresh_token|access_token|id_token|client_secret)"?\s*[:=]\s*"?[^"<&\s,;}])|\b(Subject|From|To|Cc|Bcc|Reply-To):[ \t]*[^<\s]` [10m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        labels: { gravedad: critica }
+        annotations:
+          summary: "Loki ha recibido {{ .Values.A.Value }} líneas con un patrón de correo o token sin redactar en 10 min."
+          description: "Debe ser 0. Revisa el pipeline loki.process \"privacidad\" de observabilidad/alloy/config.alloy. Para borrar lo ingerido: docs/observabilidad.md, «Si salta la alerta de fuga»."
+
+      - uid: mh-ollama-500
+        title: "Ollama: más de 5 errores 500 en 10 min"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mailhub-loki
+            model:
+              refId: A
+              queryType: instant
+              editorMode: code
+              expr: 'sum(count_over_time({proyecto="mailhub", servicio="ollama"} |~ `\| 500 \|` [10m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        labels: { gravedad: alta }
+        annotations:
+          summary: "Ollama ha respondido {{ .Values.A.Value }} veces 500 en 10 min."
+          description: "Suele ser el proceso del modelo muerto por memoria (#818) o la GPU. Mira el panel Salud mailhub y scripts\\gpu-estado.ps1."
+
+      - uid: mh-n8n-errores-log
+        title: "n8n: más de 10 errores en el log en 1 h"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: mailhub-loki
+            model:
+              refId: A
+              queryType: instant
+              editorMode: code
+              expr: 'sum(count_over_time({proyecto="mailhub", servicio="n8n", nivel=~"error|fatal"} [1h]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [10] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        labels: { gravedad: media }
+        annotations:
+          summary: "n8n ha escrito {{ .Values.A.Value }} líneas de error en 1 h."
+          description: "Los fallos de ejecución no van al log: mira también la alerta de ejecuciones con error y mail.n8n_errors (workflow 18)."
+
+      - uid: mh-sin-logs
+        title: "Contenedor que escribía y lleva 30 min sin logs"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 21600, to: 0 }
+            datasourceUid: mailhub-loki
+            model:
+              refId: A
+              queryType: instant
+              editorMode: code
+              expr: >-
+                sum by (servicio) (count_over_time({proyecto="mailhub", servicio=~"n8n|clamd|clamav-rest|panel|ollama"} [6h]))
+                unless sum by (servicio) (count_over_time({proyecto="mailhub"} [30m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        labels: { gravedad: media }
+        annotations:
+          summary: "{{ .Labels.servicio }} no ha escrito nada en Loki en 30 min (sí en las 6 h anteriores)."
+          description: "Contenedor parado, colgado o sin trabajo. docker compose ps y el panel Salud mailhub."
+
+      - uid: mh-sin-ningun-log
+        title: "Ningún log de mailhub en 15 min"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: mailhub-loki
+            model:
+              refId: A
+              queryType: instant
+              editorMode: code
+              expr: 'sum(count_over_time({proyecto="mailhub"} [15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        for: 5m
+        labels: { gravedad: alta }
+        annotations:
+          summary: "Loki no ha recibido ninguna línea del proyecto mailhub en 15 min."
+          description: "Alloy, docker-socket-proxy o Loki no funcionan: scripts\\observabilidad.ps1 (sin parámetros) muestra su estado."
+
+  # Postgres (rol mail_grafana, funciones obs.*): cada 5 min para no cargar la base.
+  - orgId: 1
+    name: mailhub-postgres
+    folder: mailhub alertas
+    interval: 5m
+    rules:
+      - uid: mh-adjuntos-error
+        title: "Adjuntos en error"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: mailhub-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT coalesce(sum(adjuntos), 0)::bigint AS adjuntos_error FROM obs.adjuntos() WHERE estado = 'error'"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: NoData
+        execErrState: Error
+        for: 0m
+        labels: { gravedad: media }
+        annotations:
+          summary: "Hay {{ .Values.A.Value }} adjuntos en estado error."
+          description: "Invariante adjuntos_en_error (docs/invariantes.md). El panel local muestra el último error redactado."
+
+      - uid: mh-n8n-ejecuciones-error
+        title: "n8n: más de 10 ejecuciones con error en 1 h"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: mailhub-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT coalesce(max(errores_1h), 0)::bigint AS errores_1h FROM obs.n8n()"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [10] }
+        noDataState: NoData
+        execErrState: Error
+        for: 0m
+        labels: { gravedad: media }
+        annotations:
+          summary: "n8n tiene {{ .Values.A.Value }} ejecuciones con error en la última hora."
+          description: "Invariante n8n_errores_1h. Detalle (redactado) en el panel local y en mail.n8n_errors."
+
+  # Invariantes: unos 9 s de consulta (sobre todo las etiquetas por encolar), cada 15 min.
+  - orgId: 1
+    name: mailhub-invariantes
+    folder: mailhub alertas
+    interval: 15m
+    rules:
+      - uid: mh-invariantes-fallo
+        title: "Invariantes en FALLO"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: mailhub-pg
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT count(*)::bigint AS fallos FROM obs.invariantes() WHERE estado = 'FALLO'"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: NoData
+        execErrState: Error
+        for: 0m
+        labels: { gravedad: alta }
+        annotations:
+          summary: "{{ .Values.A.Value }} invariantes en FALLO."
+          description: "Tabla «Invariantes» del panel Salud mailhub y scripts\\verificar-invariantes.ps1; qué mirar en docs/invariantes.md."

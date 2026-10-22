@@ -362,6 +362,181 @@ services:
     cpus: 1
     pids_limit: 64
 
+  # Observabilidad local (perfil "obs"): scripts\observabilidad.ps1 -Arrancar, que levanta solo estos cuatro servicios
+  # (--no-deps). Configuracion en observabilidad/ y documentacion en docs/observabilidad.md. Nada sale a Internet:
+  # loki, alloy y el proxy solo estan en redes internas; grafana publica solo en 127.0.0.1 y su ruta por defecto es
+  # obs_front, que no hace NAT hacia fuera (llega a postgres por default y a loki por obs_net).
+  # Proxy de solo lectura del socket de Docker: Alloy no monta el socket. La plantilla propia solo deja pasar GET de
+  # _ping, la lista de contenedores, su inspect y sus logs (ni archive, ni export, ni exec, ni POST).
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
+    logging: *logging
+    restart: unless-stopped
+    profiles: ["obs"]
+    environment:
+      CONTAINERS: "1"
+      PING: "1"
+      EVENTS: "0"
+      VERSION: "0"
+      POST: "0"
+      DISABLE_IPV6: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./observabilidad/docker-socket-proxy/haproxy.cfg.template:/usr/local/etc/haproxy/haproxy.cfg.template:ro
+    networks: [obs_docker]
+    read_only: true
+    tmpfs: ["/tmp:size=8m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    cpus: 0.25
+    pids_limit: 32
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+
+  # Loki monolitico con almacenamiento en loki_data y retencion de 14 dias (compactor). Sin puertos publicados y sin
+  # autenticacion: solo lo ven alloy y grafana por obs_net. Imagen distroless (sin shell ni cliente HTTP): no admite
+  # healthcheck; su /ready lo comprueba scripts\observabilidad.ps1.
+  loki:
+    image: grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28
+    logging: *logging
+    restart: unless-stopped
+    profiles: ["obs"]
+    user: "10001:10001"
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./observabilidad/loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/loki
+    networks: [obs_net]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1
+    pids_limit: 256
+
+  # Alloy: logs de los contenedores del proyecto mailhub (por la etiqueta de compose), redactados antes de llegar a Loki
+  # (observabilidad/alloy/config.alloy). Interfaz y metricas solo en 127.0.0.1 dentro del contenedor.
+  alloy:
+    image: grafana/alloy:v1.21.1@sha256:4039c971193053a84e53dd9ed3e7d4561c069256b024631cd3498a353ed7ece8
+    logging: *logging
+    restart: unless-stopped
+    profiles: ["obs"]
+    user: "473:473"
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    depends_on:
+      loki:
+        condition: service_started
+      docker-socket-proxy:
+        condition: service_healthy
+    volumes:
+      - ./observabilidad/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+    networks: [obs_net, obs_docker]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+  # Grafana: solo en 127.0.0.1, sin acceso anonimo ni registro, sin telemetria, noticias, gravatar, plugins remotos ni
+  # instantaneas. Claves como secrets de compose (GRAFANA_* de .env, scripts\observabilidad.ps1 -Preparar): no salen
+  # en docker inspect. Fuentes de datos, paneles y alertas como codigo en observabilidad/grafana (no editables en la UI).
+  grafana:
+    image: grafana/grafana:13.2.4@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f
+    logging: *logging
+    restart: unless-stopped
+    profiles: ["obs"]
+    user: "472:0"
+    depends_on:
+      loki:
+        condition: service_started
+    environment:
+      TZ: ${TIMEZONE:-America/Bogota}
+      POSTGRES_DB: ${POSTGRES_DB}
+      GF_SERVER_HTTP_PORT: "3000"
+      GF_SERVER_ROOT_URL: http://127.0.0.1:${GRAFANA_HOST_PORT:-3001}/
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_SECRET_KEY__FILE: /run/secrets/grafana_secret_key
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SECURITY_COOKIE_SECURE: "false"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_CONTENT_SECURITY_POLICY: "true"
+      GF_SECURITY_ALLOW_EMBEDDING: "false"
+      GF_SECURITY_CSRF_ALWAYS_CHECK: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_USERS_DEFAULT_LANGUAGE: es-ES
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_LOGIN_MAXIMUM_INACTIVE_LIFETIME_DURATION: 1d
+      GF_AUTH_LOGIN_MAXIMUM_LIFETIME_DURATION: 7d
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_ANALYTICS_FEEDBACK_LINKS_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_SNAPSHOTS_ENABLED: "false"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLE: "true"
+      GF_PLUGINS_PLUGIN_ADMIN_ENABLED: "false"
+      GF_SMTP_ENABLED: "false"
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 30s
+      GF_LOG_MODE: console
+      GF_LOG_LEVEL: warn
+    secrets: [grafana_admin_password, grafana_secret_key, grafana_db_password]
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3001}:3000"
+    volumes:
+      - ./observabilidad/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observabilidad/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks:
+      obs_front:
+        gw_priority: 1
+      default: {}
+      obs_net: {}
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 1m
+      start_interval: 2s
+
 networks:
   default:
   av_net:
@@ -373,6 +548,15 @@ networks:
   ollama_net:
     internal: true
   clam_egress:
+  # Observabilidad (perfil "obs"). obs_net: loki, alloy y grafana. obs_docker: alloy y docker-socket-proxy.
+  # obs_front: solo para publicar Grafana en 127.0.0.1; sin NAT de salida, asi que no llega a Internet.
+  obs_net:
+    internal: true
+  obs_docker:
+    internal: true
+  obs_front:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
   pg_data:
@@ -380,3 +564,15 @@ volumes:
   mail_files:
   ollama_data:
   clam_db:
+  loki_data:
+  alloy_data:
+  grafana_data:
+
+# Claves de Grafana (perfil "obs"), desde .env: scripts\observabilidad.ps1 -Preparar las genera sin mostrarlas.
+secrets:
+  grafana_admin_password:
+    environment: GRAFANA_ADMIN_PASSWORD
+  grafana_secret_key:
+    environment: GRAFANA_SECRET_KEY
+  grafana_db_password:
+    environment: GRAFANA_DB_PASSWORD

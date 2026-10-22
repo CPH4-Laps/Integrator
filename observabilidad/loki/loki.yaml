@@ -1,0 +1,71 @@
+# Loki de mailhub (servicio loki, perfil "obs"): un solo proceso, datos en el volumen loki_data y sin puertos publicados
+# (solo lo ven alloy y grafana por la red interna obs_net). Solo recibe lineas ya redactadas por Alloy:
+# observabilidad/alloy/config.alloy y docs/observabilidad.md.
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9095
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: 2026-10-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # Retencion: 14 dias. La aplica el compactor (retention_enabled).
+  retention_period: 336h
+  # Defensa extra para no ingerir logs antiguos de Docker: Alloy ya descarta lo que tenga mas de 2 min.
+  reject_old_samples: true
+  reject_old_samples_max_age: 1h
+  # Alloy ya corta a 2 KiB; esto es el tope por si llegara algo mas largo.
+  max_line_size: 4KB
+  max_line_size_truncate: true
+  ingestion_rate_mb: 4
+  ingestion_burst_size_mb: 8
+  max_label_names_per_series: 10
+  # Sin etiquetas ni metadatos inventados por Loki: solo las que pone Alloy (proyecto, servicio, contenedor, stream, nivel).
+  discover_service_name: []
+  discover_log_levels: false
+  allow_structured_metadata: false
+  volume_enabled: true
+  max_query_lookback: 336h
+
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  retention_delete_delay: 2h
+  delete_request_store: filesystem
+
+query_range:
+  results_cache:
+    cache:
+      embedded_cache:
+        enabled: true
+        max_size_mb: 50
+
+ruler:
+  enable_api: false
+
+# Sin estadisticas de uso a grafana.com.
+analytics:
+  reporting_enabled: false

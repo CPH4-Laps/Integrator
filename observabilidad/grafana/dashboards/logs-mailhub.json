@@ -1,0 +1,215 @@
+{
+  "uid": "mailhub-logs",
+  "title": "Logs mailhub",
+  "description": "Logs de los contenedores del proyecto compose mailhub, redactados por Alloy antes de llegar a Loki (docs/observabilidad.md).",
+  "tags": ["mailhub", "logs"],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "time": { "from": "now-6h", "to": "now" },
+  "timepicker": { "refresh_intervals": ["30s", "1m", "5m", "15m"] },
+  "links": [
+    { "title": "Salud mailhub", "type": "link", "url": "/d/mailhub-salud", "icon": "dashboard", "keepTime": true }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "servicio",
+        "label": "Servicio",
+        "type": "query",
+        "datasource": { "type": "loki", "uid": "mailhub-loki" },
+        "query": { "type": 1, "label": "servicio", "stream": "{proyecto=\"mailhub\"}", "refId": "LokiVariableQueryEditor-VariableQuery" },
+        "definition": "label_values({proyecto=\"mailhub\"},servicio)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      },
+      {
+        "name": "nivel",
+        "label": "Nivel",
+        "type": "query",
+        "datasource": { "type": "loki", "uid": "mailhub-loki" },
+        "query": { "type": 1, "label": "nivel", "stream": "{proyecto=\"mailhub\"}", "refId": "LokiVariableQueryEditor-VariableQuery" },
+        "definition": "label_values({proyecto=\"mailhub\"},nivel)",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] }
+      },
+      {
+        "name": "buscar",
+        "label": "Contiene",
+        "type": "textbox",
+        "query": "",
+        "current": { "text": "", "value": "" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Líneas en el rango",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "instant",
+          "expr": "sum(count_over_time({proyecto=\"mailhub\", servicio=~\"$servicio\", nivel=~\"$nivel\"} [$__range]))" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Errores en el rango",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "instant",
+          "expr": "sum(count_over_time({proyecto=\"mailhub\", servicio=~\"$servicio\", nivel=~\"error|fatal\"} [$__range]))" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "orange", "value": 1 } ] },
+          "color": { "mode": "thresholds" }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Fugas sin redactar en el rango (debe ser 0)",
+      "description": "Líneas en Loki con un patrón de dirección de correo, token o cabecera Subject/From/To sin redactar. Misma expresión que la alerta de fuga.",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "instant",
+          "expr": "sum(count_over_time({proyecto=\"mailhub\"} |~ `(?i:[a-z0-9!#$%&'*+/=?^_{|}~.-]+(@|%40)[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,})|ya29\\.[0-9A-Za-z._-]+|1//0[0-9A-Za-z_-]{20,}|eyJ[0-9A-Za-z_-]{8,}\\.[0-9A-Za-z_-]{8,}\\.[0-9A-Za-z_-]{8,}|(?i:bearer\\s+[a-z0-9._~+/=-]{8,})|(?i:(refresh_token|access_token|id_token|client_secret)\"?\\s*[:=]\\s*\"?[^\"<&\\s,;}])|\\b(Subject|From|To|Cc|Bcc|Reply-To):[ \\t]*[^<\\s]` [$__range]))" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] },
+          "color": { "mode": "thresholds" }
+        },
+        "overrides": []
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Servicios con logs en el rango",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "instant",
+          "expr": "count(sum by (servicio) (count_over_time({proyecto=\"mailhub\"} [$__range])))" }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short", "noValue": "0", "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Volumen por servicio",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "range", "legendFormat": "{{servicio}}",
+          "expr": "sum by (servicio) (count_over_time({proyecto=\"mailhub\", servicio=~\"$servicio\", nivel=~\"$nivel\"} [$__auto]))" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 70, "lineWidth": 0, "stacking": { "mode": "normal", "group": "A" } } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["sum"] }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Volumen por nivel",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "range", "legendFormat": "{{nivel}}",
+          "expr": "sum by (nivel) (count_over_time({proyecto=\"mailhub\", servicio=~\"$servicio\", nivel=~\"$nivel\"} [$__auto]))" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 70, "lineWidth": 0, "stacking": { "mode": "normal", "group": "A" } } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "error" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } } ] },
+          { "matcher": { "id": "byName", "options": "fatal" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "dark-red" } } ] },
+          { "matcher": { "id": "byName", "options": "warn" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "orange" } } ] },
+          { "matcher": { "id": "byName", "options": "info" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } } ] },
+          { "matcher": { "id": "byName", "options": "otro" }, "properties": [ { "id": "color", "value": { "mode": "fixed", "fixedColor": "text" } } ] }
+        ]
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["sum"] }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Errores por servicio",
+      "gridPos": { "h": 8, "w": 16, "x": 0, "y": 12 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "range", "legendFormat": "{{servicio}}",
+          "expr": "sum by (servicio) (count_over_time({proyecto=\"mailhub\", servicio=~\"$servicio\", nivel=~\"error|fatal\"} [$__auto]))" }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short", "custom": { "drawStyle": "bars", "fillOpacity": 70, "lineWidth": 0, "stacking": { "mode": "normal", "group": "A" } } },
+        "overrides": []
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "right", "calcs": ["sum"] }, "tooltip": { "mode": "multi", "sort": "desc" } }
+    },
+    {
+      "id": 8,
+      "type": "bargauge",
+      "title": "Errores por servicio en el rango",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 12 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "instant", "legendFormat": "{{servicio}}",
+          "expr": "sort_desc(sum by (servicio) (count_over_time({proyecto=\"mailhub\", servicio=~\"$servicio\", nivel=~\"error|fatal\"} [$__range])))" }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "orange", "value": null }, { "color": "red", "value": 50 } ] },
+          "color": { "mode": "thresholds" }
+        },
+        "overrides": []
+      },
+      "options": { "orientation": "horizontal", "displayMode": "basic", "showUnfilled": true, "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 9,
+      "type": "logs",
+      "title": "Explorador de logs (redactados)",
+      "description": "Filtros arriba: servicio, nivel y texto que contiene la línea. Las direcciones, tokens y cabeceras de correo ya llegan redactados.",
+      "gridPos": { "h": 18, "w": 24, "x": 0, "y": 20 },
+      "datasource": { "type": "loki", "uid": "mailhub-loki" },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "loki", "uid": "mailhub-loki" }, "editorMode": "code", "queryType": "range", "maxLines": 1000,
+          "expr": "{proyecto=\"mailhub\", servicio=~\"$servicio\", nivel=~\"$nivel\"} |= `$buscar`" }
+      ],
+      "options": { "showTime": true, "showLabels": true, "showCommonLabels": false, "wrapLogMessage": true, "prettifyLogMessage": false, "enableLogDetails": true, "dedupStrategy": "none", "sortOrder": "Descending" }
+    }
+  ]
+}
