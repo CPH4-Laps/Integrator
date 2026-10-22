@@ -108,7 +108,7 @@ try {
 try {
   const mal = workflow00.desactualizados();
   for (const archivo of mal) fail(archivo, 'no coincide con los workflows separados: ejecuta node scripts/generar-workflow-00.js');
-  if (!mal.length) console.log('ok    00 Mailhub Gmail completo y la plantilla por cuenta coinciden con los workflows separados');
+  if (!mal.length) console.log('ok    00 Mailhub Gmail completo y las plantillas por cuenta (Gmail y Outlook) coinciden con los workflows separados');
 } catch (error) {
   fail('00-mailhub-gmail-completo.json', `scripts/generar-workflow-00.js no puede generarlo: ${error.message}`);
 }

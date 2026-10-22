@@ -693,7 +693,7 @@
     {
       "id": 12,
       "type": "barchart",
-      "title": "Etiquetas de Gmail por encolar y en cola",
+      "title": "Etiquetas (Gmail) y categorías (Outlook) por encolar y en cola",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -743,7 +743,7 @@
           "id": "filterByValue",
           "options": {
             "type": "include",
-            "match": "all",
+            "match": "any",
             "filters": [
               {
                 "fieldName": "Proveedor",
@@ -751,6 +751,15 @@
                   "id": "equal",
                   "options": {
                     "value": "gmail"
+                  }
+                }
+              },
+              {
+                "fieldName": "Proveedor",
+                "config": {
+                  "id": "equal",
+                  "options": {
+                    "value": "outlook"
                   }
                 }
               }
@@ -777,7 +786,7 @@
       "id": 13,
       "type": "barchart",
       "title": "Tope de etiquetas y freno usados (24 h, %)",
-      "description": "Etiquetas de Gmail puestas por reglas frente a mail.gmail_labels_daily_cap(), y acciones de reglas frente al freno de 300.",
+      "description": "Etiquetas de Gmail y categorías de Outlook puestas por mailhub frente a mail.gmail_labels_daily_cap(), y acciones de reglas frente al freno de 300.",
       "gridPos": {
         "h": 8,
         "w": 8,

@@ -131,6 +131,14 @@ Cada cuenta extra tiene su propio workflow, `00 Mailhub Gmail cuenta N` (`mhGmai
 3. **Conectarla:** en PowerShell, en la carpeta del repo: `.\scripts\agregar-cuenta-gmail.ps1 -Credencial 'Gmail account 2'` (con `-WhatIf` lo comprueba todo en seco, sin pedir la dirección ni importar nada; si el nombre no coincide, lista las credenciales Gmail OAuth2 de n8n por su nombre y deja elegir). Pide la dirección sin mostrarla, comprueba que la credencial existe y que esa dirección no está ya en ningún workflow, importa y publica `mhGmailCuenta002` con esa credencial y esa dirección, y reinicia n8n.
 4. **Qué queda publicado:** el `00` principal y el de la cuenta nueva; nada más. El histórico de la cuenta nueva empieza en unos 2 minutos (con las reglas activas) y su correo recibe la misma taxonomía. Progreso: `sql/conteos-colas.sql` (por `#id` de cuenta). Para parar todo: `.\scripts\reglas-modo.ps1 -Pausar`. Para actualizarlo después con la versión del repo: `.\scripts\actualizar-00.ps1 -Id mhGmailCuenta002`.
 
+### Cuentas Outlook y Microsoft 365 (#893)
+
+Cada cuenta Outlook.com o Microsoft 365 tiene su propio workflow, `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`), de la plantilla `workflows/00-mailhub-outlook-cuenta.json`: su trigger (Bandeja de entrada), las imágenes inline por Graph, `02`, `08`, `03`, su `04` por Graph y su histórico por Graph. Lo común lo sigue haciendo el `00` principal de Gmail. Necesita la migración 049.
+
+1. **Entra y credencial:** [docs/setup-oauth.md](setup-oauth.md), secciones 2.1 y 2.2 (permisos mínimos: `openid offline_access User.Read Mail.ReadWrite MailboxSettings.ReadWrite`, sin `Mail.Send`; *Allowed HTTP Request Domains* = `graph.microsoft.com`).
+2. **Conectarla:** `.\scripts\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>'` (con `-WhatIf`, en seco; `-Tipo m365` para una cuenta de trabajo). Qué esperar (histórico, categorías con colores, límites y diferencias con Gmail): [docs/setup-oauth.md, 2.4](setup-oauth.md#24-conectar-la-cuenta-a-mailhub-un-comando-893).
+3. **Filtros:** los XML de la sección siguiente son solo de Gmail. Las reglas de bandeja de Outlook (`messageRules`) quedan para más adelante.
+
 ### Filtros nativos de Gmail (#798)
 
 Para que Gmail etiquete en el servidor al llegar, aunque mailhub esté parado. mailhub sigue haciendo lo que un filtro no puede: IA, `01 ACCIÓN`, Sin clasificar y las correcciones.

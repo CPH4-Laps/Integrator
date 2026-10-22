@@ -47,7 +47,7 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
 
 ### 2.1 Crear la app (App Registration)
 
-1. Entra a [Microsoft Entra admin center](https://entra.microsoft.com/) > **Applications > App registrations > New registration**.
+1. Entra a [Microsoft Entra admin center](https://entra.microsoft.com/) > **Entra ID > App registrations > New registration** (en versiones anteriores del portal: *Identity > Applications > App registrations*).
    - Si solo tienes cuentas personales, Microsoft ya no permite registrar apps fuera de un directorio. Crea una [cuenta gratuita de Azure](https://azure.microsoft.com/free/): genera un directorio ("Default Directory") donde registrar la app. Registrar apps no tiene coste.
    - Si tienes permisos en un tenant M365 propio, puedes registrarla ahí.
 2. Datos del registro:
@@ -56,9 +56,11 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
    - Redirect URI: plataforma **Web**, `http://localhost:5678/rest/oauth2-credential/callback`.
 3. En **Overview**, copia el **Application (client) ID**.
 4. **Certificates & secrets > New client secret**: copia el **Value**, no el *Secret ID*. **Apunta la fecha de caducidad** (máximo 24 meses): cuando caduque, todas las cuentas Microsoft dejan de sincronizar hasta que crees otro secreto y lo pegues en cada credencial.
-5. **API permissions > Add a permission > Microsoft Graph > Delegated permissions**. Añade:
+5. **API permissions > Add a permission > Microsoft Graph > Delegated permissions**. Añade solo estos (permisos mínimos, #893):
    - `openid`, `offline_access`, `User.Read`
-   - `Mail.ReadWrite`, `Mail.Send`, `MailboxSettings.Read`
+   - `Mail.ReadWrite`: leer el correo y sus adjuntos, poner y quitar categorías y crear borradores.
+   - `MailboxSettings.ReadWrite`: crear las categorías 01–10 con su color (`masterCategories`). Con `MailboxSettings.Read` las categorías se ponen igual, pero sin color.
+   - **Sin `Mail.Send`:** mailhub nunca envía ni reenvía desde Outlook (ni personal ni M365) y los borradores se crean sin enviarse. Si la app ya lo tenía, quítalo (**Remove permission**).
 
 ### 2.2 Conectar cada cuenta en n8n
 
@@ -67,13 +69,13 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
 3. Activa **Custom Scopes** y en **Enabled Scopes** escribe exactamente:
 
    ```
-   openid offline_access User.Read Mail.ReadWrite Mail.Send MailboxSettings.Read
+   openid offline_access User.Read Mail.ReadWrite MailboxSettings.ReadWrite
    ```
 
-   Los scopes por defecto de n8n incluyen además contactos, calendarios y permisos `*.Shared`. Algunos no los admiten las cuentas personales y, en las corporativas, obligan a pedir más consentimiento. Con esta lista funcionan los triggers, el nodo de Outlook y el ejecutor de acciones.
-4. Si la credencial muestra **Allowed HTTP Request Domains**, elige *Specific Domains* y escribe `graph.microsoft.com` (o deja *All*): lo usan los nodos `HTTP: ...` de `04` (#762).
+   Los scopes por defecto de n8n incluyen además contactos, calendarios y permisos `*.Shared`. Algunos no los admiten las cuentas personales y, en las corporativas, obligan a pedir más consentimiento. Con esta lista funcionan el trigger, el nodo de Outlook del histórico y el ejecutor de acciones. **Si ya tenías la credencial con la lista anterior** (`Mail.Send MailboxSettings.Read`), cambia *Enabled Scopes*, guarda y pulsa **Reconnect**.
+4. En **Allowed HTTP Request Domains**, elige *Specific Domains* y escribe `graph.microsoft.com`: lo usan los nodos HTTP Request del `00 Mailhub Outlook cuenta` (`04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` y los de imágenes inline). Sin dominio, esos nodos fallan; el trigger sigue funcionando.
 5. Deja **Use Shared Mailbox** desactivado y pulsa **Connect my account**. Elige la cuenta (n8n fuerza el selector de cuenta).
-6. Renombra la credencial como `Outlook - tu@outlook.com` o `M365 - tu@empresa.com`.
+6. Renombra la credencial si quieres (por ejemplo `Outlook personal` o `M365 trabajo`): solo letras, números, espacios y `. _ ( ) -`. El nombre es lo que se pasa al script de la sección 2.4.
 7. Repite el proceso por cada cuenta.
 
 ### 2.3 Cuentas Microsoft 365 corporativas
@@ -101,6 +103,25 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
 
   Rebajar una cuenta de `m365` a `personal` solo lo puede hacer el superusuario de Postgres; `mail_app`, la credencial de los workflows, no puede. El script lo hace como superusuario y pide `-Confirmar` (`-Tipo personal -Confirmar`; con `-Proveedor gmail|outlook` si la dirección existe en los dos). Hazlo solo si la cuenta de verdad no es corporativa y corrige también `_account_kind` en `01`, o la siguiente ingesta la volverá a subir. Los reenvíos ya cancelados siguen cancelados.
 
+### 2.4 Conectar la cuenta a mailhub (un comando, #893)
+
+Con la credencial de la sección 2.2 ya conectada, en PowerShell, en la carpeta del repo:
+
+```powershell
+.\scripts\agregar-cuenta-outlook.ps1 -Credencial 'Microsoft Outlook account' -WhatIf   # en seco: no pide nada ni importa nada
+.\scripts\agregar-cuenta-outlook.ps1 -Credencial 'Microsoft Outlook account'           # de verdad
+.\scripts\agregar-cuenta-outlook.ps1 -Credencial 'M365 trabajo' -Tipo m365            # cuenta de trabajo o de centro educativo
+```
+
+- Pide la dirección sin mostrarla, comprueba que la base tiene la migración 049, que la credencial existe y que esa dirección no está ya en ningún workflow, importa y publica `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`, de la plantilla `workflows/00-mailhub-outlook-cuenta.json`) con esa credencial, esa dirección y ese tipo, y reinicia n8n una vez. Si el nombre de la credencial no coincide, lista las Microsoft Outlook OAuth2 de n8n (solo el nombre) y deja elegir.
+- **Tipo:** sin `-Tipo`, `personal` solo si el dominio es de Outlook.com (`outlook.*`, `hotmail.*`, `live.*`, `msn.com`); cualquier otro dominio queda `m365`, que nunca reenvía (2.3). Para m365, el script recuerda la política y el consentimiento del administrador si hizo falta.
+- **Qué hace la cuenta nueva:** su trigger vigila la **Bandeja de entrada** cada 2 min (con adjuntos y, si faltan, las imágenes inline por Graph); 02, 08 y 03 como en Gmail; y lo común (antivirus, extracción, embeddings, resumen, IA de 16 y 17) lo sigue haciendo el `00` principal de Gmail para todas las cuentas: tiene que estar publicado.
+- **Histórico:** con las reglas activas (`.\scripts\reglas-modo.ps1`), la Bandeja de entrada entera por Graph, del más reciente al más antiguo, 20 correos cada 2 min, dentro del freno de 300 acciones de reglas en 24 h; ante un 429 o un 5xx espera lo que diga `Retry-After` (o 2, 4, 8... hasta 60 min). Cada 6 h vuelve a mirar lo reciente por si el trigger se saltó algo. Otras carpetas (Archivo, carpetas propias) no se importan.
+- **Categorías con colores:** la taxonomía 01–10 son **categorías de Outlook** con el mismo nombre que las etiquetas de Gmail (`02 TRABAJO/Proyectos`...). En el primer minuto con las reglas activas se crean las que falten con su color (01 rojo, 02 azul, 03 morado, 04 verde, 05 verde oscuro, 06 naranja, 07 arándano, 08 gris, 09 amarillo, 10 gris oscuro; `01 ACCIÓN/Urgente` rojo oscuro; las subcategorías, el de su categoría). Después, cada minuto, un PATCH por correo que **solo** añade o quita categorías administradas: las tuyas se conservan, y nunca pone `01 ACCIÓN/Urgente`, `Hoy` ni `Esta semana`. Si cambias el color de una, se respeta.
+- **Límites:** tope de 3000 acciones de etiquetas/categorías en 24 h por cuenta y freno de 300 acciones de reglas en 24 h, como en Gmail. Nunca borra, mueve a Elementos eliminados ni reenvía; los borradores que pida el agente se crean sin enviarse.
+- **Diferencias con Gmail:** categorías en vez de etiquetas (planas, no anidadas: el «/» es parte del nombre); solo la Bandeja de entrada; si mueves un correo de carpeta antes de que mailhub lo categorice, su id de Graph cambia y ese correo se queda sin categorías de mailhub (el 404 no se reintenta ni gasta topes); no hay barrido de borrados. Los filtros nativos (`scripts\filtros-gmail.ps1`, XML) son solo de Gmail; las reglas de bandeja de Outlook (`messageRules`) quedan para más adelante.
+- **Actualizarlo** con la versión del repo, conservando cuenta, tipo, credencial y punto de lectura del trigger: `.\scripts\actualizar-00.ps1 -Id mhOutlookCta0001`. **Pararlo todo:** `.\scripts\reglas-modo.ps1 -Pausar`.
+
 ---
 
 ## 3. Dónde se usa cada credencial
@@ -109,6 +130,7 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
 | --- | --- |
 | `01 Ingesta de correo` | Un trigger (Gmail u Outlook) con su credencial, más un nodo `Cuenta: ...` con la dirección. |
 | `04 Ejecutor de acciones` | Una salida del Switch `Por cuenta` y un nodo HTTP con la credencial de esa cuenta. |
+| `00 Mailhub Gmail cuenta N` / `00 Mailhub Outlook cuenta N` | Nada a mano: `scripts\agregar-cuenta-gmail.ps1` o `scripts\agregar-cuenta-outlook.ps1` ponen la credencial y la dirección. |
 
 Los pasos detallados para añadir o quitar cuentas están en el [README](../README.md).
 
@@ -124,4 +146,6 @@ Los pasos detallados para añadir o quitar cuentas están en el [README](../READ
 | `AADSTS7000215` / `invalid_client` | Se copió el *Secret ID* en lugar del *Value*, o el secreto caducó. | Crea otro secreto y pega el *Value*. |
 | `AADSTS70000` / scope inválido en cuentas personales | Scopes por defecto de n8n con permisos `*.Shared`. | Activa Custom Scopes con la lista de la sección 2.2. |
 | `Need admin approval` | El tenant M365 bloquea el consentimiento de usuario. | Consentimiento del administrador (sección 2.3). |
+| `ErrorAccessDenied` o `HTTP 403` en `create_label` / `patch_label` de una cuenta Outlook | La credencial no tiene `MailboxSettings.ReadWrite`. | Las categorías se ponen igual, sin color. Para los colores: scope de la sección 2.2 y **Reconnect**. |
+| `no está en Outlook (HTTP 404: movido de carpeta o borrado)` en una acción | El correo se movió de la Bandeja de entrada (su id de Graph cambia) o se borró. | Nada: no se reintenta ni gasta freno ni tope. |
 | `No allowed domains specified. Configure allowed domains or change restriction setting.` o `This credential is configured to prevent use within an HTTP Request node` (en `04` o en `Histórico · Listar página`) | *Allowed HTTP Request Domains* de la credencial en *Specific Domains* sin dominios, o en *None*. Solo afecta a los nodos HTTP Request: el trigger sigue funcionando. | *Specific Domains* con `gmail.googleapis.com` o `graph.microsoft.com` (secciones 1.2 y 2.2), o *All*, y guarda la credencial. |

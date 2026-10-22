@@ -1,0 +1,6 @@
+# .\scripts\agregar-cuenta-outlook.ps1 -Credencial 'Microsoft Outlook account' -WhatIf (stack real; no importa, publica ni reinicia nada)
+ADVERTENCIA: EN SECO: la base aun no tiene la migracion 049; antes de conectar la cuenta hay que aplicarla 
+(.\scripts\migrate.ps1).
+Parcheado: 7 nodos con la credencial de Outlook, cuenta (personal) en 2 nodos, estado del trigger nuevo.
+EN SECO: todo listo para crear 00 Mailhub Outlook cuenta 1 (mhOutlookCta0001, personal) con la credencial 'Microsoft Outlook account'. No se ha importado, publicado ni reiniciado nada.
+Para conectarla de verdad: .\scripts\agregar-cuenta-outlook.ps1 -Credencial 'Microsoft Outlook account'
