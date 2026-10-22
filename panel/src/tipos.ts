@@ -158,7 +158,7 @@ export type Estado = {
   };
   errores?: ErrorTecnico[];
   auditoria?: Auditoria[];
-  acceso?: { remoto: boolean; correos: boolean };
+  acceso?: { remoto: boolean; correos: boolean; informes: boolean };
 };
 
 export type Etiqueta = { nombre: string; categoria: string; subetiqueta: boolean; bg: string | null; fg: string | null; auto: boolean };
@@ -213,4 +213,4 @@ export type Correo = {
 };
 
 export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
-export type Informes = { carpeta: string; disponible: boolean; archivos: Informe[] };
+export type Informes = { carpeta: string; disponible: boolean; remoto?: boolean; archivos: Informe[] };

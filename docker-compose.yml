@@ -333,8 +333,8 @@ services:
   # Panel local en React (#811). Perfil "panel": scripts\panel.ps1 -Arrancar (o docker compose --profile panel up -d
   # --no-deps panel). Solo en 127.0.0.1. Con el rol mail_panel (migracion 037), que solo ejecuta las funciones del
   # esquema panel; la API exige la cabecera X-Panel-Token (PANEL_TOKEN) y comprueba Host y Origin contra
-  # PANEL_ALLOWED_HOSTS (acceso remoto privado, docs/acceso-remoto.md; sin correos ni informes salvo
-  # PANEL_REMOTO_CORREOS=true). Llega a postgres
+  # PANEL_ALLOWED_HOSTS (acceso remoto privado, docs/acceso-remoto.md; sin correos salvo PANEL_REMOTO_CORREOS=true
+  # y sin informes salvo PANEL_REMOTO_INFORMES=true, con lista blanca). Llega a postgres
   # y n8n por default, y a ollama, tika y clamav-rest por sus redes internas solo para comprobar que responden.
   # La carpeta de informes se monta de solo lectura.
   panel:
@@ -356,6 +356,7 @@ services:
       PANEL_PUBLIC_PORT: ${PANEL_HOST_PORT:-5680}
       PANEL_ALLOWED_HOSTS: ${PANEL_ALLOWED_HOSTS:-}
       PANEL_REMOTO_CORREOS: ${PANEL_REMOTO_CORREOS:-false}
+      PANEL_REMOTO_INFORMES: ${PANEL_REMOTO_INFORMES:-false}
       PANEL_INFORMES_DIR: /informes
       TZ: ${TIMEZONE:-America/Bogota}
     ports:
