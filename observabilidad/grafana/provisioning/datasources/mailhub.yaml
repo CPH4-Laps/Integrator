@@ -1,0 +1,42 @@
+# Fuentes de datos de Grafana (perfil "obs"). Las crea Grafana al arrancar y no se pueden editar desde la UI: para
+# cambiarlas, PR sobre este archivo (docs/observabilidad.md).
+apiVersion: 1
+
+deleteDatasources:
+  - name: mailhub Loki
+    orgId: 1
+  - name: mailhub Postgres
+    orgId: 1
+
+datasources:
+  # Logs de los contenedores del proyecto mailhub, ya redactados por Alloy.
+  - name: mailhub Loki
+    uid: mailhub-loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: true
+    editable: false
+    jsonData:
+      maxLines: 1000
+      timeout: 60
+
+  # Solo numeros: el rol mail_grafana (migracion 041) solo puede ejecutar las funciones del esquema obs y sus sesiones
+  # son de solo lectura. La clave llega como secret de compose (GRAFANA_DB_PASSWORD de .env).
+  - name: mailhub Postgres
+    uid: mailhub-pg
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: mail_grafana
+    editable: false
+    jsonData:
+      database: ${POSTGRES_DB}
+      sslmode: disable
+      postgresVersion: 1700
+      timescaledb: false
+      maxOpenConns: 2
+      maxIdleConns: 1
+      connMaxLifetime: 300
+    secureJsonData:
+      password: $__file{/run/secrets/grafana_db_password}

@@ -11,6 +11,8 @@ node tests\qa\probar-invariantes.js [--stack]        # prueba estática; --stack
 
 Código de salida: **0** todo OK, **1** algún AVISO, **2** algún FALLO, **3** no se pudo ejecutar. Tarda unos 5 s. Severidad `alta` es que puede dar FALLO; `media`, que como mucho da AVISO.
 
+**En Grafana** (#843): `obs.invariantes()` (migración 041) devuelve las mismas filas al rol de solo lectura `mail_grafana`; las muestra el panel «Salud mailhub» y la alerta «Invariantes en FALLO» la evalúa cada 15 min (la consulta tarda unos 9 s) ([docs/observabilidad.md](observabilidad.md)). Sin la fila de sesión ni la comparación con la ejecución anterior. Es una copia del SQL: si cambias `sql\invariantes.sql`, cambia también la función en una migración nueva.
+
 **Colas con tendencia** (`umbral = tendencia`): la ejecución se compara con la anterior, guardada en `%TEMP%\mailhub-invariantes-mailhub.json`. Si la anterior tiene entre `-MinutosEstancado` (10 por defecto) y 24 h y la cola no ha bajado, sale AVISO. Una instantánea más reciente se conserva como referencia, así que ejecutar la suite cada minuto compara con la de hace al menos 10 min. Una cola que no baja durante el tope de 24 h o con las reglas en pausa es esperable: mira `historico_*` y `reglas_no_activas` antes de tocar nada.
 
 ## Invariantes y qué mirar
