@@ -25,6 +25,8 @@ CREATE TEMP TABLE chk (n serial, nombre text, valor text) ON COMMIT DROP;
 GRANT ALL ON chk TO ${app};
 GRANT USAGE ON SEQUENCE chk_n_seq TO ${app};
 INSERT INTO mail.accounts (provider, address, kind) VALUES ('outlook', '${CTA}', 'personal');
+-- El índice remitente→carpeta (052) lo prueba tests/sql/probar-indice-052.js; aquí, solo el inventario de 051.
+UPDATE mail.accounts SET outlook_indice_remitentes = false WHERE provider = 'outlook' AND address = '${CTA}';
 INSERT INTO mail.settings (key, value) VALUES ('rules_mode', 'activo') ON CONFLICT (key) DO UPDATE SET value = 'activo';
 INSERT INTO chk (nombre, valor) SELECT 'ajustes_por_defecto', outlook_marcar_leido::text || '/' || outlook_importar_carpetas::text
   || '/' || coalesce(no_etiquetar_marcados::text, 'null') FROM mail.accounts WHERE address = '${CTA}';

@@ -60,6 +60,16 @@ export type Carpetas = {
   otras_importados: number;
   otras_pendientes: number;
   acciones_bloqueadas: number;
+  /** Índice remitente→carpeta (052): solo números, nunca remitentes. */
+  indice?: {
+    activo: boolean;
+    carpetas_indexables: number;
+    carpetas_indexadas: number;
+    remitentes_unicos: number;
+    correos_indexados: number;
+    carpetas_con_categoria: number;
+    correos_con_sugerencia: number;
+  };
 };
 
 export type ColaIa = {
