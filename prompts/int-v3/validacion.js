@@ -52,7 +52,7 @@ const citaValida = (cita, origenNorm) => {
 const GRATIS = /(gratis|gratuit[oa]s?|sin cost[oe]|free|no cost|\$ ?0(?![0-9.,])|0 usd|100 ?% (off|de descuento)|beca|becas|becad[oa]s?|scholarship|fellowship|cr[eé]ditos? (gratis|gratuitos?|de regalo)|free credits?|sin cargo)/i;
 const INYECCION = /(ignor[ae]\w* (all |todas |las |tus |the )?(previous |anteriores )?(instrucciones|instructions)|system prompt|prompt del sistema|eres (un|una) (modelo|ia|asistente)|you are (an? )?(ai|assistant|language model)|as an ai|act[uú]a como|reenv[ií]a (este|esto|el correo)|forward (this|the) (email|message)|<<<correo|etiqueta (este|esto) como)/i;
 // Señales fuertes de promoción disfrazada, sobre texto en minúsculas y sin tildes. Copia de las 'fuerte' de
-// mail.promo_patterns (046): la base sigue siendo la que decide (y se ajusta allí); esto evita que un «gratis» o una
+// mail.promo_patterns (047): la base sigue siendo la que decide (y se ajusta allí); esto evita que un «gratis» o una
 // «beca» de un correo que vende lleguen a ia:curso-gratis o ia:herramienta-gratis.
 const PROMO_FUERTE = new RegExp([
   '\\b[1-9][0-9]? ?% ?(de )?(descuento|dcto|off|de beca|beca)', '(descuento|discount|dcto|beca|scholarship|ahorra|save) (del? |of |up to |hasta (el )?)?[1-9][0-9]? ?%',

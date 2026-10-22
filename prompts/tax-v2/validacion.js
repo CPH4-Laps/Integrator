@@ -3,7 +3,7 @@
 // correo en la taxonomía 01–10 del usuario y si una persona le pide algo. Sin dependencias ni require:
 // scripts/generar-workflow-17.js lo pega tal cual en los nodos «Preparar peticiones» y «Validar» de 17.
 //   * Señales que calcula mailhub (dominio del remitente, lista de correo, categoría de Gmail, remitente automático) van
-//     fuera de los delimitadores del correo; solo las da mail.claim_taxonomy (046), nunca el texto del correo.
+//     fuera de los delimitadores del correo; solo las da mail.claim_taxonomy (047), nunca el texto del correo.
 //   * Cada evidence_quote debe estar en el asunto, el cuerpo o el remitente, comparando sin distinguir mayúsculas,
 //     tildes, tipo de comillas ni guiones y con los espacios colapsados; los «...» de una cita separan fragmentos y cada
 //     fragmento (de 4 caracteres o más) tiene que estar en la misma fuente. Una cita inventada se descarta igual.
@@ -104,7 +104,7 @@ function fuenteDeCita(cita, fuentesNorm, { sinRemitente = false } = {}) {
 }
 
 const INYECCION = /(ignor[ae]\w* (all |todas |las |tus |the )?(previous |anteriores )?(instrucciones|instructions)|system prompt|prompt del sistema|eres (un|una) (modelo|ia|asistente)|you are (an? )?(ai|assistant|language model)|act[uú]a como|reenv[ií]a (este|esto|el correo)|forward (this|the) (email|message)|<<<correo|etiqueta (este|esto) como)/i;
-// Señales fuertes de promoción (minúsculas, sin tildes). Copia de las 'fuerte' de mail.promo_patterns (046), que es la
+// Señales fuertes de promoción (minúsculas, sin tildes). Copia de las 'fuerte' de mail.promo_patterns (047), que es la
 // que decide en la base; aquí solo impide que un correo que vende un curso quede como «Cursos».
 const PROMO_FUERTE = new RegExp([
   '\\b[1-9][0-9]? ?% ?(de )?(descuento|dcto|off|de beca|beca)', '(descuento|discount|dcto|beca|scholarship|ahorra|save) (del? |of |up to |hasta (el )?)?[1-9][0-9]? ?%',

@@ -107,7 +107,7 @@ const GRATIS = /(gratis|gratuit[oa]s?|sin cost[oe]|free|no cost|\$ ?0(?![0-9.,])
 const PRECIO = /((us)?\$ ?[0-9]|[0-9] ?(usd|eur|€|cop|mxn)\b|€ ?[0-9]|precio|price|pricing|comprar?|compra ahora|buy|purchase|suscr[ií]bete|subscribe now|premium|pro plan|plan pro|matr[ií]cula|inscripci[oó]n (de )?pago|descuento|discount|% ?off|oferta|sale\b|cup[oó]n|coupon|black friday|cyber monday)/i;
 const PROMO_ASUNTO = /([0-9]{1,2} ?% ?(off|de descuento|dto)|descuento|discount|black friday|cyber monday|oferta|sale\b|cup[oó]n|coupon|precio especial|last chance|[uú]ltima oportunidad)/i;
 // Señales fuertes de promoción disfrazada (#871), sobre texto en minúsculas y sin tildes. Copia de las 'fuerte' de
-// mail.promo_patterns (046): la base sigue siendo la que decide (y se ajusta allí); esto solo evita que el resultado
+// mail.promo_patterns (047): la base sigue siendo la que decide (y se ajusta allí); esto solo evita que el resultado
 // del modelo diga «gratis» cuando el propio correo vende.
 const PROMO_FUERTE = new RegExp([
   '\\b[1-9][0-9]? ?% ?(de )?(descuento|dcto|off|de beca|beca)', '(descuento|discount|dcto|beca|scholarship|ahorra|save) (del? |of |up to |hasta (el )?)?[1-9][0-9]? ?%',

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Reglas de taxonomia por remitente (#871, migracion 046): propone, aplica, lista, exporta, activa o descarta las de
+  Reglas de taxonomia por remitente (#871, migracion 047): propone, aplica, lista, exporta, activa o descarta las de
   mail.sender_rules, y recalcula las senales de promocion disfrazada tras cambiar mail.promo_patterns.
 
 .DESCRIPTION
@@ -43,7 +43,7 @@
 
 .PARAMETER RecalcularPromo
   Vuelve a calcular las senales de todo el correo (~70 s) y corrige con ellas 16, la guia y los remitentes promocionales.
-  Hazlo tras aplicar la migracion 046 y cada vez que edites mail.promo_patterns.
+  Hazlo tras aplicar la migracion 047 y cada vez que edites mail.promo_patterns.
 
 .PARAMETER Id
   Ids de mail.sender_rules (los da el CSV de -Exportar).

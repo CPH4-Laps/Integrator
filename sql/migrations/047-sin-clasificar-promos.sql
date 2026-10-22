@@ -1,4 +1,4 @@
--- 046: los «Sin clasificar» reciben categoría y las promociones disfrazadas de «gratis» dejan de ser cursos o
+-- 047: los «Sin clasificar» reciben categoría y las promociones disfrazadas de «gratis» dejan de ser cursos o
 -- herramientas gratis (#871, peticiones del usuario del 22-oct, 07:27 y 07:32). La aplica scripts/migrate.ps1 como
 -- superusuario, en una transacción y una sola vez; volver a ejecutarla no cambia nada.
 --
@@ -25,7 +25,7 @@
 --   * Lo ya guardado se corrige aquí mismo (señales, remitentes 'promo', intereses y guía); las etiquetas de Gmail las
 --     cambia 04 por el camino de siempre (solo administradas, tope por cuenta, nunca archivar, leído, papelera ni
 --     reenviar).
--- Deshacer: sql/deshacer/046-sin-clasificar-promos.sql.
+-- Deshacer: sql/deshacer/047-sin-clasificar-promos.sql.
 
 \set ON_ERROR_STOP on
 

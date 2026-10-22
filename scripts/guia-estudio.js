@@ -28,7 +28,7 @@ const readline = require('readline');
 const RAIZ = path.resolve(__dirname, '..');
 const V = require(path.join(RAIZ, 'prompts', 'est-v3', 'validacion.js'));
 // Versiones anteriores con el mismo esquema cuyas extracciones se conservan en la guía (no se vuelven a extraer, #871);
-// la migración 046 pasa a «pago» las que eran promociones disfrazadas.
+// la migración 047 pasa a «pago» las que eran promociones disfrazadas.
 const VERSIONES = [V.PROMPT_VERSION, 'est-v2'];
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
 const SISTEMA = leer(V.PROMPT_VERSION, 'sistema.txt').trim();

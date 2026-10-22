@@ -1,9 +1,9 @@
--- Deshace sql/migrations/046-sin-clasificar-promos.sql (#871). No lo aplica migrate.ps1: se ejecuta a mano, como
+-- Deshace sql/migrations/047-sin-clasificar-promos.sql (#871). No lo aplica migrate.ps1: se ejecuta a mano, como
 -- superusuario. Después vuelve a aplicar, con psql -f y en este orden (son idempotentes), las definiciones anteriores:
 -- 030-correos-interesantes.sql, 033-guia-estudio.sql, 035-taxonomia-gmail.sql, 036-taxonomia-sin-esperar.sql,
 -- 041-observabilidad-grafana.sql y 044-hora-error-historico.sql. Vuelve a dejar en workflows/ y prompts/ las versiones
 -- tax-v1, int-v2 y est-v2 (git revert del PR) y redespliega el 00 principal.
--- Las etiquetas ia:curso-gratis e ia:herramienta-gratis quitadas por la 046 vuelven desde result->'tags_antes_promo';
+-- Las etiquetas ia:curso-gratis e ia:herramienta-gratis quitadas por la 047 vuelven desde result->'tags_antes_promo';
 -- las reglas por remitente y las señales se borran (los dominios no quedan en ninguna parte).
 BEGIN;
 UPDATE mail.interest_results ir
@@ -30,7 +30,7 @@ DELETE FROM mail.settings WHERE key IN ('reglas_remitente_min', 'reglas_remitent
 -- Las funciones que usan estas tablas (taxonomy_det, taxonomy_labels...) se sustituyen al volver a aplicar 035 y 036.
 DELETE FROM mail.sender_rules;
 DELETE FROM mail.email_promo;
-DELETE FROM mail.schema_migrations WHERE version = '046-sin-clasificar-promos';
+DELETE FROM mail.schema_migrations WHERE version = '047-sin-clasificar-promos';
 COMMIT;
 -- Tras volver a aplicar 030, 033, 035, 036, 041 y 044, ya se pueden borrar las tablas y funciones nuevas:
 --   DROP TABLE mail.sender_rules, mail.email_promo, mail.promo_patterns CASCADE;
