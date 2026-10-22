@@ -255,8 +255,8 @@ WITH cfg AS (
     -- Copias de seguridad (scripts\copia-diaria.ps1, 045) ------------------------------------------------------------
     UNION ALL
     SELECT 96, 'copias', 'copia_ultima_buena_h',
-           coalesce((SELECT greatest(0, floor(extract(epoch FROM now() - max(k.hecha_en)) / 3600))::bigint
-                       FROM obs.copias k WHERE k.ok), 99999), 26, 50, 0
+           greatest(0, coalesce((SELECT floor(extract(epoch FROM now() - max(k.hecha_en)) / 3600)::bigint
+                       FROM obs.copias k WHERE k.ok), 99999)), 26, 50, 0
     UNION ALL
     SELECT 97, 'copias', 'copia_ultima_fallida',
            coalesce((SELECT (NOT k.ok)::int::bigint FROM obs.copias k ORDER BY k.hecha_en DESC, k.id DESC LIMIT 1), 0), NULL, 1, 0
