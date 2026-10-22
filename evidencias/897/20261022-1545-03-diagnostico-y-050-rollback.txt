@@ -1,0 +1,26 @@
+# Diagnostico del tramo 16 sobre el stack real (22-oct, 15:05-15:30), solo agregados. Sin contenido de correos.
+
+## mail.interest_results (por estado y version)
+clasificado int-v2 1709 | clasificado int-v3 418 | en_curso int-v3 8 | error int-v3 10 | sin_candidato int-v2 6167 | sin_candidato int-v3 1917
+
+## Errores (todos iguales): ollama: JSON no valido (length, X tokens) - 10 correos, attempts 3, 14:37-19:37 UTC
+Tokens de salida al cortar (eval_count): 54 x3, 44 x2, 134, 75, 97, 47, 25  (num_predict era 768: no es el tope de salida)
+
+## mail.ai_errors 24 h: interesantes int-v3 30 filas (10 correos x 3 intentos), 5 en la ultima hora; guia est-v2 2 (HTTP sin respuesta)
+
+## Por que se llena num_ctx 4096 (conteos de caracteres por clase, media)
+error (10):        4061 caracteres, 6,1 URL (1746 caracteres de URL), 895 caracteres fuera de ASCII/latin
+clasificado (424): 3309 caracteres, 7,3 URL (1098 caracteres de URL),  52 caracteres fuera de ASCII/latin; tokens de entrada media 2208, max 3930
+Desglose de los 10: 7 con ~490 U+034F + ~455 ZWNJ + ~205 NBSP (relleno de preencabezado); 3 con 3000-3760 alfanumericos y < 450 espacios (bloques de enlaces)
+
+## int-v4 sobre los mismos correos (tokens estimados de cuerpo; solo numeros)
+clasificado i1 n 434 p50 966 max 1500 | i2 p50 798 max 800 | i3 p50 399 max 400
+error       i1 n 10  p50 570 max 627  | i2 p50 570 max 627 | i3 p50 399 max 400
+Clasificados que int-v4 recorta en el 1.er intento: 87 de 434
+
+## Correos con cuerpo en el tope antiguo (longitud UTF-16 >= 19999): 988
+#9 102 | #1485 676 | #5634 198 | #12298 12
+
+## Migracion 050 en BEGIN ... ROLLBACK sobre la base real
+anotados 988 | otra vez 0 | reservados 3 (cuenta #12298) | 404 -> no_encontrado | texto mas corto -> sin_cambio | cierre repetido -> ignorado
+tras ROLLBACK: mail.body_recovery no existe, interest_version int-v3
