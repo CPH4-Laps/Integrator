@@ -3,7 +3,7 @@
   "title": "Logs mailhub",
   "description": "Logs de los contenedores del proyecto compose mailhub, redactados por Alloy antes de llegar a Loki (docs/observabilidad.md).",
   "tags": ["mailhub", "logs"],
-  "timezone": "browser",
+  "timezone": "America/Bogota",
   "editable": false,
   "graphTooltip": 1,
   "refresh": "1m",

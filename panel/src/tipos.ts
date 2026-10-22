@@ -8,6 +8,8 @@ export type Historico = {
   errores_seguidos: number;
   reintento_en_min: number | null;
   ultimo_error: string | null;
+  /** Sin la migración 044 no llega. */
+  ultimo_error_en?: string | null;
   ultimo_paso: string | null;
   terminado: string | null;
   listados: number;
