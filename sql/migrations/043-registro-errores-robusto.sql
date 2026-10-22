@@ -1,4 +1,4 @@
--- 042: el registro de errores de n8n (workflow 18, #832) no puede fallar (#853). La aplica scripts/migrate.ps1 como
+-- 043: el registro de errores de n8n (workflow 18, #832) no puede fallar (#853). La aplica scripts/migrate.ps1 como
 -- superusuario, en una transacción y una sola vez; volver a ejecutarla no cambia nada.
 --   * mail.log_n8n_error(p jsonb) sanea y recorta cada campo a las restricciones de mail.n8n_errors (ids alfanuméricos
 --     de 1 a 36, textos redactados, error de 300 como mucho) y, ante cualquier excepción, guarda un registro mínimo:
@@ -6,8 +6,8 @@
 --   * Un registro por ejecución: índice único parcial sobre execution_id; si llega otra vez, no se duplica y devuelve el
 --     id existente. Si ya hubiera duplicados, se queda el primero.
 --   * obs.invariantes(): la fila nueva de sql/invariantes.sql, registro_errores_fallido_24h (AVISO si el propio 18 falló
---     en las últimas 24 h). El resto, igual que en 041.
--- Deshacer: sql/deshacer/042-registro-errores-robusto.sql.
+--     en las últimas 24 h). El resto, igual que en la 042 (#852).
+-- Deshacer: sql/deshacer/043-registro-errores-robusto.sql.
 
 \set ON_ERROR_STOP on
 
@@ -67,7 +67,6 @@ BEGIN
     RETURN QUERY
     WITH cfg AS (
         SELECT coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS reenvios_on,
-               mail.gmail_labels_daily_cap()::bigint AS tope_etiquetas,
                'qwen3-embedding:0.6b'::text AS modelo
     ), cuenta AS (
         SELECT a.id, a.provider, a.address, a.kind, a.enabled FROM mail.accounts a
@@ -150,12 +149,13 @@ BEGIN
          WHERE d.detected_at < now() - interval '10 minutes'
            AND (a.status IN ('pending', 'running') OR (a.status = 'error' AND a.attempts < 3))
         UNION ALL
-        SELECT 40, 'topes', 'etiquetas_24h #' || c.id, count(a.id), (SELECT tope_etiquetas FROM cfg), (SELECT tope_etiquetas + 1 FROM cfg), 0
+        SELECT 40, 'topes', 'etiquetas_24h #' || c.id, count(a.id), mail.gmail_labels_daily_cap(c.address)::bigint,
+               mail.gmail_labels_daily_cap(c.address)::bigint + 1, 0
           FROM activa c
           LEFT JOIN mail.actions a ON a.provider = c.provider AND a.account = c.address AND a.source = 'rule'
                AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action)
                AND NOT mail.action_gone(a.last_error)
-         WHERE c.provider = 'gmail' GROUP BY c.id
+         WHERE c.provider = 'gmail' GROUP BY c.id, c.address
         UNION ALL
         SELECT 41, 'topes', 'freno_24h #' || c.id, mail.rule_actions_24h(c.provider, c.address)::bigint, 270, 301, 0
           FROM activa c
