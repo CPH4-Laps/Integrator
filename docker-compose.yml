@@ -367,7 +367,8 @@ services:
   # solo estan en redes internas (sin salida a Internet); grafana publica solo en 127.0.0.1, llega a postgres por
   # default (como el panel, con salida) y a loki por obs_net, con todas sus llamadas externas desactivadas.
   # Proxy de solo lectura del socket de Docker: Alloy no monta el socket. La plantilla propia solo deja pasar GET de
-  # _ping, la lista de contenedores, su inspect y sus logs (ni archive, ni export, ni exec, ni POST).
+  # _ping, la lista de contenedores y de redes, el inspect de un contenedor y sus logs (ni archive, ni export, ni exec,
+  # ni POST).
   docker-socket-proxy:
     image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
     logging: *logging

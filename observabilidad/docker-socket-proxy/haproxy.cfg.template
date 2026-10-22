@@ -1,8 +1,9 @@
 # Proxy de solo lectura del socket de Docker para Alloy (servicio docker-socket-proxy, perfil "obs").
 # Sustituye a la plantilla de tecnativa/docker-socket-proxy: con CONTAINERS=1 la original deja pasar cualquier GET bajo
 # /containers, tambien /containers/<id>/archive y /export, que copian archivos del contenedor. Aqui solo se permite lo
-# que usan discovery.docker y loki.source.docker: _ping (negociacion de version), la lista de contenedores, el inspect
-# (Alloy mira si el contenedor tiene TTY) y los logs. Cualquier otro metodo o ruta: 403.
+# que usan discovery.docker y loki.source.docker: _ping (negociacion de version), la lista de contenedores y la de
+# redes (discovery.docker calcula con ella las etiquetas de red), el inspect (Alloy mira si el contenedor tiene TTY) y
+# los logs. Cualquier otro metodo o ruta: 403.
 # El entrypoint de la imagen sustituye ${BIND_CONFIG} y escribe el resultado en /tmp/haproxy.cfg.
 global
     # Solo avisos: las lineas de acceso (una por consulta de Alloy) no se escriben.
@@ -40,6 +41,7 @@ frontend dockerfrontend
     http-request deny unless METH_GET
     http-request allow if { path,url_dec -m reg -i ^(/v[0-9.]+)?/_ping$ }
     http-request allow if { path,url_dec -m reg -i ^(/v[0-9.]+)?/containers/json$ }
+    http-request allow if { path,url_dec -m reg -i ^(/v[0-9.]+)?/networks$ }
     http-request allow if { path,url_dec -m reg -i ^(/v[0-9.]+)?/containers/[a-zA-Z0-9_.-]+/(json|logs)$ }
     http-request deny
     default_backend dockerbackend
