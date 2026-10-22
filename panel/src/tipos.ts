@@ -42,6 +42,24 @@ export type Cuenta = {
   } | null;
   freno: { usadas_24h: number; tope_24h: number };
   acciones: { pendientes: number; con_error: number };
+  /** Solo cuentas outlook, con la migración 051. */
+  carpetas?: Carpetas | null;
+};
+
+export type Carpetas = {
+  modo: 'solo_lectura';
+  marcar_leido: boolean;
+  importar_otras: boolean;
+  estado: 'carpetas' | 'mensajes' | 'terminado' | null;
+  leidas_en: string | null;
+  errores_seguidos: number;
+  ultimo_error: string | null;
+  total: number;
+  /** En el acceso remoto, cada nombre de la ruta llega enmascarado. */
+  inventario: { ruta: string | null; conocida: string | null; total: number | null; no_leidos: number | null }[];
+  otras_importados: number;
+  otras_pendientes: number;
+  acciones_bloqueadas: number;
 };
 
 export type ColaIa = {

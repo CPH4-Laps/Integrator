@@ -133,11 +133,13 @@ Cada cuenta extra tiene su propio workflow, `00 Mailhub Gmail cuenta N` (`mhGmai
 
 ### Cuentas Outlook y Microsoft 365 (#893)
 
-Cada cuenta Outlook.com o Microsoft 365 tiene su propio workflow, `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`), de la plantilla `workflows/00-mailhub-outlook-cuenta.json`: su trigger (Bandeja de entrada), las imágenes inline por Graph, `02`, `08`, `03`, su `04` por Graph y su histórico por Graph. Lo común lo sigue haciendo el `00` principal de Gmail. Necesita la migración 049.
+Cada cuenta Outlook.com o Microsoft 365 tiene su propio workflow, `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`), de la plantilla `workflows/00-mailhub-outlook-cuenta.json`: su trigger (Bandeja de entrada), las imágenes inline por Graph, `02`, `08`, `03`, su `04` por Graph y su histórico por Graph. Lo común lo sigue haciendo el `00` principal de Gmail. Necesita las migraciones 049 y 051.
+
+**Tus carpetas no se tocan (#902):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Nunca mueve, archiva, borra, reenvía, responde ni crea borradores, y nunca crea, renombra ni borra carpetas. Lo impiden tres barreras: la base, `03` y la lista blanca de Graph de `04`. Además lee cada 6 h un inventario de tus carpetas, solo nombres y totales. De las demás carpetas no guarda copia de ningún correo. Detalle y lista blanca exacta: [docs/setup-oauth.md, 2.5](setup-oauth.md#25-carpetas-intocables-y-lista-blanca-de-outlook-902-migración-051).
 
 1. **Entra y credencial:** [docs/setup-oauth.md](setup-oauth.md), secciones 2.1 y 2.2 (permisos mínimos: `openid offline_access User.Read Mail.ReadWrite MailboxSettings.ReadWrite`, sin `Mail.Send`; *Allowed HTTP Request Domains* = `graph.microsoft.com`).
 2. **Conectarla:** `.\scripts\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>'` (con `-WhatIf`, en seco; `-Tipo m365` para una cuenta de trabajo). Qué esperar (histórico, categorías con colores, límites y diferencias con Gmail): [docs/setup-oauth.md, 2.4](setup-oauth.md#24-conectar-la-cuenta-a-mailhub-un-comando-893).
-3. **Filtros:** los XML de la sección siguiente son solo de Gmail. Las reglas de bandeja de Outlook (`messageRules`) quedan para más adelante.
+3. **Filtros:** los XML de la sección siguiente son solo de Gmail. mailhub no crea reglas de bandeja de Outlook (`messageRules`): las tuyas no se tocan.
 
 ### Filtros nativos de Gmail (#798)
 

@@ -6,7 +6,7 @@
 -- transaccion READ ONLY que se deshace) y la primera fila lo comprueba. No escribe, no crea objetos, no toma bloqueos de
 -- escritura y no devuelve contenido: solo numeros, nombres fijos de invariante, #id de cuenta e id de workflow. Nunca
 -- direcciones, asuntos, cuerpos, remitentes, nombres de archivo, textos de error ni ids de mensaje.
--- Umbrales y que mirar si falla: docs/invariantes.md. Necesita el esquema hasta la 045. Solo ASCII: va por stdin.
+-- Umbrales y que mirar si falla: docs/invariantes.md. Necesita el esquema hasta la 051. Solo ASCII: va por stdin.
 \set ON_ERROR_STOP 1
 \pset format unaligned
 \pset tuples_only on
@@ -122,6 +122,17 @@ WITH cfg AS (
       FROM mail.actions a
      WHERE a.status = 'error' AND a.attempts BETWEEN 3 AND 98 AND a.action IN ('forward', 'draft_reply', 'draft_new', 'create_filter')
        AND mail.error_transitorio(a.last_error)
+    -- Outlook (051): acciones fuera de la lista blanca bloqueadas en 7 dias, o no permitidas que llegaron a ejecutarse.
+    UNION ALL
+    SELECT 38, 'acciones', 'outlook_acciones_bloqueadas_7d', count(*), NULL, 1, 0
+      FROM mail.actions a
+     WHERE a.provider = 'outlook' AND a.status = 'error' AND coalesce(a.last_error, '') LIKE 'bloqueado%'
+       AND a.updated_at > now() - interval '7 days'
+    UNION ALL
+    SELECT 39, 'acciones', 'outlook_acciones_no_permitidas_hechas', count(*), NULL, 1, 0
+      FROM mail.actions a
+     WHERE a.provider = 'outlook' AND a.status IN ('running', 'done')
+       AND a.action NOT IN ('sync_labels', 'create_label', 'patch_label', 'add_labels', 'check_marca', 'mark_read')
     -- Topes por cuenta en 24 h -------------------------------------------------------------------------------------
     UNION ALL
     SELECT 40, 'topes', 'etiquetas_24h #' || c.id, count(a.id), mail.gmail_labels_daily_cap(c.address)::bigint,
@@ -233,6 +244,10 @@ WITH cfg AS (
                 ELSE greatest(0, floor(extract(epoch FROM now() - coalesce(h.reconciled_at, h.finished_at, h.started_at)) / 3600)) END::bigint,
            13, NULL, 0
       FROM mail.history_import h JOIN activa c ON c.provider = h.provider AND c.address = h.account
+    UNION ALL
+    -- Inventario de carpetas de Outlook (051, solo lectura): errores seguidos al leerlas.
+    SELECT 78, 'historico', 'carpetas_outlook_errores_seguidos #' || c.id, s.errors_in_row::bigint, 3, NULL, 0
+      FROM mail.mail_folder_scans s JOIN activa c ON c.provider = s.provider AND c.address = s.account
     -- Etiquetas de Gmail -------------------------------------------------------------------------------------------
     UNION ALL
     SELECT 80, 'etiquetas', 'reglas_no_activas', (mail.rules_mode() <> 'activo')::int::bigint, 1, NULL, 0

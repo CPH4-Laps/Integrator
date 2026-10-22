@@ -41,7 +41,8 @@ const ok = (cond, texto, detalle) => {
     ok(Number(await v('SELECT count(*) FROM obs.invariantes();')) > 10, 'obs.invariantes() sigue funcionando');
     ok(await v("SELECT has_table_privilege('mail_app', 'mail.outlook_categories', 'INSERT') AND NOT has_table_privilege('mail_reader', 'mail.outlook_categories', 'SELECT');") === 't',
       'outlook_categories: escribe mail_app y mail_reader no la ve');
-    ok(/\^\[A-Za-z0-9_=\+\/-\]\{1,512\}\$/.test(await v("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'history_import_ids_message_id_check';")),
+    // 051 (#902): sin {1,512}, que Postgres no admite (como mucho 255): + y length() <= 512.
+    ok(/length\(message_id\) <= 512/.test(await v("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'history_import_ids_message_id_check';")),
       'history_import_ids acepta los ids de Graph');
   } finally {
     await E.borrarBase(db);
