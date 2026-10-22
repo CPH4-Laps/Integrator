@@ -2,20 +2,41 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import { aadPeticion, aadRespuesta, cifrar, derivarClaves, descifrar, Nonces, VENTANA_MS, VERSION, verificarPeticion } from './cifrado.js';
 import { config } from './config.js';
 import { ErrorBd, llamar } from './db.js';
-import { listarInformes, servirInforme } from './informes.js';
-import { acceso, cabecerasComunes, comprobarOrigen, enmascararCarpetas, enmascararDireccion, ipCliente, Limite, navegador, tokenValido, type Acceso } from './seguridad.js';
+import { leerInforme, listarInformes, permitidoEnRemoto, servirInforme } from './informes.js';
+import {
+  acceso,
+  cabecerasComunes,
+  comprobarOrigen,
+  CSP_VISOR,
+  enmascararCarpetas,
+  enmascararDireccion,
+  ipCliente,
+  Limite,
+  navegador,
+  tokenValido,
+  VISOR_HTML,
+  type Acceso,
+} from './seguridad.js';
 import { sondearServicios } from './servicios.js';
 
 class ErrorHttp extends Error {
   constructor(
     public readonly estado: number,
     mensaje: string,
+    public readonly extra: Record<string, unknown> = {},
   ) {
     super(mensaje);
   }
 }
+
+// Acceso remoto (#915): la clave del panel no viaja. Cada peticion va firmada con una clave derivada y, una vez
+// autenticada, su respuesta (tambien los errores) sale cifrada con AES-256-GCM ligada a esa peticion.
+const claves = derivarClaves(config.token);
+const nonces = new Nonces(2 * VENTANA_MS, 20_000);
+const respuestasCifradas = new WeakMap<ServerResponse, string>();
 
 // Una sola consulta en vuelo por clave y resultado reutilizado unos segundos, tenga el panel una pestana o varias:
 // panel.estado() tarda unos segundos y no debe cargar Postgres mas que el propio diagnostico.
@@ -68,8 +89,20 @@ const cacheEtiquetas = new Cache(60_000, () => llamar<unknown>('SELECT panel.eti
 const fallosToken = new Limite(20);
 const escrituras = new Limite(30);
 
+function enviarCifrado(res: ServerResponse, estado: number, datos: Buffer, aad: string): void {
+  const cuerpo = cifrar(claves.cifrado, datos, aad);
+  res.statusCode = estado;
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('X-Panel-Cifrado', VERSION);
+  res.setHeader('Content-Length', String(cuerpo.length));
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(cuerpo);
+}
+
 function enviarJson(res: ServerResponse, estado: number, cuerpo: unknown): void {
   const datos = Buffer.from(JSON.stringify(cuerpo));
+  const aad = respuestasCifradas.get(res);
+  if (aad !== undefined) return enviarCifrado(res, estado, datos, aad);
   res.statusCode = estado;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Content-Length', String(datos.length));
@@ -77,24 +110,63 @@ function enviarJson(res: ServerResponse, estado: number, cuerpo: unknown): void 
   res.end(datos);
 }
 
-async function leerJson(req: IncomingMessage): Promise<Record<string, unknown>> {
-  const tipo = String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-  if (tipo !== 'application/json') throw new ErrorHttp(415, 'Se espera application/json');
+function tipoContenido(req: IncomingMessage): string {
+  return String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+}
+
+async function leerCuerpo(req: IncomingMessage, maximo: number): Promise<Buffer> {
   const trozos: Buffer[] = [];
   let total = 0;
   for await (const t of req) {
     total += (t as Buffer).length;
-    if (total > 4096) throw new ErrorHttp(413, 'Cuerpo demasiado grande');
+    if (total > maximo) throw new ErrorHttp(413, 'Cuerpo demasiado grande');
     trozos.push(t as Buffer);
   }
-  if (total === 0) return {};
+  return Buffer.concat(trozos);
+}
+
+function objetoJson(datos: Buffer): Record<string, unknown> {
+  if (datos.length === 0) return {};
   try {
-    const v: unknown = JSON.parse(Buffer.concat(trozos).toString('utf8'));
+    const v: unknown = JSON.parse(datos.toString('utf8'));
     if (v === null || typeof v !== 'object' || Array.isArray(v)) throw new Error('no es un objeto');
     return v as Record<string, unknown>;
   } catch {
     throw new ErrorHttp(400, 'JSON no valido');
   }
+}
+
+async function leerJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  if (tipoContenido(req) !== 'application/json') throw new ErrorHttp(415, 'Se espera application/json');
+  return objetoJson(await leerCuerpo(req, 4096));
+}
+
+const CLAVE_INCORRECTA = 'Clave incorrecta o sesion caducada';
+
+// Peticion remota: firma (HMAC con la clave derivada, ventana de 60 s y nonce de un solo uso) y, en los POST, cuerpo
+// cifrado. Devuelve el cuerpo descifrado y deja anotada la AAD con la que se cifra la respuesta.
+async function autenticarRemoto(req: IncomingMessage, res: ServerResponse, u: URL, metodo: string): Promise<Record<string, unknown>> {
+  if (req.headers['x-panel-token'] !== undefined) {
+    throw new ErrorHttp(401, 'En el acceso remoto la clave no se envia: recarga el panel', { motivo: 'clave-en-claro' });
+  }
+  const ruta = u.pathname + u.search;
+  const conCuerpo = metodo === 'POST';
+  if (conCuerpo && tipoContenido(req) !== 'application/octet-stream') throw new ErrorHttp(415, 'Se espera un cuerpo cifrado');
+  const cuerpo = conCuerpo ? await leerCuerpo(req, 4096 + 28) : Buffer.alloc(0);
+  const h = req.headers;
+  const v = verificarPeticion(claves, { metodo, ruta, ts: h['x-panel-ts'], nonce: h['x-panel-nonce'], firma: h['x-panel-firma'], cuerpo }, nonces, Date.now());
+  if (!v.ok) {
+    if (v.motivo === 'lleno') throw new ErrorHttp(429, 'Demasiadas peticiones; espera un minuto');
+    if (v.motivo === 'reloj') throw new ErrorHttp(401, 'La hora del dispositivo no coincide con la del PC', { motivo: 'reloj', ahora: Date.now() });
+    fallosToken.sumar();
+    console.log(JSON.stringify({ nivel: 'aviso', evento: 'firma-remota', motivo: v.motivo }));
+    throw new ErrorHttp(401, CLAVE_INCORRECTA);
+  }
+  respuestasCifradas.set(res, aadRespuesta(metodo, ruta, v.ts, v.nonce));
+  if (!conCuerpo || cuerpo.length === 0) return {};
+  const claro = descifrar(claves.cifrado, cuerpo, aadPeticion(metodo, ruta, v.ts, v.nonce));
+  if (!claro) throw new ErrorHttp(400, 'Cuerpo cifrado no valido');
+  return objetoJson(claro);
 }
 
 function idCuenta(texto: string | undefined): number {
@@ -109,13 +181,24 @@ function filtroTexto(u: URL, nombre: string, max: number): string | undefined {
   return v;
 }
 
-// En remoto, sin PANEL_REMOTO_CORREOS=true, nada que muestre contenido de correos: ni la busqueda ni los informes HTML.
+// En remoto, la busqueda y el detalle de correos solo con PANEL_REMOTO_CORREOS=true, y los informes (con su lista
+// blanca de informes.ts) solo con PANEL_REMOTO_INFORMES=true; una no abre la otra.
 function correosVisibles(a: Acceso): boolean {
   return !a.remoto || config.remotoCorreos;
 }
 
+function informesVisibles(a: Acceso): boolean {
+  return !a.remoto || config.remotoInformes;
+}
+
+// Una linea por archivo pedido en remoto: hora, nombre y resultado, nunca el contenido.
+function auditarInformeRemoto(relativa: string, resultado: string, descarga: boolean): void {
+  const archivo = relativa.replace(/[^\p{L}\p{N}._/-]/gu, '_').slice(0, 200);
+  console.log(JSON.stringify({ t: new Date().toISOString(), nivel: 'info', evento: 'informe-remoto', archivo, resultado, descarga }));
+}
+
 function estadoRemoto(estado: Record<string, unknown>, a: Acceso): Record<string, unknown> {
-  const modo = { remoto: a.remoto, correos: correosVisibles(a) };
+  const modo = { remoto: a.remoto, correos: correosVisibles(a), informes: informesVisibles(a) };
   if (!a.remoto || !Array.isArray(estado.cuentas)) return { ...estado, acceso: modo };
   const cuentas = (estado.cuentas as Record<string, unknown>[]).map((c) => ({
     ...c,
@@ -125,15 +208,37 @@ function estadoRemoto(estado: Record<string, unknown>, a: Acceso): Record<string
   return { ...estado, cuentas, acceso: modo };
 }
 
+// En remoto los archivos de Informes se piden por POST con la ruta dentro del cuerpo cifrado (no viaja en la URL)
+// y se devuelven cifrados; el navegador los descifra.
+async function archivoRemoto(res: ServerResponse, a: Acceso, cuerpo: Record<string, unknown>): Promise<void> {
+  if (!informesVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto (PANEL_REMOTO_INFORMES=false)');
+  const relativa = cuerpo.ruta;
+  const descarga = cuerpo.descargar === true;
+  if (typeof relativa !== 'string' || relativa.length === 0 || relativa.length > 400) throw new ErrorHttp(400, 'Ruta no valida');
+  if (!permitidoEnRemoto(relativa)) {
+    auditarInformeRemoto(relativa, 'bloqueado', descarga);
+    throw new ErrorHttp(403, 'Este tipo de archivo solo se abre en local');
+  }
+  const datos = await leerInforme(relativa);
+  auditarInformeRemoto(relativa, datos ? 'servido' : 'no-existe', descarga);
+  if (!datos) throw new ErrorHttp(404, 'No existe');
+  enviarCifrado(res, 200, datos, respuestasCifradas.get(res)!);
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso): Promise<void> {
   const ruta = u.pathname;
   const metodo = req.method ?? 'GET';
 
   if (fallosToken.superado()) throw new ErrorHttp(429, 'Demasiados intentos con una clave incorrecta; espera un minuto');
-  if (!tokenValido(req)) {
+  let cuerpoRemoto: Record<string, unknown> | null = null;
+  if (a.remoto) {
+    cuerpoRemoto = await autenticarRemoto(req, res, u, metodo);
+  } else if (!tokenValido(req)) {
     fallosToken.sumar();
     throw new ErrorHttp(401, 'Falta la clave del panel o no es correcta');
   }
+
+  if (ruta === '/api/informes/archivo' && a.remoto && metodo === 'POST') return archivoRemoto(res, a, cuerpoRemoto ?? {});
 
   const control = /^\/api\/(reglas|cuentas\/[0-9]{1,9}\/(papelera|historico\/reintentar))$/.test(ruta);
   if (control) {
@@ -143,7 +248,7 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
     }
     if (escrituras.superado()) throw new ErrorHttp(429, 'Demasiados cambios en un minuto');
     escrituras.sumar();
-    const cuerpo = await leerJson(req);
+    const cuerpo = cuerpoRemoto ?? (await leerJson(req));
     const ip = ipCliente(req, a);
     const nav = navegador(req, a);
     let r: unknown;
@@ -174,10 +279,13 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
   }
   if (ruta === '/api/estado') return enviarJson(res, 200, estadoRemoto(await cacheEstado.obtener(), a));
   if (ruta === '/api/etiquetas') return enviarJson(res, 200, await cacheEtiquetas.obtener());
-  if ((ruta === '/api/informes' || ruta.startsWith('/api/correos')) && !correosVisibles(a)) {
-    throw new ErrorHttp(403, 'Correos e informes no se muestran en el acceso remoto (PANEL_REMOTO_CORREOS=false)');
+  if (ruta.startsWith('/api/correos') && !correosVisibles(a)) {
+    throw new ErrorHttp(403, 'Los correos no se muestran en el acceso remoto (PANEL_REMOTO_CORREOS=false)');
   }
-  if (ruta === '/api/informes') return enviarJson(res, 200, await listarInformes());
+  if (ruta === '/api/informes') {
+    if (!informesVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto (PANEL_REMOTO_INFORMES=false)');
+    return enviarJson(res, 200, await listarInformes(a.remoto));
+  }
   if (ruta === '/api/correos') {
     const pagina = Number(u.searchParams.get('pagina') ?? '0');
     if (!Number.isInteger(pagina) || pagina < 0 || pagina > 400) throw new ErrorHttp(400, 'Pagina no valida');
@@ -271,15 +379,30 @@ async function atender(req: IncomingMessage, res: ServerResponse, a: Acceso): Pr
   }
   const soloCabeceras = metodo === 'HEAD';
   if (u.pathname.startsWith('/informes/')) {
-    if (!correosVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto');
+    if (!informesVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto (PANEL_REMOTO_INFORMES=false)');
     let relativa: string;
     try {
       relativa = decodeURIComponent(u.pathname.slice('/informes/'.length));
     } catch {
       throw new ErrorHttp(404, 'No existe');
     }
-    if (await servirInforme(relativa, u.searchParams.has('descargar'), res, soloCabeceras)) return;
+    const descargar = u.searchParams.has('descargar');
+    if (a.remoto) {
+      auditarInformeRemoto(relativa, 'sin-cifrar', descargar);
+      throw new ErrorHttp(403, 'En el acceso remoto los informes se abren cifrados desde la pestana Informes');
+    }
+    if (await servirInforme(relativa, descargar, res, soloCabeceras)) return;
     throw new ErrorHttp(404, 'No existe');
+  }
+  if (u.pathname === '/visor-informe.html') {
+    const datos = Buffer.from(VISOR_HTML);
+    res.removeHeader('X-Frame-Options');
+    res.setHeader('Content-Security-Policy', CSP_VISOR);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Length', String(datos.length));
+    res.setHeader('Cache-Control', 'no-cache');
+    res.end(soloCabeceras ? undefined : datos);
+    return;
   }
   if (await estatico(res, u.pathname, soloCabeceras)) return;
   throw new ErrorHttp(404, 'No existe');
@@ -304,7 +427,7 @@ const servidor = http.createServer((req, res) => {
       res.destroy();
       return;
     }
-    enviarJson(res, estado, { error: mensaje });
+    enviarJson(res, estado, { error: mensaje, ...(e instanceof ErrorHttp ? e.extra : {}) });
   });
 });
 servidor.requestTimeout = 60_000;
@@ -320,6 +443,7 @@ servidor.listen(config.escucha, '0.0.0.0', () => {
       publico: `127.0.0.1:${config.puertoPublico}`,
       hostsRemotos: config.hostsRemotos.length,
       remotoCorreos: config.remotoCorreos,
+      remotoInformes: config.remotoInformes,
     }),
   );
 });
