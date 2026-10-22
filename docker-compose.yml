@@ -165,8 +165,10 @@ services:
     tmpfs: ["/tmp:size=16m"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
-    memswap_limit: 256m
+    # En reposo ~210 MiB (npm, la app y el node del healthcheck). El archivo se guarda entero en memoria y se copia
+    # (useTempFiles false + Buffer.from): 25 MiB piden 50-75 MiB mas. Con 256m hubo OOM (#825).
+    mem_limit: 512m
+    memswap_limit: 512m
     cpus: 1
     pids_limit: 100
     # /api/v1/version pregunta a clamd: si clamd no responde, clamav-rest tampoco esta sano.
