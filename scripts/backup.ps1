@@ -93,6 +93,18 @@ try {
         if (($head[0] -eq 0xEF -and $head[1] -eq 0xBB) -or ($head[0] -eq 0xFF -and $head[1] -eq 0xFE)) {
             throw "La copia $Path empieza por un BOM; no deberia ocurrir con pg_dump."
         }
+        # pg_dump escribe esta linea al final: sin ella el volcado esta cortado (#866).
+        $fs = [IO.File]::OpenRead($Path)
+        try {
+            $n = [int][Math]::Min(512, $fs.Length)
+            [void]$fs.Seek(-$n, [IO.SeekOrigin]::End)
+            $tail = New-Object byte[] $n
+            [void]$fs.Read($tail, 0, $n)
+        } finally { $fs.Close() }
+        if ([Text.Encoding]::ASCII.GetString($tail) -notmatch 'PostgreSQL database dump complete') {
+            Remove-Item $Path -ErrorAction SilentlyContinue
+            throw "La copia $Path no termina con 'PostgreSQL database dump complete' (volcado incompleto); se ha borrado."
+        }
     }
     Write-Host "Copia de seguridad: $Path ($size bytes, sha256 $localHash)"
 } finally {

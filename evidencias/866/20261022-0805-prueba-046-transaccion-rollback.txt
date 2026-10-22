@@ -1,0 +1,14 @@
+== con obs.copias vacia (esperado copia_ultima_buena_h 99999 FALLO)
+        nombre        | valor | estado 
+----------------------+-------+--------
+ copia_ultima_buena_h | 99999 | FALLO
+ copia_ultima_fallida |     0 | OK
+
+== con una copia buena de hace 3 h (esperado 3 OK) y la ultima fallida (esperado FALLO)
+        nombre        | valor | estado 
+----------------------+-------+--------
+ copia_ultima_buena_h |     3 | OK
+ copia_ultima_fallida |     1 | FALLO
+
+== ROLLBACK hecho
+psql_exit=0

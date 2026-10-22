@@ -33,12 +33,15 @@ Código de salida: **0** todo OK, **1** algún AVISO, **2** algún FALLO, **3** 
 | `acciones_pendientes_min` | aviso ≥ 30, fallo ≥ 360 | Minutos de la acción `pending` más antigua de una cuenta activa. |
 | `acciones_error_reintentables_30min` | aviso ≥ 1 | Errores con reintentos (< 3) que 04 no ha vuelto a tomar en 30 min. |
 | `borrados_gmail_con_acciones_vivas` | fallo ≥ 1 | Acciones vivas sobre correos marcados como borrados en Gmail hace más de 10 min (deberían estar canceladas). |
+| `acciones_reintentos_altos` | aviso ≥ 1 | `mark_read`, `archive` o `add_labels` de reglas con error transitorio y 6 intentos o más (045): se siguen reintentando cada 6 h, pero algo lleva horas fallando (credencial, red o cuota). Mira `last_error` en el panel. |
+| `acciones_no_repetibles_en_error` | aviso ≥ 1 | `forward`, borradores o filtros con error transitorio tras 3 intentos: no se repiten solos (podrían duplicarse). Revísalos y hazlos a mano si hace falta. |
 | `etiquetas_24h #id` | aviso = tope, fallo > tope | Acciones de etiquetas en 24 h frente al tope de la cuenta, `mail.gmail_labels_daily_cap(cuenta)`: el global (3000) o el temporal vigente de `mail.gmail_labels_cap_temp` (042). |
 | `freno_24h #id` | aviso ≥ 270, fallo ≥ 301 | Acciones de reglas en 24 h frente al freno de 300. |
 | `antivirus_caido_min` | aviso ≥ 1, fallo ≥ 60 | Minutos con `mail.av_service` caído. |
 | `adjuntos_limpios_sin_antivirus` | fallo ≥ 1 | Adjunto `clean`, `extracting` o `extracted` sin `av_scanned_at`. |
 | `adjuntos_pendientes_min` | aviso ≥ 31, fallo ≥ 240 | Minutos del adjunto `pending` más antiguo (09 no escanea). |
-| `adjuntos_en_error` | aviso ≥ 1 | Adjuntos en `error`: es final, no se reintentan solos. Mira `status_reason`. |
+| `adjuntos_en_error` | aviso ≥ 1 | Adjuntos en `error`. Desde la 045, los de causa transitoria o interna (`escaneo_fallido`, `sin_binario`, `extraccion_fallida`, `ocr_fallido`, `vision_fallida`) vuelven solos a `pending` (15 min, 60 min y luego 6 h; 5 vueltas); `integridad` es final. Mira `status_reason`. |
+| `adjuntos_error_reintentos_agotados` | aviso ≥ 1 | Adjuntos en error reintentable que ya no se reintentan: 5 vueltas agotadas (`mail.attachment_retries`) o sin binario. Revisa el servicio (antivirus, Tika, Ollama) y, cuando esté bien, borra su fila de `mail.attachment_retries` para darles otras 5. |
 | `correos_adjuntos_sin_registrar_30min` | aviso ≥ 1 | Correos con adjuntos que 08 no ha registrado en 30 min. |
 | `trozos_de_adjuntos_no_extraidos` | fallo ≥ 1 | Trozos de un adjunto que no está `extracted` (nunca se vectoriza sin veredicto). |
 | `correos_duplicados` | fallo ≥ 1 | Más de un correo con el mismo (proveedor, cuenta, message_id). |
@@ -48,11 +51,16 @@ Código de salida: **0** todo OK, **1** algún AVISO, **2** algún FALLO, **3** 
 | `embeddings_pendientes` | tendencia | Lo que falta vectorizar (`mail.embedding_pending`). |
 | `historico_errores_seguidos #id` | aviso ≥ 3, fallo ≥ 10 | Errores seguidos del histórico de esa cuenta. |
 | `historico_reintento_lejano_min #id` | aviso ≥ 30, fallo ≥ 61 | Minutos hasta el siguiente reintento (el máximo de la 026 es 60). |
-| `historico_omitidos #id` | aviso ≥ 1 | Ids omitidos tras 3 intentos. |
+| `historico_omitidos #id` | aviso ≥ 1 | Ids omitidos. Desde la 045 ningún id pasa a `omitido` (se reintenta con espera creciente); si aparece alguno, algo los ha escrito por fuera de las funciones. |
+| `historico_ids_muchos_intentos #id` | aviso ≥ 1 | Ids pedidos 6 veces o más que no llegan (045: 2, 5, 15 y 60 min y luego cada 6 h). Solo pasan a `borrado` si tras 3 intentos no aparecen en el barrido completo del buzón (no están en Gmail, como un 404). |
+| `historico_reconciliacion_h #id` | aviso ≥ 13 | Horas desde la última reconciliación del correo nuevo de una cuenta con el histórico terminado (045, cada 6 h con `after:`). Con las reglas en pausa no avanza. |
 | `historico_parado_min #id` | aviso ≥ 10, fallo ≥ 60 | Minutos sin un paso del histórico sin terminar (su disparador es cada 2 min). |
 | `historico_terminado_con_pendientes #id` | aviso ≥ 1 | Histórico terminado con ids `pendiente` o `pedido`. |
 | `historico_pendientes #id`, `etiquetas_por_encolar #id` | tendencia | Ids por importar y correos con etiquetas por encolar. |
 | `reglas_no_activas` | aviso ≥ 1 | Reglas en simulacro o en pausa: etiquetas e histórico no avanzan. |
+| `etiquetas_fallidas_sin_aplicar_25h` | aviso ≥ 1 | Correos con un `add_labels` de mailhub fallido sin remedio hace más de 25 h que siguen sin esa etiqueta y sin otro en cola: el plan (`gmail_label_plan`) debería haberlo vuelto a encolar. |
+| `copia_ultima_buena_h` | aviso ≥ 26, fallo ≥ 50 | Horas desde la última copia diaria buena (`obs.copias`, `scripts\copia-diaria.ps1`); 99999 si no hay ninguna. Mira `backups\copia-diaria.log` y el último resultado de la tarea «mailhub copia diaria». |
+| `copia_ultima_fallida` | fallo ≥ 1 | La última copia diaria falló: `backups\COPIA-FALLIDA.txt` tiene la hora y el error técnico. Las copias anteriores no se han borrado. |
 | `n8n_en_curso_max_min` | aviso ≥ 15, fallo ≥ 30 | Minutos de la ejecución de n8n en curso más antigua. |
 | `n8n_errores_1h` | aviso ≥ 1, fallo ≥ 10 | Ejecuciones en `error` o `crashed` en la última hora (el detalle, en Executions de n8n). |
 | `n8n_ultima_ejecucion_min <workflow>` | aviso ≥ 3p+5, fallo ≥ 10p+30 | Minutos desde la última ejecución por disparador de un workflow publicado; p es su disparador programado más frecuente. |
