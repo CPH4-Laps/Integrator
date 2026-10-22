@@ -18,7 +18,7 @@
       "parameters": {
         "width": 900,
         "height": 300,
-        "content": "## 17 Taxonomía de correo (IA local, #796)\nCada 2 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/tax-v1`) como mucho 8 correos candidatos de `mail.claim_taxonomy` (migración 035): los que no tienen contexto determinista de 02 a 07 o 09 (ni son publicidad, redes, boletines o candidatos a papelera) y los de una persona. De los más recientes a los más antiguos.\nEl modelo solo propone etiquetas del contexto (Trabajo, Educación, Personal, Finanzas, Compras, Trámites...) y si una persona pide algo, con citas literales; «Validar» descarta lo que no tenga cita. `mail.finish_taxonomy` guarda el resultado en `mail.taxonomy_results` y decide `01 ACCIÓN/Pendiente de respuesta` (remitente no masivo, menos de 30 días); 04 lo refleja en Gmail. Nada sale de la máquina.\nLease propio `taxonomia`; no empieza si 13 o 16 tienen el suyo."
+        "content": "## 17 Taxonomía de correo (IA local, #796)\nCada 2 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/tax-v1`) como mucho 8 correos candidatos de `mail.claim_taxonomy` (migración 035): los que no tienen contexto determinista de 02 a 07 o 09 (ni son publicidad, redes, boletines o candidatos a papelera) y los de una persona. De los más recientes a los más antiguos.\nEl modelo solo propone etiquetas del contexto (Trabajo, Educación, Personal, Finanzas, Compras, Trámites...) y si una persona pide algo, con citas literales; «Validar» descarta lo que no tenga cita. `mail.finish_taxonomy` guarda el resultado en `mail.taxonomy_results` y decide `01 ACCIÓN/Pendiente de respuesta` (remitente no masivo, menos de 30 días); 04 lo refleja en Gmail. Nada sale de la máquina.\nLease propio `taxonomia`; no empieza si 13 o 16 tienen el suyo (`mail.try_lease_exclusivo`, 038)."
       }
     },
     {
@@ -76,7 +76,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Lease propio (try_lease, 001); no empieza mientras 13 o 16 tengan el suyo vigente. inicio identifica a esta ejecución.\nSELECT CASE WHEN EXISTS (SELECT 1 FROM mail.batch_runs b WHERE b.name IN ('orquestador_lotes', 'interesantes') AND b.lease_until > now()) THEN false\n            ELSE mail.try_lease($1::jsonb->>'lease', ($1::jsonb->>'lease_min')::int) END AS tomado, now()::text AS inicio;",
+        "query": "-- Lease propio; no empieza mientras 13 o 16 tengan el suyo vigente, comprobado y tomado a la vez (038, #818): un solo\n-- consumidor de Ollama cada vez. inicio identifica a esta ejecución.\nSELECT mail.try_lease_exclusivo($1::jsonb->>'lease', ($1::jsonb->>'lease_min')::int, ARRAY['orquestador_lotes', 'interesantes']) AS tomado,\n       now()::text AS inicio;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json) }}"
         }
