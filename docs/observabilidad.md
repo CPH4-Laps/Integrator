@@ -17,7 +17,7 @@ Grafana: **http://127.0.0.1:3001** (otro puerto con `GRAFANA_HOST_PORT`), usuari
 
 | Servicio | Imagen (fijada por digest) | Qué hace | Red | Memoria |
 | --- | --- | --- | --- | --- |
-| `docker-socket-proxy` | `tecnativa/docker-socket-proxy:v0.5.0` | Única vía a Docker. Solo `GET`/`HEAD` de `_ping`, `containers/json`, `containers/<id>/json` y `containers/<id>/logs`; el resto, 403 | `obs_docker` (interna) | 64 MiB |
+| `docker-socket-proxy` | `tecnativa/docker-socket-proxy:v0.5.0` | Única vía a Docker. Solo `GET`/`HEAD` de `_ping`, `containers/json`, `networks` (lista), `containers/<id>/json` y `containers/<id>/logs`; el resto, 403 | `obs_docker` (interna) | 64 MiB |
 | `loki` | `grafana/loki:3.7.9` | Guarda los logs ya redactados (monolítico, filesystem en `loki_data`) | `obs_net` (interna) | 768 MiB |
 | `alloy` | `grafana/alloy:v1.21.1` | Descubre los contenedores del proyecto `mailhub`, lee sus logs, los redacta y los envía a Loki | `obs_net` y `obs_docker` | 256 MiB |
 | `grafana` | `grafana/grafana:13.2.4` | Paneles y alertas | `default` (postgres; publica en 127.0.0.1) y `obs_net` (loki) | 512 MiB |
