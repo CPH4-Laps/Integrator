@@ -220,7 +220,8 @@ Si el stack estaba parado, no lo arranques con `docker compose up -d`: con el `d
 
 En una instalación nueva no hay nada que copiar: haz la primera copia después del bootstrap (sección 2) y antes de publicar `01`.
 
-- Guarda la base completa (bandeja y datos de n8n: workflows y credenciales cifradas) en `backups\mailhub-<fecha>.sql`, en UTF-8 sin BOM, y comprueba el `sha256` en los dos lados. Con `-Path backups\<nombre>.dump` usa el formato comprimido.
+- Guarda la base completa (bandeja y datos de n8n: workflows y credenciales cifradas) en `backups\mailhub-<fecha>.sql`, en UTF-8 sin BOM, y comprueba el `sha256` en los dos lados. Con `-Path backups\<nombre>.dump` usa el formato comprimido (el de la copia diaria), que comprueba con `pg_restore -l` y leyéndolo entero.
+- **No guarda el historial de ejecuciones de n8n** ([#885](https://github.com/CPH4-Laps/Integrator/issues/885)): las tablas `execution_*` van con su esquema pero sin filas (son las ejecuciones de 48 h, ~1,8 GB). Al restaurar, n8n arranca sin ejecuciones guardadas; workflows, credenciales, ajustes y todo el esquema `mail` sí se restauran. `-ConEjecuciones` hace la copia completa.
 - **Guarda también una copia de `.env` fuera del equipo.** Sin `N8N_ENCRYPTION_KEY`, las credenciales de la copia no se pueden descifrar.
 - Puedes guardar su salida en un log (`*> log.txt`, `Tee-Object`): desde [#229](https://github.com/CPH4-Laps/Integrator/issues/229), `backup.ps1` y `restore.ps1` funcionan igual con la salida redirigida.
 - No uses `pg_dump ... > archivo` en PowerShell 5.1: escribe UTF-16 y estropea los acentos (#165).
@@ -787,6 +788,7 @@ Lo que **no** revierte el rollback:
 
 - **Lo que ya pasó en Gmail u Outlook:** reenvíos enviados, etiquetas y categorías, correos marcados como leídos o archivados y borradores creados. Revísalo a mano en el buzón con R-3 y M-1 (consultadas antes de restaurar).
 - **El volumen `mail_files`:** `backup.ps1` solo copia la base. Los binarios guardados después de la copia se quedan en el volumen, sin ninguna fila que los referencie.
+- **El historial de ejecuciones de n8n:** las copias no lo llevan (#885); n8n vuelve sin ejecuciones guardadas.
 - **`.env`:** debe ser el mismo de la copia (misma `N8N_ENCRYPTION_KEY`).
 - **El acceso OAuth concedido:** para retirarlo del todo, borra las credenciales en n8n y revoca el acceso de la app en tu cuenta (Google: [myaccount.google.com/permissions](https://myaccount.google.com/permissions); Microsoft: la página de permisos de aplicaciones de tu cuenta, o el administrador en M365).
 
