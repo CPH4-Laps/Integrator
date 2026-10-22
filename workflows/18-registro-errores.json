@@ -112,7 +112,7 @@
         "operation": "executeQuery",
         "query": "-- Registro técnico redactado (040, 043); nunca los ítems. Si «Resumir error» falló, llega su entrada sin tocar y solo\n-- se guardan los ids con error_type resumen_fallido. mail.log_n8n_error no falla ni duplica un id de ejecución.\nSELECT mail.log_n8n_error($1::jsonb) AS id;",
         "options": {
-          "queryReplacement": "={{ JSON.stringify($json.execution !== undefined || $json.workflow !== undefined ? { execution_id: String($json.execution?.id ?? ''), workflow_id: String($json.workflow?.id ?? ''), mode: String($json.execution?.mode ?? ''), error_type: 'resumen_fallido', error: 'no se pudo resumir el error' } : $json) }}"
+          "queryReplacement": "={{ JSON.stringify(typeof $json.execution === 'object' || typeof $json.workflow === 'object' ? { execution_id: String($json.execution?.id ?? ''), workflow_id: String($json.workflow?.id ?? ''), mode: String($json.execution?.mode ?? ''), error_type: 'resumen_fallido', error: 'no se pudo resumir el error' } : $json) }}"
         }
       },
       "credentials": {
