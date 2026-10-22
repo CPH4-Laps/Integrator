@@ -130,7 +130,13 @@
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "microsoftOutlookOAuth2Api",
         "options": {
-          "timeout": 60000
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
+          }
         }
       }
     },
@@ -216,6 +222,12 @@
             "response": {
               "responseFormat": "file",
               "outputPropertyName": "data"
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
             }
           }
         }
@@ -2052,6 +2064,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       }
@@ -2174,6 +2192,12 @@
             "response": {
               "fullResponse": true,
               "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
             }
           }
         }
@@ -2519,6 +2543,12 @@
               "fullResponse": true,
               "neverError": true
             }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
+            }
           }
         }
       },
@@ -2781,6 +2811,12 @@
             "response": {
               "fullResponse": true,
               "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 300
             }
           }
         }
