@@ -23,7 +23,6 @@ SELECT current_setting('transaction_read_only') = 'on' AS solo_lectura
 
 WITH cfg AS (
     SELECT coalesce((SELECT s.value = 'on' FROM mail.settings s WHERE s.key = 'forwards_enabled'), false) AS reenvios_on,
-           mail.gmail_labels_daily_cap()::bigint AS tope_etiquetas,
            'qwen3-embedding:0.6b'::text AS modelo
 ), cuenta AS (
     SELECT a.id, a.provider, a.address, a.kind, a.enabled FROM mail.accounts a
@@ -114,12 +113,13 @@ WITH cfg AS (
        AND (a.status IN ('pending', 'running') OR (a.status = 'error' AND a.attempts < 3))
     -- Topes por cuenta en 24 h -------------------------------------------------------------------------------------
     UNION ALL
-    SELECT 40, 'topes', 'etiquetas_24h #' || c.id, count(a.id), (SELECT tope_etiquetas FROM cfg), (SELECT tope_etiquetas + 1 FROM cfg), 0
+    SELECT 40, 'topes', 'etiquetas_24h #' || c.id, count(a.id), mail.gmail_labels_daily_cap(c.address)::bigint,
+           mail.gmail_labels_daily_cap(c.address)::bigint + 1, 0
       FROM activa c
       LEFT JOIN mail.actions a ON a.provider = c.provider AND a.account = c.address AND a.source = 'rule'
            AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action)
            AND NOT mail.action_gone(a.last_error)
-     WHERE c.provider = 'gmail' GROUP BY c.id
+     WHERE c.provider = 'gmail' GROUP BY c.id, c.address
     UNION ALL
     SELECT 41, 'topes', 'freno_24h #' || c.id, mail.rule_actions_24h(c.provider, c.address)::bigint, 270, 301, 0
       FROM activa c
