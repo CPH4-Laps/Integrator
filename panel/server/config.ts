@@ -14,12 +14,40 @@ function puerto(nombre: string, porDefecto: string): number {
   return n;
 }
 
+// Entradas exactas host[:puerto] en minusculas; sin comodines ni esquemas: cada una es un nombre DNS completo.
+function hostsRemotos(nombre: string): string[] {
+  const lista = texto(nombre, '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h !== '');
+  for (const h of lista) {
+    const [dns = '', puertoTxt, ...resto] = h.split(':');
+    const etiquetas = dns.split('.');
+    const valido =
+      resto.length === 0 &&
+      (puertoTxt === undefined || /^[0-9]{1,5}$/.test(puertoTxt)) &&
+      dns.length <= 253 &&
+      (dns === 'localhost' || etiquetas.length >= 2) &&
+      etiquetas.every((e) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(e));
+    if (!valido) throw new Error(`${nombre}: "${h}" no es un host exacto (sin comodines, esquema ni ruta)`);
+  }
+  return lista;
+}
+
+function booleano(nombre: string, porDefecto: boolean): boolean {
+  const v = texto(nombre, String(porDefecto)).toLowerCase();
+  if (v !== 'true' && v !== 'false') throw new Error(`${nombre} debe ser true o false`);
+  return v === 'true';
+}
+
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const config = {
   escucha: puerto('PANEL_PORT', '8080'),
   puertoPublico: puerto('PANEL_PUBLIC_PORT', '5680'),
   token: texto('PANEL_TOKEN'),
+  hostsRemotos: hostsRemotos('PANEL_ALLOWED_HOSTS'),
+  remotoCorreos: booleano('PANEL_REMOTO_CORREOS', false),
   db: {
     host: texto('PANEL_DB_HOST', 'postgres'),
     port: puerto('PANEL_DB_PORT', '5432'),

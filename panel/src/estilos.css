@@ -237,9 +237,13 @@ main:focus {
 
 .rejilla {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
   gap: 1rem;
   margin-bottom: 1rem;
+}
+
+.rejilla > * {
+  min-width: 0;
 }
 
 .tarjeta {
@@ -261,6 +265,43 @@ main:focus {
 @media (max-width: 800px) {
   .tarjeta.ancha {
     grid-column: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  #raiz {
+    padding: 0 0.6rem 2rem;
+  }
+  .cabecera {
+    gap: 0.5rem;
+    padding: 0.6rem 0 0.5rem;
+  }
+  .cabecera .sutil {
+    flex-basis: 100%;
+    order: 10;
+    font-size: 0.85rem;
+  }
+  .pestanas button {
+    padding: 0.6rem 0.75rem;
+  }
+  .tarjeta {
+    padding: 0.8rem 0.75rem;
+  }
+  .cifras {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
+  .direccion {
+    word-break: break-all;
+  }
+  button {
+    min-height: 2.5rem;
+  }
+  .filtros input[type='search'] {
+    min-width: 0;
+    width: 100%;
+  }
+  .acceso {
+    margin: 1.5rem auto;
   }
 }
 

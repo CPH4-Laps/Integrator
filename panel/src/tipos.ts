@@ -130,6 +130,7 @@ export type Estado = {
   };
   errores?: ErrorTecnico[];
   auditoria?: Auditoria[];
+  acceso?: { remoto: boolean; correos: boolean };
 };
 
 export type Etiqueta = { nombre: string; categoria: string; subetiqueta: boolean; bg: string | null; fg: string | null; auto: boolean };
