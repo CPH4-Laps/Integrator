@@ -1,0 +1,15 @@
+22-oct-2026 (entorno compartido mailhub-pruebas, base efimera, cuenta sintetica example.test)
+
+node tests/sql/probar-freno-052.js
+ok    052 aplicada con init.sql y 001-051
+ok    las 9 acciones internas de mailhub-etiquetas cuentan como de etiquetas (035 + check_marca de 051)
+ok    de otra regla no cuentan como de etiquetas
+ok    leer, archivar, reenviar y borradores nunca cuentan como de etiquetas
+ok    con NULL devuelve false
+ok    freno de 24 h: list_ids, patch_label, check_label y sync_labels internos no gastan; add_labels de otra regla y mark_read sí
+ok    ROLLBACK: no queda nada de la cuenta sintética
+todo ok
+
+node tests/sql/probar-carpetas-051.js: todo ok (aserción de patch_label corregida)
+
+Stack real (solo lectura, conteos) antes de 052: is_label_action('mailhub-etiquetas','list_ids') = f; freno 24 h 16:16 #1485 32, #5634 10, #9 2, #12298 2 (15:57: 20/1/0/0); el aumento son solo list_ids de mailhub-etiquetas creados horas antes.

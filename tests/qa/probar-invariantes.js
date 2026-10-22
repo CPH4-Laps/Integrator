@@ -109,7 +109,8 @@ if (process.argv.includes('--stack')) {
 
   // Sin solo lectura, la rama \else no consulta nada: solo devuelve su fila en FALLO.
   const sinGuarda = SQL.replace(/^SET default_transaction_read_only = on;\r?\n/m, '').replace(/^BEGIN TRANSACTION READ ONLY;/m, 'BEGIN;');
-  const id = spawnSync('docker', ['ps', '-q', '--filter', 'label=com.docker.compose.project=mailhub', '--filter', 'label=com.docker.compose.service=postgres'],
+  const id = spawnSync('docker', ['ps', '-q', '--filter', 'label=com.docker.compose.project=mailhub', '--filter', 'label=com.docker.compose.service=postgres',
+    '--filter', 'label=com.docker.compose.oneoff=False'],
     { encoding: 'utf8' }).stdout.trim();
   r = spawnSync('docker', ['exec', '-i', '-e', 'PGOPTIONS=-c default_transaction_read_only=off', id, 'sh', '-c',
     'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -'], { input: sinGuarda, encoding: 'utf8', timeout: 60000 });
