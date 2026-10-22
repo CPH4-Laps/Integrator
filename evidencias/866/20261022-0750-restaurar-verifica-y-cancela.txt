@@ -1,0 +1,13 @@
+
+Verificando mailhub-20261022-063342-peticion-no-perder-nada.sql ...
+  AVISO: mailhub-20261022-063342-peticion-no-perder-nada.sql no tiene .sha256; sha256 calculado: 0b80a9499d4024f5d32051b0e514c2aefac667d1665cf0c1b11de37a88c18145
+  final del volcado correcto
+
+IMPORTANTE:
+  - Se sustituye la base entera (correo unificado y n8n) por la de la copia: se pierde todo lo posterior.
+  - Las credenciales de n8n de la copia solo funcionan con el .env que tenga la MISMA N8N_ENCRYPTION_KEY que
+    cuando se hizo la copia. Sin ella habra que volver a conectar todas las credenciales.
+  - No hay .env en la raiz del repo: restaura antes tu copia de .env.
+  - Antes se guardara una copia del estado actual (...-antes-de-restaurar.sql).
+no
+Cancelado: no se ha tocado nada.

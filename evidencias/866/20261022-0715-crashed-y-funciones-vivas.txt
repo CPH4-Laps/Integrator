@@ -1,0 +1,69 @@
+== crashed por dia (UTC) y si estan borradas
+    dia     | status  | borrada | count 
+------------+---------+---------+-------
+ 2026-10-21 | crashed | f       |     1
+ 2026-10-21 | error   | f       |    14
+ 2026-10-22 | crashed | f       |     2
+ 2026-10-22 | error   | f       |    30
+
+== crashed ultimas 48h por workflow
+    workflowId    | count 
+------------------+-------
+ mhGmailCompleto0 |     2
+ mhGmailCuenta002 |     1
+
+== funciones vivas
+         proname          | usa_omitido | retencion_011 |               md5                
+--------------------------+-------------+---------------+----------------------------------
+ claim_actions            | f           | f             | 45e8b39084cf7bb85be7178f37c47a5e
+ claim_attachments        | f           | f             | 9e35772fc2bda9d62ff66e8c66d27159
+ expired_attachment_files | f           | f             | a30bd527cb7a883e4ca31094d69ae575
+ finish_action            | f           | f             | df439589487890c86e21cd09c1622f98
+ gmail_sweep_finish       | f           | f             | 405b27b1534d180055e12f15edfa82a6
+ history_failed           | t           | f             | 3eb321ba93f37a4186ae448f08f68511
+ history_step             | t           | f             | 6cc850c16be6aa6ead169ef558c828ae
+ try_lease                | f           | f             | b1e2fa2c6ab03e419d1dcd414af1a7bd
+
+== migraciones aplicadas (ultimas)
+           version            |          applied_at           
+------------------------------+-------------------------------
+ 043-registro-errores-robusto | 2026-10-22 09:08:07.033301+00
+ 042-tope-etiquetas-temporal  | 2026-10-22 08:56:40.234972+00
+ 041-observabilidad-grafana   | 2026-10-22 02:17:51.344491+00
+
+== check de estados de actions
+            conname             |                                                                                                                                        pg_get_constraintdef                                                                                                                                         
+--------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ actions_action_check           | CHECK ((action = ANY (ARRAY['mark_read'::text, 'archive'::text, 'add_labels'::text, 'forward'::text, 'draft_reply'::text, 'draft_new'::text, 'sync_labels'::text, 'create_label'::text, 'patch_label'::text, 'check_label'::text, 'delete_label'::text, 'create_filter'::text, 'list_ids'::text])))
+ actions_check                  | CHECK (((action = ANY (ARRAY['draft_new'::text, 'sync_labels'::text, 'create_label'::text, 'patch_label'::text, 'check_label'::text, 'delete_label'::text, 'create_filter'::text, 'list_ids'::text])) OR (email_id IS NOT NULL)))
+ actions_n8n_execution_id_check | CHECK ((length(n8n_execution_id) <= 36))
+ actions_source_check           | CHECK ((source = ANY (ARRAY['rule'::text, 'mcp'::text, 'manual'::text])))
+ actions_status_check           | CHECK ((status = ANY (ARRAY['pending'::text, 'running'::text, 'done'::text, 'error'::text])))
+
+== modo reglas y ajustes
+ rules_mode 
+------------
+ pausado
+
+== emails ingeridos hoy por cuenta (solo conteo)
+  id  | ult_24h | total 
+------+---------+-------
+    9 |      30 |  1477
+ 1485 |    5707 |  5707
+ 5634 |    1538 |  1538
+
+== obs schema y roles
+ nspname 
+---------
+ panel
+ obs
+
+   rolname    
+--------------
+ mail_app
+ mail_reader
+ mail_ai
+ mail_av
+ mail_panel
+ mail_grafana
+
