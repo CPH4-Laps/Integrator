@@ -58,9 +58,9 @@ Outlook.com ya no admite IMAP con contraseña, así que OAuth con Microsoft Grap
 4. **Certificates & secrets > New client secret**: copia el **Value**, no el *Secret ID*. **Apunta la fecha de caducidad** (máximo 24 meses): cuando caduque, todas las cuentas Microsoft dejan de sincronizar hasta que crees otro secreto y lo pegues en cada credencial.
 5. **API permissions > Add a permission > Microsoft Graph > Delegated permissions**. Añade solo estos (permisos mínimos, #893):
    - `openid`, `offline_access`, `User.Read`
-   - `Mail.ReadWrite`: leer el correo y sus adjuntos, poner y quitar categorías y crear borradores.
+   - `Mail.ReadWrite`: leer el correo, sus adjuntos y la lista de carpetas, y poner y quitar categorías. Graph no tiene un permiso «solo categorías»: lo que mailhub puede hacer con él lo limita la lista blanca de la sección 2.5.
    - `MailboxSettings.ReadWrite`: crear las categorías 01–10 con su color (`masterCategories`). Con `MailboxSettings.Read` las categorías se ponen igual, pero sin color.
-   - **Sin `Mail.Send`:** mailhub nunca envía ni reenvía desde Outlook (ni personal ni M365) y los borradores se crean sin enviarse. Si la app ya lo tenía, quítalo (**Remove permission**).
+   - **Sin `Mail.Send`:** mailhub nunca envía, reenvía ni responde desde Outlook (ni personal ni M365) y tampoco crea borradores (2.5). Si la app ya lo tenía, quítalo (**Remove permission**).
 
 ### 2.2 Conectar cada cuenta en n8n
 
@@ -113,14 +113,43 @@ Con la credencial de la sección 2.2 ya conectada, en PowerShell, en la carpeta 
 .\scripts\agregar-cuenta-outlook.ps1 -Credencial 'M365 trabajo' -Tipo m365            # cuenta de trabajo o de centro educativo
 ```
 
-- Pide la dirección sin mostrarla, comprueba que la base tiene la migración 049, que la credencial existe y que esa dirección no está ya en ningún workflow, importa y publica `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`, de la plantilla `workflows/00-mailhub-outlook-cuenta.json`) con esa credencial, esa dirección y ese tipo, y reinicia n8n una vez. Si el nombre de la credencial no coincide, lista las Microsoft Outlook OAuth2 de n8n (solo el nombre) y deja elegir.
+- Pide la dirección sin mostrarla, comprueba que la base tiene las migraciones 049 y 050, que la credencial existe y que esa dirección no está ya en ningún workflow, importa y publica `00 Mailhub Outlook cuenta N` (`mhOutlookCta000N`, de la plantilla `workflows/00-mailhub-outlook-cuenta.json`) con esa credencial, esa dirección y ese tipo, y reinicia n8n una vez. Si el nombre de la credencial no coincide, lista las Microsoft Outlook OAuth2 de n8n (solo el nombre) y deja elegir.
 - **Tipo:** sin `-Tipo`, `personal` solo si el dominio es de Outlook.com (`outlook.*`, `hotmail.*`, `live.*`, `msn.com`); cualquier otro dominio queda `m365`, que nunca reenvía (2.3). Para m365, el script recuerda la política y el consentimiento del administrador si hizo falta.
 - **Qué hace la cuenta nueva:** su trigger vigila la **Bandeja de entrada** cada 2 min (con adjuntos y, si faltan, las imágenes inline por Graph); 02, 08 y 03 como en Gmail; y lo común (antivirus, extracción, embeddings, resumen, IA de 16 y 17) lo sigue haciendo el `00` principal de Gmail para todas las cuentas: tiene que estar publicado.
-- **Histórico:** con las reglas activas (`.\scripts\reglas-modo.ps1`), la Bandeja de entrada entera por Graph, del más reciente al más antiguo, 20 correos cada 2 min, dentro del freno de 300 acciones de reglas en 24 h; ante un 429 o un 5xx espera lo que diga `Retry-After` (o 2, 4, 8... hasta 60 min). Cada 6 h vuelve a mirar lo reciente por si el trigger se saltó algo. Otras carpetas (Archivo, carpetas propias) no se importan.
+- **Histórico:** con las reglas activas (`.\scripts\reglas-modo.ps1`), la Bandeja de entrada entera por Graph, del más reciente al más antiguo, 20 correos cada 2 min, dentro del freno de 300 acciones de reglas en 24 h; ante un 429 o un 5xx espera lo que diga `Retry-After` (o 2, 4, 8... hasta 60 min). Cada 6 h vuelve a mirar lo reciente por si el trigger se saltó algo. Las demás carpetas no se importan salvo que lo actives, y siempre en solo lectura (2.5).
 - **Categorías con colores:** la taxonomía 01–10 son **categorías de Outlook** con el mismo nombre que las etiquetas de Gmail (`02 TRABAJO/Proyectos`...). En el primer minuto con las reglas activas se crean las que falten con su color (01 rojo, 02 azul, 03 morado, 04 verde, 05 verde oscuro, 06 naranja, 07 arándano, 08 gris, 09 amarillo, 10 gris oscuro; `01 ACCIÓN/Urgente` rojo oscuro; las subcategorías, el de su categoría). Después, cada minuto, un PATCH por correo que **solo** añade o quita categorías administradas: las tuyas se conservan, y nunca pone `01 ACCIÓN/Urgente`, `Hoy` ni `Esta semana`. Si cambias el color de una, se respeta.
-- **Límites:** tope de 3000 acciones de etiquetas/categorías en 24 h por cuenta y freno de 300 acciones de reglas en 24 h, como en Gmail. Nunca borra, mueve a Elementos eliminados ni reenvía; los borradores que pida el agente se crean sin enviarse.
-- **Diferencias con Gmail:** categorías en vez de etiquetas (planas, no anidadas: el «/» es parte del nombre); solo la Bandeja de entrada; si mueves un correo de carpeta antes de que mailhub lo categorice, su id de Graph cambia y ese correo se queda sin categorías de mailhub (el 404 no se reintenta ni gasta topes); no hay barrido de borrados. Los filtros nativos (`scripts\filtros-gmail.ps1`, XML) son solo de Gmail; las reglas de bandeja de Outlook (`messageRules`) quedan para más adelante.
-- **Actualizarlo** con la versión del repo, conservando cuenta, tipo, credencial y punto de lectura del trigger: `.\scripts\actualizar-00.ps1 -Id mhOutlookCta0001`. **Pararlo todo:** `.\scripts\reglas-modo.ps1 -Pausar`.
+- **Límites:** tope de 3000 acciones de etiquetas/categorías en 24 h por cuenta y freno de 300 acciones de reglas en 24 h, como en Gmail. Nada más que categorías: ver 2.5.
+- **Diferencias con Gmail:** categorías en vez de etiquetas (planas, no anidadas: el «/» es parte del nombre); solo la Bandeja de entrada; si mueves un correo de carpeta, su id de Graph cambia y mailhub no lo sigue ni lo devuelve (el 404 no se reintenta ni gasta topes); no hay barrido de borrados. Los filtros nativos (`scripts\filtros-gmail.ps1`, XML) son solo de Gmail; mailhub no crea reglas de bandeja de Outlook (`messageRules`).
+- **Actualizarlo** con la versión del repo, conservando cuenta, tipo, credencial y punto de lectura del trigger: `.\scripts\actualizar-00.ps1 -Id mhOutlookCta0001` (con `-SinReiniciar` no reinicia n8n; el workflow nuevo se activa en el siguiente reinicio o al volver a publicarlo desde la UI). **Pararlo todo:** `.\scripts\reglas-modo.ps1 -Pausar`.
+
+### 2.5 Carpetas intocables y lista blanca de Outlook (#902, migración 050)
+
+mailhub no toca la organización de tu buzón de Outlook. Solo **lee** y **pone o quita sus categorías 01–10 en los correos de la Bandeja de entrada**. Nunca mueve, archiva, copia, borra (ni a Elementos eliminados), reenvía, responde, envía ni crea borradores, y nunca crea, renombra ni borra carpetas ni reglas de bandeja. Lo garantizan tres barreras independientes, y cada una basta por sí sola:
+
+1. **La base** (trigger `actions_outlook_lista_blanca` en `mail.actions`). En una cuenta `outlook` solo se aceptan estas acciones:
+   - `sync_labels`, `create_label` y `patch_label` de la regla `mailhub-etiquetas` con una categoría de la taxonomía.
+   - `add_labels` de `mailhub-etiquetas`, solo con categorías de la taxonomía y solo sobre un correo de la Bandeja de entrada.
+   - `mark_read`, solo si activas `outlook_marcar_leido` y solo en la Bandeja de entrada.
+
+   Cualquier otra (venga de una regla, del agente, del MCP o de una inserción a mano) queda en `error` con `attempts = 99` y el motivo «bloqueado: ...». No se reserva nunca, volver a ponerla en cola no la desbloquea y salta la invariante `outlook_acciones_bloqueadas_7d` (FALLO), además de verse en los errores del panel.
+2. **`03`**: en Outlook las reglas no encolan ninguna acción (las categorías las encola `04 · Encolar categorías`); `mark_read`, solo con el ajuste.
+3. **`04 · Lista blanca Graph`**: un nodo justo antes de cada nodo HTTP de `04`. Solo deja pasar:
+
+   | Método | URL de Graph (`https://graph.microsoft.com/v1.0/me`) | Para qué |
+   | --- | --- | --- |
+   | GET | `/messages/{id}?$select=id,categories` | leer las categorías de un correo |
+   | GET | `/outlook/masterCategories` | leer las categorías maestras |
+   | PATCH | `/messages/{id}`, cuerpo solo `categories` | poner o quitar categorías administradas (las tuyas se conservan) |
+   | POST | `/outlook/masterCategories`, cuerpo `displayName` (taxonomía) y `color` | crear una categoría 01–10 |
+   | PATCH | `/outlook/masterCategories/{id}`, cuerpo solo `color` | colorearla |
+   | PATCH | `/messages/{id}`, cuerpo solo `isRead: true` | solo con `outlook_marcar_leido` |
+
+   El resto de los nodos solo hacen GET de lectura: el trigger (solo la Bandeja de entrada), las imágenes inline, el histórico, el inventario de carpetas y la lectura de un correo. `node scripts/auditar-graph-outlook.js --detalle` lista cada nodo con su método y su URL, y prueba las dos listas blancas con 36 peticiones prohibidas (mover, copiar, borrar, carpetas, reglas, reenviar, responder, enviar, borradores...). `validate-workflows.js` la ejecuta siempre.
+
+- **Inventario de carpetas (solo lectura):** cada 6 h, `Carpetas · Cada 5 minutos` lee con GET la lista de tus carpetas y subcarpetas: nombre, ruta, total y sin leer, nunca el contenido. Lo guarda en `mail.mail_folders`, y cada correo importado guarda su carpeta (`mail.emails.folder_id`, con la ruta en `mail.email_folders`). En el panel, la tarjeta de la cuenta muestra «Carpetas: solo lectura» y el inventario; en el acceso remoto, de cada nombre solo la inicial.
+- **Importar también las demás carpetas (desactivado por defecto):** `.\scripts\outlook-carpetas.ps1 -Cuenta <id> -ImportarCarpetas on -Releer`. Importa en **solo lectura** los correos de las demás carpetas (salvo Borradores y Bandeja de salida) para guías, búsqueda e informes: sin categorías, sin avisos y sin ninguna acción sobre ellos (la base las rechaza). Sigue el ritmo del histórico (20 correos cada 5 min, con las reglas activas). Se desactiva con `-ImportarCarpetas off`; lo ya importado se queda en local.
+- **Marcar como leído (desactivado por defecto):** `.\scripts\outlook-carpetas.ps1 -Cuenta <id> -MarcarLeido on`. Solo en la Bandeja de entrada. Sin el script, el estado de cada cuenta: `.\scripts\outlook-carpetas.ps1`.
+- **Si mueves un correo de carpeta:** mailhub no lo sigue ni lo devuelve. Su categoría se queda donde esté y el siguiente intento de cambiarla da 404, que no se reintenta.
 
 ---
 
@@ -148,4 +177,6 @@ Los pasos detallados para añadir o quitar cuentas están en el [README](../READ
 | `Need admin approval` | El tenant M365 bloquea el consentimiento de usuario. | Consentimiento del administrador (sección 2.3). |
 | `ErrorAccessDenied` o `HTTP 403` en `create_label` / `patch_label` de una cuenta Outlook | La credencial no tiene `MailboxSettings.ReadWrite`. | Las categorías se ponen igual, sin color. Para los colores: scope de la sección 2.2 y **Reconnect**. |
 | `no está en Outlook (HTTP 404: movido de carpeta o borrado)` en una acción | El correo se movió de la Bandeja de entrada (su id de Graph cambia) o se borró. | Nada: no se reintenta ni gasta freno ni tope. |
+| `bloqueado: Outlook solo categorías...`, `bloqueado: lista blanca de Graph...` o invariante `outlook_acciones_bloqueadas_7d` en FALLO | Algo intentó en Outlook una acción fuera de la lista blanca (2.5): mover, archivar, reenviar, borradores, marcar como leído sin el ajuste... | No se hizo nada en el buzón. Revisa de dónde vino la acción (regla, agente, MCP); no se reintenta. |
+| `invalid regular expression: invalid repetition count(s)` en `Histórico · Guardar página` de una cuenta Outlook | La migración 049 validaba los ids de Graph con `{1,512}` y Postgres solo admite hasta 255. | Migración 050: el histórico sigue solo en la siguiente vuelta, sin reiniciar nada. |
 | `No allowed domains specified. Configure allowed domains or change restriction setting.` o `This credential is configured to prevent use within an HTTP Request node` (en `04` o en `Histórico · Listar página`) | *Allowed HTTP Request Domains* de la credencial en *Specific Domains* sin dominios, o en *None*. Solo afecta a los nodos HTTP Request: el trigger sigue funcionando. | *Specific Domains* con `gmail.googleapis.com` o `graph.microsoft.com` (secciones 1.2 y 2.2), o *All*, y guarda la credencial. |
