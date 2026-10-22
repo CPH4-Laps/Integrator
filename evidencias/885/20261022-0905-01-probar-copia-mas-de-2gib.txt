@@ -1,0 +1,16 @@
+Prueba tests/qa/probar-copia-mas-de-2gib.ps1 (#885), rama fix/885-copia-mas-de-2-gb, 2026-10-22 09:05 (Bogota)
+Sin Docker, sin base y sin datos de correo: archivo disperso de ceros en %TEMP% con la marca de fin de pg_dump.
+
+Archivo de prueba: 2.362.232.057 bytes, disperso
+ok    el archivo pasa de 2 GiB (Int32.MaxValue)
+ok    backup.ps1 tiene la linea del final del volcado: $n = [int][Math]::Min([long]512, $fs.Length)
+ok    backup.ps1 (actual): lee los ultimos 512 bytes y encuentra la marca de fin
+ok    linea de antes de #885: reproducido, falla con MethodException
+ok    restaurar.ps1 tiene la funcion Read-Bytes
+ok    restaurar.ps1 Read-Bytes lee el final y encuentra la marca de fin
+ok    restaurar.ps1 Read-Bytes lee los 5 primeros bytes
+ok    archivo de prueba borrado
+
+Resultado: ok
+
+Comprobacion aparte: la funcion Read-Bytes de scripts/restaurar.ps1 en develop (5315b27) sobre un archivo de 2,2 GiB: falla con MethodException.

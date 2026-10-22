@@ -1,0 +1,35 @@
+Copia real del stack mailhub con scripts/backup.ps1 corregido (#885), 2026-10-22 09:04 (Bogota). Solo tamanos, hashes, conteos y estados; nada del contenido.
+
+1. Tamano del volcado medido dentro del contenedor (pg_dump | wc -c, sin escribir archivo), 2026-10-22 ~08:58
+   plain completo (lo de antes)              2389095611 bytes  39 s
+   plain sin filas de ejecuciones            606062696 bytes    5 s
+   -Fc (gzip) sin filas de ejecuciones       207044806 bytes   40 s   <- formato elegido para la copia diaria
+   -Fc -Z zstd sin filas de ejecuciones      153587816 bytes    7 s   (descartado: gzip es el de por defecto y lo lee cualquier pg_restore)
+   Base: pg_database_size 1498355379 bytes; public.execution_data 788226048 bytes (2344 filas estimadas).
+
+2. Referencias a ejecuciones desde otras tablas (claves foraneas, filas con valor no nulo)
+   execution_metadata 0, execution_annotations 0, execution_annotation_tags 0, test_case_execution 0, chat_hub_messages 0
+
+3. backup.ps1 -Path backups\mailhub-20261022-090404-885.dump -Container mailhub-postgres-1  (exit 0, 49 s)
+   ejecuciones=sin filas (esquema incluido): public.execution_entity public.execution_data public.execution_metadata public.execution_annotations public.execution_annotation_tags
+   indice=1978 entradas, 187 con datos
+   lectura completa=ok
+   Copia de seguridad: <repo>\backups\mailhub-20261022-090404-885.dump (207457385 bytes, sha256 1e8da980f6d4d406ffc1f559a24e81736cd53e422c22af21135ca9f09d1ed2ee)
+
+4. Indice de la copia (pg_restore -l, solo nombres de objetos)
+   public workflow_entity esquema=1 datos=1
+   public credentials_entity esquema=1 datos=1
+   public settings esquema=1 datos=1
+   public user esquema=1 datos=1
+   public workflow_history esquema=1 datos=1
+   mail emails esquema=1 datos=1
+   mail accounts esquema=1 datos=1
+   mail chunks esquema=1 datos=1
+   obs copias esquema=1 datos=1
+   public execution_entity esquema=1 datos=0
+   public execution_data esquema=1 datos=0
+   public execution_metadata esquema=1 datos=0
+   public execution_annotations esquema=1 datos=0
+   public execution_annotation_tags esquema=1 datos=0
+   tablas mail con esquema=42 con datos=42
+   tablas public con esquema=148 con datos=143   (las 5 sin datos son las de ejecuciones)

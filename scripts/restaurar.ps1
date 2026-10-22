@@ -11,12 +11,13 @@
   3. Recuerda que las credenciales de n8n de la copia solo se descifran con el .env que tenga la misma
      N8N_ENCRYPTION_KEY que cuando se hizo (comprueba solo que .env existe; nunca lo lee).
   4. Pide escribir RESTAURAR (en mayusculas). Cualquier otra respuesta cancela. No hay opcion para saltarselo.
-  5. Antes de restaurar guarda una copia del estado actual (backup.ps1, ...-antes-de-restaurar.sql), salvo con
+  5. Antes de restaurar guarda una copia del estado actual (backup.ps1, ...-antes-de-restaurar.dump), salvo con
      -SinCopiaPrevia.
   6. Restaura la base con scripts\restore.ps1 (en una base temporal; si falla, la actual queda intacta; para y arranca
      n8n). Con -ConAdjuntos y si la copia tiene tar, devuelve tambien los binarios de adjuntos a /home/node/.n8n-files
      (los nombres son el sha256 del contenido: no pisa nada distinto).
-  Se pierde todo lo posterior a la copia, tambien lo que haya hecho n8n.
+  Se pierde todo lo posterior a la copia, tambien lo que haya hecho n8n. Las copias de backup.ps1 no llevan el
+  historial de ejecuciones de n8n (#885): tras restaurar, n8n arranca sin ejecuciones guardadas.
 
 .PARAMETER Path
   Copia que restaurar (si no, se elige de la lista).
@@ -58,7 +59,7 @@ function Test-Sha256File([string]$ruta) {
 function Read-Bytes([string]$ruta, [long]$desde, [int]$n) {
     $fs = [IO.File]::OpenRead($ruta)
     try {
-        if ($desde -lt 0) { $n = [int][Math]::Min($n, $fs.Length); [void]$fs.Seek(-$n, [IO.SeekOrigin]::End) }
+        if ($desde -lt 0) { $n = [int][Math]::Min([long]$n, $fs.Length); [void]$fs.Seek(-$n, [IO.SeekOrigin]::End) }
         $b = New-Object byte[] $n
         $leidos = $fs.Read($b, 0, $n)
         $r = New-Object byte[] ([Math]::Max($leidos, 5))
@@ -120,12 +121,13 @@ if (-not $ok) { throw 'La copia no ha pasado la verificacion de integridad: no s
 Write-Host ''
 Write-Host 'IMPORTANTE:' -ForegroundColor Yellow
 Write-Host '  - Se sustituye la base entera (correo unificado y n8n) por la de la copia: se pierde todo lo posterior.'
+Write-Host '  - El historial de ejecuciones de n8n (48 h) no esta en las copias: n8n arrancara sin ejecuciones guardadas.'
 Write-Host '  - Las credenciales de n8n de la copia solo funcionan con el .env que tenga la MISMA N8N_ENCRYPTION_KEY que'
 Write-Host '    cuando se hizo la copia. Sin ella habra que volver a conectar todas las credenciales.'
 if (-not (Test-Path (Join-Path $root '.env'))) {
     Write-Host '  - No hay .env en la raiz del repo: restaura antes tu copia de .env.' -ForegroundColor Red
 }
-if (-not $SinCopiaPrevia) { Write-Host '  - Antes se guardara una copia del estado actual (...-antes-de-restaurar.sql).' }
+if (-not $SinCopiaPrevia) { Write-Host '  - Antes se guardara una copia del estado actual (...-antes-de-restaurar.dump).' }
 if ($ConAdjuntos) { Write-Host '  - Tambien se devolveran los binarios de adjuntos del tar.' }
 $respuesta = Read-Host "`nPara restaurar $nombre escribe RESTAURAR (cualquier otra cosa cancela)"
 if ($respuesta -cne 'RESTAURAR') { Write-Host 'Cancelado: no se ha tocado nada.'; return }
@@ -133,7 +135,7 @@ if ($respuesta -cne 'RESTAURAR') { Write-Host 'Cancelado: no se ha tocado nada.'
 Push-Location $root
 try {
     if (-not $SinCopiaPrevia) {
-        $previa = Join-Path $dir ("mailhub-{0}-antes-de-restaurar.sql" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        $previa = Join-Path $dir ("mailhub-{0}-antes-de-restaurar.dump" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
         & (Join-Path $PSScriptRoot 'backup.ps1') -Path $previa
         [IO.File]::WriteAllText("$previa.sha256", "$(Get-Sha256 $previa)  $([IO.Path]::GetFileName($previa))`n", (New-Object Text.UTF8Encoding $false))
     }

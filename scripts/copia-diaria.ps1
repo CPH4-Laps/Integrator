@@ -4,8 +4,9 @@
 
 .DESCRIPTION
   La lanza el Programador de tareas de Windows (scripts\programar-copia-diaria.ps1, 02:30 hora de Bogota). Pasos:
-    1. scripts\backup.ps1 a backups\mailhub-<fecha>-diaria.sql: compara el sha256 del contenedor con el local y
-       comprueba que el volcado termina con "PostgreSQL database dump complete".
+    1. scripts\backup.ps1 a backups\mailhub-<fecha>-diaria.dump (pg_dump -Fc, comprimido): compara el sha256 del
+       contenedor con el local y comprueba el volcado con pg_restore -l y leyendolo entero, sin restaurar nada. No
+       lleva las filas del historial de ejecuciones de n8n (48 h, #885): al restaurar, n8n arranca sin ejecuciones.
     2. tar de los binarios de adjuntos (/home/node/.n8n-files del contenedor n8n) a
        backups\mailhub-<fecha>-diaria-adjuntos.tar, con el mismo control de sha256. No incluye los binarios de adjuntos
        infected, blocked ni unscannable (no se copian archivos potencialmente peligrosos al disco de Windows).
@@ -35,7 +36,7 @@ $candado = Join-Path $dir '.copia-diaria.lock'
 $utf8 = New-Object Text.UTF8Encoding $false
 $inicio = Get-Date
 $stamp = $inicio.ToString('yyyyMMdd-HHmmss')
-$sql = Join-Path $dir "mailhub-$stamp-diaria.sql"
+$sql = Join-Path $dir "mailhub-$stamp-diaria.dump"
 $tar = Join-Path $dir "mailhub-$stamp-diaria-adjuntos.tar"
 $tag = [guid]::NewGuid().ToString('N').Substring(0, 12)
 $tmpLocal = [IO.Path]::GetTempPath()
@@ -132,7 +133,7 @@ try {
     $libre = (Get-PSDrive -Name ([IO.Path]::GetPathRoot($dir).Substring(0, 1))).Free
     if ($libre -lt $necesario) { throw ("Espacio libre insuficiente: {0:N0} MB libres, hacen falta {1:N0} MB." -f ($libre / 1MB), ($necesario / 1MB)) }
 
-    # 1. Base completa (correo y n8n). backup.ps1 ya compara el sha256 y el final del volcado.
+    # 1. Base (correo y n8n, sin las filas de ejecuciones). backup.ps1 ya compara el sha256 y comprueba el volcado.
     & (Join-Path $PSScriptRoot 'backup.ps1') -Path $sql | Out-Host
     if (-not (Test-Path $sql)) { throw 'backup.ps1 no dejo la copia de la base.' }
     $hashSql = Get-Sha256 $sql
