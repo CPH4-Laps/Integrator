@@ -57,5 +57,6 @@ Código de salida: **0** todo OK, **1** algún AVISO, **2** algún FALLO, **3** 
 | `n8n_errores_1h` | aviso ≥ 1, fallo ≥ 10 | Ejecuciones en `error` o `crashed` en la última hora (el detalle, en Executions de n8n). |
 | `n8n_ultima_ejecucion_min <workflow>` | aviso ≥ 3p+5, fallo ≥ 10p+30 | Minutos desde la última ejecución por disparador de un workflow publicado; p es su disparador programado más frecuente. |
 | `lease_latido_min <lease>` | aviso ≥ 50 (13) o 45 (16, 17), fallo ≥ 240 | Minutos desde que el tramo tomó su lease, si un workflow publicado lo usa. |
+| `registro_errores_fallido_24h` | aviso ≥ 1 | Ejecuciones con error del propio `18 Registro de errores` (`mhRegistroErr018`) en 24 h: esos fallos de los 00 no llegaron a `mail.n8n_errors`. Mira en Executions solo el nodo y el tipo de error. |
 
 Para ver el detalle de una invariante, usa la consulta de su fila en `sql\invariantes.sql` en una transacción `READ ONLY`, sin seleccionar columnas de contenido.
