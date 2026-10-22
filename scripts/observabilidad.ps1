@@ -11,8 +11,9 @@
                 no reinicia ni recrea postgres, n8n ni ningun otro servicio. Espera a que Grafana y Loki respondan.
   -Abrir        Abre http://127.0.0.1:<GRAFANA_HOST_PORT> (usuario admin; la clave es GRAFANA_ADMIN_PASSWORD de .env).
   -CopiarClave  Copia la clave de admin al portapapeles sin mostrarla.
-  -Comprobar    Solo numeros: lineas por servicio en Loki en los ultimos 15 min y lineas con un patron de correo o token
-                sin redactar en las ultimas 24 h (debe ser 0). Nunca muestra lineas de log.
+  -Comprobar    Solo numeros: lineas por servicio en Loki en los ultimos 15 min, lineas con un patron de correo o token
+                sin redactar en las ultimas 24 h y conexiones de Grafana hacia IP publicas (las dos deben ser 0).
+                Nunca muestra lineas de log.
   -Parar        Para los cuatro contenedores (docker compose --profile obs stop ...). Los datos no cambian.
   Sin parametros muestra el estado de los contenedores, de Grafana y de Loki.
 
@@ -112,6 +113,31 @@ function Invoke-Loki([string]$Ruta) {
 
 function Test-Loki { (Invoke-Loki '/ready') -match '^ready' }
 
+# Conexiones TCP de Grafana establecidas o abriendose (SYN_SENT) hacia una IP que no es privada ni local.
+function Get-ConexionesPublicasGrafana {
+    $ErrorActionPreference = 'Continue'
+    $lineas = @(& docker compose --profile obs exec -T grafana cat /proc/net/tcp /proc/net/tcp6 2>$null)
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $n = 0
+    foreach ($l in $lineas) {
+        $c = "$l".Trim() -split '\s+'
+        if ($c.Count -lt 4 -or $c[3] -notin '01', '02') { continue }
+        $hex = ($c[2] -split ':')[0]
+        if ($hex.Length -eq 32) {
+            if ($hex.Substring(0, 24) -ne '0000000000000000FFFF0000') {
+                if ($hex -ne '00000000000000000000000001000000' -and $hex.Substring(0, 2) -notin 'FC', 'FD', 'FE') { $n++ }
+                continue
+            }
+            $hex = $hex.Substring(24)
+        }
+        $b = for ($i = 6; $i -ge 0; $i -= 2) { [Convert]::ToInt32($hex.Substring($i, 2), 16) }
+        $privada = $b[0] -in 0, 10, 127 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or
+                   ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254)
+        if (-not $privada) { $n++ }
+    }
+    $n
+}
+
 function Get-ConteoLoki([string]$Consulta) {
     $json = Invoke-Loki ('/loki/api/v1/query?query=' + [uri]::EscapeDataString($Consulta))
     if (-not $json) { throw 'Loki no responde (arranca con -Arrancar).' }
@@ -172,7 +198,10 @@ try {
         $fuga = Get-ConteoLoki ("sum(count_over_time({proyecto=""mailhub""} |~ ``$patronFuga`` [24h]))")
         $n = if ($fuga.Count) { [long][double]$fuga[0].value[1] } else { 0 }
         Write-Host "Lineas con correo, token o cabecera sin redactar (24 h): $n"
+        $ext = Get-ConexionesPublicasGrafana
+        Write-Host "Conexiones de Grafana abiertas hacia IP publicas: $(if ($null -eq $ext) { 'no se pudo medir' } else { $ext })"
         if ($n -gt 0) { Write-Host 'FUGA: revisa docs/observabilidad.md, "Si salta la alerta de fuga".' -ForegroundColor Red; exit 2 }
+        if ($ext -gt 0) { Write-Host 'Grafana tiene conexiones hacia Internet: revisa su configuracion (docs/observabilidad.md).' -ForegroundColor Red; exit 2 }
     }
 
     if ($CopiarClave) {

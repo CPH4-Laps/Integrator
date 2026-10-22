@@ -363,9 +363,9 @@ services:
     pids_limit: 64
 
   # Observabilidad local (perfil "obs"): scripts\observabilidad.ps1 -Arrancar, que levanta solo estos cuatro servicios
-  # (--no-deps). Configuracion en observabilidad/ y documentacion en docs/observabilidad.md. Nada sale a Internet:
-  # loki, alloy y el proxy solo estan en redes internas; grafana publica solo en 127.0.0.1 y su ruta por defecto es
-  # obs_front, que no hace NAT hacia fuera (llega a postgres por default y a loki por obs_net).
+  # (--no-deps). Configuracion en observabilidad/ y documentacion en docs/observabilidad.md. loki, alloy y el proxy
+  # solo estan en redes internas (sin salida a Internet); grafana publica solo en 127.0.0.1, llega a postgres por
+  # default (como el panel, con salida) y a loki por obs_net, con todas sus llamadas externas desactivadas.
   # Proxy de solo lectura del socket de Docker: Alloy no monta el socket. La plantilla propia solo deja pasar GET de
   # _ping, la lista de contenedores, su inspect y sus logs (ni archive, ni export, ni exec, ni POST).
   docker-socket-proxy:
@@ -516,11 +516,7 @@ services:
       - ./observabilidad/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observabilidad/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
-    networks:
-      obs_front:
-        gw_priority: 1
-      default: {}
-      obs_net: {}
+    networks: [default, obs_net]
     # Sin read_only: compose copia los secrets que vienen de variables de entorno dentro del contenedor y no lo hace
     # con el disco de solo lectura. Asi las claves no salen en el inspect (que Alloy puede leer por el proxy).
     tmpfs: ["/tmp:size=64m"]
@@ -550,14 +546,10 @@ networks:
     internal: true
   clam_egress:
   # Observabilidad (perfil "obs"). obs_net: loki, alloy y grafana. obs_docker: alloy y docker-socket-proxy.
-  # obs_front: solo para publicar Grafana en 127.0.0.1; sin NAT de salida, asi que no llega a Internet.
   obs_net:
     internal: true
   obs_docker:
     internal: true
-  obs_front:
-    driver_opts:
-      com.docker.network.bridge.enable_ip_masquerade: "false"
 
 volumes:
   pg_data:
