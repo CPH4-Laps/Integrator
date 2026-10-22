@@ -10,7 +10,7 @@ Panel en el navegador para vigilar y operar mailhub sin terminal. Arranque y uso
 | `panel/server/` | Servidor `node:http` (sin framework) que sirve el build y la API JSON; única dependencia de ejecución: `pg` |
 | `panel/Dockerfile` | `node:24.22.1-alpine` fijada por digest; `npm ci --ignore-scripts` con `package-lock.json`; corre como `node` |
 | Servicio `panel` | Perfil `panel` de `docker-compose.yml`, `127.0.0.1:${PANEL_HOST_PORT:-5680}`, `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, 256 MiB, 64 procesos |
-| Migración 037 | Rol `mail_panel`, esquema `panel`, tabla `panel.auditoria` y las funciones de abajo |
+| Migraciones 037 y 038 | Rol `mail_panel`, esquema `panel`, tabla `panel.auditoria` y las funciones de abajo (038: `panel.concurrencia()`) |
 | `scripts/panel.ps1` | `-Preparar` (claves en `.env` y clave del rol), `-Arrancar`, `-Abrir`, `-Parar` |
 
 Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_net`, `ai_net` (Tika) y `av_net` (clamav-rest), que siguen siendo internas. El panel no ve Docker: el estado de los servicios es una petición `GET` a `n8n/healthz/readiness`, `ollama/api/version` y `/api/ps`, `tika/version` y `clamav-rest/api/v1/version`, con 2,5 s de tiempo máximo.
@@ -29,7 +29,28 @@ Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_
 | `panel.papelera_cambiar(cuenta, activar, ip, navegador)` | `mail.accounts.gmail_trash_candidates`, igual que `candidato-papelera.ps1` |
 | `panel.historico_reintentar(cuenta, ip, navegador)` | `errors_in_row = 0` y `retry_after = NULL` en `mail.history_import`, con el mismo bloqueo que `mail.history_step`. No toca el cursor, los ids ni el freno |
 
-Las tres últimas dejan una fila en `panel.auditoria` (cuándo, acción, cuenta, antes, después, si cambió algo, IP y navegador), también cuando no cambian nada. Deshacer: `sql/deshacer/037-panel.sql`.
+| `panel.concurrencia()` | Migración 038 (#818). Solo agregados para «Concurrencia y carga»: por workflow publicado (cuenta como `#id`) y por disparador, ejecuciones en curso, en la última hora, solapes, duración media y p95, con error y concurrencia máxima; consumidores de Ollama, reservados, reintentos y errores de IA en 1 h; reservas dobles; y el semáforo con sus motivos. Lee las tablas de n8n: del texto de cada ejecución solo busca los nombres de los nodos disparadores de su workflow (los primeros 8000 caracteres) y no devuelve nada más. ~0,1 s |
+
+Las tres de control dejan una fila en `panel.auditoria` (cuándo, acción, cuenta, antes, después, si cambió algo, IP y navegador), también cuando no cambian nada. Deshacer: `sql/deshacer/037-panel.sql` y `sql/deshacer/038-concurrencia-carga.sql`.
+
+## Concurrencia y carga (#818)
+
+Sección de la pestaña Estado, con los datos de `panel.concurrencia()` (se refresca con el resto del estado, cada 20 s). Cada 00 es un solo workflow con varios disparadores, y n8n abre una ejecución por cada vez que salta uno: ver dos ejecuciones «Running» del mismo 00 es **normal** si son de disparadores distintos (por ejemplo, la cola de acciones de cada minuto y la taxonomía de cada 2 min), porque cada tramo reserva su propio trabajo (`claim_*`, leases). Es **sobrecarga** cuando un disparador arranca mientras su ejecución anterior sigue (solape), cuando dos consumidores mandan trabajo a Ollama a la vez (un solo modelo cargado y una petición a la vez: la cola se alarga y las peticiones esperan) o cuando un mismo correo está reservado dos veces.
+
+| Dato | Cómo leerlo |
+| --- | --- |
+| Semáforo | El color y, debajo, los motivos. Umbrales en la tabla siguiente |
+| Ejecuciones de n8n | En curso ahora, ejecuciones de la última hora, solapes (1 h) y el máximo de ejecuciones a la vez (1 h); y por cuenta y disparador: en curso (y desde cuándo), ejecuciones (1 h), solapes, duración media y p95, con error y la última |
+| Ollama | Consumidores a la vez (17 taxonomía, 16 intereses, 13 lote con OCR, visión y embeddings) según sus leases, lo reservado por los que trabajan (lo que espera en la cola de Ollama), reintentos y errores de 16 y 17 en 1 h (un HTTP 500 de Ollama acaba como error y se reintenta) y correos hechos en 1 h |
+| Reservas dobles | Acciones iguales del mismo correo en curso a la vez (alerta roja), reservas de IA en curso hace más de 15 min y de adjuntos hace más de 30 min (caducadas: otra ejecución podría repetir ese trabajo) y correos en 16 y 17 a la vez (tramos distintos: no es duplicado, pero suma carga) |
+
+| Color | Cuándo |
+| --- | --- |
+| Rojo | Un mismo correo con dos acciones iguales en curso a la vez, 3 o más solapes del mismo disparador en 1 h, 10 o más reintentos o errores de IA en 1 h, o una ejecución en curso hace más de 30 min |
+| Ámbar | 1 o 2 solapes en 1 h, dos consumidores de Ollama a la vez, de 3 a 9 reintentos o errores de IA en 1 h, una reserva caducada o una ejecución en curso hace más de 15 min |
+| Verde | Nada de lo anterior |
+
+Requiere que n8n guarde las ejecuciones correctas (#817, `EXECUTIONS_DATA_SAVE_ON_SUCCESS=all`): con `none` solo verías las fallidas y las que están en curso. Desde #818, 16 y 17 toman su lease con `mail.try_lease_exclusivo` (038) y nunca mandan sus lotes a Ollama a la vez; 13 sigue teniendo prioridad.
 
 ## Seguridad
 
@@ -45,7 +66,7 @@ Las tres últimas dejan una fila en `panel.auditoria` (cuándo, acción, cuenta,
 | Método y ruta | Respuesta |
 | --- | --- |
 | `GET /healthz` | `{"ok":true}` (sin clave; lo usa el healthcheck) |
-| `GET /api/estado` | `panel.estado()` y `servicios` |
+| `GET /api/estado` | `panel.estado()`, `servicios` y `concurrencia` (`panel.concurrencia()`, o `{"error": ...}` si falla o falta la 038) |
 | `GET /api/etiquetas` | `panel.etiquetas()` (1 min en caché) |
 | `GET /api/correos?q=&cuenta=&etiqueta=&desde=&hasta=&pagina=` | `panel.buscar_correos` |
 | `GET /api/correos/<id>` | `panel.correo` (404 si no existe) |
