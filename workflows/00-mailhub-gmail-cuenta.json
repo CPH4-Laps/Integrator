@@ -1954,28 +1954,6 @@
       "onError": "continueErrorOutput"
     },
     {
-      "id": "f8a09487-3677-4c86-8d29-4aa2e7c69757",
-      "name": "04 · Encolar etiquetas",
-      "type": "n8n-nodes-base.postgres",
-      "typeVersion": 2.6,
-      "position": [
-        220,
-        4340
-      ],
-      "parameters": {
-        "operation": "executeQuery",
-        "query": "-- Taxonomía 01–10 en Gmail (#796, migración 035): crear y colorear, añadir y quitar etiquetas administradas y borrar las\n-- mailhub/* vacías, dentro del tope de etiquetas de 24 h.\n-- Va después de reservar: lo que encola sale en la ejecución siguiente.\nSELECT mail.enqueue_gmail_labels(20) AS etiquetas;",
-        "options": {}
-      },
-      "credentials": {
-        "postgres": {
-          "id": "mailhubPgApp0001",
-          "name": "Postgres mailhub (escritura)"
-        }
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
       "id": "471e158f-088f-409b-80c9-3644cec204e7",
       "name": "04 · ¿Leer de Gmail?",
       "type": "n8n-nodes-base.if",
@@ -2345,7 +2323,7 @@
       "parameters": {
         "width": 1100,
         "height": 300,
-        "content": "## 00 Mailhub Gmail cuenta extra (#797)\nLo que es de cada cuenta Gmail: trigger, 02, 08, 03, 04 (solo las acciones de esta cuenta) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-gmail.ps1 -Credencial '<nombre de la credencial>'` pide la dirección por consola, la pone en `_account` de `Cuenta: Gmail` y en `04 · Por cuenta`, asigna la credencial a `Gmail`, `04 · HTTP: Gmail`, `04 · HTTP: Gmail (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhGmailCuenta00N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Misma taxonomía, topes propios:** las etiquetas 01–10 las encola `04 · Encolar etiquetas` para todas las cuentas; cada cuenta tiene su tope de etiquetas (3000/24 h), su freno de 300/24 h y su histórico en `mail.history_import`.\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
+        "content": "## 00 Mailhub Gmail cuenta extra (#797)\nLo que es de cada cuenta Gmail: trigger, 02, 08, 03, 04 (solo las acciones de esta cuenta) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16, 17 y `04 · Encolar etiquetas`) lo hace el 00 principal para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-gmail.ps1 -Credencial '<nombre de la credencial>'` pide la dirección por consola, la pone en `_account` de `Cuenta: Gmail` y en `04 · Por cuenta`, asigna la credencial a `Gmail`, `04 · HTTP: Gmail`, `04 · HTTP: Gmail (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhGmailCuenta00N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Misma taxonomía, topes propios:** las etiquetas 01–10 las encola `04 · Encolar etiquetas` para todas las cuentas; cada cuenta tiene su tope de etiquetas (3000/24 h), su freno de 300/24 h y su histórico en `mail.history_import`.\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
       },
       "id": "4d44e2c7-efdf-4eac-8a92-decfe7f04b28"
     }
@@ -2889,11 +2867,6 @@
             "node": "04 · Reservar acciones",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "04 · Encolar etiquetas",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -3223,18 +3196,6 @@
       ]
     },
     "04 · Marcar resultado": {
-      "main": [
-        [],
-        [
-          {
-            "node": "Fallos de los tramos",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "04 · Encolar etiquetas": {
       "main": [
         [],
         [
