@@ -17,8 +17,8 @@
       ],
       "parameters": {
         "width": 760,
-        "height": 240,
-        "content": "## 18 Registro de errores (#832)\nWorkflow de errores (`settings.errorWorkflow`) de los 00: n8n lo ejecuta cuando una ejecución de producción termina en error. Guarda en `mail.n8n_errors` (migración 040) el id de ejecución, el workflow, el modo, el último nodo, el tipo y el mensaje redactado; nunca los ítems. Se borra lo de más de 30 días.\nConsultar: `SELECT created_at, workflow, node, error FROM mail.n8n_errors ORDER BY id DESC LIMIT 20;` (con `mail_reader`).\nn8n no escribe en su log los fallos de ejecución (solo problemas internos): este registro los deja fuera de las ejecuciones, que llevan el correo y se podan a las 48 h."
+        "height": 280,
+        "content": "## 18 Registro de errores (#832, #853)\nWorkflow de errores (`settings.errorWorkflow`) de los 00: n8n lo ejecuta cuando una ejecución de producción termina en error. Guarda en `mail.n8n_errors` (migraciones 040 y 042) el id de ejecución, el workflow, el modo, el último nodo, el tipo y el mensaje redactado; nunca los ítems ni el stack. Se borra lo de más de 30 días.\nSin nodos Code (#853): no depende del task runner, que puede estar caído o saturado justo cuando falla el 00. Si «Resumir error» falla, «Guardar error» guarda un registro mínimo (`resumen_fallido`); `mail.log_n8n_error` sanea cada campo, nunca falla y no duplica un id de ejecución.\nConsultar: `SELECT created_at, workflow, node, error_type, error FROM mail.n8n_errors ORDER BY id DESC LIMIT 20;` (con `mail_reader`)."
       }
     },
     {
@@ -35,14 +35,68 @@
     {
       "id": "18a00000-0000-4000-8000-000000000003",
       "name": "Resumir error",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
       "position": [
         220,
         0
       ],
+      "onError": "continueRegularOutput",
       "parameters": {
-        "jsCode": "// Fallo de una ejecución de producción de un workflow con este como errorWorkflow (los 00, #832). Solo datos técnicos\n// para mail.n8n_errors: ids, nombres de workflow y nodo, tipo y mensaje sin direcciones ni textos largos entre\n// comillas, recortado (la base lo vuelve a redactar). Nunca los ítems ni el stack: llevan el correo.\nconst j = $input.first().json;\nconst e = j.execution ?? {};\nconst fallo = e.error ?? j.trigger?.error ?? {};\nconst limpiar = (t, n) => Array.from(String(t ?? '')\n  .replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>')\n  .replace(/\"[^\"]{40,}\"|'[^']{40,}'/g, '\"<texto>\"')\n  .replace(/\\s+/g, ' ').trim()).slice(0, n).join('') || null;\nconst ident = (v) => (v == null ? null : String(v));\nreturn [{ json: {\n  execution_id: ident(e.id),\n  retry_of: ident(e.retryOf),\n  workflow_id: ident(j.workflow?.id),\n  workflow: limpiar(j.workflow?.name, 120),\n  mode: limpiar(e.mode ?? j.trigger?.mode, 20),\n  node: limpiar(e.lastNodeExecuted ?? fallo.node?.name, 120),\n  error_type: limpiar(fallo.name, 80),\n  error: limpiar(fallo.message ?? fallo.description, 300) ?? 'sin mensaje',\n} }];"
+        "assignments": {
+          "assignments": [
+            {
+              "id": "18a00000-0000-4000-8000-000000000101",
+              "name": "execution_id",
+              "value": "={{ String($json.execution?.id ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 36) }}",
+              "type": "string"
+            },
+            {
+              "id": "18a00000-0000-4000-8000-000000000102",
+              "name": "retry_of",
+              "value": "={{ String($json.execution?.retryOf ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 36) }}",
+              "type": "string"
+            },
+            {
+              "id": "18a00000-0000-4000-8000-000000000103",
+              "name": "workflow_id",
+              "value": "={{ String($json.workflow?.id ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 36) }}",
+              "type": "string"
+            },
+            {
+              "id": "18a00000-0000-4000-8000-000000000104",
+              "name": "workflow",
+              "value": "={{ String($json.workflow?.name ?? '').slice(0, 120) }}",
+              "type": "string"
+            },
+            {
+              "id": "18a00000-0000-4000-8000-000000000105",
+              "name": "mode",
+              "value": "={{ String($json.execution?.mode ?? $json.trigger?.mode ?? '').slice(0, 20) }}",
+              "type": "string"
+            },
+            {
+              "id": "18a00000-0000-4000-8000-000000000106",
+              "name": "node",
+              "value": "={{ String($json.execution?.lastNodeExecuted ?? $json.execution?.error?.node?.name ?? $json.trigger?.error?.node?.name ?? '').slice(0, 120) }}",
+              "type": "string"
+            },
+            {
+              "id": "18a00000-0000-4000-8000-000000000107",
+              "name": "error_type",
+              "value": "={{ String($json.execution?.error?.name ?? $json.trigger?.error?.name ?? '').slice(0, 80) }}",
+              "type": "string"
+            },
+            {
+              "id": "18a00000-0000-4000-8000-000000000108",
+              "name": "error",
+              "value": "={{ String($json.execution?.error?.message ?? $json.execution?.error?.description ?? $json.trigger?.error?.message ?? '').replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\"[^\"]{40,}\"|'[^']{40,}'/g, '\"<texto>\"').slice(0, 300) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
       }
     },
     {
@@ -56,9 +110,9 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Registro técnico redactado (040); nunca los ítems.\nSELECT mail.log_n8n_error($1::jsonb) AS id;",
+        "query": "-- Registro técnico redactado (040, 042); nunca los ítems. Si «Resumir error» falló, llega su entrada sin tocar y solo\n-- se guardan los ids con error_type resumen_fallido. mail.log_n8n_error no falla ni duplica un id de ejecución.\nSELECT mail.log_n8n_error($1::jsonb) AS id;",
         "options": {
-          "queryReplacement": "={{ JSON.stringify($json) }}"
+          "queryReplacement": "={{ JSON.stringify($json.execution !== undefined || $json.workflow !== undefined ? { execution_id: String($json.execution?.id ?? ''), workflow_id: String($json.workflow?.id ?? ''), mode: String($json.execution?.mode ?? ''), error_type: 'resumen_fallido', error: 'no se pudo resumir el error' } : $json) }}"
         }
       },
       "credentials": {
@@ -66,7 +120,10 @@
           "id": "mailhubPgApp0001",
           "name": "Postgres mailhub (escritura)"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
     }
   ],
   "connections": {

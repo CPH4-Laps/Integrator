@@ -261,6 +261,11 @@ WITH prog AS (
       FROM lease l LEFT JOIN mail.batch_runs b ON b.name = l.nombre
      WHERE EXISTS (SELECT 1 FROM public.workflow_entity w
                     WHERE w.active AND strpos(w.nodes::text, '''' || l.nombre || '''') > 0)
+    UNION ALL
+    SELECT 94, 'n8n', 'registro_errores_fallido_24h', count(*), 1, NULL, 0
+      FROM public.execution_entity e
+     WHERE e."deletedAt" IS NULL AND e."workflowId" = 'mhRegistroErr018' AND e.status IN ('error', 'crashed')
+       AND e."startedAt" > now() - interval '24 hours'
 )
 SELECT r.area, r.nombre, CASE WHEN r.fallo IS NOT NULL THEN 'alta' ELSE 'media' END, r.valor,
        coalesce(nullif(concat_ws(';', 'aviso>=' || r.aviso, 'fallo>=' || r.fallo), ''), 'tendencia'),
