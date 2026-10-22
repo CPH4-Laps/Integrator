@@ -44,7 +44,8 @@ function Invoke-Docker([string[]]$Cmd) {
     [pscustomobject]@{ Code = $LASTEXITCODE; Out = ("$($out -join ' ')").Trim() }
 }
 
-$ids = @(& docker ps -q --filter 'label=com.docker.compose.project=mailhub' --filter 'label=com.docker.compose.service=postgres' 2>$null)
+# Sin los contenedores de una sola vez (docker compose run) que llevan las mismas etiquetas.
+$ids = @(& docker ps -q --filter 'label=com.docker.compose.project=mailhub' --filter 'label=com.docker.compose.service=postgres' --filter 'label=com.docker.compose.oneoff=False' 2>$null)
 if ($LASTEXITCODE -ne 0 -or $ids.Count -ne 1) { throw 'No hay un contenedor postgres en marcha en el proyecto mailhub.' }
 $pg = $ids[0]
 
@@ -52,9 +53,10 @@ $pg = $ids[0]
 function Invoke-Sql([string]$Sql) {
     if ($Sql -match '[^\x00-\x7F]') { throw 'El SQL debe ser ASCII.' }
     $ErrorActionPreference = 'Continue'
-    $out = $Sql | & docker exec -i $pg sh -c 'psql -X -q -At -F "|" -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' 2>&1
+    $out = $Sql | & docker exec -i $pg sh -c 'psql -X -q -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' 2>&1
     if ($LASTEXITCODE -ne 0) { throw "psql fallo ($LASTEXITCODE)." }
-    @($out | Where-Object { $_ -ne '' })
+    # La coma evita que PowerShell desenrolle un resultado de una sola fila en un texto.
+    ,@($out | Where-Object { $_ -ne '' })
 }
 
 if ((Invoke-Sql "SELECT to_regclass('mail.body_recovery') IS NOT NULL;")[0] -ne 't') {
