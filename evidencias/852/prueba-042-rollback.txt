@@ -1,0 +1,24 @@
+Prueba de la migracion 042 en el stack real, dentro de una transaccion con ROLLBACK (22-oct 03:49 UTC-5).
+Solo #id de cuenta y numeros. Script: BEGIN; \i 042; comprobaciones; ROLLBACK.
+
+sin_ajuste|9|3000
+sin_ajuste|1485|3000
+con_ajuste|9|3000
+con_ajuste|1485|6000
+obs_cuentas|#9|2269|3000
+obs_cuentas|#1485|3000|6000
+obs_invariantes|etiquetas_24h #1485|3000|aviso>=6000;fallo>=6001|OK
+obs_invariantes|etiquetas_24h #9|2269|aviso>=3000;fallo>=3001|OK
+panel|9|2269|3000
+panel|1485|3000|6000
+mail_app_cap|6000
+encolar (como mail_app)|{"encoladas": 50}|tope_24h [3000, 6000]|motivo ["al_dia", "etiquetando"]|encoladas [0, 50]
+mail_app SELECT mail.gmail_labels_cap_temp: ERROR permission denied
+mail_reader SELECT mail.gmail_labels_cap_temp: ERROR permission denied
+cap = 30000: ERROR check constraint gmail_labels_cap_temp_cap_check
+hasta = +8 dias: ERROR check constraint gmail_labels_cap_temp_hasta_check
+caducado|9|3000
+caducado|1485|3000
+grants (mail_app SELECT tabla, mail_reader SELECT tabla, mail_reader EXECUTE, mail_app EXECUTE)|f|f|f|t
+tras_rollback (tabla y funcion no existen)|t|t
+node scripts/validate-workflows.js: ok
