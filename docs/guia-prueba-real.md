@@ -402,7 +402,7 @@ Formato: **paso → resultado esperado → dónde mirarlo**. Las consultas (I-1,
 | Esperar varios ciclos de 2 min | Los correos entran una sola vez | I-2: 0 filas |
 | Enviar el mismo correo a dos cuentas | Una fila en cada cuenta (la clave única es proveedor + cuenta + id de mensaje) | I-3 |
 | Correo con PDF / sin adjuntos / con solo inline | `has_attachments`: `true` / `false` / `false` | I-3 |
-| Revisar las ejecuciones fallidas | Ninguna de `01` ni de `02` | n8n > *Executions*. Las correctas no se guardan (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`). |
+| Revisar las ejecuciones fallidas | Ninguna de `01` ni de `02` | n8n > *Executions* (filtra por estado *Error*). Desde #817 también se guardan las correctas, 48 h. |
 
 ```sql
 -- I-1: cuentas, tipo y volumen
@@ -619,7 +619,7 @@ Topes de `08`: 25 MiB por archivo, 20 adjuntos por correo (el 21 da `limits_exce
 - **De reenvíos:** sí existe (sección 4.3).
 - **Aviso de reenvíos retenidos:** sí existe (`14`, sección 4.3; [#335](https://github.com/CPH4-Laps/Integrator/issues/335), que absorbe [#70](https://github.com/CPH4-Laps/Integrator/issues/70)).
 - **De adjuntos [PR abierto]:** la limpieza diaria de binarios vencidos (en `14`, a las 03:00; [#68](https://github.com/CPH4-Laps/Integrator/issues/68) y [#69](https://github.com/CPH4-Laps/Integrator/issues/69)) es el PR [#376](https://github.com/CPH4-Laps/Integrator/pull/376), con la migración 011. No está en `develop`: hoy los binarios de `mail_files` **se conservan indefinidamente**, salvo los `infected` y las inline filtradas que salen limpias, que `09` sobrescribe con 0 bytes.
-- **De ejecuciones de n8n:** las fallidas se borran a los 7 días (`EXECUTIONS_DATA_MAX_AGE=168`) y las correctas no se guardan.
+- **De ejecuciones de n8n (#817):** se guardan todas (correctas y fallidas) 48 h (`EXECUTIONS_DATA_MAX_AGE=48`) y como mucho 10.000 (~1,5 GB); contienen el contenido de los correos procesados, solo en la base local.
 
 ### 4.5 Extracción de texto (Tika)
 
@@ -734,7 +734,7 @@ Las inline que `08` filtra (píxel, icono, logo repetido) ya pasan por el antivi
 
 - Gmail reenvía como texto plano sin adjuntos; Outlook, con adjuntos.
 - Del cuerpo solo se guarda el texto plano, hasta 20 000 caracteres. El texto oculto del HTML (`display:none`) también llega a `body_text` ([#156](https://github.com/CPH4-Laps/Integrator/issues/156)): trata el contenido como no confiable en el chat y en el MCP.
-- Las ejecuciones guardadas (las fallidas siempre) conservan los binarios de sus correos en `n8n_data` hasta que n8n las purga, unas 169 horas después. Los de las correctas, que no se guardan, se borran en el siguiente ciclo de purga, cada 15 minutos (comprobado en [#143](https://github.com/CPH4-Laps/Integrator/issues/143); detalle en el README, apartado «Binarios de las ejecuciones»).
+- Las ejecuciones guardadas (desde #817, todas) conservan los binarios de sus correos en `n8n_data` hasta que n8n las purga, unas 49 horas después (o antes, al pasar de 10.000). Con `EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`, los de las correctas se borran en el siguiente ciclo de purga, cada 15 minutos (comprobado en [#143](https://github.com/CPH4-Laps/Integrator/issues/143); detalle en el README, apartado «Binarios de las ejecuciones»).
 - Secreto de Azure caducado: todas las cuentas Microsoft dejan de sincronizar. Crea otro y pégalo en cada credencial.
 - Si cambias la contraseña de Google o revocas el acceso, pulsa **Reconnect** en la credencial.
 
