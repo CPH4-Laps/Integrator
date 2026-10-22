@@ -73,7 +73,13 @@ function generar() {
     "const cfg = $('Config').first().json;",
     '// Una respuesta por correo, en el mismo orden que «Preparar peticiones» (el HTTP va de una en una).',
     "const pedidos = $('Preparar peticiones').all();",
-    'return $input.all().map(({ json: r }, i) => {',
+    '// jsonb rechaza los sustitutos UTF-16 sueltos y \\u0000 (#830): una cita o la entrada cortadas a mitad de un emoji',
+    '// harían fallar el guardado. Se sanea todo lo que va a la base.',
+    "const bienFormado = (s) => s.replace(/[\\uD800-\\uDBFF](?![\\uDC00-\\uDFFF])|(?<![\\uD800-\\uDBFF])[\\uDC00-\\uDFFF]/g, '\\uFFFD').replace(/\\u0000/g, '');",
+    'const sanear = (v) => (typeof v === \'string\' ? bienFormado(v)',
+    '  : Array.isArray(v) ? v.map(sanear)',
+    '    : v && typeof v === \'object\' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sanear(x)])) : v);',
+    'const respuestas = $input.all().map(({ json: r }, i) => {',
     '  const item = pedidos[i].json;',
     '  const base = { email_id: item.email_id, prompt_version: PROMPT_VERSION, model: cfg.modelo, entrada: item.entrada.texto };',
     '  const estado = Number(r.statusCode);',
@@ -89,6 +95,7 @@ function generar() {
     '  v.result.tokens = { entrada: r.body?.prompt_eval_count ?? null, salida: r.body?.eval_count ?? null };',
     '  return { json: { ...base, ok: true, ...v, duration_ms: ms } };',
     '});',
+    'return respuestas.map(({ json }) => ({ json: sanear(json) }));',
   ].join('\n');
 
   const nodos = [
