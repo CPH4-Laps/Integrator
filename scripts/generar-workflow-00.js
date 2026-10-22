@@ -230,6 +230,7 @@ function ajustarOutlook04(nodo) {
   const reservar = nodo('Reservar acciones').parameters;
   const kind = 'SELECT c.*, acc.kind AS account_kind';
   if (reservar.query.split(kind).length !== 2) throw new Error('04: «Reservar acciones» ya no es el esperado (kind)');
+  // nosemgrep: mailhub.sql-concatenado -- columnas fijas del generador en la consulta de 04, sin datos del correo ni de n8n
   reservar.query = reservar.query.replace(kind, `${kind}, acc.outlook_marcar_leido,\n       coalesce(acc.no_etiquetar_marcados, true) AS no_etiquetar_marcados,\n       coalesce((SELECT s.value FROM mail.settings s WHERE s.key = 'outlook_detectar_anclados'), 'on') <> 'off' AS detectar_anclados`);
   const r = nodo('Resultado').parameters;
   if (!r.jsCode.includes("$('04 · Construir petición').itemMatching(index)")) throw new Error('04: «Resultado» ya no es el esperado');
