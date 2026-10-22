@@ -202,5 +202,5 @@ export type Correo = {
   archivos: { nombre: string | null; tipo: string | null; bytes: number; estado: string; en_linea: boolean }[];
 };
 
-export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string; firma?: string };
+export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
 export type Informes = { carpeta: string; disponible: boolean; remoto?: boolean; archivos: Informe[] };

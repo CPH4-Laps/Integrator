@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { config } from './config.js';
 
@@ -53,6 +53,7 @@ export const CSP_PANEL = [
   "img-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self'",
+  "frame-src 'self'",
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -70,6 +71,21 @@ export const CSP_INFORME = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
+
+// Visor de informes HTML descifrados en el navegador (acceso remoto, #915): la misma CSP aislada, pero se puede
+// enmarcar (solo contiene un script que espera el HTML por postMessage, sin datos).
+export const CSP_VISOR = CSP_INFORME.replace("; frame-ancestors 'none'", '');
+
+export const VISOR_HTML = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe</title></head><body><script>
+addEventListener('message', function (e) {
+  var d = e.data;
+  if (e.source !== parent || !d || d.tipo !== 'mailhub-informe' || typeof d.html !== 'string') return;
+  document.open();
+  document.write(d.html);
+  document.close();
+});
+parent.postMessage({ tipo: 'mailhub-visor-listo' }, '*');
+</script></body></html>`;
 
 export function cabecerasComunes(res: ServerResponse, a: Acceso): void {
   if (a.remoto && a.https) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
@@ -108,28 +124,6 @@ export function tokenValido(req: IncomingMessage): boolean {
   const recibido = req.headers['x-panel-token'];
   if (typeof recibido !== 'string' || recibido.length === 0 || recibido.length > 256) return false;
   return timingSafeEqual(createHash('sha256').update(recibido).digest(), resumenToken);
-}
-
-// Enlaces a informes en remoto: un <a> o una pestana nueva no pueden enviar X-Panel-Token, asi que /api/informes (que si
-// la exige) firma cada ruta con la clave y una caducidad corta, y /informes/... solo sirve con esa firma.
-const VIGENCIA_FIRMA_S = 900;
-
-function hmacInforme(ruta: string, exp: number): string {
-  return createHmac('sha256', config.token).update(`informe\n${exp}\n${ruta}`).digest('base64url');
-}
-
-export function firmarInforme(ruta: string): string {
-  const exp = Math.floor(Date.now() / 1000) + VIGENCIA_FIRMA_S;
-  return `${exp}.${hmacInforme(ruta, exp)}`;
-}
-
-export function firmaInformeValida(ruta: string, firma: string | null): boolean {
-  const m = firma === null ? null : /^([0-9]{10})\.([A-Za-z0-9_-]{43})$/.exec(firma);
-  if (!m) return false;
-  const exp = Number(m[1]);
-  const ahora = Date.now() / 1000;
-  if (exp < ahora || exp > ahora + VIGENCIA_FIRMA_S + 5) return false;
-  return timingSafeEqual(Buffer.from(m[2]!), Buffer.from(hmacInforme(ruta, exp)));
 }
 
 // Ventana fija de un minuto, en memoria: el panel es de un solo usuario en local.

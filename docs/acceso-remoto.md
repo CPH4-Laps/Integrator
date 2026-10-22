@@ -31,13 +31,51 @@ Decisión del usuario del 22-oct: el túnel es privado (solo su cuenta de GitHub
   - extensión `.html`, `.md` o `.xlsx` (guías de estudio, informes por temas, análisis por remitente, `vigilancia-mailhub.md`, correos interesantes);
   - `flashcards-<letras, números y guiones>.csv` (tarjetas de estudio).
 - **No se listan y responden 403** (en local siguen disponibles): `reglas-remitente-*.csv` (dominios de remitentes exportados) y cualquier otro `.csv`, `filtros-gmail-*.xml` (filtros de Gmail con dominios) y cualquier otra extensión (`.txt`, `.log`, `.json`, `.pdf`, `.xml`, `.sql`, `.ps1`, `.js`...). La regla se aplica por el nombre, exista o no el archivo.
-- **Enlaces firmados:** un enlace o una pestaña nueva no pueden enviar `X-Panel-Token`, así que en remoto `/api/informes` (que sí la exige) devuelve cada archivo con una firma HMAC de la clave del panel, ligada a su ruta y válida 15 minutos; `/informes/...` sin firma, con la de otro archivo o caducada responde 401 (y cuenta para el límite de 20 fallos por minuto). La lista se refresca cada minuto con la pestaña abierta; si un enlace caduca, vuelve a la pestaña Informes.
-- **Igual que en local:** solo lectura (la carpeta se monta `:ro`), path traversal bloqueado (`..`, barras invertidas, enlaces simbólicos), HTML aislado con su propia CSP (`sandbox` sin `allow-same-origin` y sin red: sus scripts no ven el panel ni su clave), `Content-Disposition` (`inline` para HTML y Markdown, `attachment` para Excel y CSV o con «Descargar») y `Cache-Control: no-store`.
-- **Auditoría:** cada archivo pedido en remoto deja en el log del panel (`docker compose logs panel`) una línea `{"evento":"informe-remoto","t":"<hora UTC>","archivo":"<ruta>","resultado":"servido|bloqueado|sin-firma|no-existe","descarga":true|false}`, sin el contenido ni la IP.
+- **Cifrados:** en remoto los archivos no se sirven por `/informes/...` (responde 403); se piden por `POST /api/informes/archivo` con la ruta dentro del cuerpo cifrado y llegan cifrados (ver [Cifrado de aplicación](#cifrado-de-aplicación-en-remoto-915)). El navegador los descifra: los HTML se muestran en el visor aislado, los Markdown en la propia página y los Excel y CSV se descargan ya descifrados.
+- **Igual que en local:** solo lectura (la carpeta se monta `:ro`), path traversal bloqueado (`..`, barras invertidas, enlaces simbólicos) y HTML aislado con su propia CSP (`sandbox` sin `allow-same-origin` y sin red: sus scripts no ven el panel ni su clave). En remoto el HTML descifrado se pinta dentro de `/visor-informe.html`, un marco del panel con esa misma CSP que recibe el HTML por `postMessage`. Un `blob:` o un `srcdoc` heredarían la CSP del panel y romperían los estilos y scripts del informe. En local siguen `Content-Disposition` y `Cache-Control: no-store`.
+- **Auditoría:** cada archivo pedido en remoto deja en el log del panel (`docker compose logs panel`) una línea `{"evento":"informe-remoto","t":"<hora UTC>","archivo":"<ruta>","resultado":"servido|bloqueado|sin-cifrar|no-existe","descarga":true|false}`, sin el contenido ni la IP.
 
-**Privacidad:** con el Dev Tunnel, el tráfico va cifrado con HTTPS solo hasta el relay de Microsoft (`*.devtunnels.ms`), que termina el TLS y puede ver las peticiones, la clave del panel y los informes descargados. Los informes contienen datos derivados de tus correos: asuntos, remitentes, enlaces y extractos. Con Tailscale `serve` (opción 2) el cifrado es extremo a extremo hasta tu PC.
+**Privacidad:** los informes contienen datos derivados de tus correos (asuntos, remitentes, enlaces y extractos). Con el Dev Tunnel el HTTPS solo llega hasta el relay de Microsoft (`*.devtunnels.ms`), que termina el TLS y ve las peticiones tal como salen del navegador. Por eso en remoto el panel añade su propio cifrado de aplicación (sección siguiente), con los límites que se explican allí. Con Tailscale `serve` (opción 2) el cifrado es extremo a extremo hasta tu PC.
 
 **Desactivarlo:** pon `PANEL_REMOTO_INFORMES=false` (o borra la línea) en `.env` y recrea solo el panel con `docker compose --profile panel up -d --build --no-deps panel`. Para cortar todo el acceso remoto, deja de reenviar el puerto (ver abajo).
+
+## Cifrado de aplicación en remoto (#915)
+
+Siempre activo en remoto, sin variable que lo apague; en local (`127.0.0.1`) no cambia nada y los scripts siguen usando `X-Panel-Token`.
+
+- **La clave no viaja.** En remoto escribes `PANEL_TOKEN` en el navegador y se queda solo en la memoria de la pestaña: no va a `sessionStorage` ni a cookies, y al recargar hay que volver a escribirla. El navegador (WebCrypto) y el panel (`node:crypto`) derivan de ella con HKDF-SHA-256 dos claves distintas: una HMAC-SHA-256 para autenticar y una AES-256-GCM para cifrar. La sal es `mailhub-panel-e2e-v1` y las info son `mailhub-panel auth v1` y `mailhub-panel cifrado v1`. Una petición remota con `X-Panel-Token` responde 401: así el panel antiguo, que la mandaba en claro, deja de funcionar en remoto en vez de seguir exponiéndola.
+- **Peticiones firmadas.** Cada petición lleva `X-Panel-Ts` (milisegundos), `X-Panel-Nonce` (16 bytes aleatorios) y `X-Panel-Firma`. La firma es el HMAC de la versión, el método, la ruta con su query, el timestamp, el nonce y el SHA-256 del cuerpo. El panel admite ±60 s de diferencia de hora (si el móvil va desfasado, corrige una vez con la hora del PC) y anota cada nonce durante 2 minutos: una petición repetida, con otra firma o fuera de hora responde 401 «Clave incorrecta o sesión caducada». Las firmas incorrectas cuentan para el límite de 20 fallos por minuto y quedan en el log (`evento: firma-remota`, solo el motivo).
+- **Cuerpos y respuestas cifrados.** Los controles (pausar o activar reglas, papelera, reintentar el histórico) envían su cuerpo cifrado. Toda respuesta a una petición autenticada (estado, etiquetas, lista y archivos de Informes, también los errores 403, 404 o 500) sale como `application/octet-stream` con `X-Panel-Cifrado: v1` y el formato IV aleatorio de 96 bits, texto cifrado y etiqueta GCM. La AAD es la versión, el método, la ruta, el timestamp y el nonce de la petición, así que una respuesta no se puede reutilizar para otra. El navegador rechaza cualquier respuesta remota correcta que no venga cifrada. Siguen en claro el código HTTP, el tamaño, las rutas de la API (no los nombres de los informes, que van en el cuerpo) y los 401 y 429 anteriores a la autenticación.
+- **Interfaz.** La cabecera muestra «Cifrado de extremo a extremo de aplicación: activo». Si la firma o el descifrado fallan, vuelve a la pantalla de la clave con «Clave incorrecta o sesión caducada».
+- **CSP.** La del panel solo añade `frame-src 'self'` para el visor de informes; ningún dominio externo.
+
+### Lo que protege y lo que no
+
+- **Protege contra la lectura pasiva del relay**, es decir, sus registros o una inspección del tráfico descifrado: sin la clave no ve ni la clave ni los datos, y no puede repetir ni alterar peticiones sin que se note.
+- **No protege contra un intermediario activo.** El HTML y el JavaScript del panel también llegan por el relay, así que quien controle el relay podría cambiar el script para capturar la clave cuando la escribes y, con ella, todo lo demás. Subresource Integrity no lo evita, porque el HTML que declara los hashes también pasa por el relay. Por eso no es un cifrado de extremo a extremo perfecto: es una capa contra la lectura pasiva.
+- **La protección completa es Tailscale** (`serve`, [#883](https://github.com/CPH4-Laps/Integrator/issues/883)): el TLS y WireGuard terminan en tu PC y ningún tercero ve ni sirve el JavaScript.
+
+### Rotar la clave
+
+Hasta el 22-oct la clave viajaba en claro hasta el relay en la cabecera `X-Panel-Token`. Rótala ahora y cada vez que sospeches que se ha visto:
+
+```powershell
+.\scripts\panel.ps1 -RotarClave
+```
+
+Genera un `PANEL_TOKEN` nuevo, lo guarda en `.env` y lo copia al portapapeles sin mostrarlo, y recrea solo el panel (`--no-deps`: n8n y Postgres no se tocan). Guarda la clave nueva en tu gestor de contraseñas y vuelve a entrar en el panel en local y en el móvil; la anterior deja de valer.
+
+### Comprobarlo
+
+- Pruebas con vectores sintéticos (derivación, HMAC, cifrado y descifrado entre WebCrypto y `node:crypto`, timestamp viejo, nonce repetido, HMAC incorrecto, texto cifrado alterado): `panel/test/cifrado.test.ts`. Se ejecutan en cada `docker build` del panel, y si fallan no se genera la imagen.
+- Humo contra el panel en marcha, imitando el relay, sin mostrar la clave ni el host y sin abrir informes:
+
+  ```powershell
+  $env:PANEL_TOKEN = (Select-String -Path .env -Pattern '^PANEL_TOKEN=(.+)$').Matches[0].Groups[1].Value
+  $env:HUMO_HOST = ((Select-String -Path .env -Pattern '^PANEL_ALLOWED_HOSTS=(.+)$').Matches[0].Groups[1].Value -split ',')[0].Trim()
+  node panel\test\humo-remoto.mjs
+  Remove-Item Env:PANEL_TOKEN, Env:HUMO_HOST
+  ```
 - **Cabeceras:** en remoto por HTTPS, `Strict-Transport-Security`; siempre CSP `connect-src 'self'`, `X-Frame-Options: DENY` y `Cache-Control: no-store` en la API. La CSP no admite ningún dominio de Microsoft ni de Tailscale: todo es mismo origen.
 
 ## Configuración (`.env`)

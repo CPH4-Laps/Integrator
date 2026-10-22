@@ -1,9 +1,9 @@
 import { createReadStream } from 'node:fs';
-import { lstat, readdir, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { config } from './config.js';
-import { CSP_INFORME, firmarInforme } from './seguridad.js';
+import { CSP_INFORME } from './seguridad.js';
 
 type Tipo = { mime: string; descarga: boolean };
 
@@ -32,7 +32,7 @@ export function permitidoEnRemoto(relativa: string): boolean {
   return REMOTO.some((p) => p.test(nombre));
 }
 
-export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string; firma?: string };
+export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
 
 export async function listarInformes(remoto: boolean): Promise<{ carpeta: string; disponible: boolean; remoto: boolean; archivos: Informe[] }> {
   const archivos: Informe[] = [];
@@ -54,15 +54,7 @@ export async function listarInformes(remoto: boolean): Promise<{ carpeta: string
         const ext = path.extname(e.name).toLowerCase();
         if (!TIPOS[ext] || (remoto && !permitidoEnRemoto(rel))) continue;
         const st = await lstat(path.join(dir, e.name));
-        archivos.push({
-          ruta: rel,
-          nombre: e.name,
-          carpeta: relativa,
-          bytes: st.size,
-          modificado: st.mtime.toISOString(),
-          tipo: ext.slice(1),
-          ...(remoto ? { firma: firmarInforme(rel) } : {}),
-        });
+        archivos.push({ ruta: rel, nombre: e.name, carpeta: relativa, bytes: st.size, modificado: st.mtime.toISOString(), tipo: ext.slice(1) });
       }
     }
   }
@@ -92,6 +84,15 @@ async function resolver(relativa: string): Promise<{ archivo: string; tipo: Tipo
   } catch {
     return null;
   }
+}
+
+// Archivo entero en memoria para cifrarlo (acceso remoto, #915). El contenedor tiene 256 MB: los mayores son de ~2 MB.
+const MAX_CIFRADO = 32 * 1024 * 1024;
+
+export async function leerInforme(relativa: string): Promise<Buffer | null> {
+  const r = await resolver(relativa);
+  if (!r || r.bytes > MAX_CIFRADO) return null;
+  return readFile(r.archivo);
 }
 
 export async function servirInforme(relativa: string, descargar: boolean, res: ServerResponse, soloCabeceras: boolean): Promise<boolean> {

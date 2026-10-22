@@ -29,10 +29,23 @@ function Acceso({ alEntrar, motivo }: { alEntrar: () => void; motivo: string | n
     <main className="acceso" id="contenido">
       <h1>Panel de mailhub</h1>
       <form onSubmit={enviar} className="tarjeta">
-        <p>
-          Introduce la clave del panel (<code>PANEL_TOKEN</code> de <code>.env</code>) o ábrelo con <code>.\scripts\panel.ps1 -Abrir</code>, que ya la
-          incluye. Se guarda solo en esta pestaña.
-        </p>
+        {remoto ? (
+          <>
+            <p>
+              Introduce la clave del panel (<code>PANEL_TOKEN</code>). En el acceso remoto no se envía: se queda en la memoria de esta pestaña (al recargar
+              hay que volver a escribirla) y de ella salen las claves que firman las peticiones y cifran las respuestas.
+            </p>
+            <p className="nota">
+              Protege contra la lectura pasiva del túnel (el relay de Microsoft termina el HTTPS), pero este JavaScript también llega por el túnel: un
+              intermediario activo podría cambiarlo para capturar la clave al escribirla. La protección completa es Tailscale (#883).
+            </p>
+          </>
+        ) : (
+          <p>
+            Introduce la clave del panel (<code>PANEL_TOKEN</code> de <code>.env</code>) o ábrelo con <code>.\scripts\panel.ps1 -Abrir</code>, que ya la
+            incluye. Se guarda solo en esta pestaña.
+          </p>
+        )}
         {motivo && (
           <p className="caja-error" role="alert">
             {motivo}
@@ -64,7 +77,7 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
   const [pestana, setPestana] = useState<Pestana>('estado');
   const [filtros, setFiltros] = useState<Filtros>(FILTROS_VACIOS);
   const [tema, cambiarTema] = usarTema();
-  const noAutorizado = useCallback(() => salir('La clave no es correcta o ha cambiado.'), [salir]);
+  const noAutorizado = useCallback(() => salir(remoto ? 'Clave incorrecta o sesión caducada.' : 'La clave no es correcta o ha cambiado.'), [salir]);
   const estado = useCarga(() => api.get<Estado>('/api/estado'), [], REFRESCO_MS, noAutorizado);
   const botones = useRef<(HTMLButtonElement | null)[]>([]);
   // Hasta saber lo que dice el servidor, en remoto se asume lo mas restrictivo.
@@ -91,6 +104,7 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
       <header className="cabecera">
         <h1>mailhub</h1>
         {(estado.datos?.acceso?.remoto ?? remoto) && <Chip tono="aviso">Acceso remoto{conCorreos ? '' : ' · sin correos'}</Chip>}
+        {remoto && estado.datos && <Chip tono="ok">Cifrado de extremo a extremo de aplicación: activo</Chip>}
         {modo && (
           <Chip tono={modo === 'activo' ? 'ok' : modo === 'pausado' ? 'error' : 'aviso'}>
             Reglas {modo === 'activo' ? 'activas' : modo === 'pausado' ? 'pausadas' : 'en simulacro'}

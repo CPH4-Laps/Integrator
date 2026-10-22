@@ -1,0 +1,73 @@
+#906 y #915 - Pruebas HTTP sinteticas del panel en un contenedor aparte (mailhub-panel:prueba-906, 127.0.0.1:18906), 22-10-2026 16:27
+Sin base de datos (por eso /api/correos permitido da 503), token falso, PANEL_ALLOWED_HOSTS=demo-5680.example.test, carpeta de informes falsa
+con nombres y contenido inventados. "tunel" = Host localhost:5680 + X-Forwarded-Host/For/Proto (lo que envia el relay de Dev Tunnels).
+Columnas de las peticiones locales: codigo HTTP, CSP aislada (sandbox), Content-Disposition, Cache-Control. humo-remoto.mjs firma y descifra con el token falso.
+
+=== PANEL_REMOTO_INFORMES=true, PANEL_REMOTO_CORREOS sin definir (false) ===
+humo-remoto.mjs (cifrado de aplicacion, #915):
+  ok    local /api/estado con X-Panel-Token: 200 en JSON sin cifrar (HTTP 200)
+  ok    remoto sin firma: 401 (HTTP 401)
+  ok    remoto con X-Panel-Token (clave en claro): 401 (HTTP 401)
+  ok    remoto firmado /api/estado: 200 y cuerpo cifrado sin JSON en claro (HTTP 200)
+  ok    se descifra con la clave derivada y la AAD de la peticion (correos=false informes=true)
+  ok    con la AAD de otra peticion no se descifra
+  ok    la misma peticion repetida (nonce usado): 401 (HTTP 401)
+  ok    timestamp de hace 2 min: 401 motivo reloj (HTTP 401)
+  ok    HMAC con otra clave: 401 (HTTP 401)
+  ok    remoto firmado /api/informes: 200 cifrado (archivos por tipo {"html":1,"md":3,"xlsx":1,"csv":1})
+  ok    la lista remota solo trae html, md, xlsx y csv
+  ok    archivo reglas-remitente-*.csv: 403 (cifrado) (HTTP 403)
+  ok    archivo filtros-gmail-*.xml: 403 (HTTP 403)
+  ok    archivo .md por POST cifrado: 200 y longitud descifrada = la de la lista (HTTP 200)
+  ok    remoto firmado /api/correos: 403 (cifrado) (HTTP 403)
+  ok    POST con el cuerpo cifrado alterado (firma valida): 400 (HTTP 400)
+  ok    remoto /informes/... sin cifrar: 403 (HTTP 403)
+  ok    visor: 200, CSP sandbox sin allow-same-origin y sin red (HTTP 200)
+  ok    CSP del panel: frame-src 'self' y connect-src 'self'
+  Todo correcto
+  (salida 0)
+local (sin cambios):
+  local /api/informes (todo)                                   remoto=False archivos=14: datos-demo.json, doc-demo.pdf, filtros-gmail-demo.xml, flashcards-demo-2026.csv, guia-estudio-demo.html, guia-estudio-demo.md, informe-temas-demo.xlsx, notas-demo.txt, otro-demo.csv, registro-demo.log, reglas-remitente-demo.csv, vigilancia/resumen-demo.md, vigilancia/ronda-demo.txt, vigilancia-mailhub.md
+  local /informes/reglas-remitente-demo.csv                    200 csp=sandbox disp=attachment no-store
+  local /informes/guia-estudio-demo.html                       200 csp=sandbox disp=inline no-store
+  local /informes/..%2F..%2Fetc%2Fpasswd (traversal)           404   no-store
+
+--- log del servidor: arranque, auditoria remota y firmas rechazadas (sin contenido) ---
+{"nivel":"info","evento":"arranque","puerto":8080,"publico":"127.0.0.1:5680","hostsRemotos":1,"remotoCorreos":false,"remotoInformes":true}
+{"nivel":"aviso","evento":"firma-remota","motivo":"formato"}
+{"nivel":"aviso","evento":"firma-remota","motivo":"repetido"}
+{"nivel":"aviso","evento":"firma-remota","motivo":"firma"}
+{"t":"2026-10-22T21:25:47.678Z","nivel":"info","evento":"informe-remoto","archivo":"reglas-remitente-sintetico.csv","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T21:25:47.683Z","nivel":"info","evento":"informe-remoto","archivo":"filtros-gmail-sintetico.xml","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T21:25:47.704Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.md","resultado":"servido","descarga":false}
+{"t":"2026-10-22T21:25:47.722Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-sintetica.html","resultado":"sin-cifrar","descarga":false}
+
+=== Por defecto (PANEL_REMOTO_INFORMES y PANEL_REMOTO_CORREOS sin definir) ===
+  ok    local /api/estado con X-Panel-Token: 200 en JSON sin cifrar (HTTP 200)
+  ok    remoto sin firma: 401 (HTTP 401)
+  ok    remoto con X-Panel-Token (clave en claro): 401 (HTTP 401)
+  ok    remoto firmado /api/estado: 200 y cuerpo cifrado sin JSON en claro (HTTP 200)
+  ok    se descifra con la clave derivada y la AAD de la peticion (correos=false informes=false)
+  ok    con la AAD de otra peticion no se descifra
+  ok    la misma peticion repetida (nonce usado): 401 (HTTP 401)
+  ok    timestamp de hace 2 min: 401 motivo reloj (HTTP 401)
+  ok    HMAC con otra clave: 401 (HTTP 401)
+  ok    remoto firmado /api/informes con PANEL_REMOTO_INFORMES=false: 403 (HTTP 403)
+  ok    remoto firmado /api/correos: 403 (cifrado) (HTTP 403)
+  ok    POST con el cuerpo cifrado alterado (firma valida): 400 (HTTP 400)
+  ok    remoto /informes/... sin cifrar: 403 (HTTP 403)
+  ok    visor: 200, CSP sandbox sin allow-same-origin y sin red (HTTP 200)
+  ok    CSP del panel: frame-src 'self' y connect-src 'self'
+  Todo correcto
+  (salida 0)
+
+=== PANEL_REMOTO_CORREOS=true, PANEL_REMOTO_INFORMES=false (independientes) ===
+  ok    se descifra con la clave derivada y la AAD de la peticion (correos=true informes=false)
+  ok    remoto firmado /api/informes con PANEL_REMOTO_INFORMES=false: 403 (HTTP 403)
+  ok    remoto firmado /api/correos con PANEL_REMOTO_CORREOS=true: no 403 y cifrado (HTTP 503)
+  ok    remoto /informes/... sin cifrar: 403 (HTTP 403)
+
+=== PANEL_REMOTO_INFORMES=si (valor no valido) ===
+Error: PANEL_REMOTO_INFORMES debe ser true o false
+
+Typecheck y docker build del panel (tsc + vite build + 8 pruebas de cifrado) en verde; scripts/semgrep.ps1: 0 ERROR, nada en panel/.
