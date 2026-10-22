@@ -156,6 +156,11 @@ loki.process "privacidad" {
     template = "{{ $l := ToLower .Value }}{{ if or (eq $l \"error\") (eq $l \"err\") }}error{{ else if or (eq $l \"warn\") (eq $l \"warning\") }}warn{{ else if or (eq $l \"fatal\") (eq $l \"panic\") }}fatal{{ else if or (eq $l \"info\") (eq $l \"debug\") (eq $l \"trace\") }}{{ $l }}{{ else }}otro{{ end }}"
   }
 
+  // Sin nada que parezca un nivel, stage.template no crea la clave y stage.labels no pone la etiqueta: por defecto otro.
+  stage.static_labels {
+    values = {"nivel" = "otro"}
+  }
+
   stage.labels {
     values = {"nivel" = ""}
   }
