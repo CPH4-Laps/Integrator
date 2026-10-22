@@ -2821,7 +2821,7 @@
       ],
       "alwaysOutputData": true,
       "parameters": {
-        "jsCode": "// Tamaño exacto en bytes (fileSize es un texto aproximado). El nodo Crypto calcula el sha256 pero no conserva el binario.\nconst items = $input.all();\nconst salida = [];\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  const bytes = item.binary?.data ? (await this.helpers.getBinaryDataBuffer(i, 'data')).length : null;\n  salida.push({ json: { ...item.json, bytes }, binary: item.binary });\n}\nreturn salida;"
+        "jsCode": "// Tamaño exacto en bytes (fileSize es un texto aproximado). El nodo Crypto calcula el sha256 pero no conserva el binario.\n// pairedItem explícito: en el 00 este nodo tiene salida de error y n8n no empareja solo lotes de varios ítems (#824).\nconst items = $input.all();\nconst salida = [];\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  const bytes = item.binary?.data ? (await this.helpers.getBinaryDataBuffer(i, 'data')).length : null;\n  salida.push({ json: { ...item.json, bytes }, binary: item.binary, pairedItem: { item: i } });\n}\nreturn salida;"
       },
       "onError": "continueErrorOutput"
     },
