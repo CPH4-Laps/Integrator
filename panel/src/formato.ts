@@ -1,6 +1,8 @@
+// Las horas de mailhub son las de Bogotá, sea cual sea la zona del navegador o del sistema.
+const timeZone = 'America/Bogota';
 const numero = new Intl.NumberFormat('es-CO');
-const fechaHora = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
-const hora = new Intl.DateTimeFormat('es-CO', { timeStyle: 'medium' });
+const fechaHora = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone });
+const hora = new Intl.DateTimeFormat('es-CO', { timeStyle: 'medium', timeZone });
 
 export const n = (v: number | null | undefined): string => (v === null || v === undefined ? '—' : numero.format(v));
 

@@ -1,0 +1,37 @@
+#861 - pruebas sin datos de correo (22-oct-2026, hora de Bogota)
+
+1) Migracion 044 en una transaccion con ROLLBACK sobre la base del stack (solo conteos, ids de cuenta y horas):
+
+BEGIN
+con_hora_antes|filas
+3|3
+ALTER TABLE
+UPDATE 3
+CREATE FUNCTION
+CREATE FUNCTION
+con_hora_despues|con_last_error_at|horas_bogota
+0|3|2026-10-22 06:25, 2026-10-20 23:55, 2026-10-22 05:36
+cuenta|ultimo_error_en|texto_con_hora
+9|2026-10-21T04:55:00+00:00|f
+1485|2026-10-22T11:25:00+00:00|f
+5634|2026-10-22T10:36:00+00:00|f
+ROLLBACK
+psql=0
+
+La hora de la captura del usuario (cuenta #1485, "2026-10-22 11:25" dentro del texto) era UTC: queda en last_error_at
+como 2026-10-22 11:25 UTC = 06:25 en Bogota, y ultimo_error ya no empieza por una hora.
+
+2) Formato del panel con el sistema en UTC (TZ=UTC, node 24 de la imagen de construccion del panel, sin red):
+
+con timeZone: 22/10/2026, 6:25 a. m. | sin timeZone (TZ=UTC): 22/10/2026, 11:25 a. m.
+
+3) Zona horaria real de cada componente antes del cambio:
+
+Postgres  TimeZone=UTC (configuration file), log_timezone=America/Bogota (command line); sin ajustes de timezone por rol
+n8n       date: Thu Oct 22 06:31:02 -05 2026; TZ=America/Bogota GENERIC_TIMEZONE=America/Bogota
+          workflows publicados (mhGmailCompleto0, mhGmailCuenta002, mhGmailCuenta003, mhRegistroErr018) sin settings.timezone
+panel     TZ=America/Bogota; sesiones de Postgres con -c timezone=America/Bogota; navegador sin timeZone fijo
+grafana   date: Thu Oct 22 06:31:04 -05 2026; paneles "timezone": "browser"
+
+4) Build del panel (docker build --target construir: npm run typecheck && vite build && tsc server): exit=0
+5) node scripts/validate-workflows.js: exit=0
