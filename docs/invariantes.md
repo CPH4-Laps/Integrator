@@ -33,7 +33,7 @@ Código de salida: **0** todo OK, **1** algún AVISO, **2** algún FALLO, **3** 
 | `acciones_pendientes_min` | aviso ≥ 30, fallo ≥ 360 | Minutos de la acción `pending` más antigua de una cuenta activa. |
 | `acciones_error_reintentables_30min` | aviso ≥ 1 | Errores con reintentos (< 3) que 04 no ha vuelto a tomar en 30 min. |
 | `borrados_gmail_con_acciones_vivas` | fallo ≥ 1 | Acciones vivas sobre correos marcados como borrados en Gmail hace más de 10 min (deberían estar canceladas). |
-| `etiquetas_24h #id` | aviso = tope, fallo > tope | Acciones de etiquetas en 24 h frente a `gmail_labels_daily_cap` (3000). |
+| `etiquetas_24h #id` | aviso = tope, fallo > tope | Acciones de etiquetas en 24 h frente al tope de la cuenta, `mail.gmail_labels_daily_cap(cuenta)`: el global (3000) o el temporal vigente de `mail.gmail_labels_cap_temp` (042). |
 | `freno_24h #id` | aviso ≥ 270, fallo ≥ 301 | Acciones de reglas en 24 h frente al freno de 300. |
 | `antivirus_caido_min` | aviso ≥ 1, fallo ≥ 60 | Minutos con `mail.av_service` caído. |
 | `adjuntos_limpios_sin_antivirus` | fallo ≥ 1 | Adjunto `clean`, `extracting` o `extracted` sin `av_scanned_at`. |
