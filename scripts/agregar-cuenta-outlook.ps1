@@ -194,7 +194,7 @@ if ($h.Code -ne 0) { throw 'n8n no respondio en 3 minutos tras el reinicio. Revi
 Write-Host "Listo. El historico de la cuenta Outlook $Numero empieza en unos 2 minutos (si las reglas estan activas): la Bandeja de entrada, 20 correos cada 2 min."
 Write-Host 'Las categorias 01-10 con sus colores se crean en la cuenta en el primer minuto con las reglas activas, y los correos se categorizan dentro del tope de 3000 etiquetas en 24 h.'
 Write-Host 'Carpetas: solo lectura. mailhub nunca mueve, archiva, copia, borra, reenvia, responde ni crea borradores, y nunca crea, renombra ni borra carpetas: solo pone o quita sus categorias 01-10 en la Bandeja de entrada.'
-Write-Host 'Inventario de tus carpetas (solo nombres y totales) en unos 5 minutos. Para importar tambien las demas carpetas en solo lectura: .\scripts\outlook-carpetas.ps1 -Cuenta <id> -ImportarCarpetas on'
+Write-Host 'Inventario de tus carpetas (solo nombres y totales) en unos 5 minutos. De las demas carpetas no se guarda copia de ningun correo.'
 if ($Tipo -eq 'm365') {
     Write-Host 'Cuenta m365: politica de cumplimiento activa, su correo NUNCA se reenvia (docs/setup-oauth.md, 2.3).'
     Write-Host 'Si al conectar la credencial salio "Need admin approval", un administrador del tenant tiene que dar el consentimiento a la app (Entra > Enterprise applications > la app > Permissions > Grant admin consent).'

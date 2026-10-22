@@ -355,12 +355,12 @@ function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, c
 }
 
 // Carpetas de Outlook (#902, migración 051): inventario de SOLO LECTURA de las carpetas (GET de mailFolders: nombre,
-// padre y totales, nunca contenido) cada 6 h y, con outlook_importar_carpetas, los correos de las demás carpetas por el
+// padre y totales, nunca contenido) cada 6 h. De las demás carpetas no se guarda copia de ningún correo (decisión del usuario del 22-oct, 15:56): el
 // mismo camino que el histórico, en solo lectura (la base no deja ninguna acción sobre ellos).
 function carpetasOutlook({ yc, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE }) {
   const C = (nombre) => `Carpetas · ${nombre}`;
   const ID = '/^[A-Za-z0-9_=+\\/-]{1,512}$/';
-  nota('Tramo carpetas', [X0 - 40, yc - 160], '## Carpetas de Outlook (#902)\nSolo lectura: cada 6 h el inventario de carpetas (`mail.mail_folders`, GET de `mailFolders`) y, con `outlook_importar_carpetas`, los correos de las demás carpetas sin categorías ni acciones. Nunca mueve, crea, renombra ni borra carpetas.', 520, 140);
+  nota('Tramo carpetas', [X0 - 40, yc - 160], '## Carpetas de Outlook (#902)\nSolo lectura: cada 6 h el inventario de carpetas (`mail.mail_folders`, GET de `mailFolders`) de las demás carpetas nunca se guarda copia de ningún correo. Nunca mueve, crea, renombra ni borra carpetas.', 520, 140);
   const CADA5 = agregar({ name: C('Cada 5 minutos'), type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-760, yc],
     parameters: { rule: { interval: [{ field: 'minutes', minutesInterval: 5 }] } } });
   code(C('Config'), [X0, yc], [
@@ -1008,7 +1008,7 @@ function generar({ extra = false, outlook = false } = {}) {
       '- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.',
       '- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.',
       '- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).',
-      '- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Con `outlook_importar_carpetas` (`scripts\\\\outlook-carpetas.ps1`), también los correos de las demás carpetas (salvo Borradores y Bandeja de salida), sin categorías ni acciones.',
+      '- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). De las demás carpetas no se copia ningún correo.',
       '- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).',
       `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,
     ].join('\n'), 1100, 340);

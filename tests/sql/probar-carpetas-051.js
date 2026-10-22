@@ -199,12 +199,12 @@ SELECT mail.outlook_carpetas_paso(jsonb_build_object('account', '${CTA}')) IS NO
 SELECT mail.outlook_carpetas_guardar(jsonb_build_object('account', '${CTA}', 'resultados', jsonb_build_array(jsonb_build_object(
        'url', (SELECT url FROM mail.mail_folder_queue WHERE account = '${CTA}' LIMIT 1), 'status', 200,
        'carpetas', jsonb_build_array(jsonb_build_object('id', 'FSubA1', 'nombre', 'Sub A1', 'padre', 'FCarpetaA', 'hijas', 0, 'total', 2)))))) IS NOT NULL AS x \gset
-INSERT INTO chk (nombre, valor) SELECT 'paso_mensajes', (p->>'accion') || ':' || (SELECT string_agg(split_part(split_part(u->>'url', '/mailFolders/', 2), '/', 1), ',' ORDER BY 1)
-  FROM jsonb_array_elements(p->'urls') u) FROM mail.outlook_carpetas_paso(jsonb_build_object('account', '${CTA}')) p;
-SELECT mail.outlook_carpetas_guardar(jsonb_build_object('account', '${CTA}', 'resultados', (SELECT jsonb_agg(jsonb_build_object('url', q.url, 'status', 200,
-       'ids', CASE WHEN q.ref = 'FCarpetaA' THEN jsonb_build_array('MsgA1', 'MsgA2') ELSE jsonb_build_array('MsgS1') END))
+INSERT INTO chk (nombre, valor) SELECT 'paso_mensajes', (p->>'accion') || ':' || coalesce((SELECT string_agg(split_part(split_part(u->>'url', '/mailFolders/', 2), '/', 1), ',' ORDER BY 1)
+  FROM jsonb_array_elements(coalesce(p->'urls', '[]')) u), '') FROM mail.outlook_carpetas_paso(jsonb_build_object('account', '${CTA}')) p;
+SELECT mail.outlook_carpetas_guardar(jsonb_build_object('account', '${CTA}', 'resultados', (SELECT coalesce(jsonb_agg(jsonb_build_object('url', q.url, 'status', 200,
+       'ids', CASE WHEN q.ref = 'FCarpetaA' THEN jsonb_build_array('MsgA1', 'MsgA2') ELSE jsonb_build_array('MsgS1') END)), '[]')
        FROM mail.mail_folder_queue q WHERE q.account = '${CTA}'))) IS NOT NULL AS x \gset
-INSERT INTO chk (nombre, valor) SELECT 'paso_obtener', (p->>'accion') || ':' || (SELECT string_agg(x, ',' ORDER BY x) FROM jsonb_array_elements_text(p->'ids') x)
+INSERT INTO chk (nombre, valor) SELECT 'paso_obtener', (p->>'accion') || ':' || coalesce((SELECT string_agg(x, ',' ORDER BY x) FROM jsonb_array_elements_text(coalesce(p->'ids', '[]')) x), '')
   FROM mail.outlook_carpetas_paso(jsonb_build_object('account', '${CTA}')) p;
 RESET ROLE;
 
@@ -255,8 +255,8 @@ ROLLBACK;
     es('rutas', 'Bandeja de entrada:inbox,Borradores:drafts,Carpeta A:-,Carpeta A/Sub A1:-', 'rutas con subcarpetas y carpetas conocidas');
     es('estado_lectura', 'terminado', 'lectura terminada');
     es('cola_rechaza_otras_url', 'si', 'la cola solo admite URL de mailFolders');
-    es('paso_mensajes', 'listar:FCarpetaA,FSubA1', 'importar carpetas: ids de las demás carpetas, nunca de la Bandeja de entrada ni de Borradores');
-    es('paso_obtener', 'obtener:MsgA1,MsgA2,MsgS1', 'importar carpetas: pide los correos de otras carpetas (solo lectura)');
+es('paso_mensajes', 'esperar:', 'aunque se active outlook_importar_carpetas, no se listan ni se copian correos de otras carpetas (decisión del 22-oct, 15:56)');
+es('paso_obtener', 'esperar:', 'ni se pide ningún correo de otras carpetas');
     es('panel_carpetas', 'solo_lectura:4:15', 'panel.estado: «Carpetas: solo lectura», inventario y acciones bloqueadas');
     ok(/^FALLO:1[0-9]$/.test(filas.invariante_bloqueadas || ''), 'obs.invariantes avisa (FALLO) de las acciones bloqueadas', filas.invariante_bloqueadas);
     es('invariante_no_permitidas', 'OK', 'ninguna acción no permitida hecha');

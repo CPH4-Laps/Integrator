@@ -197,7 +197,7 @@ function CarpetasOutlook({ k }: { k: Carpetas }) {
       </h3>
       <p className="nota">
         mailhub nunca mueve, archiva, copia, borra ni reenvía en Outlook: solo pone o quita sus categorías 01–10 en la Bandeja de entrada.
-        Otras carpetas: {k.importar_otras ? `se importan en solo lectura (${n(k.otras_importados)} correos, ${n(k.otras_pendientes)} por importar)` : 'no se importan'}
+        Otras carpetas: no se copia ningún correo
         {' · '}marcar como leído: {k.marcar_leido ? 'permitido en la Bandeja de entrada' : 'desactivado'}
         {k.acciones_bloqueadas > 0 && <span className="aviso-texto"> · {n(k.acciones_bloqueadas)} acciones bloqueadas por la lista blanca</span>}
       </p>

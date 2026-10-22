@@ -437,7 +437,9 @@ DECLARE
     v_ids      jsonb;
     v_n        int;
 BEGIN
-    SELECT a.outlook_importar_carpetas INTO v_importar
+    -- Decisión del usuario (22-oct, 15:56): de las demás carpetas no se guarda copia de ningún correo (ni con
+    -- outlook_importar_carpetas): solo el índice remitente→carpeta que llega después. Aquí solo el inventario.
+    SELECT false INTO v_importar
       FROM mail.accounts a WHERE a.provider = 'outlook' AND a.address = v_acc AND a.enabled;
     IF NOT FOUND THEN
         RETURN jsonb_build_object('accion', 'esperar', 'motivo', 'sin_cuenta');

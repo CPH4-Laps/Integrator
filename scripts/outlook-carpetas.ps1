@@ -40,6 +40,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if ($ImportarCarpetas) {
+    throw 'Decision del usuario (22-oct): de las demas carpetas no se guarda copia de ningun correo. -ImportarCarpetas ya no hace nada; el indice remitente-carpeta llega en una migracion posterior (#902).'
+}
 $cambia = [bool]($ImportarCarpetas -or $MarcarLeido -or $Releer)
 if ($cambia -and -not $Cuenta) { throw 'Falta -Cuenta <id>.' }
 
