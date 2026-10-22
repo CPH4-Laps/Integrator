@@ -18,7 +18,7 @@
       "parameters": {
         "width": 900,
         "height": 300,
-        "content": "## 16 Correos interesantes (IA local, #774)\nCada 3 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/int-v2`) como mucho 8 correos candidatos (prefiltro por palabras clave de `mail.claim_interest`, migración 030), de los más recientes a los más antiguos: correo nuevo e histórico.\nEl modelo solo extrae; «Validar» descarta lo que no tenga cita literal y decide fecha frente a hoy (America/Bogota) y enlaces de grabación. `mail.finish_interest` pone solo etiquetas `ia:curso-gratis`, `ia:herramienta-gratis`, `ia:webinar-vencido`, `ia:webinar-grabado` e `ia:webinar-proximo`; en Gmail salen como `mailhub/...` por 04 (028/029). Nada sale de la máquina.\nLease propio `interesantes`; no empieza si 13 tiene el suyo. Informe local: `scripts\\informe-interesantes.ps1`."
+        "content": "## 16 Correos interesantes (IA local, #774)\nCada 3 min clasifica con Ollama (`qwen3.5:4b`, sin herramientas, `format` = esquema de `prompts/int-v2`) como mucho 8 correos candidatos (prefiltro por palabras clave de `mail.claim_interest`, migración 030), de los más recientes a los más antiguos: correo nuevo e histórico.\nEl modelo solo extrae; «Validar» descarta lo que no tenga cita literal y decide fecha frente a hoy (America/Bogota) y enlaces de grabación. `mail.finish_interest` pone solo etiquetas `ia:curso-gratis`, `ia:herramienta-gratis`, `ia:webinar-vencido`, `ia:webinar-grabado` e `ia:webinar-proximo`; en Gmail salen como `mailhub/...` por 04 (028/029). Nada sale de la máquina.\nLease propio `interesantes`; no empieza si 13 o 17 tienen el suyo (`mail.try_lease_exclusivo`, 038). Informe local: `scripts\\informe-interesantes.ps1`."
       }
     },
     {
@@ -62,7 +62,7 @@
         100
       ],
       "parameters": {
-        "jsCode": "// Ajustes de 16 (#774). lote: correos por ejecución; el HTTP los manda escalonados y Ollama (NUM_PARALLEL=1) los atiende\n// de uno en uno, así que timeout_ms cubre la espera de toda la cola. Usa su propio lease y\n// no empieza si 13 tiene el suyo (OCR, visión y embeddings usan la misma GPU).\nreturn [{ json: {\n  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: 'int-v2',\n  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 420000,\n} }];"
+        "jsCode": "// Ajustes de 16 (#774). lote: correos por ejecución; el HTTP los manda escalonados y Ollama (NUM_PARALLEL=1) los atiende\n// de uno en uno, así que timeout_ms cubre la espera de toda la cola. Usa su propio lease y\n// no empieza si 13 o 17 tienen el suyo (OCR, visión, embeddings y la taxonomía usan la misma GPU).\nreturn [{ json: {\n  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: 'int-v2',\n  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 420000,\n} }];"
       }
     },
     {
@@ -76,7 +76,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Lease propio (try_lease, 001); no empieza mientras 13 tenga el suyo vigente. inicio identifica a esta ejecución.\nSELECT CASE WHEN EXISTS (SELECT 1 FROM mail.batch_runs b WHERE b.name = 'orquestador_lotes' AND b.lease_until > now()) THEN false\n            ELSE mail.try_lease($1::jsonb->>'lease', ($1::jsonb->>'lease_min')::int) END AS tomado, now()::text AS inicio;",
+        "query": "-- Lease propio; no empieza mientras 13 o 17 tengan el suyo vigente, comprobado y tomado a la vez (038, #818): un solo\n-- consumidor de Ollama cada vez. inicio identifica a esta ejecución.\nSELECT mail.try_lease_exclusivo($1::jsonb->>'lease', ($1::jsonb->>'lease_min')::int, ARRAY['orquestador_lotes', 'taxonomia']) AS tomado,\n       now()::text AS inicio;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json) }}"
         }

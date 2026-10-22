@@ -402,7 +402,7 @@ Formato: **paso → resultado esperado → dónde mirarlo**. Las consultas (I-1,
 | Esperar varios ciclos de 2 min | Los correos entran una sola vez | I-2: 0 filas |
 | Enviar el mismo correo a dos cuentas | Una fila en cada cuenta (la clave única es proveedor + cuenta + id de mensaje) | I-3 |
 | Correo con PDF / sin adjuntos / con solo inline | `has_attachments`: `true` / `false` / `false` | I-3 |
-| Revisar las ejecuciones fallidas | Ninguna de `01` ni de `02` | n8n > *Executions*. Las correctas no se guardan (`EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`). |
+| Revisar las ejecuciones fallidas | Ninguna de `01` ni de `02` | n8n > *Executions* (filtra por estado *Error*). Desde #817 también se guardan las correctas, 48 h. |
 
 ```sql
 -- I-1: cuentas, tipo y volumen
@@ -619,7 +619,7 @@ Topes de `08`: 25 MiB por archivo, 20 adjuntos por correo (el 21 da `limits_exce
 - **De reenvíos:** sí existe (sección 4.3).
 - **Aviso de reenvíos retenidos:** sí existe (`14`, sección 4.3; [#335](https://github.com/CPH4-Laps/Integrator/issues/335), que absorbe [#70](https://github.com/CPH4-Laps/Integrator/issues/70)).
 - **De adjuntos [PR abierto]:** la limpieza diaria de binarios vencidos (en `14`, a las 03:00; [#68](https://github.com/CPH4-Laps/Integrator/issues/68) y [#69](https://github.com/CPH4-Laps/Integrator/issues/69)) es el PR [#376](https://github.com/CPH4-Laps/Integrator/pull/376), con la migración 011. No está en `develop`: hoy los binarios de `mail_files` **se conservan indefinidamente**, salvo los `infected` y las inline filtradas que salen limpias, que `09` sobrescribe con 0 bytes.
-- **De ejecuciones de n8n:** las fallidas se borran a los 7 días (`EXECUTIONS_DATA_MAX_AGE=168`) y las correctas no se guardan.
+- **De ejecuciones de n8n (#817):** se guardan todas (correctas y fallidas) 48 h (`EXECUTIONS_DATA_MAX_AGE=48`) y como mucho 6000 (~1,8 GB, unas 25 h); contienen el contenido de los correos procesados, solo en la base local.
 
 ### 4.5 Extracción de texto (Tika)
 
@@ -680,6 +680,7 @@ SELECT id, period_start, period_end, emails, created_at, left(summary, 300) AS r
 **Límites de GPU y modo suave:**
 
 - `qwen3.5:4b` ocupa unos 3,0–3,03 GB y cabe al 100 % en 6 GB de VRAM. Ollama deja 1 GiB libre para el escritorio (`OLLAMA_GPU_OVERHEAD`), carga un modelo cada vez, atiende una petición cada vez y libera la VRAM al minuto sin uso.
+- **Un consumidor cada vez (#818):** los tramos 16 y 17 del 00 nunca mandan sus lotes a Ollama a la vez (`mail.try_lease_exclusivo`, migración 038) y no empiezan mientras 13 tenga su lease. `llama-server` va sin caché de prompts en RAM (`LLAMA_ARG_CACHE_RAM=0`): con la de por defecto (8 GiB) el contenedor llegaba a su tope de 6 GiB cada ~15 min, el kernel mataba el modelo y todas las peticiones en cola acababan en HTTP 500 («completion error EOF»). Para vigilarlo: panel, Estado, «Concurrencia y carga» ([docs/panel.md](panel.md#concurrencia-y-carga-818)).
 - Chat: contexto de 8192 y hasta 2900 tokens de salida. Resumen: 12288 y 1900.
 - **Haz una pregunta cada vez** y espera la respuesta. Los medidores (`scripts/medir-*.js`, `probar-extraccion.js` y `probar-asistente-06.js`) van en **modo suave** por defecto: pausas de 6 s entre peticiones, un descanso de 45 s cada 4, `keep_alive` de 1 minuto y `num_predict` de 2048. El chat de la UI no tiene modo suave: el ritmo lo marcas tú.
 - Trabaja **enchufado** y con el portátil bien ventilado. Antes de la prueba, revisa las medidas que dependen del usuario en [docs/mediciones/gpu-ollama.md](mediciones/gpu-ollama.md#estabilidad-de-la-gpu-257): actualizar el driver y desactivar la aceleración por hardware de Cursor.
@@ -734,7 +735,7 @@ Las inline que `08` filtra (píxel, icono, logo repetido) ya pasan por el antivi
 
 - Gmail reenvía como texto plano sin adjuntos; Outlook, con adjuntos.
 - Del cuerpo solo se guarda el texto plano, hasta 20 000 caracteres. El texto oculto del HTML (`display:none`) también llega a `body_text` ([#156](https://github.com/CPH4-Laps/Integrator/issues/156)): trata el contenido como no confiable en el chat y en el MCP.
-- Las ejecuciones guardadas (las fallidas siempre) conservan los binarios de sus correos en `n8n_data` hasta que n8n las purga, unas 169 horas después. Los de las correctas, que no se guardan, se borran en el siguiente ciclo de purga, cada 15 minutos (comprobado en [#143](https://github.com/CPH4-Laps/Integrator/issues/143); detalle en el README, apartado «Binarios de las ejecuciones»).
+- Las ejecuciones guardadas (desde #817, todas) conservan los binarios de sus correos en `n8n_data` hasta que n8n las purga, unas 49 horas después (o antes, al pasar de 6000). Con `EXECUTIONS_DATA_SAVE_ON_SUCCESS=none`, los de las correctas se borran en el siguiente ciclo de purga, cada 15 minutos (comprobado en [#143](https://github.com/CPH4-Laps/Integrator/issues/143); detalle en el README, apartado «Binarios de las ejecuciones»).
 - Secreto de Azure caducado: todas las cuentas Microsoft dejan de sincronizar. Crea otro y pégalo en cada credencial.
 - Si cambias la contraseña de Google o revocas el acceso, pulsa **Reconnect** en la credencial.
 
