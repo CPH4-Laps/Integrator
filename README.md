@@ -529,7 +529,7 @@ Un panel en React para vigilar y operar mailhub sin terminal, en **http://127.0.
 .\scripts\panel.ps1 -Parar                     # pararlo (los datos no cambian)
 ```
 
-`-Arrancar` hace `docker compose --profile panel up -d --no-deps --build panel`: no reinicia ni recrea ningún otro servicio. La API exige la cabecera `X-Panel-Token` con `PANEL_TOKEN` de `.env` (`-Abrir` la pasa en el fragmento de la URL, que no llega al servidor), comprueba `Host` y `Origin` y solo acepta `POST` en los controles. La base se lee y se cambia con el rol `mail_panel`, que no puede leer ninguna tabla: solo ejecutar las funciones del esquema `panel`. Diseño, seguridad y API: [docs/panel.md](docs/panel.md).
+`-Arrancar` hace `docker compose --profile panel up -d --no-deps --build panel`: no reinicia ni recrea ningún otro servicio. La API exige la cabecera `X-Panel-Token` con `PANEL_TOKEN` de `.env` (`-Abrir` la pasa en el fragmento de la URL, que no llega al servidor), comprueba `Host` y `Origin` y solo acepta `POST` en los controles. La base se lee y se cambia con el rol `mail_panel`, que no puede leer ninguna tabla: solo ejecutar las funciones del esquema `panel`. Diseño, seguridad y API: [docs/panel.md](docs/panel.md). Para vigilarlo desde el móvil fuera de casa, solo por un canal privado (Dev Tunnel privado o Tailscale) y sin correos ni informes: [docs/acceso-remoto.md](docs/acceso-remoto.md).
 
 ## Observabilidad local: Grafana, Loki y Alloy (#843)
 

@@ -7,7 +7,7 @@ export function Muestra({ e }: { e: Pick<Etiqueta, 'bg' | 'fg'> }) {
   return <span className="muestra" aria-hidden="true" style={{ background: e.bg ?? 'transparent', borderColor: e.bg ?? 'currentColor' }} />;
 }
 
-export function VistaEtiquetas({ alNoAutorizado, alBuscar }: { alNoAutorizado: () => void; alBuscar: (cuenta: number, etiqueta: string) => void }) {
+export function VistaEtiquetas({ alNoAutorizado, alBuscar }: { alNoAutorizado: () => void; alBuscar: ((cuenta: number, etiqueta: string) => void) | null }) {
   const { datos, error, cargando, recargar } = useCarga(() => api.get<TEtiquetas>('/api/etiquetas'), [], 60_000, alNoAutorizado);
   if (!datos) return error ? <CajaError error={error} reintentar={recargar} /> : <Cargando />;
   if (datos.cuentas.length === 0) return <Vacio>No hay cuentas Gmail.</Vacio>;
@@ -56,8 +56,10 @@ export function VistaEtiquetas({ alNoAutorizado, alBuscar }: { alNoAutorizado: (
                       const v = c.por_etiqueta[s.nombre] ?? 0;
                       return (
                         <td key={c.id} className="num">
-                          {v > 0 ? (
-                            <button type="button" className="enlace" onClick={() => alBuscar(c.id, s.nombre)} aria-label={`Ver los ${v} correos de ${s.nombre} en la cuenta ${c.id}`}>
+                          {v > 0 && !alBuscar ? (
+                            n(v)
+                          ) : v > 0 && alBuscar ? (
+                            <button type="button" className="enlace" onClick={() => alBuscar?.(c.id, s.nombre)} aria-label={`Ver los ${v} correos de ${s.nombre} en la cuenta ${c.id}`}>
                               {n(v)}
                             </button>
                           ) : (
