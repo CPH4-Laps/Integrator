@@ -3,7 +3,7 @@ import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { config } from './config.js';
-import { CSP_INFORME } from './seguridad.js';
+import { CSP_INFORME, firmarInforme } from './seguridad.js';
 
 type Tipo = { mime: string; descarga: boolean };
 
@@ -22,9 +22,19 @@ const TIPOS: Record<string, Tipo> = {
 const MAX_ARCHIVOS = 500;
 const MAX_PROFUNDIDAD = 2;
 
-export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
+// En remoto (PANEL_REMOTO_INFORMES=true), solo guias, informes y tarjetas de estudio. Fuera: los CSV de dominios de
+// remitentes (reglas-remitente-*.csv) y cualquier otro CSV, los XML de filtros de Gmail (llevan dominios) y el resto
+// de extensiones (.txt, .log, .json, .pdf...). Se decide por el nombre, exista o no el archivo.
+const REMOTO: RegExp[] = [/\.(?:html|md|xlsx)$/i, /^flashcards-[A-Za-z0-9-]{1,120}\.csv$/i];
 
-export async function listarInformes(): Promise<{ carpeta: string; disponible: boolean; archivos: Informe[] }> {
+export function permitidoEnRemoto(relativa: string): boolean {
+  const nombre = relativa.split('/').pop() ?? '';
+  return REMOTO.some((p) => p.test(nombre));
+}
+
+export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string; firma?: string };
+
+export async function listarInformes(remoto: boolean): Promise<{ carpeta: string; disponible: boolean; remoto: boolean; archivos: Informe[] }> {
   const archivos: Informe[] = [];
   let disponible = true;
   async function recorrer(dir: string, relativa: string, nivel: number): Promise<void> {
@@ -42,15 +52,23 @@ export async function listarInformes(): Promise<{ carpeta: string; disponible: b
         await recorrer(path.join(dir, e.name), rel, nivel + 1);
       } else if (e.isFile()) {
         const ext = path.extname(e.name).toLowerCase();
-        if (!TIPOS[ext]) continue;
+        if (!TIPOS[ext] || (remoto && !permitidoEnRemoto(rel))) continue;
         const st = await lstat(path.join(dir, e.name));
-        archivos.push({ ruta: rel, nombre: e.name, carpeta: relativa, bytes: st.size, modificado: st.mtime.toISOString(), tipo: ext.slice(1) });
+        archivos.push({
+          ruta: rel,
+          nombre: e.name,
+          carpeta: relativa,
+          bytes: st.size,
+          modificado: st.mtime.toISOString(),
+          tipo: ext.slice(1),
+          ...(remoto ? { firma: firmarInforme(rel) } : {}),
+        });
       }
     }
   }
   await recorrer(config.informes, '', 0);
   archivos.sort((a, b) => b.modificado.localeCompare(a.modificado));
-  return { carpeta: 'informes-mailhub', disponible, archivos };
+  return { carpeta: 'informes-mailhub', disponible, remoto, archivos };
 }
 
 // Resuelve /informes/<ruta> dentro de la carpeta montada: sin .., sin barras invertidas, sin enlaces simbolicos y

@@ -4,8 +4,20 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { config } from './config.js';
 import { ErrorBd, llamar } from './db.js';
-import { listarInformes, servirInforme } from './informes.js';
-import { acceso, cabecerasComunes, comprobarOrigen, enmascararCarpetas, enmascararDireccion, ipCliente, Limite, navegador, tokenValido, type Acceso } from './seguridad.js';
+import { listarInformes, permitidoEnRemoto, servirInforme } from './informes.js';
+import {
+  acceso,
+  cabecerasComunes,
+  comprobarOrigen,
+  enmascararCarpetas,
+  enmascararDireccion,
+  firmaInformeValida,
+  ipCliente,
+  Limite,
+  navegador,
+  tokenValido,
+  type Acceso,
+} from './seguridad.js';
 import { sondearServicios } from './servicios.js';
 
 class ErrorHttp extends Error {
@@ -109,13 +121,24 @@ function filtroTexto(u: URL, nombre: string, max: number): string | undefined {
   return v;
 }
 
-// En remoto, sin PANEL_REMOTO_CORREOS=true, nada que muestre contenido de correos: ni la busqueda ni los informes HTML.
+// En remoto, la busqueda y el detalle de correos solo con PANEL_REMOTO_CORREOS=true, y los informes (con su lista
+// blanca de informes.ts) solo con PANEL_REMOTO_INFORMES=true; una no abre la otra.
 function correosVisibles(a: Acceso): boolean {
   return !a.remoto || config.remotoCorreos;
 }
 
+function informesVisibles(a: Acceso): boolean {
+  return !a.remoto || config.remotoInformes;
+}
+
+// Una linea por archivo pedido en remoto: hora, nombre y resultado, nunca el contenido.
+function auditarInformeRemoto(relativa: string, resultado: string, descarga: boolean): void {
+  const archivo = relativa.replace(/[^\p{L}\p{N}._/-]/gu, '_').slice(0, 200);
+  console.log(JSON.stringify({ t: new Date().toISOString(), nivel: 'info', evento: 'informe-remoto', archivo, resultado, descarga }));
+}
+
 function estadoRemoto(estado: Record<string, unknown>, a: Acceso): Record<string, unknown> {
-  const modo = { remoto: a.remoto, correos: correosVisibles(a) };
+  const modo = { remoto: a.remoto, correos: correosVisibles(a), informes: informesVisibles(a) };
   if (!a.remoto || !Array.isArray(estado.cuentas)) return { ...estado, acceso: modo };
   const cuentas = (estado.cuentas as Record<string, unknown>[]).map((c) => ({
     ...c,
@@ -174,10 +197,13 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
   }
   if (ruta === '/api/estado') return enviarJson(res, 200, estadoRemoto(await cacheEstado.obtener(), a));
   if (ruta === '/api/etiquetas') return enviarJson(res, 200, await cacheEtiquetas.obtener());
-  if ((ruta === '/api/informes' || ruta.startsWith('/api/correos')) && !correosVisibles(a)) {
-    throw new ErrorHttp(403, 'Correos e informes no se muestran en el acceso remoto (PANEL_REMOTO_CORREOS=false)');
+  if (ruta.startsWith('/api/correos') && !correosVisibles(a)) {
+    throw new ErrorHttp(403, 'Los correos no se muestran en el acceso remoto (PANEL_REMOTO_CORREOS=false)');
   }
-  if (ruta === '/api/informes') return enviarJson(res, 200, await listarInformes());
+  if (ruta === '/api/informes') {
+    if (!informesVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto (PANEL_REMOTO_INFORMES=false)');
+    return enviarJson(res, 200, await listarInformes(a.remoto));
+  }
   if (ruta === '/api/correos') {
     const pagina = Number(u.searchParams.get('pagina') ?? '0');
     if (!Number.isInteger(pagina) || pagina < 0 || pagina > 400) throw new ErrorHttp(400, 'Pagina no valida');
@@ -271,14 +297,31 @@ async function atender(req: IncomingMessage, res: ServerResponse, a: Acceso): Pr
   }
   const soloCabeceras = metodo === 'HEAD';
   if (u.pathname.startsWith('/informes/')) {
-    if (!correosVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto');
+    if (!informesVisibles(a)) throw new ErrorHttp(403, 'Los informes no se muestran en el acceso remoto (PANEL_REMOTO_INFORMES=false)');
     let relativa: string;
     try {
       relativa = decodeURIComponent(u.pathname.slice('/informes/'.length));
     } catch {
       throw new ErrorHttp(404, 'No existe');
     }
-    if (await servirInforme(relativa, u.searchParams.has('descargar'), res, soloCabeceras)) return;
+    const descargar = u.searchParams.has('descargar');
+    if (a.remoto) {
+      if (!permitidoEnRemoto(relativa)) {
+        auditarInformeRemoto(relativa, 'bloqueado', descargar);
+        throw new ErrorHttp(403, 'Este tipo de archivo solo se abre en local');
+      }
+      if (fallosToken.superado()) throw new ErrorHttp(429, 'Demasiados intentos con una clave incorrecta; espera un minuto');
+      if (!firmaInformeValida(relativa, u.searchParams.get('f'))) {
+        fallosToken.sumar();
+        auditarInformeRemoto(relativa, 'sin-firma', descargar);
+        throw new ErrorHttp(401, 'El enlace ha caducado o no es valido: vuelve a la pestana Informes del panel');
+      }
+      const servido = await servirInforme(relativa, descargar, res, soloCabeceras);
+      auditarInformeRemoto(relativa, servido ? 'servido' : 'no-existe', descargar);
+      if (servido) return;
+      throw new ErrorHttp(404, 'No existe');
+    }
+    if (await servirInforme(relativa, descargar, res, soloCabeceras)) return;
     throw new ErrorHttp(404, 'No existe');
   }
   if (await estatico(res, u.pathname, soloCabeceras)) return;
@@ -320,6 +363,7 @@ servidor.listen(config.escucha, '0.0.0.0', () => {
       publico: `127.0.0.1:${config.puertoPublico}`,
       hostsRemotos: config.hostsRemotos.length,
       remotoCorreos: config.remotoCorreos,
+      remotoInformes: config.remotoInformes,
     }),
   );
 });

@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, remoto } from '../api';
 import { CajaError, Cargando, Vacio, useCarga } from '../comunes';
 import { bytes, fecha } from '../formato';
 import { Markdown } from '../Markdown';
-import type { Informes } from '../tipos';
+import type { Informe, Informes } from '../tipos';
 
-const url = (ruta: string) => `/informes/${ruta.split('/').map(encodeURIComponent).join('/')}`;
+// En remoto el servidor solo sirve el archivo con la firma de corta duracion que trae la lista.
+const url = (a: Informe, descargar = false) => {
+  const q = new URLSearchParams();
+  if (descargar) q.set('descargar', '1');
+  if (a.firma) q.set('f', a.firma);
+  const s = q.toString();
+  return `/informes/${a.ruta.split('/').map(encodeURIComponent).join('/')}${s ? `?${s}` : ''}`;
+};
 
 const DESCRIPCION: [RegExp, string][] = [
   [/^guia-estudio-.*\.html$/, 'Guía de estudio'],
@@ -18,18 +25,24 @@ const DESCRIPCION: [RegExp, string][] = [
   [/^vigilancia-mailhub\.md$/, 'Vigilancia de mailhub'],
 ];
 
-function MarkdownRemoto({ ruta }: { ruta: string }) {
+function MarkdownRemoto({ archivo }: { archivo: Informe }) {
   const [texto, setTexto] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const direccion = url(archivo);
   useEffect(() => {
     let vivo = true;
-    fetch(url(ruta), { credentials: 'omit', cache: 'no-store' })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+    fetch(direccion, {
+      credentials: remoto ? 'same-origin' : 'omit',
+      cache: 'no-store',
+      redirect: 'manual',
+      headers: remoto ? { 'X-Tunnel-Skip-AntiPhishing-Page': 'true' } : {},
+    })
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.type === 'opaqueredirect' ? 'La sesión del túnel ha caducado: recarga la página.' : `HTTP ${r.status}`))))
       .then((t) => vivo && setTexto(t), (e: unknown) => vivo && setError(e));
     return () => {
       vivo = false;
     };
-  }, [ruta]);
+  }, [direccion]);
   if (error) return <CajaError error={error} />;
   if (texto === null) return <Cargando />;
   return <Markdown texto={texto} />;
@@ -40,6 +53,7 @@ export function VistaInformes({ alNoAutorizado }: { alNoAutorizado: () => void }
   const [abierto, setAbierto] = useState<string | null>(null);
   if (!datos) return error ? <CajaError error={error} reintentar={recargar} /> : <Cargando />;
   const vigilancia = datos.archivos.find((a) => a.ruta === 'vigilancia-mailhub.md');
+  const mdAbierto = datos.archivos.find((a) => a.ruta === abierto);
   return (
     <>
       {error ? <CajaError error={error} reintentar={recargar} /> : null}
@@ -48,12 +62,18 @@ export function VistaInformes({ alNoAutorizado }: { alNoAutorizado: () => void }
         <section className="tarjeta" aria-labelledby="t-vigilancia">
           <h2 id="t-vigilancia">Vigilancia de mailhub</h2>
           <p className="nota">Actualizado el {fecha(vigilancia.modificado)}.</p>
-          <MarkdownRemoto ruta={vigilancia.ruta} />
+          <MarkdownRemoto archivo={vigilancia} />
         </section>
       )}
       <section className="tarjeta" aria-labelledby="t-informes">
         <h2 id="t-informes">Archivos de informes-mailhub</h2>
         <p className="nota">Solo lectura. Los HTML se abren aislados (sin acceso al panel ni a Internet); el resto se descarga.</p>
+        {datos.remoto && (
+          <p className="nota">
+            Acceso remoto: solo guías, informes y tarjetas de estudio (HTML, Markdown, Excel y CSV de tarjetas). Los CSV de remitentes, los XML de filtros de
+            Gmail y el resto de archivos solo se ven en local. Los enlaces caducan a los 15 minutos.
+          </p>
+        )}
         {datos.archivos.length === 0 ? (
           <Vacio>La carpeta está vacía.</Vacio>
         ) : (
@@ -85,11 +105,11 @@ export function VistaInformes({ alNoAutorizado }: { alNoAutorizado: () => void }
                         </button>
                       )}
                       {['html', 'pdf', 'txt', 'log', 'json'].includes(a.tipo) && (
-                        <a href={url(a.ruta)} target="_blank" rel="noopener noreferrer">
+                        <a href={url(a)} target="_blank" rel="noopener noreferrer">
                           Abrir
                         </a>
                       )}
-                      <a href={`${url(a.ruta)}?descargar=1`} download>
+                      <a href={url(a, true)} download>
                         Descargar
                       </a>
                     </td>
@@ -100,10 +120,10 @@ export function VistaInformes({ alNoAutorizado }: { alNoAutorizado: () => void }
           </div>
         )}
       </section>
-      {abierto && (
+      {mdAbierto && (
         <section className="tarjeta" aria-labelledby="t-md">
-          <h2 id="t-md">{abierto}</h2>
-          <MarkdownRemoto ruta={abierto} />
+          <h2 id="t-md">{mdAbierto.ruta}</h2>
+          <MarkdownRemoto archivo={mdAbierto} />
         </section>
       )}
     </>

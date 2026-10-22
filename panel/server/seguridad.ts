@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { config } from './config.js';
 
@@ -108,6 +108,28 @@ export function tokenValido(req: IncomingMessage): boolean {
   const recibido = req.headers['x-panel-token'];
   if (typeof recibido !== 'string' || recibido.length === 0 || recibido.length > 256) return false;
   return timingSafeEqual(createHash('sha256').update(recibido).digest(), resumenToken);
+}
+
+// Enlaces a informes en remoto: un <a> o una pestana nueva no pueden enviar X-Panel-Token, asi que /api/informes (que si
+// la exige) firma cada ruta con la clave y una caducidad corta, y /informes/... solo sirve con esa firma.
+const VIGENCIA_FIRMA_S = 900;
+
+function hmacInforme(ruta: string, exp: number): string {
+  return createHmac('sha256', config.token).update(`informe\n${exp}\n${ruta}`).digest('base64url');
+}
+
+export function firmarInforme(ruta: string): string {
+  const exp = Math.floor(Date.now() / 1000) + VIGENCIA_FIRMA_S;
+  return `${exp}.${hmacInforme(ruta, exp)}`;
+}
+
+export function firmaInformeValida(ruta: string, firma: string | null): boolean {
+  const m = firma === null ? null : /^([0-9]{10})\.([A-Za-z0-9_-]{43})$/.exec(firma);
+  if (!m) return false;
+  const exp = Number(m[1]);
+  const ahora = Date.now() / 1000;
+  if (exp < ahora || exp > ahora + VIGENCIA_FIRMA_S + 5) return false;
+  return timingSafeEqual(Buffer.from(m[2]!), Buffer.from(hmacInforme(ruta, exp)));
 }
 
 // Ventana fija de un minuto, en memoria: el panel es de un solo usuario en local.

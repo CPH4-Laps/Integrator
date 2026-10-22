@@ -9,15 +9,35 @@ El panel solo escucha en `127.0.0.1:5680`. Para vigilar mailhub desde el móvil 
 | Requisitos | VS Code abierto con el puerto reenviado | Tailscale instalado en el PC y en el móvil, con la misma cuenta |
 | Prohibido | Visibilidad **Public** del puerto | **Tailscale Funnel** (publica en Internet) |
 
-Por eso en remoto el panel, por defecto, **no** sirve contenido de correos.
+Por eso en remoto el panel, por defecto, **no** sirve contenido de correos ni informes.
 
 ## Qué se ve y qué no en remoto
 
-Una petición es remota si llega por un proxy (Dev Tunnels y Tailscale `serve` fijan `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto`, que el cliente no puede quitar) o con un `Host` que no es de loopback.
+Una petición es remota si llega por un proxy (Dev Tunnels y Tailscale `serve` fijan `X-Forwarded-For`, `X-Forwarded-Host` y `X-Forwarded-Proto`, que el cliente no puede quitar) o con un `Host` que no es de loopback. Dos interruptores independientes deciden lo que se ve; uno no abre el otro:
 
-- **Se ve:** Estado (reglas, servicios, concurrencia, cuentas con la dirección enmascarada `ab…@dominio`, histórico, etiquetas pendientes, IA, errores técnicos redactados, auditoría) y Etiquetas (recuentos, sin enlace a los correos). La cabecera muestra «Acceso remoto · sin correos».
-- **No se ve:** las pestañas Correos e Informes desaparecen y `/api/correos`, `/api/correos/<id>`, `/api/informes` y `/informes/...` responden 403. Solo se muestran si pones `PANEL_REMOTO_CORREOS=true` en `.env` (no recomendado con Dev Tunnels).
+| Variable (`.env`) | Por defecto | `true` en remoto |
+| --- | --- | --- |
+| `PANEL_REMOTO_CORREOS` | `false`: pestaña Correos oculta, `/api/correos` y `/api/correos/<id>` 403 | Buscador y detalle de correos (no recomendado con Dev Tunnels) |
+| `PANEL_REMOTO_INFORMES` (#906) | `false`: pestaña Informes oculta, `/api/informes` y `/informes/...` 403 | Pestaña Informes con la lista blanca de abajo |
+
+- **Se ve siempre:** Estado (reglas, servicios, concurrencia, cuentas con la dirección enmascarada `ab…@dominio`, histórico, etiquetas pendientes, IA, errores técnicos redactados, auditoría) y Etiquetas (recuentos; sin enlace a los correos si Correos está oculto). La cabecera muestra «Acceso remoto · sin correos» mientras Correos esté oculto.
 - **Controles:** igual que en local, con la clave del panel y su diálogo de confirmación (Pausar disponible; Activar exige escribir `ACTIVAR`). La fila de `panel.auditoria` queda marcada como remota: `ip` empieza por `remoto` y `navegador` por `[remoto <host>]`.
+
+### Informes en remoto (`PANEL_REMOTO_INFORMES=true`)
+
+Decisión del usuario del 22-oct: el túnel es privado (solo su cuenta de GitHub), va por HTTPS y el panel pide su clave, así que los informes pueden verse fuera de casa; Correos sigue oculto.
+
+- **Se listan y se sirven** solo archivos de `informes-mailhub` (raíz y hasta dos niveles de subcarpetas) cuyo nombre cumple una de estas reglas, sin distinguir mayúsculas:
+  - extensión `.html`, `.md` o `.xlsx` (guías de estudio, informes por temas, análisis por remitente, `vigilancia-mailhub.md`, correos interesantes);
+  - `flashcards-<letras, números y guiones>.csv` (tarjetas de estudio).
+- **No se listan y responden 403** (en local siguen disponibles): `reglas-remitente-*.csv` (dominios de remitentes exportados) y cualquier otro `.csv`, `filtros-gmail-*.xml` (filtros de Gmail con dominios) y cualquier otra extensión (`.txt`, `.log`, `.json`, `.pdf`, `.xml`, `.sql`, `.ps1`, `.js`...). La regla se aplica por el nombre, exista o no el archivo.
+- **Enlaces firmados:** un enlace o una pestaña nueva no pueden enviar `X-Panel-Token`, así que en remoto `/api/informes` (que sí la exige) devuelve cada archivo con una firma HMAC de la clave del panel, ligada a su ruta y válida 15 minutos; `/informes/...` sin firma, con la de otro archivo o caducada responde 401 (y cuenta para el límite de 20 fallos por minuto). La lista se refresca cada minuto con la pestaña abierta; si un enlace caduca, vuelve a la pestaña Informes.
+- **Igual que en local:** solo lectura (la carpeta se monta `:ro`), path traversal bloqueado (`..`, barras invertidas, enlaces simbólicos), HTML aislado con su propia CSP (`sandbox` sin `allow-same-origin` y sin red: sus scripts no ven el panel ni su clave), `Content-Disposition` (`inline` para HTML y Markdown, `attachment` para Excel y CSV o con «Descargar») y `Cache-Control: no-store`.
+- **Auditoría:** cada archivo pedido en remoto deja en el log del panel (`docker compose logs panel`) una línea `{"evento":"informe-remoto","t":"<hora UTC>","archivo":"<ruta>","resultado":"servido|bloqueado|sin-firma|no-existe","descarga":true|false}`, sin el contenido ni la IP.
+
+**Privacidad:** con el Dev Tunnel, el tráfico va cifrado con HTTPS solo hasta el relay de Microsoft (`*.devtunnels.ms`), que termina el TLS y puede ver las peticiones, la clave del panel y los informes descargados. Los informes contienen datos derivados de tus correos: asuntos, remitentes, enlaces y extractos. Con Tailscale `serve` (opción 2) el cifrado es extremo a extremo hasta tu PC.
+
+**Desactivarlo:** pon `PANEL_REMOTO_INFORMES=false` (o borra la línea) en `.env` y recrea solo el panel con `docker compose --profile panel up -d --build --no-deps panel`. Para cortar todo el acceso remoto, deja de reenviar el puerto (ver abajo).
 - **Cabeceras:** en remoto por HTTPS, `Strict-Transport-Security`; siempre CSP `connect-src 'self'`, `X-Frame-Options: DENY` y `Cache-Control: no-store` en la API. La CSP no admite ningún dominio de Microsoft ni de Tailscale: todo es mismo origen.
 
 ## Configuración (`.env`)
@@ -26,7 +46,10 @@ Una petición es remota si llega por un proxy (Dev Tunnels y Tailscale `serve` f
 # Hosts exactos host[:puerto], separados por comas, sin comodines. 127.0.0.1 y localhost se aceptan siempre.
 PANEL_ALLOWED_HOSTS=demo-5680.example.test
 PANEL_REMOTO_CORREOS=false
+PANEL_REMOTO_INFORMES=false
 ```
+
+Un valor distinto de `true` o `false` en cualquiera de los dos impide arrancar el panel.
 
 El servidor valida `Host`, `X-Forwarded-Host` y `Origin` contra esa lista exacta: un reenvío desde un host que no está en ella responde 403 (motivo `reenvio` en el log) y una entrada con `*`, esquema o ruta impide arrancar el panel. Tras cambiar `.env`, recrea **solo** el panel:
 

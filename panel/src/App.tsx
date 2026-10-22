@@ -15,7 +15,6 @@ const PESTANAS = [
   { id: 'informes', nombre: 'Informes' },
 ] as const;
 type Pestana = (typeof PESTANAS)[number]['id'];
-const CON_CORREOS: readonly Pestana[] = ['correos', 'informes'];
 const REFRESCO_MS = 20_000;
 
 function Acceso({ alEntrar, motivo }: { alEntrar: () => void; motivo: string | null }) {
@@ -70,7 +69,8 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
   const botones = useRef<(HTMLButtonElement | null)[]>([]);
   // Hasta saber lo que dice el servidor, en remoto se asume lo mas restrictivo.
   const conCorreos = estado.datos?.acceso?.correos ?? !remoto;
-  const pestanas = PESTANAS.filter((p) => conCorreos || !CON_CORREOS.includes(p.id));
+  const conInformes = estado.datos?.acceso?.informes ?? !remoto;
+  const pestanas = PESTANAS.filter((p) => (p.id !== 'correos' || conCorreos) && (p.id !== 'informes' || conInformes));
   const actual = pestanas.some((p) => p.id === pestana) ? pestana : 'estado';
 
   const teclas = (e: KeyboardEvent, i: number) => {

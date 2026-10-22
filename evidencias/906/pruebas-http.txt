@@ -1,0 +1,75 @@
+#906 - Pruebas HTTP sinteticas del panel en un contenedor aparte (mailhub-panel:prueba-906, 127.0.0.1:18906), 22-10-2026 15:55
+Sin base de datos (por eso /api/correos permitido da 503), token falso, PANEL_ALLOWED_HOSTS=demo-5680.example.test, carpeta de informes falsa
+con nombres y contenido inventados. "tunel" = Host localhost:5680 + X-Forwarded-Host/For/Proto (lo que envia el relay de Dev Tunnels).
+Columnas: codigo HTTP, CSP aislada (sandbox), Content-Disposition, Cache-Control.
+
+=== PANEL_REMOTO_INFORMES=true, PANEL_REMOTO_CORREOS sin definir (false) ===
+local /api/informes (todo, sin firma)                          remoto=False archivos=14: datos-demo.json, doc-demo.pdf, filtros-gmail-demo.xml, flashcards-demo-2026.csv, guia-estudio-demo.html, guia-estudio-demo.md, informe-temas-demo.xlsx, notas-demo.txt, otro-demo.csv, registro-demo.log, reglas-remitente-demo.csv, vigilancia/resumen-demo.md, vigilancia/ronda-demo.txt, vigilancia-mailhub.md
+                                                               con firma: 0
+local /informes/reglas-remitente-demo.csv (local no cambia)    200 csp=sandbox disp=attachment no-store
+local /informes/filtros-gmail-demo.xml                         200 csp=sandbox disp=attachment no-store
+local /informes/..%2F..%2Fetc%2Fpasswd (traversal)             404   no-store
+tunel /api/informes                                            remoto=True archivos=6: flashcards-demo-2026.csv, guia-estudio-demo.html, guia-estudio-demo.md, informe-temas-demo.xlsx, vigilancia/resumen-demo.md, vigilancia-mailhub.md
+                                                               con firma: 6
+tunel /api/estado acceso                                       remoto=True correos=False informes=True
+tunel sin clave /api/informes                                  401   no-store
+tunel /api/correos                                             403   no-store
+tunel /api/correos/123                                         403   no-store
+tunel /informes/guia-estudio-demo.html con firma               200 csp=sandbox disp=inline no-store
+tunel /informes/guia-estudio-demo.html con firma y descargar   200 csp=sandbox disp=attachment no-store
+tunel /informes/guia-estudio-demo.md con firma                 200 csp=sandbox disp=inline no-store
+tunel /informes/informe-temas-demo.xlsx con firma              200 csp=sandbox disp=attachment no-store
+tunel /informes/flashcards-demo-2026.csv con firma             200 csp=sandbox disp=attachment no-store
+tunel /informes/vigilancia/resumen-demo.md con firma           200 csp=sandbox disp=inline no-store
+tunel /informes/guia-estudio-demo.html sin firma               401   no-store
+tunel guia-estudio-demo.md con la firma de otro archivo        401   no-store
+tunel guia html con firma manipulada                           401   no-store
+tunel /informes/reglas-remitente-demo.csv                      403   no-store
+tunel /informes/otro-demo.csv (CSV que no es de flashcards)    403   no-store
+tunel /informes/filtros-gmail-demo.xml                         403   no-store
+tunel /informes/registro-demo.log                              403   no-store
+tunel /informes/notas-demo.txt                                 403   no-store
+tunel /informes/datos-demo.json                                403   no-store
+tunel /informes/doc-demo.pdf                                   403   no-store
+tunel /informes/vigilancia/ronda-demo.txt                      403   no-store
+tunel /informes/..%2F..%2Fetc%2Fpasswd (traversal)             403   no-store
+tunel /informes/..%2Fsecreto.md (traversal .md, sin firma)     401   no-store
+tailscale (Host conservado) /api/informes                      200   no-store
+
+--- log del servidor: arranque y auditoria remota (sin contenido) ---
+{"nivel":"info","evento":"arranque","puerto":8080,"publico":"127.0.0.1:5680","hostsRemotos":1,"remotoCorreos":false,"remotoInformes":true}
+{"t":"2026-10-22T20:54:21.222Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.html","resultado":"servido","descarga":false}
+{"t":"2026-10-22T20:54:21.331Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.html","resultado":"servido","descarga":true}
+{"t":"2026-10-22T20:54:21.436Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.md","resultado":"servido","descarga":false}
+{"t":"2026-10-22T20:54:21.540Z","nivel":"info","evento":"informe-remoto","archivo":"informe-temas-demo.xlsx","resultado":"servido","descarga":false}
+{"t":"2026-10-22T20:54:21.665Z","nivel":"info","evento":"informe-remoto","archivo":"flashcards-demo-2026.csv","resultado":"servido","descarga":false}
+{"t":"2026-10-22T20:54:21.771Z","nivel":"info","evento":"informe-remoto","archivo":"vigilancia/resumen-demo.md","resultado":"servido","descarga":false}
+{"t":"2026-10-22T20:54:21.837Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.html","resultado":"sin-firma","descarga":false}
+{"t":"2026-10-22T20:54:21.910Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.md","resultado":"sin-firma","descarga":false}
+{"t":"2026-10-22T20:54:21.961Z","nivel":"info","evento":"informe-remoto","archivo":"guia-estudio-demo.html","resultado":"sin-firma","descarga":false}
+{"t":"2026-10-22T20:54:22.018Z","nivel":"info","evento":"informe-remoto","archivo":"reglas-remitente-demo.csv","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.089Z","nivel":"info","evento":"informe-remoto","archivo":"otro-demo.csv","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.147Z","nivel":"info","evento":"informe-remoto","archivo":"filtros-gmail-demo.xml","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.201Z","nivel":"info","evento":"informe-remoto","archivo":"registro-demo.log","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.245Z","nivel":"info","evento":"informe-remoto","archivo":"notas-demo.txt","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.289Z","nivel":"info","evento":"informe-remoto","archivo":"datos-demo.json","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.351Z","nivel":"info","evento":"informe-remoto","archivo":"doc-demo.pdf","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.399Z","nivel":"info","evento":"informe-remoto","archivo":"vigilancia/ronda-demo.txt","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.451Z","nivel":"info","evento":"informe-remoto","archivo":"../../etc/passwd","resultado":"bloqueado","descarga":false}
+{"t":"2026-10-22T20:54:22.494Z","nivel":"info","evento":"informe-remoto","archivo":"../secreto.md","resultado":"sin-firma","descarga":false}
+
+=== Por defecto (PANEL_REMOTO_INFORMES y PANEL_REMOTO_CORREOS sin definir) ===
+tunel /api/informes                                            403   no-store
+tunel /informes/guia-estudio-demo.html                         403   no-store
+tunel /api/correos                                             403   no-store
+local /api/informes                                            200   no-store
+
+=== PANEL_REMOTO_CORREOS=true, PANEL_REMOTO_INFORMES=false (independientes) ===
+tunel /api/correos (sin BD: 503, no 403)                       503   no-store
+tunel /api/informes                                            403   no-store
+
+=== PANEL_REMOTO_INFORMES=si (valor no valido) ===
+Error: PANEL_REMOTO_INFORMES debe ser true o false
+
+Typecheck (cliente y servidor) y docker build de panel/ (node 24, tsc + vite build) en verde.
+scripts/semgrep.ps1 (--network none, solo reglas de .semgrep/, 54 s): 0 hallazgos ERROR y ninguno en panel/.
