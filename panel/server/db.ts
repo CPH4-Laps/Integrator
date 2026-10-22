@@ -39,6 +39,8 @@ function traducir(e: unknown): ErrorBd {
       return new ErrorBd(504, 'La base de datos tardo demasiado');
     case '42501':
       return new ErrorBd(500, 'Permisos de base de datos insuficientes (falta la migracion 037?)');
+    case '42883':
+      return new ErrorBd(500, 'Falta una funcion del panel: aplica las migraciones (038 para Concurrencia y carga)');
     default:
       console.error(JSON.stringify({ nivel: 'error', evento: 'bd', codigo: err.code ?? 'desconocido' }));
       return new ErrorBd(503, 'Base de datos no disponible');

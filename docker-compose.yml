@@ -53,15 +53,15 @@ services:
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
       N8N_HIRING_BANNER_ENABLED: "false"
-      # Historial de ejecuciones (#817): tambien las correctas, 48 h y como mucho 10000 (~1,5 GB con ~270/h y
-      # ~150 KB por ejecucion, sobre todo la copia del workflow). Incluyen el contenido de los correos procesados:
-      # solo en la base local. Para no guardarlas: EXECUTIONS_DATA_SAVE_ON_SUCCESS=none en .env.
+      # Historial de ejecuciones (#817, #818): tambien las correctas, 48 h y como mucho 6000 (~1,8 GB con ~245/h y
+      # ~300 KB por ejecucion medidos, sobre todo la copia del workflow: unas 25 h). Incluyen el contenido de los correos
+      # procesados: solo en la base local. Para no guardarlas: EXECUTIONS_DATA_SAVE_ON_SUCCESS=none en .env.
       EXECUTIONS_DATA_SAVE_ON_SUCCESS: ${EXECUTIONS_DATA_SAVE_ON_SUCCESS:-all}
       EXECUTIONS_DATA_SAVE_ON_ERROR: ${EXECUTIONS_DATA_SAVE_ON_ERROR:-all}
       EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: ${EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS:-true}
       EXECUTIONS_DATA_PRUNE: "true"
       EXECUTIONS_DATA_MAX_AGE: ${EXECUTIONS_DATA_MAX_AGE:-48}
-      EXECUTIONS_DATA_PRUNE_MAX_COUNT: ${EXECUTIONS_DATA_PRUNE_MAX_COUNT:-10000}
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: ${EXECUTIONS_DATA_PRUNE_MAX_COUNT:-6000}
       EXECUTIONS_DATA_HARD_DELETE_BUFFER: ${EXECUTIONS_DATA_HARD_DELETE_BUFFER:-1}
     ports:
       - "127.0.0.1:5678:5678"
@@ -264,6 +264,10 @@ services:
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: "q8_0"
       OLLAMA_NO_CLOUD: "1"
+      # Sin la cache de prompts en RAM de llama-server (#818): por defecto guarda hasta 8 GiB (180-340 MiB por correo con
+      # qwen3.5:4b), mas que mem_limit, y el kernel mataba el proceso del modelo cada ~15 min (EOF y HTTP 500 en todas
+      # las peticiones en cola). Cada correo es un prompt distinto: la cache no se reutiliza.
+      LLAMA_ARG_CACHE_RAM: "0"
     volumes:
       - ollama_data:/home/ubuntu/.ollama
     # Requiere el driver NVIDIA de Windows y Docker Desktop con WSL2. Sin GPU este servicio no arranca,
