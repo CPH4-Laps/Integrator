@@ -47,6 +47,9 @@ services:
       - log_checkpoints=off
       - -c
       - log_timezone=${TIMEZONE:-America/Bogota}
+      # Hora, PID, usuario, base y aplicacion de cada linea (#853); sin datos de la sentencia.
+      - -c
+      - "log_line_prefix=%m [%p] %q%u@%d app=%a "
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./sql/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
@@ -312,6 +315,9 @@ services:
       # qwen3.5:4b), mas que mem_limit, y el kernel mataba el proceso del modelo cada ~15 min (EOF y HTTP 500 en todas
       # las peticiones en cola). Cada correo es un prompt distinto: la cache no se reutiliza.
       LLAMA_ARG_CACHE_RAM: "0"
+      # Las lineas "slot ..." del log (#853): Ollama 0.40.3 lanza llama-server con --log-verbosity 4 fijo, y en
+      # llama.cpp el argumento manda sobre LLAMA_ARG_LOG_VERBOSITY; OLLAMA_DEBUG solo anade mas. No hay variable que las
+      # quite sin tocar Ollama: se quedan. Revisalo al actualizar la imagen.
     volumes:
       - ollama_data:/home/ubuntu/.ollama
     # Requiere el driver NVIDIA de Windows y Docker Desktop con WSL2. Sin GPU este servicio no arranca,

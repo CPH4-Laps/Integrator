@@ -133,7 +133,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Webinars próximos ya vencidos (una vez pasada su fecha) y como mucho «lote» candidatos (030).\nSELECT mail.interest_refresh() AS refrescados, mail.claim_interest(jsonb_build_object('prompt_version', $1::jsonb->>'prompt_version', 'lote', $1::jsonb->'lote')) AS lote;",
+        "query": "-- Webinars próximos ya vencidos (una vez pasada su fecha) y como mucho «lote» candidatos (030).\n-- con_ejecucion (#853): también las filas sin_candidato y en_curso guardan el id de esta ejecución de n8n.\nSELECT mail.interest_refresh() AS refrescados, mail.claim_interest(jsonb_build_object('prompt_version', p->>'prompt_version', 'lote', p->'lote')) AS lote\n  FROM mail.con_ejecucion($1::jsonb) AS p;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($('Config').first().json) }}"
         }
