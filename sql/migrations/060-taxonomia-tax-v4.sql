@@ -1,4 +1,4 @@
--- 059: tax-v4 en el tramo 17 (#965, bug de #958): «Marketing y promociones» deja de ser un comodín. La aplica
+-- 060: tax-v4 en el tramo 17 (#965, bug de #958): «Marketing y promociones» deja de ser un comodín. La aplica
 -- scripts/migrate.ps1 como superusuario, en una transacción y una sola vez; volver a ejecutarla no cambia nada.
 --
 --   * mail.taxonomy_version() = 'tax-v4' (prompts/tax-v4: Marketing solo si vende, «NO:» y señales en las 29 etiquetas,
@@ -8,7 +8,7 @@
 --   * Lo clasificado con tax-v3 (desde su despliegue del 23-oct, ~15:00) se repite siempre, tenga o no contexto
 --     determinista: así 04 quita por el camino de siempre el Marketing erróneo (solo etiquetas y categorías administradas,
 --     dentro del tope de 24 h; Outlook solo categorías). Lo de tax-v2 sigue sin repetirse salvo con taxonomia_reclasificar.
--- Deshacer: sql/deshacer/059-taxonomia-tax-v4.sql.
+-- Deshacer: sql/deshacer/060-taxonomia-tax-v4.sql.
 
 \set ON_ERROR_STOP on
 

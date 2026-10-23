@@ -1,4 +1,4 @@
--- Deshace sql/migrations/059-taxonomia-tax-v4.sql (#965). No lo aplica migrate.ps1: se ejecuta a mano, como
+-- Deshace sql/migrations/060-taxonomia-tax-v4.sql (#965). No lo aplica migrate.ps1: se ejecuta a mano, como
 -- superusuario. Vuelve a las definiciones de 057 (tax-v3). Antes, vuelve a dejar el 17 de tax-v3 (git revert del PR) y
 -- redespliega el 00 principal. Los resultados ya guardados con tax-v4 se conservan.
 BEGIN;
@@ -100,5 +100,5 @@ LANGUAGE sql STABLE AS $$
       FROM base;
 $$;
 
-DELETE FROM mail.schema_migrations WHERE version = '059-taxonomia-tax-v4';
+DELETE FROM mail.schema_migrations WHERE version = '060-taxonomia-tax-v4';
 COMMIT;

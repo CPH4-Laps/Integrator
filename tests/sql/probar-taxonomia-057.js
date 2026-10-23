@@ -8,7 +8,7 @@
 const path = require('path');
 const fs = require('fs');
 const E = require(path.join(__dirname, '..', 'lib', 'entorno-compartido'));
-// Hasta la 057: la 059 (#965) cambia la versión y lo que se repite de tax-v3 (tests/sql/probar-taxonomia-059.js).
+// Hasta la 057: la 060 (#965) cambia la versión y lo que se repite de tax-v3 (tests/sql/probar-taxonomia-060.js).
 const HASTA_057 = fs.readdirSync(path.join(__dirname, '..', '..', 'sql', 'migrations')).filter((f) => /^\d{3}-.*\.sql$/.test(f) && f < '058').sort();
 
 let fallos = 0;

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Comprueba la migración 059 (#965): tax-v4 en 17, el proveedor en las señales y lo de tax-v3 se repite siempre (aunque
+// Comprueba la migración 060 (#965): tax-v4 en 17, el proveedor en las señales y lo de tax-v3 se repite siempre (aunque
 // tenga contexto determinista), sin tocar lo de tax-v2. Base efímera del entorno compartido con init.sql y todas las
 // migraciones; todo dentro de una transacción que se deshace (ROLLBACK), con una cuenta Gmail y una Outlook y correos
 // sintéticos (example.test). Nunca toca el stack real.
-//   node tests/sql/probar-taxonomia-059.js
+//   node tests/sql/probar-taxonomia-060.js
 'use strict';
 
 const path = require('path');
@@ -17,9 +17,9 @@ const ok = (cond, texto, detalle) => {
 
 (async () => {
   await E.asegurarEntorno({ servicios: ['postgres'] });
-  const db = await E.crearBase('taxonomia-059', { migraciones: 'todas' });
+  const db = await E.crearBase('taxonomia-060', { migraciones: 'todas' });
   try {
-    ok(await db.valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '059-taxonomia-tax-v4';") === '1', '059 aplicada');
+    ok(await db.valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '060-taxonomia-tax-v4';") === '1', '059 aplicada');
     // g1 Gmail tax-v2 sin nada, g2 Gmail tax-v3 con contexto determinista (radicado en el asunto), o1 Outlook tax-v3,
     // o2 Outlook nuevo.
     const sql = `\\set ON_ERROR_STOP on
