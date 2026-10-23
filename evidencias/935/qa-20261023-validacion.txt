@@ -1,0 +1,26 @@
+QA #935 / PR #936 - 23-oct-2026 (qa-mailhub). Sin registrar ni relanzar la tarea, sin tocar la energia.
+
+## 1. Script (rama chore/935, 8884351)
+Parser de PowerShell: 0 errores. Caracteres no ASCII: 0 (PowerShell 5.1).
+scripts/programar-copia-diaria.ps1:56  New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -MultipleInstances IgnoreNew
+                                       -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 3 h
+Accion (53-54) y disparador (55) sin cambios respecto a develop; solo cambian la ayuda (9-14) y los ajustes (56).
+"powercfg" en el script y en el diff: 0 apariciones (no cambia la politica de energia).
+
+## 2. En seco: los mismos ajustes construidos en memoria (sin Register-ScheduledTask) frente a la tarea real
+WakeToRun: seco=True real=True
+StartWhenAvailable: seco=True real=True
+MultipleInstances: seco=IgnoreNew real=IgnoreNew
+ExecutionTimeLimit: seco=PT3H real=PT3H
+DisallowStartIfOnBatteries: seco=False real=False
+StopIfGoingOnBatteries: seco=False real=False
+Hora: 02:30 Bogota -> en seco 02:30 local ; real 02:30 (diaria, DaysInterval 1)
+Comando: argumento y directorio de trabajo de la tarea real == los que genera el script desde el checkout principal: True / True
+
+## 3. Tarea real (Get-ScheduledTask 'mailhub copia diaria', solo estos campos)
+WakeToRun=True StartWhenAvailable=True State=Ready LogonType=Interactive RunLevel=Limited
+Proxima ejecucion: 24/10/2026 02:30
+
+## 4. Documentacion
+Ayuda del script (9-11): despierta el equipo (WakeToRun) y hacen falta los temporizadores de reactivacion.
+README.md fila "Copia diaria" y CHANGELOG.md (#935) actualizados.
