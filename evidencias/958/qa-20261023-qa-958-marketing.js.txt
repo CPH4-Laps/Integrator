@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// QA #958: Marketing de la IA (tax-v3) no añade Candidato a papelera ni acciones destructivas; destacados y marcados
+// excluidos; Outlook solo categorías. Base efímera del entorno compartido, datos example.test, todo en ROLLBACK.
+'use strict';
+
+const path = require('path');
+const E = require(path.join('C:/Code/Davi/Integrator-qa-963/tests/lib/entorno-compartido'));
+
+let fallos = 0;
+const ok = (cond, texto, detalle) => {
+  if (!cond) fallos++;
+  console.log(`${cond ? 'ok   ' : 'FALLO'} ${texto}${!cond && detalle ? ` -> ${detalle}` : ''}`);
+};
+
+(async () => {
+  await E.asegurarEntorno({ servicios: ['postgres'] });
+  const db = await E.crearBase('qa-958-marketing', { migraciones: 'todas' });
+  try {
+    const sql = `\\set ON_ERROR_STOP on
+BEGIN;
+CREATE TEMP TABLE chk (n serial, nombre text, ok boolean, detalle text);
+GRANT ALL ON chk TO mail_app; GRANT USAGE ON SEQUENCE chk_n_seq TO mail_app;
+CREATE TEMP TABLE ids (k text PRIMARY KEY, id bigint);
+GRANT ALL ON ids TO mail_app;
+INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', 'qa.gmail@example.test', 'personal'), ('outlook', 'qa.outlook@example.test', 'personal');
+WITH n AS (
+  INSERT INTO mail.emails (provider, account, message_id, from_addr, from_name, subject, body_text, received_at, labels, raw, ingested_at)
+  VALUES
+   ('gmail',   'qa.gmail@example.test',   'g1', 'novedades@tienda.example.test', 'Tienda Demo', 'Novedades de la semana', 'Mira lo nuevo de la tienda.', now() - interval '3 hours', ARRAY['INBOX'], '{}'::jsonb, now() - interval '7 hours'),
+   ('outlook', 'qa.outlook@example.test', 'o1', 'novedades@tienda.example.test', 'Tienda Demo', 'Novedades de la semana', 'Mira lo nuevo de la tienda.', now() - interval '3 hours', '{}', '{}'::jsonb, now() - interval '7 hours'),
+   ('gmail',   'qa.gmail@example.test',   'g2', 'novedades@tienda.example.test', 'Tienda Demo', 'Novedades destacadas', 'Mira lo nuevo.', now() - interval '3 hours', ARRAY['INBOX','STARRED'], '{}'::jsonb, now() - interval '7 hours'),
+   ('outlook', 'qa.outlook@example.test', 'o2', 'novedades@tienda.example.test', 'Tienda Demo', 'Novedades marcadas', 'Mira lo nuevo.', now() - interval '3 hours', '{}', '{"flag":{"flagStatus":"flagged"}}'::jsonb, now() - interval '7 hours'),
+   ('outlook', 'qa.outlook@example.test', 'o3', 'pagos@servicio.example.test', 'Servicio Demo', 'Recibimos tu pago', 'Comprobante de pago del mes.', now() - interval '3 hours', '{}', '{}'::jsonb, now() - interval '7 hours')
+  RETURNING id, message_id)
+INSERT INTO ids SELECT message_id, id FROM n;
+INSERT INTO mail.taxonomy_results (email_id, prompt_version, status, labels)
+SELECT id, 'tax-v3', 'clasificado',
+       CASE WHEN k = 'o3' THEN ARRAY['05 FINANZAS/Pagos', '08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones']
+            ELSE ARRAY['08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones'] END
+  FROM ids;
+
+INSERT INTO chk (nombre, ok, detalle) SELECT 'Gmail: Marketing de la IA llega a las etiquetas finales sin Candidato a papelera',
+  '08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones' = ANY (mail.taxonomy_labels(e)) AND NOT '10 ARCHIVO Y CONTROL/Candidato a papelera' = ANY (mail.taxonomy_labels(e)),
+  mail.taxonomy_labels(e)::text FROM mail.emails e JOIN ids USING (id) WHERE k = 'g1';
+INSERT INTO chk (nombre, ok, detalle) SELECT 'Outlook: Marketing de la IA sin Candidato a papelera',
+  '08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones' = ANY (mail.taxonomy_labels(e)) AND NOT '10 ARCHIVO Y CONTROL/Candidato a papelera' = ANY (mail.taxonomy_labels(e)),
+  mail.taxonomy_labels(e)::text FROM mail.emails e JOIN ids USING (id) WHERE k = 'o1';
+INSERT INTO chk (nombre, ok, detalle) SELECT 'Gmail destacado (STARRED): sin etiquetas de taxonomía', mail.taxonomy_labels(e) = '{}', mail.taxonomy_labels(e)::text
+  FROM mail.emails e JOIN ids USING (id) WHERE k = 'g2';
+INSERT INTO chk (nombre, ok, detalle) SELECT 'Outlook marcado (flagged): sin categorías de taxonomía', mail.taxonomy_labels(e) = '{}', mail.taxonomy_labels(e)::text
+  FROM mail.emails e JOIN ids USING (id) WHERE k = 'o2';
+INSERT INTO chk (nombre, ok, detalle) SELECT 'Pagos + Marketing de la IA: se conservan las dos (la base no desempata; ver propuesta tax-v4)',
+  mail.taxonomy_labels(e) @> ARRAY['05 FINANZAS/Pagos', '08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones'], mail.taxonomy_labels(e)::text
+  FROM mail.emails e JOIN ids USING (id) WHERE k = 'o3';
+
+CREATE TEMP TABLE plan (k text, j jsonb);
+INSERT INTO plan SELECT ids.k, to_jsonb(p) FROM mail.gmail_label_plan('qa.gmail@example.test') p JOIN ids ON ids.id = p.email_id;
+INSERT INTO plan SELECT ids.k, to_jsonb(p) FROM mail.outlook_category_plan('qa.outlook@example.test') p JOIN ids ON ids.id = p.email_id;
+INSERT INTO chk (nombre, ok, detalle) SELECT 'plan Gmail g1: añade Marketing y no Candidato a papelera',
+  j->'agregar' ? '08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones' AND NOT j::text LIKE '%Candidato a papelera%', j::text FROM plan WHERE k = 'g1';
+INSERT INTO chk (nombre, ok, detalle) SELECT 'plan Outlook o1: categoría Marketing y no Candidato a papelera',
+  j::text LIKE '%Marketing y promociones%' AND NOT j::text LIKE '%Candidato a papelera%', j::text FROM plan WHERE k = 'o1';
+INSERT INTO chk (nombre, ok, detalle) SELECT 'los planes solo tienen columnas de etiquetas o categorías (sin archivar, leer, mover ni reenviar)',
+  bool_and(NOT EXISTS (SELECT 1 FROM jsonb_object_keys(j) c WHERE c ~* '(archiv|read|leid|move|mover|forward|reenv|trash|papelera|delete|borr)')),
+  string_agg(DISTINCT (SELECT string_agg(c, ',') FROM jsonb_object_keys(j) c), ' / ') FROM plan;
+INSERT INTO chk (nombre, ok, detalle) SELECT 'el destacado y el marcado no añaden nada en el plan',
+  coalesce(bool_and(coalesce(jsonb_array_length(j->'agregar'), 0) = 0), true), string_agg(k || '=' || j::text, ' ') FROM plan WHERE k IN ('g2', 'o2');
+SELECT (CASE WHEN ok THEN 'ok' ELSE 'FALLO' END) || '|' || nombre || '|' || coalesce(detalle, '') FROM chk ORDER BY n;
+ROLLBACK;
+`;
+    const res = await db.sql(sql);
+    ok(res.ok, 'la transacción de prueba se ejecuta entera', res.err);
+    for (const linea of res.out.split('\n').filter((l) => /^(ok|FALLO)\|/.test(l))) {
+      const [estado, nombre, detalle] = linea.split('|');
+      ok(estado === 'ok', nombre, detalle);
+    }
+    ok(await db.valor('SELECT count(*) FROM mail.emails;') === '0', 'ROLLBACK: no quedan los correos sintéticos');
+  } finally {
+    await E.borrarBase(db);
+  }
+  console.log(fallos ? `${fallos} FALLOS` : 'todo ok');
+  process.exitCode = fallos ? 1 : 0;
+})().catch((e) => { console.error(e); process.exitCode = 1; });

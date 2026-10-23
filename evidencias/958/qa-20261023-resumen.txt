@@ -1,0 +1,53 @@
+# QA #958 / PR #963 - qa-mailhub, 23-oct-2026 15:28-16:10. Commit evaluado 42c3aa5 (feat/958-taxonomia-ampliada).
+# Solo agregados; sin asuntos, cuerpos, remitentes ni direcciones. Stack real solo en lectura (default_transaction_read_only=on).
+
+## Rama y diff
+- Base develop; rama rebasada (git log HEAD..origin/develop vacio); mergeable_state clean.
+- b773446 (desplegado) frente a 42c3aa5: workflows/, prompts/ y la 057 identicos; solo difieren 055 y 058, que vienen de develop.
+- scripts/guia-estudio.js module.exports: reglasTema, reservar y pedirOllama -> typeof function los tres.
+- Diff: 0 secretos (AIza, sk-, BEGIN, client_secret); direcciones fuera de .test solo las plantillas ya existentes de la nota del 00
+  (tu.cuenta@gmail.com, tu@outlook.com, tu@empresa.com); sin .cursor/ ni .env. Guardias: dominios .test ok, sin EICAR ok,
+  evidencias UTF-8 ok. Commits convencionales, sin atribucion a herramientas.
+
+## CA1 (recuento sobre prompts/tax-v3/taxonomia.json)
+- 10 categorias, 44 subcategorias, 29 con decide=ia; enum de esquema.json = esas 29 (ninguna de mailhub/usuario en el enum).
+- 29/29 con definicion; 18/29 con "no"; 10/29 con "senales"; 8 desempates; 7 ejemplos, todos con dominios *.example.test.
+- Sin "no": edu_colegio, personal_familia, finanzas_impuestos, compras_facturas, compras_reservas, compras_garantias,
+  info_noticias, info_marketing, tramites_entidades, tramites_radicados, tramites_legales.
+
+## CA2 pruebas negativas (en el worktree de QA, restaurado con git checkout; git status limpio)
+- Quitar "10 ARCHIVO Y CONTROL/Completados" de taxonomia.json -> validate-workflows exit 1:
+  "no coincide con la migracion 035 (faltan: 10 ARCHIVO Y CONTROL/Completados; sobran: -)".
+- Anadir un caracter a sistema.txt -> exit 1: "prompts/tax-v3/sistema.txt: no coincide con prompts/tax-v3/taxonomia.json".
+- Quitar info_marketing del enum de esquema.json -> exit 1: "prompts/tax-v3/esquema.json: no coincide ...".
+
+## Despliegue en el stack real (solo lectura)
+- mail.taxonomy_version() = tax-v3; schema_migrations: 058 19:41:38Z, 057 20:00:19Z; taxonomia_reclasificar = no;
+  CHECK settings_taxonomia_reclasificar_check presente; taxonomy_reclasificar_estimar() = {"todos": 991, "ajuste": "no", "vacios": 688}.
+- mhGmailCompleto0: active, versionId = activeVersionId 542dfc5f..., updatedAt 20:00:55Z. Nodos de la version activa frente a
+  workflows/00 del PR: 257/257 nodos; 22/22 nodos de 16 y 17 con parameters identicos; 17 Config prompt_version tax-v3 y
+  num_ctx 8192; 16 Config num_ctx 8192; Preparar peticiones con PROMPT_VERSION tax-v3 y el sistema.txt de tax-v3.
+- 058 intacta: mail.taxonomy_labels sigue siendo el envoltorio (sender_topic_rule + taxonomy_labels_base + sender_topic_quitar);
+  regla 1 activa (tema magia, por direccion); cuenta 5634: 603 correos con tema magia por regla_remitente, 603/603 con la
+  etiqueta de la regla en mail.taxonomy_labels y 0 con etiquetas quitadas (Marketing, Boletines, papelera, Notificaciones, Sin clasificar).
+- Copia previa backups\mailhub-20261023-144310-antes-de-057-taxonomia-tax-v3.dump, sha256 b0aaa4fc...af30 (coincide).
+- Contenedores: n8n StartedAt 2026-10-22T19:51:48Z, Postgres 2026-10-22T12:25:11Z, RestartCount 0 en todos (sin reinicios).
+- verificar-invariantes.ps1 -Json -SinInstantanea: OK 99, AVISO 6, FALLO 0. AVISO previos: adjuntos_en_error 13,
+  correos_adjuntos_sin_registrar_30min 1, adjuntos_error_reintentos_agotados 6, correos_sin_trozos_6h 6100,
+  historico_ids_muchos_intentos #12959 2, n8n_errores_1h 1 (mhOutlookCta0001 a las 14:45, antes del despliegue).
+- Desde el despliegue: ejecuciones mhGmailCompleto0 81 success, 0 error (2 en curso); 002/003/004/Outlook todas success;
+  mail.n8n_errors 0.
+- 17 tax-v3: 16 clasificado + 2 sin_candidato, 0 error, 0 length, 0 JSON, 0 reintentos, 0 inyeccion; tokens entrada media 4393,
+  max 4773; salida max 123; 2 recortados.
+- 16 int-v4: 16 clasificado + 3 sin_candidato, 0 error, 0 length, 0 JSON.
+- Duracion media por correo (Ollama total_duration, incluye cargas): 17 tax-v2 3 h antes 11,1 s (mediana 9,5) -> tax-v3 26,0 s
+  (mediana 21,0; p95 44,5). 16 int-v4 26,2 s antes -> 28,0 s despues.
+- Ollama desde el despliegue: 0 ERROR, 0 WARN, 0 out of memory; cargas con n_ctx 4096 (otros consumidores), 2048 (embeddings),
+  8192 (16/17) y 12288. nvidia-smi: 2187 / 6141 MiB en uso con el modelo descargado; el PR midio 3,2 GB con 8192 (100 % GPU).
+
+## Gmail/Outlook
+- Acciones creadas desde el despliegue: 531, todas add_labels (gmail 268 done; outlook 234 done, 13 pending) o check_marca
+  (outlook 4); 0 archive/trash/delete/mark_read/forward/move.
+- Destacados o marcados con etiquetas de taxonomia en todo el stack: 0.
+- Candidato a papelera en los 16 de tax-v3: 3, los 3 con etiqueta educativa determinista (16/webinars): 2 por la regla previa
+  de #871 (promocion disfrazada) y 1 que ya la traia mail.taxonomy_det (sin senal de promo); ninguno por el Marketing de la IA. Prueba con example.test: Marketing de la IA no anade papelera en Gmail ni en Outlook.
