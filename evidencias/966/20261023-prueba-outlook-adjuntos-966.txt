@@ -1,0 +1,44 @@
+turno: slot-1.txt tras 0.0 s
+
+## Estructura del 00 de Outlook del repo
+ok    los 00 del repo coinciden con lo que genera scripts/generar-workflow-00.js
+ok    el trigger ya no descarga adjuntos y va a «Adjuntos · ¿Con adjuntos?»
+ok    Histórico · Obtener mensaje: sin adjuntos, al mismo camino que el trigger y sus errores a Resumir fallo
+ok    ¿Con adjuntos?: sí al nodo, no a Cuenta: Outlook
+ok    Obtener con el nodo: message get raw con los adjuntos de antes (attachment_) y salida de error
+ok    bien a Cuenta: Outlook; si falla, Por Graph y luego Cuenta: Outlook
+ok    Anotar fallo -> ¿Fallo? -> Fallos de los tramos (solo borrados no deja la ejecución en error)
+ok    ¿Fallo?: solo con message
+ok    Anotar fallo: message nulo si no hay error
+ok    Inline · Graph: lista de adjuntos: reintenta 3 veces
+ok    Inline · Graph: descargar: reintenta 3 veces
+ok    solo «Adjuntos · Obtener con el nodo» descarga adjuntos con el nodo de Outlook
+
+## Condiciones y jsCode
+ok    ¿Con adjuntos?: según hasAttachments
+ok    ¿Sin descargar?: sí con _graph_inline.pedir (de Por Graph)
+ok    ¿Sin descargar?: no con hasAttachments y sin pedir (adjuntos ya bajados por el nodo)
+ok    ¿Sin descargar?: el caso de #127 (inline con cid: y hasAttachments = false) sigue igual
+ok    Por Graph: el mismo correo, sin «error» y con _graph_inline.pedir
+ok    Partes inline: el enlace se anuncia sin binario, solo se baja el PDF y _graph_inline.pedir desaparece
+
+## Histórico · Resumir fallo
+ok    solo 404: borrados y sin error
+ok    404 y 429: el 404 a borrados; el 429 es el error, sin la dirección y con su Retry-After
+ok    un fallo al listar (sin id) sigue siendo un fallo
+ok    un id no válido no se da por borrado
+
+## mail.history_failed de la 059 en una base efímera
+ok    059 aplicada con init.sql y las demás
+ok    solo borrados: 2 marcados, el pedido sin correo vuelve a pendiente, sin contar fallo
+ok    el id con el correo ya guardado nunca pasa a borrado
+ok    solo borrados: ni errors_in_row, ni espera, ni last_error
+ok    con error: como en la 049 (errors_in_row, espera y last_error)
+ok    Gmail ignora p.borrados (lo cierra su barrido)
+ok    con los 404 borrados y el resto importado, el histórico termina
+ok    ROLLBACK: no queda nada de la cuenta fake
+ok    el deshacer vuelve a la de la 049 y quita la fila de schema_migrations
+ok    la 059 se vuelve a aplicar (idempotente); la ejecuta mail_app y no mail_reader
+
+Todo correcto
+turno: slot-1.txt liberado (19.0 s)
