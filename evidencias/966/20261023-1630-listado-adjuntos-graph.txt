@@ -1,0 +1,19 @@
+GET de solo lectura a Graph (workflow temporal sin guardar ejecuciones, borrado al terminar), 23-oct-2026 16:30.
+Tres correos de #12959: el del enlace de OneDrive (1 adjunto) y dos con imagenes inline y un adjunto de archivo.
+Solo estados y tipos; ningun nombre, id ni contenido.
+
+$select del nodo «Inline · Graph: lista de adjuntos» hasta ahora: id,name,contentType,size,isInline,contentId
+  enlace:  400 BadRequest «Parsing OData Select and Expand failed: Could not find a property named 'contentId' ...»
+  inline1: 400 (igual)
+  inline2: 400 (igual)
+Con microsoft.graph.fileAttachment/contentId:
+  enlace:  200, 1 parte referenceAttachment
+  inline1: 200, 3 partes fileAttachment (2 inline con contentId, 1 de archivo)
+  inline2: 200, 3 partes fileAttachment (2 inline con contentId, 1 de archivo)
+Sin contentId:
+  enlace:  200, 1 parte referenceAttachment
+  inline1: 200, 3 partes fileAttachment (sin contentId)
+
+Efecto antes del arreglo: en la ejecucion 18165 (16:24:50) el correo del enlace entro por el camino de Graph, pero la
+lista dio 400 y se guardo con has_attachments = true y ninguna parte registrada. El camino de #127 (imagenes inline sin
+descargar) tampoco obtenia nunca la lista.

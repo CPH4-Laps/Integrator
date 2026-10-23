@@ -73,6 +73,9 @@ function estatico() {
   for (const n of ['Inline · Graph: lista de adjuntos', 'Inline · Graph: descargar']) {
     ok(nodo(n)?.retryOnFail === true && nodo(n).maxTries === 3, `${n}: reintenta 3 veces`);
   }
+  const url = nodo('Inline · Graph: lista de adjuntos')?.parameters?.url ?? '';
+  ok(/\$select=id,name,contentType,size,isInline,microsoft\.graph\.fileAttachment\/contentId&\$top=100$/.test(url) && !/,contentId&/.test(url),
+    'lista de adjuntos: contentId con el tipo (sin él, Graph responde 400 a toda la colección)', url);
   ok(W.nodes.filter((n) => /microsoftOutlook/.test(n.type) && n.parameters?.options?.downloadAttachments === true).map((n) => n.name).join() === A('Obtener con el nodo'),
     'solo «Adjuntos · Obtener con el nodo» descarga adjuntos con el nodo de Outlook');
 

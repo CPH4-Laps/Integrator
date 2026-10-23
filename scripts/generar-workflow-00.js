@@ -385,6 +385,11 @@ function adjuntosOutlook({ agregar, code, nuevoSi, conectar, conexiones, nodos, 
   for (const n of nodos.filter((x) => ['Inline · Graph: lista de adjuntos', 'Inline · Graph: descargar'].includes(x.name))) {
     Object.assign(n, { retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 });
   }
+  // contentId solo existe en fileAttachment: en el $select de la colección Graph responde 400 a cualquier correo; con el
+  // tipo delante lo da en los de archivo y admite los de enlace.
+  const lista = nodos.find((n) => n.name === 'Inline · Graph: lista de adjuntos').parameters;
+  if (lista.url.split(',isInline,contentId&').length !== 2) throw new Error('Outlook: «Inline · Graph: lista de adjuntos» ya no es la esperada');
+  lista.url = lista.url.replace(',isInline,contentId&', ',isInline,microsoft.graph.fileAttachment/contentId&');
   nuevoSi(A('¿Con adjuntos?'), [-2430, -420], 'condicion adjuntos outlook', '={{ $json.hasAttachments === true }}');
   agregar({ name: A('Obtener con el nodo'), type: 'n8n-nodes-base.microsoftOutlook', typeVersion: 2, position: [-2210, -520],
     onError: 'continueErrorOutput',

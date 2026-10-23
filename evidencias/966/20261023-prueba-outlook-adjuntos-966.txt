@@ -12,6 +12,7 @@ ok    ¿Fallo?: solo con message
 ok    Anotar fallo: message nulo si no hay error
 ok    Inline · Graph: lista de adjuntos: reintenta 3 veces
 ok    Inline · Graph: descargar: reintenta 3 veces
+ok    lista de adjuntos: contentId con el tipo (sin él, Graph responde 400 a toda la colección)
 ok    solo «Adjuntos · Obtener con el nodo» descarga adjuntos con el nodo de Outlook
 
 ## Condiciones y jsCode
@@ -41,4 +42,4 @@ ok    el deshacer vuelve a la de la 049 y quita la fila de schema_migrations
 ok    la 059 se vuelve a aplicar (idempotente); la ejecuta mail_app y no mail_reader
 
 Todo correcto
-turno: slot-1.txt liberado (19.0 s)
+turno: slot-1.txt liberado (27.4 s)

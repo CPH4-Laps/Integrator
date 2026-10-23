@@ -123,7 +123,7 @@
       ],
       "onError": "continueRegularOutput",
       "parameters": {
-        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json.id) }}/attachments?$select=id,name,contentType,size,isInline,contentId&$top=100",
+        "url": "=https://graph.microsoft.com/v1.0/me/messages/{{ encodeURIComponent($json.id) }}/attachments?$select=id,name,contentType,size,isInline,microsoft.graph.fileAttachment/contentId&$top=100",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "microsoftOutlookOAuth2Api",
         "options": {
