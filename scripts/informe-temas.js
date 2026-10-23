@@ -144,7 +144,7 @@ function cargarCorrecciones() {
 }
 
 // Asignación final para la vista Clasificación del panel: se sustituyen las filas de los correos de este informe.
-function guardarAsignaciones(todos, recursos, temas, emergentes) {
+function guardarAsignaciones(todos, recursos, emergentes) {
   if (O.sinGuardar || !hayTabla('mail.tema_asignaciones')) return false;
   const deEmergente = new Set(emergentes.map((e) => e.id));
   const filas = [];
@@ -164,7 +164,8 @@ function guardarAsignaciones(todos, recursos, temas, emergentes) {
        WHERE EXISTS (SELECT 1 FROM mail.emails e WHERE e.id = (f->>'e')::bigint)
        ORDER BY (f->>'e')::bigint, f->>'t', (f->>'p')::smallint;
     COMMIT;`,
-  { v: VERSION_ASIG, temas: [...temas.filter((t) => !t.emergente).map((t) => ({ id: t.id, nombre: t.nombre })), { id: 'otros', nombre: 'Otros' }],
+  // Todos los temas de la taxonomía, también los que hoy no tienen recursos: el panel debe poder corregir hacia ellos.
+  { v: VERSION_ASIG, temas: [...asignador.temas.map((t) => ({ id: t.id, nombre: t.nombre })), { id: 'otros', nombre: 'Otros' }],
     todos: todos.map((r) => r.id), filas });
   return true;
 }
@@ -439,7 +440,7 @@ async function main() {
       temas.push({ ...t, recursos: recs });
     }
     const otros = recursos.filter((r) => !r.asig.length).sort(orden);
-    st.guardadas = guardarAsignaciones(todos, recursos, temas, emergentes);
+    st.guardadas = guardarAsignaciones(todos, recursos, emergentes);
 
     // Síntesis por tema (est-tema-v1, en caché): qué aprender, prerequisitos y flashcards.
     for (const t of temas) {
