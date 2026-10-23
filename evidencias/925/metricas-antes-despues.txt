@@ -1,0 +1,28 @@
+#925 - Medicion antes -> despues de la asignacion de temas (solo numeros e ids de la taxonomia; sin contenido de correos)
+Fecha: 2026-10-23 06:16. 400 recursos unicos (cuentas 9: 229, 5634: 135, 1485: 36; 12298 sin extracciones de estudio).
+Comandos:
+  antes:   node scripts/informe-temas.js --metricas --version-asig tema-asig-v2 --sin-modelo
+  despues: node scripts/informe-temas.js --metricas   (185 verificaciones con qwen3.5:4b; luego --sin-modelo desde cache)
+
+                                      tema-asig-v2   tema-asig-v3
+Margen 1.o-2.o tema (media)              0.077          0.117
+Margen 1.o-2.o tema (mediana)            0.051          0.077
+Margen p25                               0.023          0.033
+Recursos con margen < 0.05               198            129
+Otros                                    31 (7.8 %)     27 (6.8 %)
+Recursos multi-tema (2 o 3)              201 (50.3 %)   73 (18.3 %)
+Recursos con 3 temas                     85             0
+Tema principal solo por regex            191            0
+Decididos por el modelo local            7              172 (cita literal verificada)
+Confianza principal (v3)                 -              alta 333, media 39, baja 1
+Acuerdo est-v4 (principal)               84.8 %         87.4 %   (230 con referencia)
+Por cuenta 9: otros / multi / margen     8.3 / 53.3 / 0.073    5.2 / 22.7 / 0.084
+Por cuenta 5634                          4.4 / 47.4 / 0.091    5.2 / 17.0 / 0.187
+Por cuenta 1485                          16.7 / 41.7 / 0.055   22.2 / 13.9 / 0.064
+
+Verificacion v3: 185 al modelo, 172 con tema verificado, 4 sin evidencia (-> Otros), 1 error, 4 reintentos a temperatura 0,
+7 segundos temas podados, 15 sin candidatos (-> Otros). 4942 tokens de salida en total (~27 por llamada).
+Latencia: 32365 s para 185 llamadas (~175 s/llamada) por competir en la GPU con los flujos IA de n8n (cambio de modelo
+chat<->embeddings en cada peticion) y un relé colgado 450 s; sin competencia, ~2-4 s/llamada. Una sola vez: queda en cache.
+Precision por tema: pendiente de correcciones del usuario (panel > Clasificacion); -Metricas la calcula sin usar la
+correccion del propio recurso.

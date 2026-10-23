@@ -210,15 +210,22 @@ function crear({ G, V, O, version, extras = [], slug }) {
     }
     if (ok.length > 1) {
       const [a, b] = ok;
-      const pb = p.find((y) => y.t === b.t);
-      const segundoValido = b.cita !== a.cita && !a.cita.includes(b.cita) && !b.cita.includes(a.cita)
-        && (pb?.fuerte || (pb?.sim ?? 0) >= O.bajo - 0.05);
-      ok.length = segundoValido ? 2 : 1;
+      if (b.cita === a.cita || a.cita.includes(b.cita) || b.cita.includes(a.cita)) ok.length = 1;
     }
     return ok.map((x) => {
       const px = p.find((y) => y.t === x.t);
       return { id: x.t.id, metodo: 'modelo', conf: x.t.re.test(x.cita) || px?.fuerte ? 'alta' : 'media', sim: px?.sim ?? null };
     });
+  }
+
+  // Segundo tema solo con término propio (sin negativo) o casi tan parecido como el primero; también sobre lo que ya
+  // estaba en caché, porque no depende del modelo.
+  function podarSegundo(asig, p) {
+    if (asig.length < 2) return asig;
+    const pa = p.find((x) => x.t.id === asig[0].id);
+    const pb = p.find((x) => x.t.id === asig[1].id);
+    const vale = pb && ((pb.fuerte && !pb.neg) || (pb.sim !== null && pa?.sim !== null && pa && pb.sim >= pa.sim - O.margen));
+    return vale ? asig.slice(0, 2) : asig.slice(0, 1);
   }
 
   async function asignarV3(recursos, correcciones, conOllama, st, { sinFuga = false } = {}) {
@@ -303,7 +310,8 @@ function crear({ G, V, O, version, extras = [], slug }) {
         if (nuevos.length >= 5) guardarCache(nuevos.splice(0));
       }
       if (res) {
-        d.r.asig = res.asig;
+        d.r.asig = podarSegundo(res.asig, d.p);
+        if (d.r.asig.length < res.asig.length) st.v3.segundos_podados = (st.v3.segundos_podados || 0) + 1;
         if (!res.asig.length && res.elegidos) st.v3.sin_evidencia++;
       } else {
         // Sin modelo (tope o --sin-modelo): solo el más parecido si es claro; si no, «Otros».
