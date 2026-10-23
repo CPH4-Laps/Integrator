@@ -31,7 +31,12 @@ const O = {
   salida: opcion('salida', ''),
   memoriaMin: Number(opcion('memoria-min', '1')),
   medir: process.argv.includes('--medir'),
+  // --guardada: de qué versiones guardadas sale la muestra; --hasta: solo resultados guardados antes de ese instante (ISO),
+  // para repetir una muestra anterior aunque luego se hayan guardado más.
+  guardada: String(opcion('guardada', 'tax-v1,tax-v2')).split(','),
+  hasta: /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(opcion('hasta', '')) ? opcion('hasta') : null,
 };
+if (!O.guardada.every((v) => /^tax-v[0-9]+$/.test(v))) throw new Error('--guardada: tax-vN separadas por comas');
 if (!O.versiones.every((v) => /^tax-v[0-9]+$/.test(v) && fs.existsSync(path.join(RAIZ, 'prompts', v)))) throw new Error('--versiones: tax-vN separadas por comas');
 const log = (m) => process.stdout.write(`${m}\n`);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,6 +56,12 @@ function cargarVersion(v) {
     sistema = leer('sistema.txt');
     esquema = JSON.parse(leer('esquema.json'));
     codigo = leer('validacion.js');
+    // Desde tax-v3, validacion.js no lleva el mapa de etiquetas: sale de su taxonomia.json, como en el generador.
+    if (fs.existsSync(path.join(dir, 'taxonomia.json'))) {
+      const t = JSON.parse(leer('taxonomia.json'));
+      const mapa = Object.fromEntries(t.categorias.flatMap((c) => c.subcategorias).filter((s) => s.decide === 'ia').map((s) => [s.id, s.nombre]));
+      codigo = `const ETIQUETAS = ${JSON.stringify(mapa)};\n${codigo.replace(/^'use strict';\n/, '')}`;
+    }
   }
   const ctx = vm.createContext({});
   vm.runInContext(`${codigo}\n;globalThis.__m = { construirEntrada, validar, PROMPT_VERSION };`, ctx);
@@ -98,26 +109,36 @@ async function conLease(fn) {
   }
 }
 
-// Muestra fija (orden por md5 del id): correo ya clasificado por la IA de 17 (tax-v1 o tax-v2), no borrado en Gmail.
+// Muestra fija (orden por md5 del id): correo ya clasificado por la IA de 17 (por defecto tax-v1 o tax-v2), no borrado
+// en Gmail. venta: alguna señal fuerte o débil de mail.promo_patterns, promoción según la base o categoría Promociones.
 function muestra(n) {
   return G.json(`SELECT coalesce(json_agg(x), '[]') FROM (
   SELECT e.id AS email_id, e.provider, e.subject, e.from_name, e.from_addr, left(coalesce(e.body_text, e.snippet, ''), 6000) AS body_text,
+         mail.email_promo_senales(e) && ARRAY(SELECT p.senal FROM mail.promo_patterns p WHERE p.activo AND p.fuerza IN ('fuerte', 'debil'))
+           OR mail.email_is_promo(e) OR coalesce('CATEGORY_PROMOTIONS' = ANY (e.labels), false) AS venta,
          jsonb_build_object(
+             'proveedor', e.provider,
              'dominio', mail.email_domain(e.from_addr),
              'lista', coalesce(e.raw->'headers'->>'list-unsubscribe', '') <> '' OR coalesce(e.raw->'headers'->>'list-id', '') <> '',
              'categoria_gmail', (SELECT l FROM unnest(e.labels) l WHERE l LIKE 'CATEGORY\\_%' ORDER BY l LIMIT 1),
              'automatico', lower(split_part(coalesce(e.from_addr, ''), '@', 1)) ~ '(no-?reply|do-?not-?reply|notific|notify|alert|mailer|bounce)') AS senales,
          mail.taxonomy_det(e) AS det, mail.email_is_promo(e) AS promo, r.prompt_version AS guardada, r.labels AS guardadas
     FROM mail.taxonomy_results r JOIN mail.emails e ON e.id = r.email_id
-   WHERE r.status = 'clasificado' AND r.prompt_version IN ('tax-v1', 'tax-v2')
+   WHERE r.status = 'clasificado' AND r.prompt_version IN (SELECT jsonb_array_elements_text((SELECT j FROM _p)->'guardada'))
+     AND ((SELECT j FROM _p)->>'hasta' IS NULL OR r.updated_at < ((SELECT j FROM _p)->>'hasta')::timestamptz)
      AND NOT EXISTS (SELECT 1 FROM mail.gmail_deleted d WHERE d.email_id = e.id)
-   ORDER BY md5(e.id::text || '-958') LIMIT ((SELECT j FROM _p)->>'n')::int) x;`, { n });
+   ORDER BY md5(e.id::text || '-958') LIMIT ((SELECT j FROM _p)->>'n')::int) x;`, { n, guardada: O.guardada, hasta: O.hasta });
 }
 
 const EDU = ['03 EDUCACIÓN/Cursos', '03 EDUCACIÓN/Cursos gratis', '08 INFORMACIÓN Y SUSCRIPCIONES/Webinars', '08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente'];
 const MARKETING = '08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones';
 const SIN = '10 ARCHIVO Y CONTROL/Sin clasificar';
 const NOTIF = '10 ARCHIVO Y CONTROL/Notificaciones automáticas';
+// Contextos concretos que mandan sobre Marketing (#965), por id y por etiqueta.
+const CONCRETOS_ID = ['finanzas_pagos', 'compras_facturas', 'compras_pedidos', 'compras_reservas', 'cuentas_suscripciones',
+  'trabajo_empleo_actual', 'trabajo_recursos_humanos', 'trabajo_carrera'];
+const CONCRETAS = ['05 FINANZAS/Pagos', '06 COMPRAS Y SERVICIOS/Facturas', '06 COMPRAS Y SERVICIOS/Pedidos y envíos', '06 COMPRAS Y SERVICIOS/Reservas',
+  '07 CUENTAS Y SEGURIDAD/Suscripciones digitales', '02 TRABAJO/Empleo actual', '02 TRABAJO/Recursos humanos', '02 TRABAJO/Carrera profesional'];
 // Las etiquetas finales como mail.taxonomy_labels (047): deterministas + IA (sin 01) + promoción disfrazada + Sin clasificar.
 function finales(det, ia, promo) {
   let r = [...new Set([...det, ...ia.filter((l) => !/^01 /.test(l))])];
@@ -148,6 +169,13 @@ function resumir(ver, filas) {
     final_sin_contexto_02_09_pct: pct(ok.filter(sinCtx).length, ok.length),
     final_notificaciones_pct: pct(ok.filter((f) => f.final.includes(NOTIF)).length, ok.length),
     final_marketing_pct: pct(ok.filter((f) => f.final.includes(MARKETING)).length, ok.length),
+    // #965: Marketing puesto por la IA, cuántos sin ninguna señal de venta y cuántos junto a un contexto concreto.
+    marketing_ia: ok.filter((f) => f.ia.includes(MARKETING)).length,
+    marketing_ia_pct: pct(ok.filter((f) => f.ia.includes(MARKETING)).length, ok.length),
+    marketing_ia_sin_venta_pct: pct(ok.filter((f) => f.ia.includes(MARKETING) && !f.venta).length, ok.filter((f) => f.ia.includes(MARKETING)).length),
+    marketing_con_concreto: ok.filter((f) => f.ia.includes(MARKETING) && f.ia.some((x) => CONCRETAS.includes(x))).length,
+    marketing_con_concreto_antes_de_validar: ok.filter((f) => f.iaBruto.includes('info_marketing') && f.iaBruto.some((x) => CONCRETOS_ID.includes(x))).length,
+    marketing_outlook: ok.filter((f) => f.ia.includes(MARKETING) && f.outlook).length,
     etiquetas_ia: ordenar(contar(ok.flatMap((f) => f.ia))),
     categoria_final: ordenar(contar(ok.flatMap((f) => [...new Set(f.final.map((x) => x.slice(0, 2)))]))),
     descartes: ordenar(contar(ok.flatMap((f) => f.errores.map((e) => e.replace(/:.*$/, ''))))),
@@ -222,7 +250,7 @@ async function main() {
             let salida = null;
             try { salida = JSON.parse(r.contenido); } catch { salida = null; }
             const fila = { http: r.ok && r.status === 200, valido: false, done: r.done, prompt: r.prompt, salida: r.salida, ms: r.ms, cargaMs: r.cargaMs,
-              ia: [], iaBruto: [], errores: [], final: [], promo: e.promo === true, pide: false, inyeccion: false, recortado: Boolean(entrada.recorte?.recortado),
+              ia: [], iaBruto: [], errores: [], final: [], promo: e.promo === true, venta: e.venta === true, pide: false, inyeccion: false, recortado: Boolean(entrada.recorte?.recortado),
               senales: { lista: e.senales?.lista === true, cat: e.senales?.categoria_gmail ?? null, auto: e.senales?.automatico === true }, outlook: e.provider === 'outlook' };
             if (fila.http && salida) {
               const val = v.validar(salida, entrada);

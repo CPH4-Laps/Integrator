@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// Prueba de tax-v3 (#958) sin Docker ni modelo: el prompt, el esquema y el mapa de etiquetas salen de
-// prompts/tax-v3/taxonomia.json y coinciden con la migración 035; y la entrada (presupuesto de tokens, enlaces, relleno
-// invisible, delimitadores) y la validación determinista (citas literales, educación que vende → Marketing,
+// Prueba de tax-v4 (#958, #965) sin Docker ni modelo: el prompt, el esquema y el mapa de etiquetas salen de
+// prompts/tax-v4/taxonomia.json y coinciden con la migración 035, y cada etiqueta de la IA trae definición, «NO» y señales;
+// y la entrada (presupuesto de tokens, enlaces, relleno invisible, delimitadores, señales de Outlook) y la validación
+// determinista (citas literales, educación que vende → Marketing, Marketing nunca con un contexto concreto,
 // Notificaciones automáticas solo sin otro contexto, inyección). Solo datos sintéticos (example.test).
-//   node tests/ia/probar-taxonomia-tax-v3.js
+//   node tests/ia/probar-taxonomia-tax-v4.js
 'use strict';
 
 const path = require('path');
 const vm = require('vm');
 const T17 = require(path.join(__dirname, '..', '..', 'scripts', 'generar-workflow-17.js'));
-const taxonomia = require(path.join(__dirname, '..', '..', 'prompts', 'tax-v3', 'taxonomia.json'));
+const taxonomia = require(path.join(__dirname, '..', '..', 'prompts', 'tax-v4', 'taxonomia.json'));
 
 let fallos = 0;
 const ok = (cond, texto, detalle) => {
@@ -25,18 +26,24 @@ const V = ctx.__m;
 // --- Fuente única
 const subs = taxonomia.categorias.flatMap((c) => c.subcategorias);
 const ia = subs.filter((s) => s.decide === 'ia');
-ok(V.PROMPT_VERSION === 'tax-v3' && T17.VERSION === 'tax-v3', 'versión tax-v3 en la validación y en el generador');
+ok(V.PROMPT_VERSION === 'tax-v4' && T17.VERSION === 'tax-v4', 'versión tax-v4 en la validación y en el generador');
 ok(taxonomia.categorias.length === 10 && taxonomia.categorias.every((c, i) => c.nombre.startsWith(String(i + 1).padStart(2, '0'))), '10 categorías, de 01 a 10');
 ok(JSON.stringify(p.esquema.properties.contexto.items.properties.etiqueta.enum) === JSON.stringify(ia.map((s) => s.id)), 'el enum del esquema son los id de decide ia, en orden');
 ok(JSON.stringify(Object.keys(V.ETIQUETAS)) === JSON.stringify(ia.map((s) => s.id)) && ia.every((s) => V.ETIQUETAS[s.id] === s.nombre), 'el mapa de la validación es el de taxonomia.json');
 ok(taxonomia.categorias.every((c) => p.sistema.includes(`${c.nombre}: ${c.definicion}`)), 'el prompt lleva cada categoría con su definición');
 ok(subs.every((s) => p.sistema.includes(`«${s.nombre.split('/')[1]}»`)), 'el prompt nombra todas las subcategorías');
-ok(ia.every((s) => p.sistema.includes(`- ${s.id} «`) && p.sistema.includes(s.definicion) && (!s.no || p.sistema.includes(`NO: ${s.no}.`))), 'cada etiqueta de la IA con su definición y su «NO»');
-ok(taxonomia.desempates.every((d) => p.sistema.includes(d)) && taxonomia.desempates.length >= 6, 'el prompt lleva los desempates');
+const sinCampos = ia.filter((s) => !s.definicion || !s.no || !s.senales).map((s) => s.id);
+ok(ia.length === 29 && sinCampos.length === 0, 'las 29 etiquetas de la IA tienen definición, «no» y señales (CA1, #965)', sinCampos);
+ok(ia.every((s) => p.sistema.includes(`- ${s.id} «`) && p.sistema.includes(`${s.definicion}. NO: ${s.no}. Señales: ${s.senales}.`)), 'en el prompt, cada etiqueta de la IA con su definición, «NO:» y «Señales:»');
+ok(ia.every((s) => /→ [a-z]+_[a-z_]+|→ ese/.test(s.no)), 'cada «NO:» dice el id correcto');
+const marketing = ia.find((s) => s.id === 'info_marketing');
+ok(['finanzas_pagos', 'compras_facturas', 'compras_pedidos', 'cuentas_suscripciones', 'archivo_notificaciones', 'trabajo_empleo_actual', 'trabajo_carrera', 'info_boletines']
+  .every((id) => marketing.no.includes(id)) && /lista de correo sí|Promociones/.test(marketing.senales), 'el «NO:» y las señales de Marketing son los de #965');
+ok(taxonomia.desempates.some((d) => /^Marketing solo si vende/.test(d)) && taxonomia.desempates.every((d) => p.sistema.includes(d)) && taxonomia.desempates.length === 9, 'el prompt lleva los 9 desempates, con «Marketing solo si vende»');
 ok(subs.filter((s) => s.decide !== 'ia').every((s) => !p.esquema.properties.contexto.items.properties.etiqueta.enum.includes(s.id)), 'las de mailhub o del usuario no están en el enum');
 ok(!ia.some((s) => /^01 |Sin clasificar|Candidato a papelera|Bancos|Alertas de seguridad|Recuperación de cuentas|Cursos gratis|Lectura pendiente|Completados|Referencia futura/.test(s.nombre)), 'la IA no puede poner 01, Bancos, seguridad, Cursos gratis, Lectura pendiente ni las de 10 salvo Notificaciones');
-const dominios = [...p.sistema.matchAll(/dominio ([a-z0-9-]+\.[a-z0-9.-]+)/g)].map((m) => m[1]);
-ok(dominios.length >= 6 && dominios.every((d) => d.endsWith('.example.test')), 'los ejemplos solo usan dominios example.test', dominios);
+const dominios = [...p.sistema.matchAll(/\b[a-z0-9-]+\.(?:com|net|org|co|es|io|edu|gov)\b/g)].map((m) => m[0]);
+ok(dominios.length === 0, 'el prompt no nombra dominios reales', dominios);
 ok(!/@/.test(p.sistema), 'el prompt no lleva direcciones');
 ok(T17.desactualizados().length === 0, 'sistema.txt, esquema.json y el workflow 17 del repo coinciden con lo generado', T17.desactualizados());
 
@@ -51,6 +58,9 @@ ok(!/[\u034F\u200B\u3164]/.test(en.texto), 'sin relleno invisible');
 ok(en.texto.split('<<<CORREO_FIN>>>').length === 2 && en.texto.includes('‹‹‹CORREO_FIN›››'), 'un delimitador dentro del correo se neutraliza');
 ok(en.texto.indexOf('Dominio del remitente: app.example.test') < en.texto.indexOf('<<<CORREO_INICIO>>>'), 'las señales van fuera del correo');
 ok(V.construirEntrada({ ...base, body_text: 'corto' }).recorte.intento === 1, 'sin intentos, el primero');
+ok(/Lista de correo \(List-Id o List-Unsubscribe\): no\n- Categoría de Gmail: Notificaciones/.test(en.texto), 'Gmail: lista «no» y su categoría');
+const ol = V.construirEntrada({ ...base, body_text: 'corto', senales: { ...base.senales, proveedor: 'outlook', lista: false, categoria_gmail: null } });
+ok(/Lista de correo \(List-Id o List-Unsubscribe\): desconocida/.test(ol.texto) && /Categoría de Gmail: no aplica/.test(ol.texto), 'Outlook: lista «desconocida» y categoría «no aplica», nunca «no» (#965)');
 
 // --- Validación
 const correo = (subject, body_text, extra = {}) => V.construirEntrada({ ...base, subject, body_text, ...extra });
@@ -65,6 +75,15 @@ v = V.validar(salida([{ etiqueta: 'compras_pedidos', evidence_quote: 'pedido 482
 ok(JSON.stringify(v.labels) === '["06 COMPRAS Y SERVICIOS/Pedidos y envíos"]' && v.result.errores.includes('notificaciones_con_otro_contexto'), 'Notificaciones automáticas con otro contexto: se quita');
 e = correo('Tu informe semanal de actividad está listo', 'Entra a la app para verlo.');
 ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'archivo_notificaciones', evidence_quote: 'informe semanal de actividad' }]), e)) === '["10 ARCHIVO Y CONTROL/Notificaciones automáticas"]', 'Notificaciones automáticas sola: se acepta');
+
+e = correo('Recibimos tu pago de octubre', 'Gracias por tu pago. Conoce nuestros nuevos planes con 20 % de descuento.');
+for (const concreto of ['finanzas_pagos', 'compras_facturas', 'compras_pedidos', 'compras_reservas', 'cuentas_suscripciones', 'trabajo_empleo_actual', 'trabajo_recursos_humanos', 'trabajo_carrera']) {
+  v = V.validar(salida([{ etiqueta: 'info_marketing', evidence_quote: '20 % de descuento' }, { etiqueta: concreto, evidence_quote: 'Recibimos tu pago' }]), e);
+  ok(JSON.stringify(v.labels) === JSON.stringify([V.ETIQUETAS[concreto]]) && v.result.errores.includes('marketing_con_otro_contexto'), `Marketing junto a ${concreto}: se quita Marketing (#965)`);
+}
+v = V.validar(salida([{ etiqueta: 'info_marketing', evidence_quote: '20 % de descuento' }, { etiqueta: 'info_webinars', evidence_quote: 'nuevos planes' }]), e);
+ok(v.labels.length === 2 && !v.result.errores.includes('marketing_con_otro_contexto'), 'Marketing con una etiqueta que no es concreta (Webinars): se conservan las dos');
+ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'info_marketing', evidence_quote: '20 % de descuento' }]), e)) === '["08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones"]', 'Marketing sola: se acepta');
 
 e = correo('Diplomado en datos', 'Inscríbete hoy con 50 % de descuento. Cupos limitados.');
 v = V.validar(salida([{ etiqueta: 'edu_cursos', evidence_quote: 'Diplomado en datos' }]), e);

@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Comprueba la migración 057 (#958): tax-v3 en 17 sin reclasificar el histórico. Base efímera del entorno compartido con
-// init.sql y todas las migraciones; todo dentro de una transacción que se deshace (ROLLBACK), con una cuenta y correos
+// init.sql y las migraciones hasta la 057; todo dentro de una transacción que se deshace (ROLLBACK), con una cuenta y correos
 // sintéticos (example.test). Nunca toca el stack real.
 //   node tests/sql/probar-taxonomia-057.js
 'use strict';
 
 const path = require('path');
+const fs = require('fs');
 const E = require(path.join(__dirname, '..', 'lib', 'entorno-compartido'));
+// Hasta la 057: la 059 (#965) cambia la versión y lo que se repite de tax-v3 (tests/sql/probar-taxonomia-059.js).
+const HASTA_057 = fs.readdirSync(path.join(__dirname, '..', '..', 'sql', 'migrations')).filter((f) => /^\d{3}-.*\.sql$/.test(f) && f < '058').sort();
 
 let fallos = 0;
 const ok = (cond, texto, detalle) => {
@@ -16,7 +19,7 @@ const ok = (cond, texto, detalle) => {
 
 (async () => {
   await E.asegurarEntorno({ servicios: ['postgres'] });
-  const db = await E.crearBase('taxonomia-057', { migraciones: 'todas' });
+  const db = await E.crearBase('taxonomia-057', { migraciones: HASTA_057 });
   try {
     ok(await db.valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '057-taxonomia-tax-v3';") === '1', '057 aplicada');
     // Correos de una persona (sin listas ni etiquetas): candidatos de 17 y sin contexto determinista.

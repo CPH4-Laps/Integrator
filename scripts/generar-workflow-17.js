@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Genera workflows/17-taxonomia-ia.json (#796, #871, #958) con prompts/tax-v3 copiado en sus nodos Code. Fuente única de
-// la taxonomía (#958): prompts/tax-v3/taxonomia.json. De él y de plantilla.txt salen sistema.txt y esquema.json (enum de
+// Genera workflows/17-taxonomia-ia.json (#796, #871, #958, #965) con prompts/tax-v4 copiado en sus nodos Code. Fuente única de
+// la taxonomía (#958): prompts/<versión>/taxonomia.json. De él y de plantilla.txt salen sistema.txt y esquema.json (enum de
 // etiquetas), y el mapa id → etiqueta que se antepone a validacion.js; sus nombres tienen que ser los de
 // mail.gmail_managed_labels (migración 035), todas las 01–10 y ninguna más. Si cambia la taxonomía, el prompt, el esquema
 // o la validación, se sube la versión (también en mail.taxonomy_version(), migración nueva) y se vuelve a generar (y el
@@ -15,7 +15,7 @@ const path = require('path');
 
 const RAIZ = path.resolve(__dirname, '..');
 const ARCHIVO = path.join(RAIZ, 'workflows', '17-taxonomia-ia.json');
-const VERSION = 'tax-v3';
+const VERSION = 'tax-v4';
 const DIR = path.join(RAIZ, 'prompts', VERSION);
 const leer = (...p) => fs.readFileSync(path.join(RAIZ, ...p), 'utf8').replace(/\r\n/g, '\n');
 
@@ -41,7 +41,8 @@ function cargarTaxonomia() {
       if ((s.decide === 'ia') !== (s.id !== undefined)) mal(`${s.nombre}: id solo y siempre en las de decide 'ia'`);
       if (s.decide === 'ia') {
         if (!/^[a-z][a-z_]{2,39}$/.test(s.id) || etiquetas[s.id]) mal(`id no válido o repetido: ${s.id}`);
-        if (!s.definicion) mal(`${s.nombre}: falta la definición`);
+        // CA1 de #958 (#965): definición, «no» con el id correcto y señales en todas las que propone la IA.
+        for (const campo of ['definicion', 'no', 'senales']) if (!String(s[campo] ?? '').trim()) mal(`${s.nombre}: falta «${campo}»`);
         etiquetas[s.id] = s.nombre;
       }
       nombres.push(s.nombre);
@@ -82,15 +83,16 @@ function textoTaxonomia(t) {
   return lineas.join('\n');
 }
 
-// sistema.txt, esquema.json y el mapa de etiquetas de prompts/tax-v3, generados desde taxonomia.json y plantilla.txt.
+// sistema.txt, esquema.json y el mapa de etiquetas de prompts/<versión>, generados desde taxonomia.json y plantilla.txt.
 function promptTax() {
   const { t, etiquetas } = cargarTaxonomia();
   const plantilla = leer('prompts', VERSION, 'plantilla.txt');
   const desempates = t.desempates.map((d, i) => `${i + 1}. ${d}`).join('\n');
   const sistema = plantilla.replace('{{TAXONOMIA}}', textoTaxonomia(t)).replace('{{DESEMPATES}}', desempates);
   if (/\{\{[A-Z]+\}\}/.test(sistema)) throw new Error(`prompts/${VERSION}/plantilla.txt: queda un marcador sin rellenar`);
-  for (const m of sistema.matchAll(/"etiqueta":"([^"]+)"/g)) {
-    if (!etiquetas[m[1]]) throw new Error(`prompts/${VERSION}/plantilla.txt: un ejemplo usa una etiqueta que no existe: ${m[1]}`);
+  const CAMPOS = ['pide_respuesta', 'evidence_quote', 'instrucciones_dirigidas_a_la_ia'];
+  for (const m of plantilla.matchAll(/\b[a-z]+_[a-z_]+\b/g)) {
+    if (!CAMPOS.includes(m[0]) && !etiquetas[m[0]]) throw new Error(`prompts/${VERSION}/plantilla.txt: nombra una etiqueta que no existe: ${m[0]}`);
   }
   const esquema = {
     type: 'object',
@@ -142,7 +144,7 @@ function generar() {
     '// el suyo (OCR, visión, embeddings y la IA de interesantes usan la misma GPU).',
     'return [{ json: {',
     `  lease: 'taxonomia', lease_min: 20, lote: 8, prompt_version: '${VERSION}',`,
-    '// num_ctx 8192 (#958): el prompt de sistema de tax-v3 lleva la taxonomía entera (3838 tokens medidos). qwen3.5:4b',
+    '// num_ctx 8192 (#958): el prompt de sistema lleva la taxonomía entera (tax-v3: 3838 tokens; tax-v4: ver CHANGELOG). qwen3.5:4b',
     '// ocupa ~3 GB de VRAM con 8192. 16 usa el mismo: Ollama recarga el modelo (15-20 s) cada vez que cambia num_ctx.',
     "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 8192, timeout_ms: 420000,",
     '  _n8n_execution_id: $execution.id,',
@@ -213,9 +215,9 @@ function generar() {
   const nodos = [
     { id: id(1), name: 'Instrucciones', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [0, -460],
       parameters: { width: 900, height: 300, content: [
-        '## 17 Taxonomía de correo (IA local, #796, #958)',
-        `Cada 2 min clasifica con Ollama (\`qwen3.5:4b\`, sin herramientas, \`format\` = esquema de \`prompts/${VERSION}\`) como mucho 8 correos candidatos de \`mail.claim_taxonomy\` (migraciones 035, 047 y 057): los que no tienen contexto determinista de 02 a 07 o 09 (ni son publicidad, redes, boletines o candidatos a papelera) y los de una persona. De los más recientes a los más antiguos.`,
-        `El modelo recibe la taxonomía 01–10 completa (\`prompts/${VERSION}/taxonomia.json\`: definición, qué entra y qué no, señales y desempates) y, fuera del correo, las señales que calcula mailhub (dominio del remitente, lista de correo, categoría de Gmail, remitente automático); propone como mucho 2 etiquetas de las que puede poner la IA y si una persona pide algo, con citas. «Validar» descarta lo que no tenga cita en el asunto, el cuerpo o el remitente (sin distinguir mayúsculas, tildes ni comillas), pasa a Marketing y promociones la educación que vende y deja Notificaciones automáticas solo sin otro contexto. Lo ya clasificado con tax-v2 no se repite salvo con el ajuste \`taxonomia_reclasificar\` (057). \`mail.finish_taxonomy\` guarda el resultado en \`mail.taxonomy_results\` y decide \`01 ACCIÓN/Pendiente de respuesta\` (remitente no masivo, menos de 30 días); 04 lo refleja en Gmail y en las categorías de Outlook. Nada sale de la máquina.`,
+        '## 17 Taxonomía de correo (IA local, #796, #958, #965)',
+        `Cada 2 min clasifica con Ollama (\`qwen3.5:4b\`, sin herramientas, \`format\` = esquema de \`prompts/${VERSION}\`) como mucho 8 correos candidatos de \`mail.claim_taxonomy\` (migraciones 035, 047, 057 y 059): los que no tienen contexto determinista de 02 a 07 o 09 (ni son publicidad, redes, boletines o candidatos a papelera) y los de una persona. De los más recientes a los más antiguos.`,
+        `El modelo recibe la taxonomía 01–10 completa (\`prompts/${VERSION}/taxonomia.json\`: definición, qué entra y qué no, señales y desempates) y, fuera del correo, las señales que calcula mailhub (dominio del remitente, lista de correo, categoría de Gmail, remitente automático); propone como mucho 2 etiquetas de las que puede poner la IA y si una persona pide algo, con citas. «Validar» descarta lo que no tenga cita en el asunto, el cuerpo o el remitente (sin distinguir mayúsculas, tildes ni comillas), pasa a Marketing y promociones la educación que vende, quita Marketing junto a un contexto concreto (pago, factura, pedido, reserva, suscripción, trabajo: #965) y deja Notificaciones automáticas solo sin otro contexto. En Outlook la lista de correo va como «desconocida» (no guarda cabeceras). Lo ya clasificado con tax-v2 no se repite salvo con el ajuste \`taxonomia_reclasificar\` (057); lo de tax-v3 se repite siempre (059). \`mail.finish_taxonomy\` guarda el resultado en \`mail.taxonomy_results\` y decide \`01 ACCIÓN/Pendiente de respuesta\` (remitente no masivo, menos de 30 días); 04 lo refleja en Gmail y en las categorías de Outlook. Nada sale de la máquina.`,
         'Lease propio `taxonomia`; no empieza si 13 o 16 tienen el suyo (`mail.try_lease_exclusivo`, 038).',
       ].join('\n') } },
     { id: id(2), name: 'Cada 2 minutos', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [0, 0],
@@ -272,7 +274,7 @@ function generar() {
   return `${JSON.stringify(workflow, null, 2)}\n`;
 }
 
-// Los archivos generados con su contenido esperado: el workflow y, de prompts/tax-v3, sistema.txt y esquema.json.
+// Los archivos generados con su contenido esperado: el workflow y, de prompts/<versión>, sistema.txt y esquema.json.
 function archivos() {
   const p = promptTax();
   return [[path.join(DIR, 'sistema.txt'), p.sistema], [path.join(DIR, 'esquema.json'), p.esquemaTexto], [ARCHIVO, generar()]];

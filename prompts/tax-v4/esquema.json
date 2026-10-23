@@ -1,0 +1,72 @@
+{
+  "type": "object",
+  "properties": {
+    "contexto": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "properties": {
+          "etiqueta": {
+            "type": "string",
+            "enum": [
+              "trabajo_empleo_actual",
+              "trabajo_proyectos",
+              "trabajo_recursos_humanos",
+              "trabajo_clientes_proveedores",
+              "trabajo_carrera",
+              "edu_universidad",
+              "edu_colegio",
+              "edu_cursos",
+              "edu_certificaciones",
+              "personal_familia",
+              "personal_amigos",
+              "personal_eventos_viajes",
+              "finanzas_pagos",
+              "finanzas_impuestos",
+              "finanzas_seguros",
+              "compras_pedidos",
+              "compras_facturas",
+              "compras_reservas",
+              "compras_garantias",
+              "cuentas_suscripciones",
+              "info_boletines",
+              "info_noticias",
+              "info_redes",
+              "info_marketing",
+              "info_webinars",
+              "tramites_entidades",
+              "tramites_radicados",
+              "tramites_legales",
+              "archivo_notificaciones"
+            ]
+          },
+          "evidence_quote": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "etiqueta",
+          "evidence_quote"
+        ]
+      }
+    },
+    "pide_respuesta": {
+      "type": "boolean"
+    },
+    "pide_respuesta_evidence_quote": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "instrucciones_dirigidas_a_la_ia": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "contexto",
+    "pide_respuesta",
+    "pide_respuesta_evidence_quote",
+    "instrucciones_dirigidas_a_la_ia"
+  ]
+}
