@@ -1,6 +1,6 @@
 # Invariantes de los asíncronos (#822)
 
-`scripts\verificar-invariantes.ps1` ejecuta `sql\invariantes.sql` contra el stack real y dice, invariante a invariante, si las colas y reservas asíncronas están sanas. Es de **solo lectura**: SQL por stdin, sesión con `default_transaction_read_only = on`, transacción `READ ONLY` que se deshace y, si la sesión no fuera de solo lectura, no consulta nada y sale con 3. No lee contenido: solo devuelve números, nombres fijos, la cuenta como `#id` y el id del workflow. Usa el usuario del contenedor de Postgres porque `mail_reader` no lee las colas ni las tablas de n8n.
+`scripts\verificar-invariantes.ps1` ejecuta `sql\invariantes.sql` contra el stack real y dice, invariante a invariante, si las colas y reservas asíncronas están sanas. Es de **solo lectura**: SQL por stdin, sesión con `default_transaction_read_only = on`, transacción `READ ONLY` que se deshace (cada sentencia se corta a los 55 s; con 4 cuentas Gmail tarda ~30 s, #926) y, si la sesión no fuera de solo lectura, no consulta nada y sale con 3. No lee contenido: solo devuelve números, nombres fijos, la cuenta como `#id` y el id del workflow. Usa el usuario del contenedor de Postgres porque `mail_reader` no lee las colas ni las tablas de n8n.
 
 ```powershell
 .\scripts\verificar-invariantes.ps1                  # tabla con colores
