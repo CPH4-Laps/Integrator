@@ -165,6 +165,15 @@ function resumir(ver, filas) {
     s_por_correo_media: ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length / 100) / 10 : null,
     s_por_correo_p95: ms.length ? Math.round(p95(ms) / 100) / 10 : null,
     recargas_modelo: filas.filter((f) => f.cargaMs > 1000).length,
+    // Plausibilidad sin mirar el correo: por etiqueta de la IA, cuántos tienen cada señal independiente del modelo
+    // (lista de correo, categoría de Gmail, remitente automático, patrones de promoción de la base, Outlook).
+    senales_por_etiqueta: Object.fromEntries([...new Set(ok.flatMap((f) => f.ia))].sort().map((et) => {
+      const con = ok.filter((f) => f.ia.includes(et));
+      const n = (fn) => con.filter(fn).length;
+      return [et, { correos: con.length, lista: n((f) => f.senales.lista), gmail_promociones: n((f) => f.senales.cat === 'CATEGORY_PROMOTIONS'),
+        gmail_notificaciones: n((f) => f.senales.cat === 'CATEGORY_UPDATES'), gmail_principal: n((f) => f.senales.cat === 'CATEGORY_PERSONAL'),
+        automatico: n((f) => f.senales.auto), promo_base: n((f) => f.promo), outlook: n((f) => f.outlook) }];
+    })),
   };
 }
 
@@ -213,7 +222,8 @@ async function main() {
             let salida = null;
             try { salida = JSON.parse(r.contenido); } catch { salida = null; }
             const fila = { http: r.ok && r.status === 200, valido: false, done: r.done, prompt: r.prompt, salida: r.salida, ms: r.ms, cargaMs: r.cargaMs,
-              ia: [], iaBruto: [], errores: [], final: [], promo: e.promo === true, pide: false, inyeccion: false, recortado: Boolean(entrada.recorte?.recortado) };
+              ia: [], iaBruto: [], errores: [], final: [], promo: e.promo === true, pide: false, inyeccion: false, recortado: Boolean(entrada.recorte?.recortado),
+              senales: { lista: e.senales?.lista === true, cat: e.senales?.categoria_gmail ?? null, auto: e.senales?.automatico === true }, outlook: e.provider === 'outlook' };
             if (fila.http && salida) {
               const val = v.validar(salida, entrada);
               fila.valido = true;
