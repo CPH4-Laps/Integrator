@@ -99,8 +99,10 @@ try {
 }
 
 try {
-  if (require('./generar-workflow-17').desactualizado()) fail('17-taxonomia-ia.json', 'no coincide con su prompt: ejecuta node scripts/generar-workflow-17.js');
-  else console.log('ok    17 Taxonomía de correo coincide con su prompt');
+  // #958: también sistema.txt y esquema.json de su prompt, generados desde taxonomia.json (que tiene que coincidir con 035).
+  const mal17 = require('./generar-workflow-17').desactualizados();
+  for (const archivo of mal17) fail(archivo, 'no coincide con prompts/tax-v3/taxonomia.json: ejecuta node scripts/generar-workflow-17.js');
+  if (!mal17.length) console.log('ok    17 Taxonomía de correo y su prompt coinciden con prompts/tax-v3/taxonomia.json y la migración 035');
 } catch (error) {
   fail('17-taxonomia-ia.json', `scripts/generar-workflow-17.js no puede generarlo: ${error.message}`);
 }
