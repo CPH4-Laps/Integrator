@@ -1,0 +1,4 @@
+ok    16 Correos interesantes coincide con su prompt
+ok    17 Taxonomía de correo coincide con su prompt
+ok    00 Mailhub Gmail completo y las plantillas por cuenta (Gmail y Outlook) coinciden con los workflows separados
+ok    00 de Outlook: solo GET, PATCH de categories y masterCategories (39 peticiones prohibidas bloqueadas)

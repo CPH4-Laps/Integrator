@@ -1,0 +1,42 @@
+turno: slot-1.txt tras 0.0 s
+## Solo lectura
+ok    el SQL y el script son solo ASCII (van por stdin y PowerShell 5.1)
+ok    la sesion se pone en solo lectura antes de la transaccion
+ok    la transaccion es READ ONLY
+ok    termina con ROLLBACK
+ok    solo consulta si la sesion es de solo lectura
+ok    ninguna escritura, DDL, bloqueo, COMMIT ni funcion con efectos
+ok    ningun SELECT ... FOR UPDATE/SHARE
+ok    solo metacomandos de psql inofensivos (set, pset, gset, if, else, endif)
+## Funciones
+ok    solo llama a funciones de mail de la lista de lectura
+ok    mail.attachments_incomplete es STABLE en su ultima migracion
+ok    mail.attachment_forwardable es IMMUTABLE en su ultima migracion
+ok    mail.accion_reintentable es IMMUTABLE en su ultima migracion
+ok    mail.error_transitorio es IMMUTABLE en su ultima migracion
+ok    mail.gmail_labels_daily_cap es STABLE en su ultima migracion
+ok    mail.is_label_action es IMMUTABLE en su ultima migracion
+ok    mail.action_gone es IMMUTABLE en su ultima migracion
+ok    mail.rule_actions_24h es STABLE en su ultima migracion
+ok    mail.adjunto_error_reintentable es IMMUTABLE en su ultima migracion
+ok    mail.embedding_pending es STABLE en su ultima migracion
+ok    mail.rules_mode es STABLE en su ultima migracion
+ok    mail.gmail_labels_missing es STABLE en su ultima migracion
+## Sin contenido
+ok    ninguna columna de contenido de correos, adjuntos, IA ni ejecuciones
+ok    last_error solo como filtro de mail.action_gone, mail.error_transitorio o del prefijo bloqueado
+ok    las direcciones solo en el CTE de cuentas, en uniones, como argumento y para agrupar por cuenta
+ok    message_id solo para agrupar duplicados
+ok    las dos salidas devuelven solo area, nombre, severidad, valor, umbral, estado y tendencia
+## Nombres y edades
+ok    hay 56 invariantes con nombre fijo
+ok    nombres en minusculas con, como mucho, el sufijo de cuenta o de workflow
+ok    sin nombres repetidos
+ok    las 13 edades en minutos nunca son negativas
+## Script
+ok    el script abre la sesion en solo lectura (PGOPTIONS)
+ok    SQL por stdin y ninguna credencial en la linea de comandos
+ok    rechaza cualquier fila cuyo valor no sea un numero
+ok    codigo de salida 0/1/2 y 3 si no se pudo ejecutar
+Todo ok
+turno: slot-1.txt liberado (0.2 s)

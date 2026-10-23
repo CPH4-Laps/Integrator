@@ -1,0 +1,41 @@
+turno: slot-1.txt tras 0.0 s
+ok    051 aplicada con init.sql y 001-049
+ok    ajustes por defecto: marcar leído e importar carpetas desactivados; no etiquetar marcados según el proveedor
+ok    history_listed guarda un id de Graph largo y descarta uno de 600 (sin invalid repetition count)
+ok    mover, copiar, borrar, papelera y carpetas ni existen como acción (CHECK de mail.actions)
+ok    archivar, reenviar, borradores, marcar leído, filtros, etiquetas de Gmail y categorías no administradas: bloqueadas (error, attempts 99)
+ok    sync_labels, create_label y patch_label de la taxonomía quedan en cola
+ok    volver a poner en cola lo bloqueado no lo desbloquea
+ok    claim_actions de la cuenta solo devuelve las de categorías
+ok    un «bloqueado:» de la lista blanca de 04 no se reintenta
+ok    solo con outlook_marcar_leido (desactivado por defecto) pasa mark_read; archivar sigue bloqueado
+ok    email_marcado de un correo que no existe
+ok    check_marca sin correo: bloqueado
+ok    la bandera y la carpeta salen del raw; anclado y con bandera son «marcados»
+ok    no se encolan categorías para un correo con bandera ni para uno anclado (omitido), sí para el que no está marcado
+ok    outlook_category_plan no incluye correos marcados ni anclados
+ok    los marcados se releen (check_marca, GET)
+ok    outlook_encolar_categorias no encola categorías para los marcados
+ok    si el usuario quita la bandera, la relectura lo vuelve elegible
+ok    marcado justo antes del PATCH: omitido sin reintento, sin gastar tope y con la bandera guardada
+ok    lo omitido no se anota como categoría puesta
+ok    inventario: 7 carpetas conocidas y la raíz, solo GET
+ok    inventario: luego las subcarpetas de la que tiene hijas
+ok    inventario terminado sin importar otras carpetas
+ok    rutas con subcarpetas y carpetas conocidas
+ok    lectura terminada
+ok    la cola solo admite URL de mailFolders
+ok    aunque se active outlook_importar_carpetas, no se listan ni se copian correos de otras carpetas (decisión del 22-oct, 15:56)
+ok    ni se pide ningún correo de otras carpetas
+ok    panel.estado: «Carpetas: solo lectura», inventario y acciones bloqueadas
+ok    obs.invariantes avisa (FALLO) de las acciones bloqueadas
+ok    ninguna acción no permitida hecha
+ok    un 00 de Outlook anterior a 051 ya no categoriza
+ok    outlook_encolar_categorias funciona
+ok    ROLLBACK: no queda nada de la cuenta sintética
+ok    mail_reader solo lee el inventario
+ok    omitido (marcado o anclado) no gasta freno ni tope
+ok    check_marca cuenta como de etiquetas (no gasta el freno de 300)
+ok    obs.invariantes() sigue funcionando
+todo ok
+turno: slot-1.txt liberado (17.1 s)

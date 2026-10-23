@@ -1,0 +1,42 @@
+turno: slot-1.txt tras 0.1 s
+## Base de prueba con todas las migraciones
+      base t_tope_773_af02ee2f creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 55 migraciones en 196.8 s
+      base t_tope_773_af02ee2f (roles t_tope_773_af02ee2f_app, t_tope_773_af02ee2f_reader, t_tope_773_af02ee2f_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-e10b89b7
+## Archivos del repo
+ok    la 029 solo inserta add_labels, sync_labels y create_label
+ok    tope por defecto 3000
+## CA1 y CA2: el freno de 300 ya no cuenta las etiquetas
+ok    con 299 acciones de etiquetas, 03 sigue aplicando acciones
+ok    y con 699 también
+ok    con 300 de otras reglas, el freno salta como antes
+ok    la regla del 50 % de un lote de más de 20 sigue igual
+## CA3 y CA4: tope propio, también con el histórico en curso
+FALLO con 281 de etiquetas en 24 h y el histórico en curso sigue encolando (sin el límite de 140)
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":3000,"encoladas":1,"pendientes":0,"usadas_24h":282}],"encoladas":1}
+ok    history_step no espera por tope_24h
+FALLO con el tope en 350, solo hasta 350 (sync_labels también cuenta)
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":350,"encoladas":0,"pendientes":0,"usadas_24h":282}],"encoladas":0}
+FALLO y luego espera (tope_etiquetas_24h)
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":350,"encoladas":0,"pendientes":0,"usadas_24h":282}],"encoladas":0}
+ok    rule_actions_24h no cuenta las etiquetas
+## CA5: cuota de la API
+FALLO con un 429 hace 2 min no encola nada (backoff_api)
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":3000,"encoladas":1,"pendientes":0,"usadas_24h":2}],"encoladas":1}
+FALLO pasados 10 min encola otra vez, también el que agotó los intentos por 429
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":3000,"encoladas":0,"pendientes":0,"usadas_24h":2}],"encoladas":0}
+FALLO un 503 también pausa
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":3000,"encoladas":1,"pendientes":0,"usadas_24h":3}],"encoladas":1}
+ok    un 400 no pausa
+## CA6: solo etiquetas, Outlook nada, permisos
+FALLO ninguna acción que no sea de etiquetas
+ok    Outlook no recibe nada
+ok    el tope no admite más de 20000
+ok    mail_app no puede cambiar el tope
+## sql/deshacer/029 y volver a aplicar
+ok    el deshacer quita funciones, ajuste y fila de schema_migrations
+ok    enqueue_gmail_labels de 028 sigue funcionando tras deshacer
+ok    la 029 se vuelve a aplicar
+ok    aplicarla otra vez no falla (idempotente)
+ok    sin restos (contenedor cliente, base y roles)
+7 FALLO(S)
+turno: slot-1.txt liberado (299.9 s)
