@@ -14,7 +14,8 @@
 \pset footer off
 SET default_transaction_read_only = on;
 BEGIN TRANSACTION READ ONLY;
-SET LOCAL statement_timeout = '25s';
+-- 55 s: con 4 cuentas Gmail la consulta principal ya tarda ~29 s (#926); por debajo del idle de 60 s.
+SET LOCAL statement_timeout = '55s';
 SET LOCAL lock_timeout = '3s';
 SET LOCAL idle_in_transaction_session_timeout = '60s';
 SELECT current_setting('transaction_read_only') = 'on' AS solo_lectura
