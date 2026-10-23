@@ -55,8 +55,9 @@ function cargarVersion(v) {
   const ctx = vm.createContext({});
   vm.runInContext(`${codigo}\n;globalThis.__m = { construirEntrada, validar, PROMPT_VERSION };`, ctx);
   if (ctx.__m.PROMPT_VERSION !== v) throw new Error(`${v}: validacion.js es de ${ctx.__m.PROMPT_VERSION}`);
-  // num_ctx de 17 con cada versión: tax-v2 4096 y desde tax-v3 8192 (#958).
-  return { version: v, sistema, esquema, numCtx: v === 'tax-v1' || v === 'tax-v2' ? 4096 : 8192, ...ctx.__m };
+  // num_ctx 8192 para todas (el de 16 y 17 desde #958): con uno distinto por versión, Ollama recargaría el modelo en cada
+  // cambio. tax-v2 nunca llegó a llenar 4096, así que no cambia su resultado.
+  return { version: v, sistema, esquema, numCtx: 8192, ...ctx.__m };
 }
 
 function memoriaLibreGb() {

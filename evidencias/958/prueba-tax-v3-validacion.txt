@@ -1,0 +1,36 @@
+# #958 tax-v3 - prueba sin Docker ni modelo (datos sinteticos example.test). Rama feat/958-taxonomia-ampliada (base eecf02c)
+# node tests/ia/probar-taxonomia-tax-v3.js
+ok    versión tax-v3 en la validación y en el generador
+ok    10 categorías, de 01 a 10
+ok    el enum del esquema son los id de decide ia, en orden
+ok    el mapa de la validación es el de taxonomia.json
+ok    el prompt lleva cada categoría con su definición
+ok    el prompt nombra todas las subcategorías
+ok    cada etiqueta de la IA con su definición y su «NO»
+ok    el prompt lleva los desempates
+ok    las de mailhub o del usuario no están en el enum
+ok    la IA no puede poner 01, Bancos, seguridad, Cursos gratis, Lectura pendiente ni las de 10 salvo Notificaciones
+ok    los ejemplos solo usan dominios example.test
+ok    el prompt no lleva direcciones
+ok    sistema.txt, esquema.json y el workflow 17 del repo coinciden con lo generado
+ok    el cuerpo se corta a 1500, 900 y 500 tokens estimados según el intento
+ok    los enlaces pasan a [enlace]
+ok    sin relleno invisible
+ok    un delimitador dentro del correo se neutraliza
+ok    las señales van fuera del correo
+ok    sin intentos, el primero
+ok    cita literal: se acepta
+ok    cita inventada: se descarta
+ok    Notificaciones automáticas con otro contexto: se quita
+ok    Notificaciones automáticas sola: se acepta
+ok    Cursos con descuento → Marketing y promociones
+ok    Cursos con precio → Marketing y promociones
+ok    Universidad con «beca del 70 %» → Marketing y promociones
+ok    Universidad con solo el precio de la matrícula: se queda en Universidad
+ok    beca completa con título: Universidad
+ok    etiquetas de mailhub o inexistentes: se descartan
+ok    pide respuesta con cita del cuerpo
+ok    la cita de pide respuesta no puede ser el remitente
+ok    instrucciones a la IA en el correo: inyección y sin etiquetas
+ok    una salida mal formada no rompe la validación
+todo ok

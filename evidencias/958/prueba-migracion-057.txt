@@ -1,0 +1,20 @@
+# #958 migracion 057 en base efimera del entorno compartido (mailhub-pruebas), transaccion con ROLLBACK, correos sinteticos example.test
+# scripts\turno-prueba.ps1 -- node tests\sql\probar-taxonomia-057.js
+turno: slot-1.txt tras 0.0 s
+ok    057 aplicada
+ok    la transacción de prueba se ejecuta entera
+ok    taxonomy_version es tax-v3
+ok    ajuste taxonomia_reclasificar = no por defecto
+ok    taxonomy_rerun es STABLE (lee el ajuste)
+ok    el ajuste solo admite no, vacios o todos
+ok    los cuatro son candidatos sin contexto determinista
+ok    estimar: 1 vacío y 2 en total de tax-v2, solo números
+ok    con no: solo el nuevo y el de tax-v1 sin nada, no los de tax-v2
+ok    cada correo reservado lleva intentos = 1 y las señales
+ok    los tax-v2 siguen con su resultado (ni en_curso ni tax-v3)
+ok    un error se reintenta con intentos = 2
+ok    con vacios: el de tax-v2 sin nada, no el que tiene etiquetas
+ok    con todos: también el de tax-v2 con etiquetas
+ok    ROLLBACK: no quedan los correos sintéticos
+todo ok
+turno: slot-1.txt liberado (30.8 s)

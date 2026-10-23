@@ -39,7 +39,9 @@ function generar() {
     '// no empieza si 13 o 17 tienen el suyo (OCR, visión, embeddings y la taxonomía usan la misma GPU).',
     'return [{ json: {',
     `  lease: 'interesantes', lease_min: 25, lote: 8, prompt_version: '${VERSION}',`,
-    "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 4096, timeout_ms: 420000,",
+    '// num_ctx 8192, el mismo que 17 (#958): Ollama recarga el modelo (15-20 s) cada vez que cambia num_ctx. Los',
+    '// presupuestos de cuerpo de int-v4 siguen siendo los de 4096, así que no cambia lo que ve el modelo.',
+    "  modelo: 'qwen3.5:4b', ollama: 'http://ollama:11434', keep_alive: '2m', num_ctx: 8192, timeout_ms: 420000,",
     '  _n8n_execution_id: $execution.id,',
     '} }];',
   ].join('\n');

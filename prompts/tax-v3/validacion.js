@@ -5,7 +5,7 @@
 // nodos «Preparar peticiones» y «Validar» de 17.
 //   * Señales que calcula mailhub (dominio del remitente, lista de correo, categoría de Gmail, remitente automático) van
 //     fuera de los delimitadores del correo; solo las da mail.claim_taxonomy, nunca el texto del correo.
-//   * El prompt de sistema ocupa unos 3500 tokens: los enlaces pasan a [enlace], se quita el relleno invisible y el cuerpo
+//   * El prompt de sistema ocupa 3838 tokens (medidos): los enlaces pasan a [enlace], se quita el relleno invisible y el cuerpo
 //     se corta a un presupuesto de tokens que baja en cada reintento (e.intentos, de mail.claim_taxonomy desde la 057).
 //   * Cada evidence_quote debe estar en el asunto, el cuerpo o el remitente que vio el modelo, comparando sin distinguir
 //     mayúsculas, tildes, tipo de comillas ni guiones y con los espacios colapsados; los «...» de una cita separan
@@ -18,8 +18,8 @@
 
 const PROMPT_VERSION = 'tax-v3';
 const LIMITES = { asunto: 300, cuerpo: 3000 };
-// Tokens estimados de cuerpo por intento (1.º, 2.º, 3.º) con num_ctx 8192: sistema (~3500) + señales y cabecera (~150) +
-// cuerpo + 384 de respuesta; la estimación se queda corta como mucho ~1,4 veces (#897).
+// Tokens estimados de cuerpo por intento (1.º, 2.º, 3.º) con num_ctx 8192: sistema (3838) + señales y cabecera (~150) +
+// cuerpo (1500 estimados, como mucho ~2100 reales: la estimación se queda corta hasta ~1,4 veces, #897) + 384 de respuesta.
 const PRESUPUESTO_CUERPO = [1500, 900, 500];
 const INVISIBLES = /[\u00AD\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u3164\uFEFF\uFFA0]/g;
 const ESPACIOS = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
