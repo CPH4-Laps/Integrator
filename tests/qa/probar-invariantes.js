@@ -39,7 +39,8 @@ ok(meta.length === 0, 'solo metacomandos de psql inofensivos (set, pset, gset, i
 
 console.log('\n## Funciones');
 const PERMITIDAS = ['attachments_incomplete', 'attachment_forwardable', 'gmail_labels_daily_cap', 'is_label_action', 'action_gone',
-  'rule_actions_24h', 'embedding_pending', 'rules_mode', 'gmail_labels_missing'];
+  'rule_actions_24h', 'embedding_pending', 'rules_mode', 'gmail_labels_missing', 'accion_reintentable', 'error_transitorio',
+  'adjunto_error_reintentable'];
 const usadas = [...new Set([...sinComentarios.matchAll(/\bmail\.(\w+)\s*\(/g)].map((m) => m[1]))];
 ok(usadas.every((f) => PERMITIDAS.includes(f)), 'solo llama a funciones de mail de la lista de lectura', usadas.filter((f) => !PERMITIDAS.includes(f)).join(', '));
 // La ultima definicion de cada una en las migraciones (por orden de archivo) tiene que ser STABLE o IMMUTABLE.
@@ -57,14 +58,21 @@ for (const f of usadas) {
 }
 
 console.log('\n## Sin contenido');
-const contenido = sinComentarios.match(/\b(subject|body_text|snippet|from_addr|from_name|to_addrs|cc_addrs|filename|extracted_text|raw|resumen|payload|result|execution_data|av_signature|content|status_reason|display_name|page_token|internet_message_id|thread_id|labels|tags|data)\b/gi) || [];
+// Usos permitidos: se quitan y no puede quedar ninguno. Son filtros que solo cuentan filas, nunca salida.
+const sinUsos = (texto, usos) => usos.reduce((t, re) => t.replace(re, ''), texto);
+// status_reason es un codigo fijo del antivirus; labelNames solo se cruza con las etiquetas administradas.
+const contenido = sinUsos(sinComentarios, [/mail\.adjunto_error_reintentable\(x\.status_reason\)/g,
+  /jsonb_array_elements_text\(coalesce\(a\.payload->'labelNames', '\[\]'::jsonb\)\) n\s+WHERE n IN \(SELECT m\.name FROM mail\.gmail_managed_labels m\)/g])
+  .match(/\b(subject|body_text|snippet|from_addr|from_name|to_addrs|cc_addrs|filename|extracted_text|raw|resumen|payload|result|execution_data|av_signature|content|status_reason|display_name|page_token|internet_message_id|thread_id|labels|tags|data)\b/gi) || [];
 ok(contenido.length === 0, 'ninguna columna de contenido de correos, adjuntos, IA ni ejecuciones', contenido.join(', '));
-const lastError = lineas.filter((l) => /last_error/.test(l));
-ok(lastError.every((l) => /mail\.action_gone\(a\.last_error\)/.test(l)), 'last_error solo como filtro de mail.action_gone', lastError.join('\n'));
-const direcciones = lineas.filter((l) => /address/.test(l));
-ok(direcciones.every((l) => /SELECT a\.id, a\.provider, a\.address, a\.kind, a\.enabled FROM mail\.accounts a/.test(l)
-  || /c\.address = \w\.account|\w\.account = c\.address/.test(l) || /mail\.(gmail_labels_missing|rule_actions_24h)\([^)]*c\.address\)/.test(l)),
-  'las direcciones solo en el CTE de cuentas, en uniones y como argumento', direcciones.join('\n'));
+// 'bloqueado%' es el prefijo fijo que escriben las listas blancas (050/051), no texto del proveedor.
+const lastError = lineas.filter((l) => /last_error/.test(sinUsos(l, [/mail\.(action_gone|error_transitorio)\(a\.last_error\)/g,
+  /coalesce\(a\.last_error, ''\) LIKE 'bloqueado%'/g])));
+ok(lastError.length === 0, 'last_error solo como filtro de mail.action_gone, mail.error_transitorio o del prefijo bloqueado', lastError.join('\n'));
+const direcciones = lineas.filter((l) => /address/.test(sinUsos(l, [/SELECT a\.id, a\.provider, a\.address, a\.kind, a\.enabled FROM mail\.accounts a/g,
+  /c\.address = \w\.account|\w\.account = c\.address/g, /mail\.(gmail_labels_missing|rule_actions_24h|gmail_labels_daily_cap)\([^)]*c\.address\)/g,
+  /GROUP BY c\.id, c\.address\s*$/g])));
+ok(direcciones.length === 0, 'las direcciones solo en el CTE de cuentas, en uniones, como argumento y para agrupar por cuenta', direcciones.join('\n'));
 const messageId = lineas.filter((l) => /message_id/.test(l));
 ok(messageId.length === 1 && /GROUP BY e\.provider, e\.account, e\.message_id HAVING/.test(messageId[0]), 'message_id solo para agrupar duplicados', messageId.join('\n'));
 const finales = sinComentarios.match(/^SELECT r\.area, r\.nombre, CASE WHEN r\.fallo IS NOT NULL THEN 'alta' ELSE 'media' END, r\.valor,$/gm) || [];

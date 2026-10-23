@@ -1,0 +1,5 @@
+22-oct-2026 21:35-21:50 (stack real, solo lectura, sin datos de correo)
+develop (statement_timeout 25s): verificar-invariantes.ps1 -Json -> excepcion a los 26 s, "psql:<stdin>:284: ERROR: canceling statement due to statement timeout" (3 intentos seguidos)
+consulta principal con limite de 180 s: 28838 ms; EXPLAIN ANALYZE: rama etiquetas_por_encolar (gmail_labels_missing x 4 cuentas) 10,6 s
+rama (statement_timeout 55s): verificar-invariantes.ps1 -Json -> codigo 1 en 31 s, resumen {"OK":102,"AVISO":3,"FALLO":0}
+tests/qa/probar-invariantes.js: 4 FALLO(S) iguales en develop y en la rama (anteriores a este cambio, issue aparte)

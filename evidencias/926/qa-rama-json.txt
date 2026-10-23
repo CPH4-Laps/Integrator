@@ -1,0 +1,9 @@
+rama c4706b9 intento 1 -> codigo 1, total 15.2 s, psql 14.1 s, resumen OK=103 AVISO=2 FALLO=0, filas=105, arroba_en_salida=False
+   AVISO correos_sin_trozos_6h valor=6793 umbral=aviso>=1
+   AVISO n8n_errores_1h valor=1 umbral=aviso>=1;fallo>=10
+rama c4706b9 intento 2 -> codigo 1, total 14.4 s, psql 13 s, resumen OK=103 AVISO=2 FALLO=0, filas=105, arroba_en_salida=False
+   AVISO correos_sin_trozos_6h valor=6793 umbral=aviso>=1
+   AVISO n8n_errores_1h valor=1 umbral=aviso>=1;fallo>=10
+develop 874675e (25 s) -> codigo 1, total 16 s, psql 14.3 s, resumen OK=103 AVISO=2 FALLO=0 
+limite efectivo: invariantes.sql con statement_timeout 1s -> psql codigo 3 en 8 s: psql:<stdin>:285: ERROR:  canceling statement due to statement timeout
+tras integrar develop (ce2d57b) -> codigo 1, psql 15.8 s, OK=102 AVISO=3 FALLO=0

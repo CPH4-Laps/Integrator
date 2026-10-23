@@ -1,0 +1,36 @@
+QA #927 / PR #934 - 23-oct-2026 (qa-mailhub). Solo pruebas estaticas, sin --stack ni datos de correo.
+
+## 1. Prueba en la rama del PR (893280b)
+node tests/qa/probar-invariantes.js  -> "Todo ok" (56 invariantes con nombre fijo)
+
+## 2. Prueba sobre la fusion local PR + origin/develop actual (080deeb, incluye #928 / statement_timeout)
+git merge --no-ff origin/develop (local, sin push) ; node tests/qa/probar-invariantes.js -> "Todo ok"
+git diff origin/develop HEAD -- sql/  -> sin cambios (el PR no toca sql/invariantes.sql)
+
+## 3. develop sin el arreglo (tests/qa/probar-invariantes.js de origin/develop 080deeb)
+FALLO solo llama a funciones de mail de la lista de lectura
+FALLO ninguna columna de contenido de correos, adjuntos, IA ni ejecuciones
+FALLO last_error solo como filtro de mail.action_gone
+FALLO las direcciones solo en el CTE de cuentas, en uniones y como argumento
+4 FALLO(S)
+
+## 4. Mutaciones temporales propias de QA en sql/invariantes.sql (revertidas con git checkout; git status limpio)
+M1 last_error en la salida: 'outlook_acciones_bloqueadas_7d' -> 'outlook_acciones_bloqueadas_7d ' || max(a.last_error)
+   FALLO last_error solo como filtro de mail.action_gone, mail.error_transitorio o del prefijo bloqueado | 1 FALLO(S)
+M2 status_reason en la salida: 'adjuntos_error_reintentos_agotados' -> max(x.status_reason)
+   FALLO ninguna columna de contenido de correos, adjuntos, IA ni ejecuciones | 1 FALLO(S)
+M3 direccion en el nombre: 'etiquetas_24h #' || c.id -> 'etiquetas_24h #' || c.address
+   FALLO las direcciones solo en el CTE de cuentas, en uniones, como argumento y para agrupar por cuenta | 1 FALLO(S)
+M4 payload en la salida: 'outlook_acciones_no_permitidas_hechas' -> max(a.payload::text)
+   FALLO ninguna columna de contenido de correos, adjuntos, IA ni ejecuciones | 1 FALLO(S)
+
+## 5. Revision de los usos permitidos (solo filtran o agrupan; la salida es count(*))
+sql/invariantes.sql:120,125  mail.error_transitorio(a.last_error)  -> boolean IMMUTABLE (045:38)
+sql/invariantes.sql:130      coalesce(a.last_error,'') LIKE 'bloqueado%' -> prefijo fijo de 050/051
+sql/invariantes.sql:145      GROUP BY c.id, c.address -> el nombre usa c.id ('etiquetas_24h #' || c.id)
+sql/invariantes.sql:175      mail.adjunto_error_reintentable(x.status_reason) -> boolean IMMUTABLE, codigos fijos (045:415)
+sql/invariantes.sql:268-269  payload->'labelNames' solo cruzado con mail.gmail_managed_labels dentro de EXISTS
+Cada patron se elimina exacto (sinUsos) y no puede quedar ningun resto: la prueba es mas estricta que antes.
+
+## 6. Secretos y datos
+rg 'AIza|sk-...|BEGIN |client_secret|@' evidencias/927 -> sin coincidencias
