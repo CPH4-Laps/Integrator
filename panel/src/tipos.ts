@@ -214,3 +214,22 @@ export type Correo = {
 
 export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
 export type Informes = { carpeta: string; disponible: boolean; remoto?: boolean; archivos: Informe[] };
+
+export type RecursoClasificado = {
+  id: number;
+  cuenta_id: number;
+  recibido: string;
+  asunto: string | null;
+  tema_est: string | null;
+  asignados: { tema: string; metodo: string; confianza: string | null }[];
+  correccion: { tema: string; antes: string; fecha: string } | null;
+};
+export type Clasificacion = {
+  temas: { id: string; nombre: string }[];
+  version: string | null;
+  generado: string | null;
+  correcciones: number;
+  total: number;
+  desde_fila: number;
+  recursos: RecursoClasificado[];
+};

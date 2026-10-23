@@ -18,6 +18,9 @@ const ACCIONES: Record<string, string> = {
   papelera_activar: 'Activar candidato a papelera',
   papelera_desactivar: 'Desactivar candidato a papelera',
   historico_reintentar: 'Reintentar histórico',
+  tema_corregir: 'Corregir tema de un recurso',
+  tema_confirmar: 'Confirmar tema de un recurso',
+  tema_quitar: 'Quitar corrección de tema',
 };
 
 function TarjetaReglas({ estado, pedir }: { estado: TEstado; pedir: ReturnType<typeof useConfirmar>['pedir'] }) {
