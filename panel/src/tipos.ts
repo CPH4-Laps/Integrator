@@ -135,11 +135,24 @@ export type Concurrencia = {
   semaforo?: { color: 'verde' | 'ambar' | 'rojo'; motivos: string[] };
 };
 
+/** Migración 056: solo números; la dirección de cada cuenta sale de `cuentas`. */
+export type Contador = {
+  error?: string;
+  generado?: string;
+  total?: number;
+  sin_cuenta?: number;
+  ingeridos_24h?: number;
+  historico_pendiente?: number;
+  borrados_en_gmail?: number;
+  por_cuenta?: { id: number; proveedor: string; correos: number; borrados_en_gmail: number | null; historico_pendiente: number }[];
+};
+
 export type Estado = {
   generado: string;
   error?: string;
   servicios: Servicio[];
   concurrencia?: Concurrencia;
+  contador?: Contador;
   reglas?: { modo: 'activo' | 'simulacro' | 'pausado'; ajuste: string | null; simulacro_hasta: string | null };
   cuentas?: Cuenta[];
   ia?: { intereses: ColaIa; taxonomia: ColaIa };

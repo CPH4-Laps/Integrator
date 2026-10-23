@@ -29,6 +29,7 @@ Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_
 | `panel.papelera_cambiar(cuenta, activar, ip, navegador)` | `mail.accounts.gmail_trash_candidates`, igual que `candidato-papelera.ps1` |
 | `panel.historico_reintentar(cuenta, ip, navegador)` | `errors_in_row = 0` y `retry_after = NULL` en `mail.history_import`, con el mismo bloqueo que `mail.history_step`. No toca el cursor, los ids ni el freno |
 
+| `panel.contador()` | Migración 056 (#955). Solo números para la tarjeta «Correos guardados», arriba de la pestaña Estado: total de correos en `mail.emails` (todas las cuentas), correos por cuenta (`#id` y proveedor; la dirección enmascarada la pone el panel con la de `panel.estado()`), correos de cuentas ya no configuradas, ingeridos en 24 h (`ingested_at`), histórico pendiente total (ids `pendiente` o `pedido`) y borrados en Gmail conservados en local. `count(*)` y `GROUP BY`: milisegundos, dentro de la misma caché de 60 s. Deshacer: `sql/deshacer/056-panel-contador.sql` |
 | `panel.concurrencia()` | Migración 038 (#818). Solo agregados para «Concurrencia y carga»: por workflow publicado (cuenta como `#id`) y por disparador, ejecuciones en curso, en la última hora, solapes, duración media y p95, con error y concurrencia máxima; consumidores de Ollama, reservados, reintentos y errores de IA en 1 h; reservas dobles; y el semáforo con sus motivos. Lee las tablas de n8n: del texto de cada ejecución solo busca los nombres de los nodos disparadores de su workflow (los primeros 8000 caracteres) y no devuelve nada más. ~0,1 s |
 
 Las tres de control dejan una fila en `panel.auditoria` (cuándo, acción, cuenta, antes, después, si cambió algo, IP y navegador), también cuando no cambian nada. Deshacer: `sql/deshacer/037-panel.sql` y `sql/deshacer/038-concurrencia-carga.sql`.
@@ -67,7 +68,7 @@ Requiere que n8n guarde las ejecuciones correctas (#817, `EXECUTIONS_DATA_SAVE_O
 | Método y ruta | Respuesta |
 | --- | --- |
 | `GET /healthz` | `{"ok":true}` (sin clave; lo usa el healthcheck) |
-| `GET /api/estado` | `panel.estado()`, `servicios` y `concurrencia` (`panel.concurrencia()`, o `{"error": ...}` si falla o falta la 038) |
+| `GET /api/estado` | `panel.estado()`, `servicios`, `concurrencia` (`panel.concurrencia()`, o `{"error": ...}` si falla o falta la 038) y `contador` (`panel.contador()`, o `{"error": ...}` si falla o falta la 056) |
 | `GET /api/etiquetas` | `panel.etiquetas()` (1 min en caché) |
 | `GET /api/correos?q=&cuenta=&etiqueta=&desde=&hasta=&pagina=` | `panel.buscar_correos` |
 | `GET /api/correos/<id>` | `panel.correo` (404 si no existe) |

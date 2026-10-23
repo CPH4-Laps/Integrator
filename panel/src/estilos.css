@@ -330,6 +330,42 @@ main:focus {
   margin: 0 0 0.35rem;
 }
 
+.contador-total {
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1.1;
+  margin: 0.1rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.contador-cuentas {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 0.25rem 1.5rem;
+}
+
+.contador-cuentas li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--borde);
+  padding: 0.3rem 0;
+}
+
+.contador-cuentas .direccion {
+  margin: 0;
+  word-break: break-all;
+}
+
+.contador-n {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .aviso-texto {
   color: var(--aviso-texto);
   font-weight: 600;
