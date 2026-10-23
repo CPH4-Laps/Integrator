@@ -492,10 +492,11 @@ function generar({ extra = false, outlook = false } = {}) {
     nodos.push({ ...n, id: uuid(n.name) });
     return n.name;
   };
-  const conectar = (desde, hacia, { salida = 0, tipo = 'main' } = {}) => {
+  // entrada: el índice de entrada del nodo destino (un Merge tiene dos); se conserva el de los workflows copiados (#929).
+  const conectar = (desde, hacia, { salida = 0, tipo = 'main', entrada = 0 } = {}) => {
     const ramas = ((conexiones[desde] ??= {})[tipo] ??= []);
     while (ramas.length <= salida) ramas.push([]);
-    ramas[salida].push({ node: hacia, type: tipo, index: 0 });
+    ramas[salida].push({ node: hacia, type: tipo, index: entrada });
   };
   const noop = (nombre, posicion) => agregar({ name: nombre, type: 'n8n-nodes-base.noOp', typeVersion: 1, position: posicion, parameters: {} });
   const code = (nombre, posicion, jsCode) => agregar({ name: nombre, type: 'n8n-nodes-base.code', typeVersion: 2, position: posicion, parameters: { jsCode } });
@@ -533,7 +534,7 @@ function generar({ extra = false, outlook = false } = {}) {
       for (const [tipo, ramas] of Object.entries(salidas)) {
         ramas.forEach((rama, i) => (rama || []).forEach((c) => {
           const destino = nombres.get(c.node) ?? sustituir[c.node];
-          if (destino && !alias[c.node]) conectar(nombres.get(origen), destino, { salida: i, tipo });
+          if (destino && !alias[c.node]) conectar(nombres.get(origen), destino, { salida: i, tipo, entrada: c.index ?? 0 });
         }));
       }
     }
@@ -584,7 +585,7 @@ function generar({ extra = false, outlook = false } = {}) {
       (w01.connections[de]?.main ?? []).forEach((rama, i) => (rama || []).forEach((c) => {
         const destino = c.node === 'Comprobar cuenta' ? GUARDA_NOMBRE : FILA[c.node];
         if (!destino) throw new Error(`01: «${de}» va a un nodo de fuera de la fila: ${c.node}`);
-        conectar(FILA[de], destino, { salida: i });
+        conectar(FILA[de], destino, { salida: i, entrada: c.index ?? 0 });
       }));
     }
     CUENTA_NODO = CUENTA_DE;
@@ -1096,6 +1097,11 @@ function comprobarEstructura(w, repartos) {
     for (const m of JSON.stringify(n.parameters).matchAll(/\$\((?:'|\\")([^'"\\]+)(?:'|\\")\)/g)) {
       if (!nombres.has(m[1])) throw new Error(`«${n.name}» referencia un nodo inexistente: ${m[1]}`);
     }
+  }
+  // Un Merge con todas sus ramas en la entrada 0 sale vacío o incompleto (#929): tiene que recibir por la 0 y la 1.
+  for (const n of w.nodes.filter((x) => x.type === 'n8n-nodes-base.merge')) {
+    const entradas = new Set(Object.values(w.connections).flatMap((s) => (s.main || []).flat().filter((c) => c && c.node === n.name).map((c) => c.index)));
+    if (!entradas.has(0) || !entradas.has(1)) throw new Error(`«${n.name}» (Merge) no recibe sus dos entradas: ${[...entradas].join(', ')}`);
   }
   const pos = new Map(w.nodes.map((n) => [n.name, n.position]));
   for (const [padre, esperado] of repartos) {
