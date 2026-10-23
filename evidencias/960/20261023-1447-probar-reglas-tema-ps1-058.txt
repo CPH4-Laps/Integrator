@@ -15,6 +15,9 @@ ok    -Pausar: se quitan los temas por regla
 ok    -Activar: vuelven los 4
 ok    -Pausar/-Activar: sin dirección ni dominio
 ok    etiqueta inexistente: error claro
+ok    guía: reglasTema da los 4 correos en magia
+ok    guía: se reservan primero los 4 con regla (antes que 3 pendientes más recientes)
+ok    guía: después, los demás
 ok    la base y el cliente de la prueba se retiran
 todo ok
-turno: slot-1.txt liberado (31.8 s)
+turno: slot-1.txt liberado (24.0 s)

@@ -57,6 +57,19 @@ SELECT id, 'est-v4', 'pre-v1', 'descartado', 'sin_senal_amplio' FROM mail.emails
 
     r = script('-Crear', '-Remitente', 'x@y.example.test', '-Tema', 'magia', '-Etiqueta', 'No existe');
     ok(r.status !== 0 && /ninguna etiqueta/.test(r.out), 'etiqueta inexistente: error claro', r.out);
+
+    // Guía (scripts/guia-estudio.js): los correos con regla se reservan antes que pendientes más recientes sin regla.
+    pg.valor(`INSERT INTO mail.emails (provider, account, message_id, from_addr, subject, body_text, received_at, labels, tags, raw)
+SELECT 'gmail', 'ps1.a@example.test', 'p58-n' || g, 'nuevo@otro.example.test', 'Nuevo ' || g, 'Texto', now(), ARRAY['INBOX'], '{}', '{}' FROM generate_series(1, 3) g;
+INSERT INTO mail.study_extractions (email_id, prompt_version, prefilter_version, status, motivo)
+SELECT id, 'est-v4', 'pre-v1', 'pendiente', 'tema_amplio' FROM mail.emails WHERE message_id LIKE 'p58-n%';`);
+    const G = require(path.join(RAIZ, 'scripts', 'guia-estudio.js'));
+    G.configurar({ contenedor: pg.contenedor });
+    const reglas = G.reglasTema();
+    ok(reglas.size === 4 && [...reglas.values()].every((t) => t === 'magia'), 'guía: reglasTema da los 4 correos en magia', reglas.size);
+    const reservados = G.reservar(4, [...reglas.keys()]).correos.map((c) => c.email_id);
+    ok(reservados.length === 4 && reservados.every((x) => reglas.has(x)), 'guía: se reservan primero los 4 con regla (antes que 3 pendientes más recientes)', reservados.join(','));
+    ok(G.reservar(4, []).correos.every((c) => !reglas.has(c.email_id)), 'guía: después, los demás');
   } finally {
     const { quedan } = await pg.retirar();
     ok(!quedan.length, 'la base y el cliente de la prueba se retiran', quedan.join('; '));

@@ -402,17 +402,19 @@ function pendientesPorRegla() {
   log(`regla por remitente: ${n} descartados pasan a pendientes`);
 }
 
-// Sin --cuenta, mail.claim_study (033). Con --cuenta, la misma reserva solo entre los correos de esas cuentas, con el mismo
-// bloqueo consultivo para no solaparse con otro reparto.
+// Sin --cuenta ni reglas, mail.claim_study (033). Con --cuenta, la misma reserva solo entre los correos de esas cuentas, con
+// el mismo bloqueo consultivo para no solaparse con otro reparto; los correos con regla remitente -> tema van primero.
 const RESERVAR_CUENTAS = `BEGIN;
 DO $$ BEGIN
   PERFORM pg_advisory_xact_lock(787034);
   UPDATE mail.study_extractions SET status = 'error', updated_at = now(), last_error = coalesce(last_error, 'en_curso sin respuesta')
    WHERE status = 'en_curso' AND attempts >= 3 AND updated_at < now() - interval '15 minutes';
 END $$;
-WITH p AS (SELECT j->>'v' AS v, least(greatest((j->>'lote')::int, 1), 20) AS lote, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
+WITH p AS (SELECT j->>'v' AS v, least(greatest((j->>'lote')::int, 1), 20) AS lote, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas,
+                  ARRAY(SELECT x::bigint FROM jsonb_array_elements_text(coalesce(j->'primero', '[]')) x) AS primero FROM _p),
 cand AS (
-  SELECT x.email_id, x.status, e.received_at, x.motivo IN ('tema_amplio', 'similitud_amplia', 'regla_remitente') AS rescatado
+  SELECT x.email_id, x.status, e.received_at,
+         CASE WHEN x.email_id = ANY (p.primero) THEN 2 WHEN x.motivo IN ('tema_amplio', 'similitud_amplia', 'regla_remitente') THEN 1 ELSE 0 END AS rescatado
     FROM mail.study_extractions x JOIN mail.emails e ON e.id = x.email_id, p
    WHERE x.prompt_version = p.v AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))
      AND (x.status = 'pendiente'
@@ -435,9 +437,9 @@ SELECT json_build_object(
   'pendientes', greatest(0, (SELECT count(*) FROM cand WHERE status IN ('pendiente', 'error')) - (SELECT count(*) FROM u)));
 COMMIT;`;
 
-function reservar(lote) {
-  if (!O.cuentas) return json('SELECT mail.claim_study((SELECT j FROM _p));', { prompt_version: V.PROMPT_VERSION, lote });
-  return json(RESERVAR_CUENTAS, { v: V.PROMPT_VERSION, lote, cuentas: O.cuentas });
+function reservar(lote, primero) {
+  if (!O.cuentas && !primero.length) return json('SELECT mail.claim_study((SELECT j FROM _p));', { prompt_version: V.PROMPT_VERSION, lote });
+  return json(RESERVAR_CUENTAS, { v: V.PROMPT_VERSION, lote, cuentas: O.cuentas, primero });
 }
 
 async function extraer() {
@@ -449,12 +451,13 @@ async function extraer() {
   log(`prefiltro ${PREFILTRO}: ${pre.evaluados} correos evaluados ahora ${JSON.stringify(pre.por_motivo)}`);
   await rescatar(true);
   pendientesPorRegla();
+  const primero = [...reglasTema().keys()];
   const st = { hechos: 0, educativos: 0, errores: 0, reintentos: 0, recortes: 0, ms: 0, tokens: 0, evalNs: 0, cargas: 0 };
   const t0 = Date.now();
   while (!parar) {
     if (O.maxCorreos && st.hechos >= O.maxCorreos) break;
     const lote = Math.min(4, O.maxCorreos ? O.maxCorreos - st.hechos : 4);
-    const c = reservar(lote);
+    const c = reservar(lote, primero);
     if (!c.correos.length) break;
     refrescarCandado();
     for (const correo of c.correos) {
@@ -985,7 +988,7 @@ function cerrarRele() { if (rele) rele.cerrar(); rele = null; }
 module.exports = {
   VERSIONES,
   cuentasDe, sufijoCuentas, textoCuentas, comprobarCuentas,
-  deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256, reglasTema,
+  deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256, reglasTema, reservar,
   vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, html, csv,
   O, VERSION_TEMA, NIVEL, NIVEL_TXT, TIPO_TXT, COSTO_TXT,
 };
