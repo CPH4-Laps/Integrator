@@ -10,6 +10,7 @@ const METODO: Record<string, string> = {
   similitud: 'similitud',
   modelo: 'modelo local con cita',
   usuario: 'corrección tuya',
+  regla_remitente: 'regla tuya por remitente',
   provisional: 'provisional',
   emergente: 'tema detectado',
   sin_tema: 'sin tema',

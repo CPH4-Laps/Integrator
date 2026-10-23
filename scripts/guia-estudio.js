@@ -388,6 +388,20 @@ async function rescatar(aplicar) {
   return r;
 }
 
+// Reglas remitente -> tema del usuario (migración 058, #960): email_id -> tema. Sin la migración, ninguna.
+function reglasTema() {
+  if (json("SELECT to_json(to_regclass('mail.sender_topic_rules') IS NOT NULL);") !== true) return new Map();
+  const filas = json("SELECT coalesce(json_agg(json_build_object('e', c.email_id, 't', c.tema_id)), '[]') FROM mail.sender_topic_correos() c;");
+  return new Map(filas.map((f) => [f.e, f.t]));
+}
+
+// Los correos con regla que el prefiltro descartó pasan a pendientes (motivo regla_remitente) y se reservan primero.
+function pendientesPorRegla() {
+  if (json("SELECT to_json(to_regprocedure('mail.sender_topic_estudio(text)') IS NOT NULL);") !== true) return;
+  const n = json("SELECT to_json(mail.sender_topic_estudio((SELECT j->>'v' FROM _p)));", { v: V.PROMPT_VERSION });
+  log(`regla por remitente: ${n} descartados pasan a pendientes`);
+}
+
 // Sin --cuenta, mail.claim_study (033). Con --cuenta, la misma reserva solo entre los correos de esas cuentas, con el mismo
 // bloqueo consultivo para no solaparse con otro reparto.
 const RESERVAR_CUENTAS = `BEGIN;
@@ -398,7 +412,7 @@ DO $$ BEGIN
 END $$;
 WITH p AS (SELECT j->>'v' AS v, least(greatest((j->>'lote')::int, 1), 20) AS lote, CASE WHEN jsonb_typeof(j->'cuentas') = 'array' THEN ARRAY(SELECT x::int FROM jsonb_array_elements_text(j->'cuentas') x) END AS cuentas FROM _p),
 cand AS (
-  SELECT x.email_id, x.status, e.received_at, x.motivo IN ('tema_amplio', 'similitud_amplia') AS rescatado
+  SELECT x.email_id, x.status, e.received_at, x.motivo IN ('tema_amplio', 'similitud_amplia', 'regla_remitente') AS rescatado
     FROM mail.study_extractions x JOIN mail.emails e ON e.id = x.email_id, p
    WHERE x.prompt_version = p.v AND (p.cuentas IS NULL OR EXISTS (SELECT 1 FROM mail.accounts a WHERE a.id = ANY (p.cuentas) AND a.provider = e.provider AND a.address = e.account))
      AND (x.status = 'pendiente'
@@ -434,6 +448,7 @@ async function extraer() {
     { prompt_version: V.PROMPT_VERSION, compatibles: O.regenerar ? [] : VERSIONES.slice(1), prefiltro: PREFILTRO, regenerar: O.regenerar, desde: O.desde, semillas: vec, umbral: O.umbral });
   log(`prefiltro ${PREFILTRO}: ${pre.evaluados} correos evaluados ahora ${JSON.stringify(pre.por_motivo)}`);
   await rescatar(true);
+  pendientesPorRegla();
   const st = { hechos: 0, educativos: 0, errores: 0, reintentos: 0, recortes: 0, ms: 0, tokens: 0, evalNs: 0, cargas: 0 };
   const t0 = Date.now();
   while (!parar) {
@@ -854,7 +869,15 @@ SELECT json_build_object(
   const pago = unicos.filter((r) => r.costo === 'pago');
   const estudio = unicos.filter((r) => r.costo !== 'pago');
   const st = { cache: 0, llamadas: 0 };
-  const grupos = agrupar(estudio);
+  // Los recursos con regla remitente -> tema forman el grupo de su tema; el resto se agrupa por similitud.
+  const reglas = reglasTema();
+  const porRegla = new Map();
+  for (const r of estudio) {
+    const t = reglas.get(r.id);
+    if (t) porRegla.set(t, [...(porRegla.get(t) || []), r]);
+  }
+  const grupos = [...agrupar(estudio.filter((r) => !reglas.has(r.id))),
+    ...[...porRegla].map(([t, g]) => Object.assign(g, { temaRegla: TAX.temas.find((x) => x.id === t)?.nombre || t }))];
   const temas = [];
   for (const g of grupos) {
     if (parar) break;
@@ -867,7 +890,8 @@ SELECT json_build_object(
     for (const r of recursos) for (const c of r.result.conceptos) if (conceptos.length < 15 && !conceptos.some((x) => V.normalizar(x) === V.normalizar(c))) conceptos.push(c);
     const texto = [s.titulo, ...recursos.flatMap((r) => [r.result.tema, ...r.result.subtemas, ...r.result.conceptos])].join(' ');
     const nivelMedio = recursos.reduce((a, r) => a + NIVEL[r.nivel], 0) / recursos.length;
-    temas.push({ ...s, recursos, ideas, conceptos, nivelMedio, categorias: categoriasDe(recursos), nivelTxt: nivelMedio < 1.5 ? 'básico' : nivelMedio < 2.5 ? 'intermedio' : 'avanzado',
+    const categorias = g.temaRegla ? [...new Set([g.temaRegla, ...categoriasDe(recursos)])].slice(0, 3) : categoriasDe(recursos);
+    temas.push({ ...s, recursos, ideas, conceptos, nivelMedio, categorias, nivelTxt: nivelMedio < 1.5 ? 'básico' : nivelMedio < 2.5 ? 'intermedio' : 'avanzado',
       gratis: recursos.filter((r) => r.costo === 'gratis').length, minutos: recursos.filter((r) => !r.pasado).reduce((a, r) => a + minutosDe(r), 0),
       practica: PRACTICA.filter(([re]) => re.test(texto)).map(([, p]) => p) });
   }
@@ -961,7 +985,7 @@ function cerrarRele() { if (rele) rele.cerrar(); rele = null; }
 module.exports = {
   VERSIONES,
   cuentasDe, sufijoCuentas, textoCuentas, comprobarCuentas,
-  deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256,
+  deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256, reglasTema,
   vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, html, csv,
   O, VERSION_TEMA, NIVEL, NIVEL_TXT, TIPO_TXT, COSTO_TXT,
 };

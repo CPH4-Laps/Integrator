@@ -1,0 +1,20 @@
+# node tests/sql/probar-reglas-tema-ps1-058.js (entorno compartido, datos fake example.test)
+# rama feat/960-regla-remitente-tema
+turno: slot-1.txt tras 0.0 s
+ok    -Crear termina bien
+ok    -Crear: id, hash corto, tema y etiqueta
+ok    -Crear: 4 correos asignados a magia
+ok    -Crear: 4 correos pasan a pendientes de la guía
+ok    -Crear: 4 correos cambiarán de etiquetas en Gmail
+ok    -Crear: la consola no muestra la dirección ni el dominio
+ok    base: 4 filas magia/regla_remitente
+ok    -Listar: tipo, tema y estado
+ok    -Listar: sin dirección ni dominio
+ok    -Pausar: regla pausada
+ok    -Pausar: se quitan los temas por regla
+ok    -Activar: vuelven los 4
+ok    -Pausar/-Activar: sin dirección ni dominio
+ok    etiqueta inexistente: error claro
+ok    la base y el cliente de la prueba se retiran
+todo ok
+turno: slot-1.txt liberado (31.8 s)
