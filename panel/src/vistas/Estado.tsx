@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { Barra, CajaError, Cargando, Chip, Vacio, useConfirmar } from '../comunes';
 import { duracion, fecha, hace, n } from '../formato';
-import type { Carpetas, ColaIa, Concurrencia, Cuenta, Estado as TEstado } from '../tipos';
+import type { Carpetas, ColaIa, Concurrencia, Contador, Cuenta, Estado as TEstado } from '../tipos';
 
 const ESPERAS: Record<string, string> = {
   reglas_pausado: 'esperando: reglas pausadas',
@@ -77,6 +77,44 @@ function TarjetaReglas({ estado, pedir }: { estado: TEstado; pedir: ReturnType<t
           Activar reglas
         </button>
       </div>
+    </section>
+  );
+}
+
+const PROVEEDORES: Record<string, string> = { gmail: 'Gmail', outlook: 'Outlook' };
+
+function TarjetaContador({ k, cuentas }: { k: Contador | undefined; cuentas: Cuenta[] }) {
+  if (!k) return null;
+  const direccion = new Map(cuentas.map((c) => [c.id, c.direccion]));
+  return (
+    <section className="tarjeta contador" aria-labelledby="t-contador">
+      <h2 id="t-contador">Correos guardados</h2>
+      {k.error || k.total === undefined ? (
+        <p className="nota aviso-texto">Contador no disponible{k.error ? `: ${k.error}` : ''}.</p>
+      ) : (
+        <>
+          <p className="contador-total" aria-describedby="t-contador-nota">{n(k.total)}</p>
+          <p id="t-contador-nota" className="nota">En local, de todas las cuentas{k.sin_cuenta ? ` (${n(k.sin_cuenta)} de cuentas ya no configuradas)` : ''}.</p>
+          <dl className="cifras">
+            <div><dt>Ingeridos (24 h)</dt><dd>{n(k.ingeridos_24h)}</dd></div>
+            <div><dt>Histórico pendiente</dt><dd>{n(k.historico_pendiente)}</dd></div>
+            <div><dt>Borrados en Gmail, conservados</dt><dd>{n(k.borrados_en_gmail)}</dd></div>
+          </dl>
+          {k.por_cuenta?.length ? (
+            <ul className="contador-cuentas">
+              {k.por_cuenta.map((c) => (
+                <li key={c.id}>
+                  <span>
+                    <strong>{PROVEEDORES[c.proveedor] ?? c.proveedor}</strong> #{c.id}{' '}
+                    <span className="sutil direccion">{direccion.get(c.id) ?? ''}</span>
+                  </span>
+                  <span className="contador-n">{n(c.correos)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }
@@ -397,6 +435,7 @@ export function VistaEstado({ estado, error, recargar }: { estado: TEstado | nul
       {dialogo}
       {error ? <CajaError error={error} reintentar={recargar} /> : null}
       {estado.error && <CajaError error={new Error(`Postgres: ${estado.error}`)} reintentar={recargar} />}
+      <TarjetaContador k={estado.contador} cuentas={estado.cuentas ?? []} />
       <div className="rejilla">
         <TarjetaReglas estado={estado} pedir={pedir} />
         <section className="tarjeta" aria-labelledby="t-servicios">
