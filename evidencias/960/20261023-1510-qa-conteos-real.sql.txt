@@ -1,0 +1,52 @@
+\set ON_ERROR_STOP on
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '180s';
+WITH ce AS MATERIALIZED (
+SELECT c.email_id, c.regla_id, c.tema_id, c.label, e.provider, a.id AS cuenta,
+       ('STARRED' = ANY (coalesce(e.labels, '{}')) OR coalesce(e.raw->'flag'->>'flagStatus', '') = 'flagged') AS marcado
+  FROM mail.sender_topic_correos() c
+  JOIN mail.emails e ON e.id = c.email_id
+  LEFT JOIN mail.accounts a ON a.provider = e.provider AND a.address = e.account)
+SELECT jsonb_pretty(jsonb_build_object(
+ 'ahora', now(),
+ 'reglas', (SELECT jsonb_agg(jsonb_build_object('id', r.id, 'estado', r.estado, 'tema', r.tema_id, 'etiqueta', r.label,
+              'todas_las_cuentas', r.account_id IS NULL, 'tipo', CASE WHEN r.address IS NULL THEN 'dominio' ELSE 'direccion' END,
+              'hash', left(encode(sha256(convert_to(coalesce(r.address, r.domain), 'UTF8')), 'hex'), 8)) ORDER BY r.id)
+              FROM mail.sender_topic_rules r),
+ 'correos_por_cuenta', (SELECT jsonb_object_agg(coalesce('#' || cuenta, 'sin_cuenta') || ' ' || provider, n)
+                          FROM (SELECT cuenta, provider, count(*) AS n FROM ce GROUP BY 1, 2) z),
+ 'temas', (SELECT jsonb_object_agg(k, n) FROM (SELECT t.tema_id || ' / ' || t.metodo || ' / pos ' || t.posicion AS k, count(*) AS n
+                                                 FROM ce JOIN mail.tema_asignaciones t ON t.email_id = ce.email_id GROUP BY 1) z),
+ 'correos_con_mas_de_un_tema', (SELECT count(*) FROM (SELECT t.email_id FROM ce JOIN mail.tema_asignaciones t ON t.email_id = ce.email_id
+                                                      GROUP BY 1 HAVING count(*) > 1) z),
+ 'correos_sin_tema', (SELECT count(*) FROM ce WHERE NOT EXISTS (SELECT 1 FROM mail.tema_asignaciones t WHERE t.email_id = ce.email_id)),
+ 'correos_con_correccion_panel', (SELECT count(*) FROM ce JOIN mail.tema_correcciones x ON x.email_id = ce.email_id),
+ 'regla_remitente_en_todo', (SELECT count(*) FROM mail.tema_asignaciones WHERE metodo = 'regla_remitente'),
+ 'guia', (SELECT jsonb_object_agg(k, n) FROM (SELECT coalesce(s.status, 'sin_fila') || ':' || coalesce(s.motivo, '-') AS k, count(*) AS n
+                                                FROM ce LEFT JOIN mail.study_extractions s ON s.email_id = ce.email_id GROUP BY 1) z),
+ 'destacados_o_marcados', (SELECT count(*) FROM ce WHERE marcado),
+ 'quiere', (SELECT jsonb_object_agg(k, n) FROM (SELECT coalesce(array_to_string(mail.taxonomy_labels(e), ' + '), 'NULL') AS k, count(*) AS n
+                                                  FROM ce JOIN mail.emails e ON e.id = ce.email_id GROUP BY 1) z),
+ 'aplicadas_gmail', (SELECT jsonb_object_agg(k, n) FROM (
+        SELECT coalesce((SELECT string_agg(g.name, ' + ' ORDER BY g.name) FROM mail.gmail_label_applied g WHERE g.email_id = ce.email_id), '(ninguna)') AS k,
+               count(*) AS n FROM ce WHERE provider = 'gmail' GROUP BY 1) z),
+ 'gmail_ya_como_quiere', (SELECT count(*) FROM ce JOIN mail.emails e ON e.id = ce.email_id WHERE ce.provider = 'gmail'
+        AND ARRAY(SELECT x FROM unnest(mail.taxonomy_labels(e)) x ORDER BY x)
+          = ARRAY(SELECT g.name FROM mail.gmail_label_applied g WHERE g.email_id = ce.email_id
+                    AND g.name IN (SELECT m.name FROM mail.gmail_managed_labels m WHERE m.kind = 'taxonomia') ORDER BY g.name)),
+ 'acciones_desde_la_regla', (SELECT jsonb_object_agg(k, n) FROM (SELECT a.action || ' / ' || a.source || ' / ' || a.status AS k, count(*) AS n
+        FROM mail.actions a JOIN ce ON ce.email_id = a.email_id WHERE a.created_at >= '2026-10-23 19:39:00+00' GROUP BY 1) z),
+ 'acciones_no_de_etiqueta_desde_la_regla', (SELECT count(*) FROM mail.actions a JOIN ce ON ce.email_id = a.email_id
+        WHERE a.created_at >= '2026-10-23 19:39:00+00' AND NOT mail.is_label_action(a.rule, a.action)),
+ 'acciones_con_error_desde_la_regla', (SELECT count(*) FROM mail.actions a JOIN ce ON ce.email_id = a.email_id
+        WHERE a.created_at >= '2026-10-23 19:39:00+00' AND a.status = 'error'),
+ 'acciones_sobre_marcados_desde_la_regla', (SELECT count(*) FROM mail.actions a JOIN ce ON ce.email_id = a.email_id
+        WHERE a.created_at >= '2026-10-23 19:39:00+00' AND ce.marcado),
+ 'tope_24h', (SELECT jsonb_object_agg('#' || x.id, jsonb_build_object(
+        'usado', (SELECT count(*) FROM mail.actions a WHERE a.source = 'rule' AND a.provider = 'gmail' AND a.account = x.address
+                     AND a.created_at > now() - interval '24 hours' AND mail.is_label_action(a.rule, a.action) AND NOT mail.action_gone(a.last_error)),
+        'tope', mail.gmail_labels_daily_cap(x.address)))
+        FROM mail.accounts x WHERE x.provider = 'gmail' AND x.id IN (SELECT cuenta FROM ce)),
+ 'modo_reglas', mail.rules_mode()
+));
+ROLLBACK;

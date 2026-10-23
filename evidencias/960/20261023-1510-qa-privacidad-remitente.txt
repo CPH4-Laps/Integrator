@@ -1,0 +1,33 @@
+QA del PR #962 (#960): busqueda del remitente de la regla 1 sin imprimirlo. El script (20261023-1510-qa-privacidad.ps1.txt) lee la direccion de mail.sender_topic_rules (BEGIN READ ONLY) en una variable, comprueba que su hash corto es f4890298 y busca la direccion, su dominio y su parte local (si tiene 5+ caracteres) en cada fuente; solo muestra booleanos y conteos.
+'otras_direcciones_no_fake' excluye example.test, la del autor de los commits y noreply.github.com; las encontradas son el ejemplo de la ayuda del script (dominio reservado ejemplo.test) en el diff y la URL git@github.com en el JSON del PR.
+
+hash de la direccion leida = f4890298: True
+dominio de webmail generico: false; longitud de la parte local: 4
+diff PR (develop...rama)                                   bytes=  87441 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=1
+commits (mensajes, autor, rama)                            bytes=    615 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+nombres de ramas remotas                                   bytes=   2471 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+issue 960                                                  bytes=   7117 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+issue 960 comentarios                                      bytes=  10337 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+PR 962                                                     bytes=  20101 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=1
+PR 962 comentarios                                         bytes=      2 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+PR 962 revisiones                                          bytes=      2 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+PR 962 comentarios de codigo                               bytes=      2 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+issue 958                                                  bytes=   7946 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+issue 958 comentarios                                      bytes=   7855 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+regla-960\ejecucion.log (2702 bytes)                       bytes=   2698 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+regla-960\ejecutar.ps1 (3989 bytes)                        bytes=   3986 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1435-probar-reglas-tema-058.txt    bytes=   2405 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1435-probar-temas-regla.txt        bytes=    905 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1447-probar-reglas-tema-ps1-058.txt bytes=   1041 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-combinado-958-y-orden-057-058.txt bytes=   1887 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-conteos-real.sql.txt       bytes=   4730 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-conteos-stack-real.txt     bytes=   2192 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-huella-058-real-vs-pr.txt  bytes=   3202 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-huella-058.sql.txt         bytes=   1962 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-orden-057-058.js.txt       bytes=   5323 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-probar-reglas-tema-058.txt bytes=   2434 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-probar-reglas-tema-ps1-058.txt bytes=   1090 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-probar-temas-regla.txt     bytes=   1001 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-regresion-probar-invariantes.txt bytes=   2432 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-regresion-probar-tope-temporal-055.txt bytes=    905 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0
+evidencias\960\20261023-1510-qa-validate-workflows.txt     bytes=   2178 direccion=False dominio=False parte_local=n/a (corta) otras_direcciones_no_fake=0

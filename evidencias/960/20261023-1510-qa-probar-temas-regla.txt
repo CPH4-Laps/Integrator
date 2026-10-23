@@ -1,0 +1,17 @@
+QA del PR #962 (#960) sobre ae1bd62 (origin/feat/960-regla-remitente-tema; develop 90c5769). Entorno compartido mailhub-pruebas, datos fake example.test.
+> node tests/ia/probar-temas-regla.js
+
+ok    tema-asig-v3: un recurso de otro tema con regla queda en el tema de la regla
+ok    tema-asig-v3: la regla manda sobre los términos de otro tema
+ok    tema-asig-v3: una corrección del panel manda sobre la regla
+ok    tema-asig-v3: st.v3.regla_remitente cuenta 2
+ok    tema-asig-v3: una regla hacia un tema fuera de la taxonomía no cuenta
+ok    tema-asig-v3: sin regla, asignación normal
+ok    tema-asig-v3: ninguna llamada al modelo
+ok    tema-asig-v2: un recurso de otro tema con regla queda en el tema de la regla
+ok    tema-asig-v2: la regla manda sobre los términos de otro tema
+ok    tema-asig-v2: regla sin corrección
+ok    tema-asig-v2: una regla hacia un tema fuera de la taxonomía no cuenta
+ok    tema-asig-v2: sin regla, asignación normal
+ok    tema-asig-v2: ninguna llamada al modelo
+todo ok
