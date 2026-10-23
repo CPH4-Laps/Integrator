@@ -1,0 +1,127 @@
+Stack real (mailhub), solo lectura, 23-oct-2026 17:10-17:20 hora local. Superusuario con SET SESSION ... READ ONLY; solo conteos,
+estados, horas y nombres de nodos. Ningun asunto, remitente, direccion, id de mensaje ni nombre de carpeta. Sin peticiones a Graph.
+
+SET
+## A. Version activa de mhOutlookCta0001 frente al JSON del PR (huella md5 de jsCode|query|url|condicion de 64 nodos)
+ active | activa_es_la_ultima |    actualizado_local    |  version_creada_local  | nodos | iguales_al_pr | comparados | distintos | trigger_sin_descargar_adjuntos | historico_sin_descargar_adjuntos | lista_con_filecontentid 
+--------+---------------------+-------------------------+------------------------+-------+---------------+------------+-----------+--------------------------------+----------------------------------+-------------------------
+ t      | t                   | 2026-10-23 16:31:32.763 | 2026-10-23 16:31:32.77 |   104 |            64 |         64 |           | t                              | t                                | t
+
+SET
+## B. Historico de Outlook de la cuenta #12959 (solo estados y conteos)
+   state   | last_wait | errors_in_row | sin_espera |      terminado_local       | importados | borrados | pendientes | omitidos | borrados_con_correo_local 
+-----------+-----------+---------------+------------+----------------------------+------------+----------+------------+----------+---------------------------
+ terminado |           |             0 | t          | 2026-10-23 16:26:50.091202 |       5353 |        2 |          0 |        0 |                         0
+
+## C. Bandeja de entrada: inventario de Graph (mail.mail_folders, GET de solo lectura del 00) frente a local
+ graph_total_inbox |      inventario_local      | local_total | local_en_inbox | guardados_desde_1631 |   ultimo_guardado_local    | duplicados 
+-------------------+----------------------------+-------------+----------------+----------------------+----------------------------+------------
+              5363 | 2026-10-23 12:45:17.113772 |        5370 |           5370 |                    4 | 2026-10-23 17:04:52.828379 |          0
+
+## D. Ejecuciones de mhOutlookCta0001 desde las 16:31 (hora local)
+ status  | ejecuciones |         primera         |         ultima          
+---------+-------------+-------------------------+-------------------------
+ success |          70 | 2026-10-23 16:31:08.057 | 2026-10-23 17:10:17.048
+
+## E. Acciones de #12959 desde las 16:31 (por accion y estado) y en 24 h por accion
+   action    | status  | count 
+-------------+---------+-------
+ add_labels  | done    |   213
+ add_labels  | pending |     8
+ check_marca | done    |     6
+ check_marca | pending |     1
+
+    action    | en_24h 
+--------------+--------
+ add_labels   |   3897
+ check_marca  |     66
+ create_label |      1
+ sync_labels  |     10
+
+## E2. add_labels hechos por ventana de 30 min desde las 15:00 (hora local)
+    ventana_local    | add_labels_hechos 
+---------------------+-------------------
+ 2026-10-23 15:00:00 |               211
+ 2026-10-23 15:30:00 |               193
+ 2026-10-23 16:00:00 |               182
+ 2026-10-23 16:30:00 |               168
+ 2026-10-23 17:00:00 |                58
+
+## F. Adjuntos de los correos de #12959 guardados desde las 16:31: por estado y motivo (nunca clean sin 09)
+ status | status_reason | sin_binario | count 
+--------+---------------+-------------+-------
+
+ correos_con_adjuntos_desde_1631 | con_adjuntos_sin_partes 
+---------------------------------+-------------------------
+                               0 |                       0
+
+## G. Migracion 059 registrada
+            version             |       aplicada_local       
+--------------------------------+----------------------------
+ 059-historico-outlook-borrados | 2026-10-23 16:23:27.798526
+
+SET
+## H. mail.history_failed desplegada (md5 de pg_get_functiondef; la de la base efimera con la 059 da c25c92b3c448cd8c3eee60dc4a9ca1e8)
+             md5_real             | mail_app | mail_reader 
+----------------------------------+----------+-------------
+ c25c92b3c448cd8c3eee60dc4a9ca1e8 | t        | f
+
+## I. Correos de #12959 con has_attachments y sin partes registradas, por ventana de ingesta
+    ventana     | correos 
+----------------+---------
+ antes de 16:20 |       1
+ desde 16:20    |       1
+
+## J. Adjuntos de #12959 en estado clean sin veredicto de antivirus (debe ser 0)
+ status | count 
+--------+-------
+
+## K. Log de n8n desde las 16:31 (docker logs --since 2026-10-23T21:31:00Z mailhub-n8n-1, solo recuentos)
+There was a problem in 'Outlook': 0
+lineas con mhOutlookCta0001 y error: 0
+
+## Consultas B-G (sin la lista de huellas de A, que se genera del JSON del PR)
+SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY;
+\pset footer off
+\echo '## B. Historico de Outlook de la cuenta #12959 (solo estados y conteos)'
+WITH acc AS (SELECT address FROM mail.accounts WHERE id = 12959 AND provider = 'outlook')
+SELECT h.state, h.last_wait, h.errors_in_row, h.retry_after IS NULL AS sin_espera, h.finished_at AT TIME ZONE 'America/Bogota' AS terminado_local,
+       (SELECT count(*) FROM mail.history_import_ids i WHERE i.provider = 'outlook' AND i.account = h.account AND i.state = 'importado') AS importados,
+       (SELECT count(*) FROM mail.history_import_ids i WHERE i.provider = 'outlook' AND i.account = h.account AND i.state = 'borrado') AS borrados,
+       (SELECT count(*) FROM mail.history_import_ids i WHERE i.provider = 'outlook' AND i.account = h.account AND i.state IN ('pendiente','pedido')) AS pendientes,
+       (SELECT count(*) FROM mail.history_import_ids i WHERE i.provider = 'outlook' AND i.account = h.account AND i.state = 'omitido') AS omitidos,
+       (SELECT count(*) FROM mail.history_import_ids i JOIN mail.emails e ON e.provider = i.provider AND e.account = i.account AND e.message_id = i.message_id
+         WHERE i.provider = 'outlook' AND i.account = h.account AND i.state = 'borrado') AS borrados_con_correo_local
+  FROM mail.history_import h JOIN acc ON h.provider = 'outlook' AND h.account = acc.address;
+\echo '## C. Bandeja de entrada: inventario de Graph (mail.mail_folders, GET de solo lectura del 00) frente a local'
+WITH acc AS (SELECT address FROM mail.accounts WHERE id = 12959 AND provider = 'outlook'),
+     f AS (SELECT f.* FROM mail.mail_folders f JOIN acc ON f.provider = 'outlook' AND f.account = acc.address AND f.well_known = 'inbox')
+SELECT (SELECT total_items FROM f) AS graph_total_inbox, (SELECT updated_at AT TIME ZONE 'America/Bogota' FROM f) AS inventario_local,
+       (SELECT count(*) FROM mail.emails e, acc WHERE e.provider = 'outlook' AND e.account = acc.address) AS local_total,
+       (SELECT count(*) FROM mail.emails e, acc, f WHERE e.provider = 'outlook' AND e.account = acc.address AND e.folder_id = f.folder_id) AS local_en_inbox,
+       (SELECT count(*) FROM mail.emails e, acc WHERE e.provider = 'outlook' AND e.account = acc.address AND e.ingested_at >= '2026-10-23 21:31:00+00') AS guardados_desde_1631,
+       (SELECT max(e.ingested_at) AT TIME ZONE 'America/Bogota' FROM mail.emails e, acc WHERE e.provider = 'outlook' AND e.account = acc.address) AS ultimo_guardado_local,
+       (SELECT count(*) FROM (SELECT e.message_id FROM mail.emails e, acc WHERE e.provider = 'outlook' AND e.account = acc.address GROUP BY 1 HAVING count(*) > 1) d) AS duplicados;
+\echo '## D. Ejecuciones de mhOutlookCta0001 desde las 16:31 (hora local)'
+SELECT status, count(*) AS ejecuciones, min("startedAt") AT TIME ZONE 'America/Bogota' AS primera, max("startedAt") AT TIME ZONE 'America/Bogota' AS ultima
+  FROM execution_entity WHERE "workflowId" = 'mhOutlookCta0001' AND "startedAt" >= '2026-10-23 21:31:00+00' GROUP BY 1 ORDER BY 1;
+\echo '## E. Acciones de #12959 desde las 16:31 (por accion y estado) y en 24 h por accion'
+WITH acc AS (SELECT address FROM mail.accounts WHERE id = 12959 AND provider = 'outlook')
+SELECT a.action, a.status, count(*) FROM mail.actions a, acc WHERE a.provider = 'outlook' AND a.account = acc.address AND a.updated_at >= '2026-10-23 21:31:00+00' GROUP BY 1, 2 ORDER BY 1, 2;
+WITH acc AS (SELECT address FROM mail.accounts WHERE id = 12959 AND provider = 'outlook')
+SELECT a.action, count(*) AS en_24h FROM mail.actions a, acc WHERE a.provider = 'outlook' AND a.account = acc.address AND a.created_at >= now() - interval '24 hours' GROUP BY 1 ORDER BY 1;
+\echo '## E2. add_labels hechos por ventana de 30 min desde las 15:00 (hora local)'
+WITH acc AS (SELECT address FROM mail.accounts WHERE id = 12959 AND provider = 'outlook')
+SELECT to_timestamp(floor(extract(epoch FROM a.executed_at) / 1800) * 1800) AT TIME ZONE 'America/Bogota' AS ventana_local, count(*) AS add_labels_hechos
+  FROM mail.actions a, acc WHERE a.provider = 'outlook' AND a.account = acc.address AND a.action = 'add_labels' AND a.status = 'done' AND a.executed_at >= '2026-10-23 20:00:00+00'
+ GROUP BY 1 ORDER BY 1;
+\echo '## F. Adjuntos de los correos de #12959 guardados desde las 16:31: por estado y motivo (nunca clean sin 09)'
+WITH acc AS (SELECT address FROM mail.accounts WHERE id = 12959 AND provider = 'outlook')
+SELECT t.status, t.status_reason, t.storage_path IS NULL AS sin_binario, count(*) FROM mail.attachments t JOIN mail.emails e ON e.id = t.email_id, acc
+ WHERE e.provider = 'outlook' AND e.account = acc.address AND e.ingested_at >= '2026-10-23 21:31:00+00' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+WITH acc AS (SELECT address FROM mail.accounts WHERE id = 12959 AND provider = 'outlook')
+SELECT count(*) FILTER (WHERE e.has_attachments) AS correos_con_adjuntos_desde_1631,
+       count(*) FILTER (WHERE e.has_attachments AND NOT EXISTS (SELECT 1 FROM mail.attachments t WHERE t.email_id = e.id)) AS con_adjuntos_sin_partes
+  FROM mail.emails e, acc WHERE e.provider = 'outlook' AND e.account = acc.address AND e.ingested_at >= '2026-10-23 21:31:00+00';
+\echo '## G. Migracion 059 registrada'
+SELECT version, applied_at AT TIME ZONE 'America/Bogota' AS aplicada_local FROM mail.schema_migrations WHERE version LIKE '059%';
