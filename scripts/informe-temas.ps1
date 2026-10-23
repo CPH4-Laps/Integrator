@@ -4,10 +4,13 @@
 
 .DESCRIPTION
   Llama a scripts/informe-temas.js, que reutiliza lo ya extraido por la guia de estudio (#787, mail.study_extractions):
-  no vuelve a analizar correos. Asigna cada recurso a uno o varios temas (Magia, Becas y estudios con titulo, Transformacion
-  fisica, Psicologia, Prompts y Notion, Desarrollo web, los tecnicos de prompts/tema-asig-v2/taxonomia.json, #898) por terminos y similitud de embeddings, y
-  solo pregunta a qwen3.5:4b para desempatar lo dudoso. Los vectores de los temas, los desempates y la sintesis por tema
-  quedan en mail.study_topic_cache: volver a ejecutarlo sin cambios no llama a Ollama.
+  no vuelve a analizar correos. Asigna cada recurso a un tema (dos solo si el modelo lo justifica con dos citas) de
+  prompts/tema-asig-v3/taxonomia.json (#925; Magia, Becas y estudios con titulo, Transformacion fisica, Psicologia,
+  Prompts y Notion, Desarrollo web y los tecnicos) en dos pasos: candidatos por embeddings y terminos (con terminos
+  negativos) y verificacion con qwen3.5:4b, que debe citar literalmente el recurso; sin evidencia, "Otros". Las
+  correcciones de la pestana Clasificacion del panel (mail.tema_correcciones) mandan sobre su recurso y sirven de
+  ejemplo para los parecidos. Los vectores de los temas, las verificaciones y la sintesis por tema quedan en
+  mail.study_topic_cache: volver a ejecutarlo sin cambios no llama a Ollama.
   Escribe informe-temas-<fecha>.html (pestanas Resumen, una por tema, Otros y Limpieza; buscador, filtros y orden) e
   informe-temas-<fecha>.xlsx (una hoja por tema) en -Carpeta, fuera de git. No cambia etiquetas ni encola acciones.
   La consola solo muestra conteos, rutas y tamanos (nunca asuntos, remitentes ni enlaces).
@@ -32,6 +35,14 @@
 .PARAMETER Calibrar
   Solo muestra conteos de similitud y de terminos por tema; no escribe archivos.
 
+.PARAMETER Metricas
+  No escribe el informe: calcula metricas agregadas (margen entre el 1.o y el 2.o tema, "Otros", multi-tema, decisiones
+  del modelo, acuerdo con el tema de est-v4, por cuenta y precision por tema contra tus correcciones, sin usar la
+  correccion del propio recurso) y las guarda en metricas-temas-<version>-<fecha>.json. Solo numeros e ids de temas.
+
+.PARAMETER VersionAsig
+  tema-asig-v3 (por defecto) o tema-asig-v2 (la anterior, para comparar).
+
 .PARAMETER Carpeta
   Carpeta de destino (por defecto C:\Code\Davi\informes-mailhub). Si esta dentro del repo, ponla en .gitignore.
 
@@ -52,6 +63,8 @@ param(
     [switch]$SoloGratis,
     [switch]$SinModelo,
     [switch]$Calibrar,
+    [switch]$Metricas,
+    [ValidateSet('tema-asig-v3', 'tema-asig-v2')][string]$VersionAsig = 'tema-asig-v3',
     [string]$Carpeta = 'C:\Code\Davi\informes-mailhub',
     [string]$Contenedor
 )
@@ -64,6 +77,8 @@ foreach ($t in $Temas) { if ($t -and $t.Trim()) { $nodeArgs += @('--tema', $t.Tr
 if ($SoloGratis) { $nodeArgs += '--solo-gratis' }
 if ($SinModelo) { $nodeArgs += '--sin-modelo' }
 if ($Calibrar) { $nodeArgs += '--calibrar' }
+if ($Metricas) { $nodeArgs += '--metricas' }
+$nodeArgs += @('--version-asig', $VersionAsig)
 if ($Contenedor) { $nodeArgs += @('--contenedor', $Contenedor) }
 
 $prev = [Console]::OutputEncoding
