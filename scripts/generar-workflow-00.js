@@ -240,8 +240,8 @@ function ajustarOutlook04(nodo) {
 // Histórico de Outlook (#893, migración 049): el de Gmail (026, 045) con Graph. Lista solo los ids de la Bandeja de
 // entrada (la carpeta que vigila el trigger), del más reciente al más antiguo; el cursor es el @odata.nextLink. La
 // reconciliación de 045 («after:<epoch> ...») pasa a un $filter por receivedDateTime. Cada correo se pide con el nodo
-// Microsoft Outlook (raw y con adjuntos: lo mismo que da el trigger) y sigue por la fila de Outlook desde su Cuenta.
-function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE }) {
+// Microsoft Outlook (raw, lo mismo que da el trigger) y sigue por el mismo camino que el trigger desde «Adjuntos».
+function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, ADJUNTOS, CUENTA_DE }) {
   const ID = '/^[A-Za-z0-9_=+\\/-]{1,512}$/';
   nota('Tramo histórico', [X0 - 40, yh - 160], '## Histórico de Outlook (#893)\nCada 2 min, un paso de `mail.history_step` (026, 045): listar una página de ids de la Bandeja de entrada con Graph, pedir hasta 20 correos o esperar (reglas no activas, lote en curso, reintento con `Retry-After` o tope de 24 h del freno).', 520, 120);
   const CADA2 = agregar({ name: H('Cada 2 minutos'), type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-760, yh],
@@ -313,6 +313,7 @@ function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, c
     "if (paso.accion !== 'obtener' || !Array.isArray(paso.ids)) return [];",
     `return paso.ids.filter((id) => ${ID}.test(id)).map((id) => ({ json: { id } }));`,
   ].join('\n'));
+  // Sin adjuntos, como el trigger: los baja «Adjuntos · Obtener con el nodo» y, si no puede, Graph uno a uno (#966).
   agregar({ name: H('Obtener mensaje'), type: 'n8n-nodes-base.microsoftOutlook', typeVersion: 2, position: [X0 + 1760, yh],
     onError: 'continueErrorOutput', retryOnFail: true, maxTries: 3, waitBetweenTries: 5000,
     parameters: {
@@ -320,21 +321,30 @@ function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, c
       operation: 'get',
       messageId: { __rl: true, value: '={{ $json.id }}', mode: 'id' },
       output: 'raw',
-      options: { downloadAttachments: true, attachmentsPrefix: 'attachment_' },
+      options: {},
     } });
   code(H('Resumir fallo'), [X0 + 1980, yh + 200], [
     '// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo) y el',
-    '// Retry-After de Graph, si vino.',
+    '// Retry-After de Graph, si vino. Un id que Graph ya no tiene (404 al pedirlo: borrado o movido a otra carpeta, que en',
+    '// Outlook le cambia el id) va en «borrados» y no se reintenta (059, #966); si solo hay de esos, no es un fallo.',
     "const cfg = $('Histórico · Config').first().json;",
-    'const j = $input.first()?.json ?? {};',
-    "const original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');",
+    `const ID = ${ID};`,
+    'const NO_EXISTE = /could not be found|ErrorItemNotFound/i;',
+    "const textoDe = (j) => String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');",
+    'const items = $input.all().map((it) => it.json ?? {});',
+    "const esBorrado = (j) => typeof j.id === 'string' && ID.test(j.id) && NO_EXISTE.test(textoDe(j));",
+    'const borrados = [...new Set(items.filter(esBorrado).map((j) => j.id))].slice(0, 20);',
+    'const otros = items.filter((j) => !esBorrado(j));',
+    'if (!otros.length) return [{ json: { provider: cfg.provider, account: cfg.account, error: null, fallos: 0, borrados } }];',
+    'const original = textoDe(otros[0]);',
     'const espera = /Retry-After (\\d{1,5}) s/.exec(original)?.[1];',
     "// Por code points: un corte a mitad de un emoji haría rechazar el jsonb (#830).",
     "const texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');",
-    'return [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: $input.all().length, ...(espera ? { retry_after_s: Number(espera) } : {}) } }];',
+    'return [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: otros.length, borrados, ...(espera ? { retry_after_s: Number(espera) } : {}) } }];',
   ].join('\n'));
-  postgres(H('Anotar fallo'), [X0 + 2200, yh + 200], "-- Espera exponencial (o el Retry-After, si es más) y devuelve a pendiente lo pedido que no llegó (026, 049).\n-- message: para «Comprobar fallos».\nSELECT mail.history_failed($1::jsonb) AS fallo, 'Histórico de Outlook: ' || ($1::jsonb->>'error') AS message;");
+  postgres(H('Anotar fallo'), [X0 + 2200, yh + 200], "-- Espera exponencial (o el Retry-After, si es más), da por borrados los ids que Graph ya no tiene y devuelve a\n-- pendiente lo pedido que no llegó (026, 049, 059). message: para «Comprobar fallos» (nada si solo hubo borrados).\nSELECT mail.history_failed($1::jsonb) AS fallo,\n       CASE WHEN nullif($1::jsonb->>'error', '') IS NOT NULL THEN 'Histórico de Outlook: ' || ($1::jsonb->>'error') END AS message;");
   aislados.add(H('Anotar fallo'));
+  nuevoSi(H('¿Fallo?'), [X0 + 2420, yh + 200], 'condicion historico fallo', '={{ $json.message != null }}');
   conectar(CADA2, H('Config'));
   conectar(H('Config'), H('Siguiente paso'));
   conectar(H('Siguiente paso'), H('¿Listar?'));
@@ -348,10 +358,60 @@ function historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, c
   conectar(H('Leer página'), H('Resumir fallo'), { salida: 1 });
   conectar(H('Guardar página'), H('Ids del lote'));
   conectar(H('Ids del lote'), H('Obtener mensaje'));
-  conectar(H('Obtener mensaje'), CUENTA_NODO);
+  conectar(H('Obtener mensaje'), ADJUNTOS);
   conectar(H('Obtener mensaje'), H('Resumir fallo'), { salida: 1 });
   conectar(H('Resumir fallo'), H('Anotar fallo'));
+  conectar(H('Anotar fallo'), H('¿Fallo?'));
   return CADA2;
+}
+
+// Adjuntos de Outlook (#966): el nodo Microsoft Outlook con downloadAttachments pide el $value de todos los adjuntos y
+// Graph responde 405 al de un enlace de OneDrive o SharePoint (referenceAttachment): el correo entero fallaba, y en el
+// trigger el poll se quedaba sin avanzar. El trigger y el histórico traen el correo sin adjuntos; si tiene, se bajan con
+// el nodo (los mismos binarios que antes) y, si falla, el correo sigue sin binarios y «Inline · ¿Sin descargar?» pide
+// a Graph la lista y baja uno a uno los de archivo (los demás se anuncian sin binario y 08 los registra unscannable).
+function adjuntosOutlook({ agregar, code, nuevoSi, conectar, conexiones, nodos, CUENTA_DE }) {
+  const A = (nombre) => `Adjuntos · ${nombre}`;
+  const trigger = nodos.find((n) => n.name === 'Outlook');
+  if (trigger?.parameters?.options?.downloadAttachments !== true
+    || JSON.stringify(conexiones.Outlook?.main) !== JSON.stringify([[{ node: CUENTA_DE, type: 'main', index: 0 }]])) {
+    throw new Error('Outlook: el trigger ya no es el esperado (adjuntos descargados, a Cuenta: Outlook)');
+  }
+  trigger.parameters.options = {};
+  const pedir = nodos.find((n) => n.name === 'Inline · ¿Sin descargar?')?.parameters?.conditions?.conditions?.[0];
+  const ORIGINAL = /^=\{\{ (\$json\.hasAttachments !== true && .+) \}\}$/.exec(pedir?.leftValue ?? '');
+  if (!ORIGINAL) throw new Error('Outlook: «Inline · ¿Sin descargar?» ya no es el esperado');
+  pedir.leftValue = `={{ $json._graph_inline?.pedir === true || (${ORIGINAL[1]}) }}`;
+  for (const n of nodos.filter((x) => ['Inline · Graph: lista de adjuntos', 'Inline · Graph: descargar'].includes(x.name))) {
+    Object.assign(n, { retryOnFail: true, maxTries: 3, waitBetweenTries: 5000 });
+  }
+  nuevoSi(A('¿Con adjuntos?'), [-2430, -420], 'condicion adjuntos outlook', '={{ $json.hasAttachments === true }}');
+  agregar({ name: A('Obtener con el nodo'), type: 'n8n-nodes-base.microsoftOutlook', typeVersion: 2, position: [-2210, -520],
+    onError: 'continueErrorOutput',
+    parameters: {
+      resource: 'message',
+      operation: 'get',
+      messageId: { __rl: true, value: '={{ $json.id }}', mode: 'id' },
+      output: 'raw',
+      options: { downloadAttachments: true, attachmentsPrefix: 'attachment_' },
+    } });
+  code(A('Por Graph'), [-1990, -420], [
+    '// El nodo no pudo bajar algún adjunto (p. ej. 405 en el $value de un enlace de OneDrive): el correo sigue sin binarios',
+    '// y «Inline · ¿Sin descargar?» pide a Graph la lista y baja uno a uno los de archivo (#966). La salida de error trae',
+    '// el correo de entrada con «error»; _graph_inline lo sustituye «Inline · Partes inline» y 02 no lo guarda.',
+    'return $input.all().map(({ json }) => {',
+    '  const { error: _error, ...correo } = json;',
+    '  return { json: { ...correo, _graph_inline: { pedir: true } } };',
+    '});',
+  ].join('\n'));
+  conexiones.Outlook.main = [[]];
+  conectar('Outlook', A('¿Con adjuntos?'));
+  conectar(A('¿Con adjuntos?'), A('Obtener con el nodo'));
+  conectar(A('¿Con adjuntos?'), CUENTA_DE, { salida: 1 });
+  conectar(A('Obtener con el nodo'), CUENTA_DE);
+  conectar(A('Obtener con el nodo'), A('Por Graph'), { salida: 1 });
+  conectar(A('Por Graph'), CUENTA_DE);
+  return A('¿Con adjuntos?');
 }
 
 // Carpetas de Outlook (#902, migraciones 051 y 053): inventario de SOLO LECTURA de las carpetas (GET de mailFolders:
@@ -880,8 +940,10 @@ function generar({ extra = false, outlook = false } = {}) {
   let CADA2;
   let CADA5;
   const C = (nombre) => `Carpetas · ${nombre}`;
+  let ADJUNTOS = CUENTA_NODO;
   if (outlook) {
-    CADA2 = historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE });
+    ADJUNTOS = adjuntosOutlook({ agregar, code, nuevoSi, conectar, conexiones, nodos, CUENTA_DE });
+    CADA2 = historicoOutlook({ H, yh, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, ADJUNTOS, CUENTA_DE });
     CADA5 = carpetasOutlook({ yc: yh + 600, X0, agregar, code, nota, postgres, nuevoSi, conectar, aislados, nodos, CUENTA_NODO, CUENTA_DE });
   } else {
   // Histórico de Gmail (#759): lotes de 20 por el mismo camino que el trigger (Cuenta: Gmail, Comprobar cuenta, 02, 08,
@@ -974,7 +1036,7 @@ function generar({ extra = false, outlook = false } = {}) {
   y = yh + (outlook ? 1200 : 600);
 
   noop(FALLOS, [-760, y]);
-  conectar(H('Anotar fallo'), FALLOS);
+  conectar(outlook ? H('¿Fallo?') : H('Anotar fallo'), FALLOS);
   code(COMPROBAR, [-540, y],
     `// Los tramos 04, 08, 09, 10, 12, 13, 14 y 06 llevan sus errores a «${FALLOS}» para no frenar a los demás. Si alguno\n// falló, la ejecución termina en error aquí, cuando ya ha corrido todo, para que quede en Executions.\nif (!$('${FALLOS}').isExecuted) return [];\nconst j = $('${FALLOS}').first()?.json ?? {};\nconst mensaje = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje').slice(0, 300);\nthrow new Error(\`Falló algún tramo (los demás siguieron). Busca en esta ejecución los nodos con salida de error. Primer error: \${mensaje}\`);`);
   // Todos los nodos aislables tienen una sola salida: la de error es la segunda.
@@ -1014,7 +1076,8 @@ function generar({ extra = false, outlook = false } = {}) {
       '- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.',
       '- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).',
       '- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 053): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).',
-      '- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).',
+      '- **Adjuntos (#966):** el trigger y el histórico traen el correo sin adjuntos; si tiene, `Adjuntos · Obtener con el nodo` los baja y, si no puede (un enlace de OneDrive o SharePoint da 405), `Adjuntos · Por Graph` lo manda a `Inline · Graph`, que baja uno a uno los de archivo; los demás quedan registrados sin binario (unscannable).',
+      '- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`; un id que Graph ya no tiene (404) queda `borrado` (059). Cada 6 h vuelve a mirar lo reciente (045).',
       `- Un fallo en 04 u 08 no frena al resto: va a \`${FALLOS}\` y la ejecución acaba en error en \`${COMPROBAR}\`. Para parar: \`scripts\\reglas-modo.ps1 -Pausar\`.`,
     ].join('\n'), 1100, 340);
   } else if (extra) {
@@ -1059,7 +1122,7 @@ function generar({ extra = false, outlook = false } = {}) {
     [AHORA, outlook ? [n04('Entrada'), H('Config'), C('Config'), COMPROBAR]
       : extra ? [n04('Entrada'), H('Config'), COMPROBAR] : [n04('Entrada'), n13('Config'), H('Config'), COMPROBAR]],
     [CADA2, [H('Config'), COMPROBAR]],
-    [H('Obtener mensaje'), [CUENTA_NODO, H('Resumir fallo')]],
+    [H('Obtener mensaje'), [ADJUNTOS, H('Resumir fallo')]],
     ...(outlook ? [[CADA5, [C('Config'), COMPROBAR]]] : []),
     [MINUTO, [n04('Entrada'), COMPROBAR]],
     [n04('Entrada'), outlook ? [n04('Reservar acciones'), n04('Encolar categorías')]

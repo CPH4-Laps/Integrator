@@ -33,10 +33,7 @@
             "inbox"
           ]
         },
-        "options": {
-          "downloadAttachments": true,
-          "attachmentsPrefix": "attachment_"
-        }
+        "options": {}
       }
     },
     {
@@ -101,7 +98,7 @@
           "conditions": [
             {
               "id": "b3d8f1c4-7e2a-4a0b-9c11-5d2e6f7a0201",
-              "leftValue": "={{ $json.hasAttachments !== true && String($json.body?.contentType ?? '').toLowerCase() === 'html' && /cid:/i.test(String($json.body?.content ?? '')) }}",
+              "leftValue": "={{ $json._graph_inline?.pedir === true || ($json.hasAttachments !== true && String($json.body?.contentType ?? '').toLowerCase() === 'html' && /cid:/i.test(String($json.body?.content ?? ''))) }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -138,7 +135,10 @@
             }
           }
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "id": "cad37344-d8db-46df-8889-49818fd3cd49",
@@ -231,7 +231,10 @@
             }
           }
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     },
     {
       "id": "6fc94ee3-84a3-4b69-8605-39a40b7eb117",
@@ -2401,6 +2404,78 @@
       "parameters": {}
     },
     {
+      "id": "53808ae1-5365-491e-81c7-771c5f3a3ade",
+      "name": "Adjuntos · ¿Con adjuntos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2430,
+        -420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "83ec3529-e95a-4ab2-8f16-977da7faae2f",
+              "leftValue": "={{ $json.hasAttachments === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Adjuntos · Obtener con el nodo",
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        -2210,
+        -520
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "messageId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "output": "raw",
+        "options": {
+          "downloadAttachments": true,
+          "attachmentsPrefix": "attachment_"
+        }
+      },
+      "id": "6b363f65-42c5-4403-88ae-16da65459b1f"
+    },
+    {
+      "name": "Adjuntos · Por Graph",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1990,
+        -420
+      ],
+      "parameters": {
+        "jsCode": "// El nodo no pudo bajar algún adjunto (p. ej. 405 en el $value de un enlace de OneDrive): el correo sigue sin binarios\n// y «Inline · ¿Sin descargar?» pide a Graph la lista y baja uno a uno los de archivo (#966). La salida de error trae\n// el correo de entrada con «error»; _graph_inline lo sustituye «Inline · Partes inline» y 02 no lo guarda.\nreturn $input.all().map(({ json }) => {\n  const { error: _error, ...correo } = json;\n  return { json: { ...correo, _graph_inline: { pedir: true } } };\n});"
+      },
+      "id": "f17d83e9-7edc-403e-8766-d9cf6de70361"
+    },
+    {
       "name": "Tramo histórico",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -2626,10 +2701,7 @@
           "mode": "id"
         },
         "output": "raw",
-        "options": {
-          "downloadAttachments": true,
-          "attachmentsPrefix": "attachment_"
-        }
+        "options": {}
       },
       "id": "91cce24f-8749-4f25-8f3e-dcfe3582370c"
     },
@@ -2642,7 +2714,7 @@
         4900
       ],
       "parameters": {
-        "jsCode": "// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo) y el\n// Retry-After de Graph, si vino.\nconst cfg = $('Histórico · Config').first().json;\nconst j = $input.first()?.json ?? {};\nconst original = String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');\nconst espera = /Retry-After (\\d{1,5}) s/.exec(original)?.[1];\n// Por code points: un corte a mitad de un emoji haría rechazar el jsonb (#830).\nconst texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');\nreturn [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: $input.all().length, ...(espera ? { retry_after_s: Number(espera) } : {}) } }];"
+        "jsCode": "// Un solo fallo por ejecución para mail.history_failed, con el texto técnico sin direcciones (nunca el correo) y el\n// Retry-After de Graph, si vino. Un id que Graph ya no tiene (404 al pedirlo: borrado o movido a otra carpeta, que en\n// Outlook le cambia el id) va en «borrados» y no se reintenta (059, #966); si solo hay de esos, no es un fallo.\nconst cfg = $('Histórico · Config').first().json;\nconst ID = /^[A-Za-z0-9_=+\\/-]{1,512}$/;\nconst NO_EXISTE = /could not be found|ErrorItemNotFound/i;\nconst textoDe = (j) => String(j.error?.message ?? j.error ?? j.message ?? 'sin mensaje');\nconst items = $input.all().map((it) => it.json ?? {});\nconst esBorrado = (j) => typeof j.id === 'string' && ID.test(j.id) && NO_EXISTE.test(textoDe(j));\nconst borrados = [...new Set(items.filter(esBorrado).map((j) => j.id))].slice(0, 20);\nconst otros = items.filter((j) => !esBorrado(j));\nif (!otros.length) return [{ json: { provider: cfg.provider, account: cfg.account, error: null, fallos: 0, borrados } }];\nconst original = textoDe(otros[0]);\nconst espera = /Retry-After (\\d{1,5}) s/.exec(original)?.[1];\n// Por code points: un corte a mitad de un emoji haría rechazar el jsonb (#830).\nconst texto = Array.from(original.replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '<direccion>').replace(/\\s+/g, ' ')).slice(0, 200).join('');\nreturn [{ json: { provider: cfg.provider, account: cfg.account, error: texto, fallos: otros.length, borrados, ...(espera ? { retry_after_s: Number(espera) } : {}) } }];"
       },
       "id": "31ec4c56-1a7f-4d94-8cbf-91a6dce25d4a"
     },
@@ -2663,12 +2735,46 @@
       "onError": "continueErrorOutput",
       "parameters": {
         "operation": "executeQuery",
-        "query": "-- Espera exponencial (o el Retry-After, si es más) y devuelve a pendiente lo pedido que no llegó (026, 049).\n-- message: para «Comprobar fallos».\nSELECT mail.history_failed($1::jsonb) AS fallo, 'Histórico de Outlook: ' || ($1::jsonb->>'error') AS message;",
+        "query": "-- Espera exponencial (o el Retry-After, si es más), da por borrados los ids que Graph ya no tiene y devuelve a\n-- pendiente lo pedido que no llegó (026, 049, 059). message: para «Comprobar fallos» (nada si solo hubo borrados).\nSELECT mail.history_failed($1::jsonb) AS fallo,\n       CASE WHEN nullif($1::jsonb->>'error', '') IS NOT NULL THEN 'Histórico de Outlook: ' || ($1::jsonb->>'error') END AS message;",
         "options": {
           "queryReplacement": "={{ JSON.stringify($json) }}"
         }
       },
       "id": "9a58a8b3-66b5-4809-878f-3f28cb9eb2f1"
+    },
+    {
+      "id": "87cf0a9d-1565-40ec-8d93-c5fb135ea87c",
+      "name": "Histórico · ¿Fallo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        4900
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "51478c86-5297-4976-83fc-9e28e33c0423",
+              "leftValue": "={{ $json.message != null }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     },
     {
       "name": "Tramo carpetas",
@@ -2933,7 +3039,7 @@
       "parameters": {
         "width": 1100,
         "height": 340,
-        "content": "## 00 Mailhub Outlook cuenta (#893)\nLo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]` pide la dirección por consola, la pone en `_account` (y el tipo en `_account_kind`) de `Cuenta: Outlook` y en `04 · Por cuenta`, asigna la credencial **Microsoft Outlook OAuth2** a `Outlook`, a los nodos `Inline · Graph`, `04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhOutlookCta000N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.\n- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.\n- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).\n- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 053): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).\n- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`. Cada 6 h vuelve a mirar lo reciente (045).\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
+        "content": "## 00 Mailhub Outlook cuenta (#893)\nLo que es de cada cuenta Outlook.com o Microsoft 365: trigger (Bandeja de entrada), imágenes inline por Graph, 02, 08, 03, 04 (solo las acciones de esta cuenta, por Graph) e histórico. Lo común (13, 09, 10, 12, 14, 06, 16 y 17) lo hace el 00 principal de Gmail para todas las cuentas. Plantilla de scripts/generar-workflow-00.js.\n\n- **No se configura a mano:** `scripts\\agregar-cuenta-outlook.ps1 -Credencial '<nombre de la credencial>' [-Tipo personal|m365]` pide la dirección por consola, la pone en `_account` (y el tipo en `_account_kind`) de `Cuenta: Outlook` y en `04 · Por cuenta`, asigna la credencial **Microsoft Outlook OAuth2** a `Outlook`, a los nodos `Inline · Graph`, `04 · HTTP: Outlook`, `04 · HTTP: Outlook (leer)`, `Histórico · Listar página` e `Histórico · Obtener mensaje`, importa con su id (`mhOutlookCta000N`) y publica. Con `tu.cuenta@example.test` no guarda nada (`Comprobar cuenta`).\n- **Categorías (migración 049):** cada minuto, `04 · Encolar categorías` (solo esta cuenta) crea las categorías 01–10 que falten con su color (masterCategories, `presetN`) y encola por correo lo que hay que añadir y quitar; `04 · HTTP: Outlook (leer)` lee las categorías del correo y `04 · Combinar categorías` hace un PATCH que solo toca categorías administradas (las tuyas se conservan). Tope de etiquetas de la cuenta (3000/24 h) y freno de 300/24 h, como en Gmail.\n- **Carpetas intocables (#902, migración 051):** en Outlook mailhub solo lee y pone o quita sus categorías 01–10 en la Bandeja de entrada. Lista blanca en la base (trigger de `mail.actions`), en 03 (no encola nada) y en `04 · Lista blanca Graph` justo antes de cada nodo HTTP: GET de lectura, PATCH de `categories`, POST/PATCH de `masterCategories` y, solo con `outlook_marcar_leido`, PATCH `isRead`. Nunca mueve, archiva, copia, borra, reenvía, responde, crea borradores ni crea, renombra o borra carpetas. Un 404 (correo que moviste de carpeta o borraste) no se reintenta: mailhub no lo sigue.\n- **Marcados y anclados (051):** ni se añaden ni se quitan categorías en un correo con bandera (`flag.flagStatus` flagged o complete) o anclado (PidTagRenewTime2): se mira al encolar (la bandera del raw) y justo antes del PATCH (`04 · HTTP: Outlook (leer)` lee `flag` y el anclado); cada 6 h se releen (`check_marca`) y, desmarcado, vuelve a categorizarse. Ajuste `no_etiquetar_marcados` por cuenta (activado en Outlook).\n- **Carpetas · Cada 5 minutos:** inventario de solo lectura de tus carpetas cada 6 h (`mail.mail_folders`). Y el índice remitente→carpeta de las demás carpetas (`mail.outlook_sender_folders`, migración 053): solo remitente, carpeta, número y fechas, nunca copia de ningún correo; da la carpeta sugerida y su categoría a lo que entra en la Bandeja de entrada (`scripts\\proponer-reglas-outlook.ps1`: propuestas de reglas, informe local).\n- **Adjuntos (#966):** el trigger y el histórico traen el correo sin adjuntos; si tiene, `Adjuntos · Obtener con el nodo` los baja y, si no puede (un enlace de OneDrive o SharePoint da 405), `Adjuntos · Por Graph` lo manda a `Inline · Graph`, que baja uno a uno los de archivo; los demás quedan registrados sin binario (unscannable).\n- **Histórico:** la Bandeja de entrada por Graph, 20 correos cada 2 min con las reglas activas; ante 429/5xx espera al menos el `Retry-After`; un id que Graph ya no tiene (404) queda `borrado` (059). Cada 6 h vuelve a mirar lo reciente (045).\n- Un fallo en 04 u 08 no frena al resto: va a `Fallos de los tramos` y la ejecución acaba en error en `Comprobar fallos`. Para parar: `scripts\\reglas-modo.ps1 -Pausar`."
       },
       "id": "4d44e2c7-efdf-4eac-8a92-decfe7f04b28"
     }
@@ -2943,7 +3049,7 @@
       "main": [
         [
           {
-            "node": "Cuenta: Outlook",
+            "node": "Adjuntos · ¿Con adjuntos?",
             "type": "main",
             "index": 0
           }
@@ -3824,6 +3930,53 @@
         ]
       ]
     },
+    "Adjuntos · ¿Con adjuntos?": {
+      "main": [
+        [
+          {
+            "node": "Adjuntos · Obtener con el nodo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cuenta: Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adjuntos · Obtener con el nodo": {
+      "main": [
+        [
+          {
+            "node": "Cuenta: Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Adjuntos · Por Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adjuntos · Por Graph": {
+      "main": [
+        [
+          {
+            "node": "Cuenta: Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Histórico · Cada 2 minutos": {
       "main": [
         [
@@ -3974,7 +4127,7 @@
       "main": [
         [
           {
-            "node": "Cuenta: Outlook",
+            "node": "Adjuntos · ¿Con adjuntos?",
             "type": "main",
             "index": 0
           }
@@ -3993,6 +4146,24 @@
         [
           {
             "node": "Histórico · Anotar fallo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Histórico · Anotar fallo": {
+      "main": [
+        [
+          {
+            "node": "Histórico · ¿Fallo?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallos de los tramos",
             "type": "main",
             "index": 0
           }
@@ -4113,15 +4284,8 @@
         ]
       ]
     },
-    "Histórico · Anotar fallo": {
+    "Histórico · ¿Fallo?": {
       "main": [
-        [
-          {
-            "node": "Fallos de los tramos",
-            "type": "main",
-            "index": 0
-          }
-        ],
         [
           {
             "node": "Fallos de los tramos",
