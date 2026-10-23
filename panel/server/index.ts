@@ -225,6 +225,43 @@ async function archivoRemoto(res: ServerResponse, a: Acceso, cuerpo: Record<stri
   enviarCifrado(res, 200, datos, respuestasCifradas.get(res)!);
 }
 
+// Clasificacion del informe por temas (#925): revisar y corregir el tema de un recurso. Solo en local: en remoto,
+// 403 (ni lista ni escritura), tambien con PANEL_REMOTO_INFORMES=true.
+async function clasificacion(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso, metodo: string): Promise<void> {
+  if (a.remoto) throw new ErrorHttp(403, 'La clasificacion de temas solo se revisa en local');
+  if (u.pathname === '/api/clasificacion') {
+    if (metodo !== 'GET' && metodo !== 'HEAD') {
+      res.setHeader('Allow', 'GET');
+      throw new ErrorHttp(405, 'Solo GET');
+    }
+    const pagina = Number(u.searchParams.get('pagina') ?? '0');
+    if (!Number.isInteger(pagina) || pagina < 0 || pagina > 400) throw new ErrorHttp(400, 'Pagina no valida');
+    const tema = filtroTexto(u, 'tema', 40);
+    if (tema !== undefined && !/^[a-z0-9-]{2,40}$/.test(tema)) throw new ErrorHttp(400, 'Tema no valido');
+    const revision = u.searchParams.get('revision') ?? 'todos';
+    if (!['todos', 'sin_revisar', 'revisados'].includes(revision)) throw new ErrorHttp(400, 'Filtro no valido');
+    const cuenta = u.searchParams.get('cuenta');
+    const filtros = { tema, cuenta: cuenta ? String(idCuenta(cuenta)) : undefined, revision, desde_fila: pagina * 25 };
+    return enviarJson(res, 200, await llamar('SELECT panel.clasificacion($1::jsonb) AS j', [JSON.stringify(filtros)]));
+  }
+  if (metodo !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    throw new ErrorHttp(405, 'Solo POST');
+  }
+  if (escrituras.superado()) throw new ErrorHttp(429, 'Demasiados cambios en un minuto');
+  escrituras.sumar();
+  const cuerpo = await leerJson(req);
+  if (cuerpo.confirmacion !== 'CORREGIR') throw new ErrorHttp(400, 'Falta la confirmacion');
+  const correo = typeof cuerpo.correo === 'number' ? String(cuerpo.correo) : cuerpo.correo;
+  if (typeof correo !== 'string' || !/^[0-9]{1,18}$/.test(correo)) throw new ErrorHttp(400, 'Correo no valido');
+  const tema = cuerpo.tema;
+  if (tema !== null && (typeof tema !== 'string' || !/^[a-z0-9-]{2,40}$/.test(tema))) throw new ErrorHttp(400, 'Tema no valido');
+  const r = await llamar('SELECT panel.tema_corregir($1::bigint, $2, $3, $4) AS j', [correo, tema, ipCliente(req, a), navegador(req, a)]);
+  cacheEstado.invalidar();
+  console.log(JSON.stringify({ nivel: 'info', evento: 'control', ruta: '/api/clasificacion/corregir', remoto: false }));
+  enviarJson(res, 200, r);
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso): Promise<void> {
   const ruta = u.pathname;
   const metodo = req.method ?? 'GET';
@@ -239,6 +276,7 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
   }
 
   if (ruta === '/api/informes/archivo' && a.remoto && metodo === 'POST') return archivoRemoto(res, a, cuerpoRemoto ?? {});
+  if (ruta === '/api/clasificacion' || ruta === '/api/clasificacion/corregir') return clasificacion(req, res, u, a, metodo);
 
   const control = /^\/api\/(reglas|cuentas\/[0-9]{1,9}\/(papelera|historico\/reintentar))$/.test(ruta);
   if (control) {

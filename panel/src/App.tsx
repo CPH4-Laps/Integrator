@@ -6,6 +6,7 @@ import type { Estado } from './tipos';
 import { FILTROS_VACIOS, VistaCorreos, type Filtros } from './vistas/Correos';
 import { VistaEstado } from './vistas/Estado';
 import { VistaEtiquetas } from './vistas/Etiquetas';
+import { VistaClasificacion } from './vistas/Clasificacion';
 import { VistaInformes } from './vistas/Informes';
 
 const PESTANAS = [
@@ -13,6 +14,7 @@ const PESTANAS = [
   { id: 'etiquetas', nombre: 'Etiquetas' },
   { id: 'correos', nombre: 'Correos' },
   { id: 'informes', nombre: 'Informes' },
+  { id: 'clasificacion', nombre: 'Clasificación' },
 ] as const;
 type Pestana = (typeof PESTANAS)[number]['id'];
 const REFRESCO_MS = 20_000;
@@ -83,7 +85,11 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
   // Hasta saber lo que dice el servidor, en remoto se asume lo mas restrictivo.
   const conCorreos = estado.datos?.acceso?.correos ?? !remoto;
   const conInformes = estado.datos?.acceso?.informes ?? !remoto;
-  const pestanas = PESTANAS.filter((p) => (p.id !== 'correos' || conCorreos) && (p.id !== 'informes' || conInformes));
+  // Clasificación escribe correcciones: solo en local (el servidor también la rechaza en remoto).
+  const enLocal = !remoto && estado.datos?.acceso?.remoto !== true;
+  const pestanas = PESTANAS.filter(
+    (p) => (p.id !== 'correos' || conCorreos) && (p.id !== 'informes' || conInformes) && (p.id !== 'clasificacion' || enLocal),
+  );
   const actual = pestanas.some((p) => p.id === pestana) ? pestana : 'estado';
 
   const teclas = (e: KeyboardEvent, i: number) => {
@@ -162,6 +168,7 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
         )}
         {actual === 'correos' && <VistaCorreos cuentas={estado.datos?.cuentas ?? []} inicial={filtros} alNoAutorizado={noAutorizado} />}
         {actual === 'informes' && <VistaInformes alNoAutorizado={noAutorizado} />}
+        {actual === 'clasificacion' && <VistaClasificacion cuentas={estado.datos?.cuentas ?? []} alNoAutorizado={noAutorizado} />}
       </main>
     </>
   );
