@@ -1,0 +1,27 @@
+SELECT k || '|' || v FROM (
+  SELECT 'fn ' || p.oid::regprocedure::text AS k, md5(pg_get_functiondef(p.oid)) AS v
+    FROM pg_proc p WHERE p.pronamespace = 'mail'::regnamespace
+     AND (p.proname LIKE 'taxonomy_labels%' OR p.proname LIKE 'sender_topic%' OR p.proname = 'emails_sender_topic')
+  UNION ALL
+  SELECT 'acl ' || p.oid::regprocedure::text, regexp_replace(coalesce(p.proacl::text, '(defecto)'), '/[^,}]*', '', 'g')
+    FROM pg_proc p WHERE p.pronamespace = 'mail'::regnamespace
+     AND (p.proname LIKE 'taxonomy_labels%' OR p.proname LIKE 'sender_topic%' OR p.proname = 'emails_sender_topic')
+  UNION ALL
+  SELECT 'tabla columnas', md5(string_agg(a.attname || ':' || format_type(a.atttypid, a.atttypmod) || ':' || a.attnotnull
+                                   || ':' || coalesce(pg_get_expr(d.adbin, d.adrelid), ''), ',' ORDER BY a.attnum))
+    FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+   WHERE a.attrelid = 'mail.sender_topic_rules'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+  UNION ALL
+  SELECT 'tabla restricciones', md5(string_agg(pg_get_constraintdef(c.oid), ',' ORDER BY pg_get_constraintdef(c.oid)))
+    FROM pg_constraint c WHERE c.conrelid = 'mail.sender_topic_rules'::regclass
+  UNION ALL
+  SELECT 'tabla indices', md5(string_agg(pg_get_indexdef(i.indexrelid), ',' ORDER BY pg_get_indexdef(i.indexrelid)))
+    FROM pg_index i WHERE i.indrelid = 'mail.sender_topic_rules'::regclass
+  UNION ALL
+  SELECT 'tabla acl', regexp_replace(coalesce(c.relacl::text, '(defecto)'), '/[^,}]*', '', 'g')
+    FROM pg_class c WHERE c.oid = 'mail.sender_topic_rules'::regclass
+  UNION ALL
+  SELECT 'disparador ' || t.tgname, md5(pg_get_triggerdef(t.oid))
+    FROM pg_trigger t WHERE t.tgrelid IN ('mail.emails'::regclass, 'mail.sender_topic_rules'::regclass) AND NOT t.tgisinternal
+     AND t.tgname IN ('emails_sender_topic', 'sender_topic_rules_check')
+) x ORDER BY 1;

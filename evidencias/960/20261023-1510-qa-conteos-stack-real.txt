@@ -1,0 +1,57 @@
+QA del PR #962 (#960): conteos agregados en el stack real, 23-oct 15:04 (UTC-5). Solo numeros, ids de cuenta, nombres de etiquetas y el hash corto de la regla; ninguna direccion, asunto ni cuerpo.
+mail_reader no tiene SELECT (por diseno) sobre mail.sender_topic_rules, mail.tema_asignaciones, mail.gmail_label_applied ni mail.study_extractions, asi que la consulta se ejecuto con el superusuario del contenedor dentro de BEGIN READ ONLY ... ROLLBACK (la sesion rechazo incluso una vista temporal: solo lectura efectiva). Consulta: 20261023-1510-qa-conteos-real.sql.txt
+
+{
+    "guia": {
+        "pendiente:tema_amplio": 94,
+        "en_curso:regla_remitente": 1,
+        "extraido:regla_remitente": 11,
+        "pendiente:regla_remitente": 497
+    },
+    "ahora": "2026-10-23T20:04:43.544504+00:00",
+    "temas": {
+        "magia / regla_remitente / pos 1": 603
+    },
+    "quiere": {
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente": 603
+    },
+    "reglas": [
+        {
+            "id": 1,
+            "hash": "f4890298",
+            "tema": "magia",
+            "tipo": "direccion",
+            "estado": "activa",
+            "etiqueta": "08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente",
+            "todas_las_cuentas": true
+        }
+    ],
+    "tope_24h": {
+        "#5634": {
+            "tope": 3000,
+            "usado": 507
+        }
+    },
+    "modo_reglas": "activo",
+    "aplicadas_gmail": {
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Boletines": 152,
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente": 398,
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones + 10 ARCHIVO Y CONTROL/Candidato a papelera": 53
+    },
+    "correos_sin_tema": 0,
+    "correos_por_cuenta": {
+        "#5634 gmail": 603
+    },
+    "gmail_ya_como_quiere": 398,
+    "destacados_o_marcados": 0,
+    "acciones_desde_la_regla": {
+        "add_labels / rule / done": 398,
+        "add_labels / rule / pending": 20
+    },
+    "regla_remitente_en_todo": 603,
+    "correos_con_mas_de_un_tema": 0,
+    "correos_con_correccion_panel": 0,
+    "acciones_con_error_desde_la_regla": 0,
+    "acciones_no_de_etiqueta_desde_la_regla": 0,
+    "acciones_sobre_marcados_desde_la_regla": 0
+}

@@ -1,0 +1,54 @@
+QA del PR #962 (#960): esquema de la 058 aplicado en el Postgres real frente al SQL del PR (ae1bd62).
+Real: catalogos de solo lectura con mail_reader (pg_get_functiondef, pg_attribute, pg_constraint, pg_index, pg_trigger, ACL). PR: base efimera del entorno compartido con init.sql y todas las migraciones de la rama.
+Consulta: 20261023-1510-qa-huella-058.sql.txt. md5 de cada definicion; ACL sin el otorgante.
+
+## Real (mailhub-postgres-1, base n8n)
+acl mail.emails_sender_topic()|{n8n=X}
+acl mail.sender_topic_aplicar(bigint)|{n8n=X}
+acl mail.sender_topic_correos()|{n8n=X,mail_app=X}
+acl mail.sender_topic_estudio(text)|{n8n=X,mail_app=X}
+acl mail.sender_topic_quitar()|{n8n=X,mail_app=X}
+acl mail.sender_topic_rule(mail.emails)|{n8n=X,mail_app=X}
+acl mail.sender_topic_rules_check()|{n8n=X}
+acl mail.taxonomy_labels(mail.emails)|{n8n=X,mail_app=X}
+acl mail.taxonomy_labels_base(mail.emails)|{n8n=X,mail_app=X}
+disparador emails_sender_topic|40cc8bd78418fae8652a6ba0587f0af3
+disparador sender_topic_rules_check|4cf9faac0df66c3928f353058e8724ef
+fn mail.emails_sender_topic()|4dc18af890d9b1fa479729b4301ee5ed
+fn mail.sender_topic_aplicar(bigint)|1e3fd09d9e2a7db590d85b2e7655fde5
+fn mail.sender_topic_correos()|f25e177ec58fa72b319cdc8afed1ed1b
+fn mail.sender_topic_estudio(text)|959061591d01b9e5e9f5060215210082
+fn mail.sender_topic_quitar()|1fd2058db3cdde1738d96ed91b8d872e
+fn mail.sender_topic_rule(mail.emails)|61098f689b538459e1ec3f5fff0260c0
+fn mail.sender_topic_rules_check()|2d569a857b2fe88d98c1b269adc69edd
+fn mail.taxonomy_labels(mail.emails)|cffc23ba67945066c3f957a00c3844f8
+fn mail.taxonomy_labels_base(mail.emails)|dcb6df2288b3e6c315e281aedb363583
+tabla acl|{n8n=arwdDxtm,mail_app=r}
+tabla columnas|5a40abde5776d97d18012c8ec93d5958
+tabla indices|42af36d7bca4f157fdbd2c9f46c48642
+tabla restricciones|fabfc8496b4200d16f14e0cdc863687e
+
+## Diferencias real (=>) frente a efimera (<=)
+=> acl mail.emails_sender_topic()|{n8n=X}
+=> acl mail.sender_topic_aplicar(bigint)|{n8n=X}
+=> acl mail.sender_topic_correos()|{n8n=X,mail_app=X}
+=> acl mail.sender_topic_estudio(text)|{n8n=X,mail_app=X}
+=> acl mail.sender_topic_quitar()|{n8n=X,mail_app=X}
+=> acl mail.sender_topic_rule(mail.emails)|{n8n=X,mail_app=X}
+=> acl mail.sender_topic_rules_check()|{n8n=X}
+=> acl mail.taxonomy_labels(mail.emails)|{n8n=X,mail_app=X}
+=> acl mail.taxonomy_labels_base(mail.emails)|{n8n=X,mail_app=X}
+=> tabla acl|{n8n=arwdDxtm,mail_app=r}
+<= acl mail.emails_sender_topic()|{prueba=X}
+<= acl mail.sender_topic_aplicar(bigint)|{prueba=X}
+<= acl mail.sender_topic_correos()|{prueba=X,mail_app=X}
+<= acl mail.sender_topic_estudio(text)|{prueba=X,mail_app=X}
+<= acl mail.sender_topic_quitar()|{prueba=X,mail_app=X}
+<= acl mail.sender_topic_rule(mail.emails)|{prueba=X,mail_app=X}
+<= acl mail.sender_topic_rules_check()|{prueba=X}
+<= acl mail.taxonomy_labels(mail.emails)|{prueba=X,mail_app=X}
+<= acl mail.taxonomy_labels_base(mail.emails)|{prueba=X,mail_app=X}
+<= tabla acl|{prueba=arwdDxtm,mail_app=r}
+
+Unica diferencia: el superusuario dueno (n8n en el real, prueba en la efimera). Iguales salvo el dueno: True
+mail_reader no aparece en ninguna ACL: ni ejecuta taxonomy_labels/sender_topic_* ni lee mail.sender_topic_rules.
