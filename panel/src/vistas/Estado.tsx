@@ -50,7 +50,7 @@ function TablaCuentas({ cuentas, k }: { cuentas: Cuenta[]; k: Contador | undefin
       <h2 id="t-cuentas">Cuentas</h2>
       {cuentas.length ? (
         <div className="tabla-envoltura">
-          <table>
+          <table className="tabla-cuentas">
             <thead>
               <tr>
                 <th scope="col">Cuenta</th>
