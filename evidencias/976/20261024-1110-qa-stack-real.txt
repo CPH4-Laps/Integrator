@@ -1,0 +1,42 @@
+QA #977 commit 6e7812c - stack real (proyecto mailhub). Solo catalogo y agregados de las tablas mail.ml_* (sin tablas de correo, sin contenido).
+
+1) Catalogo y privilegios (psql -U mail_reader, consultas de catalogo):
+Field separator is " = ".
+tablas_063_presentes = true
+mail_ml_atributos = false,false,false,false,false,inherit=false,login=true
+mail_ml_miembro_de = ninguno
+mail_ml_escribe_en = mail.ml_modelos:INSERT,mail.ml_predicciones:INSERT,mail.ml_correcciones:INSERT,mail.ml_modelos:UPDATE,mail.ml_predicciones:UPDATE,mail.ml_correcciones:UPDATE,mail.ml_predicciones:DELETE
+mail_ml_columnas_emails = 
+mail_ml_lee_raw_o_destinatarios = false
+mail_ml_lee_reglas_remitente = false
+mail_ml_lee_actions = false
+mail_reader_lee_ml = false
+acl_ml_otros_roles = mail_ml
+execute_funciones_ml = panel.ml_corregir:mail_panel,panel.ml_clasificacion:mail_panel,mail.ml_senales:mail_ml,mail.ml_reglas_correos:mail_ml,mail.ml_activar:mail_ml
+auditoria_acepta_ml = true
+   (mail_ml_columnas_emails sale vacio porque information_schema solo muestra lo visible para mail_reader; con has_column_privilege:
+    id,provider,account,message_id,from_addr,subject,snippet,body_text,labels,received_at; sin raw ni destinatarios)
+   mail_reader: SELECT count(*) FROM mail.ml_modelos -> ERROR: permission denied for table ml_modelos
+
+2) Versiones en mail.ml_modelos (activas): tax17-20261024-102416 (validacion 427, acuerdo 91.3, cobertura alta 92.0),
+   educativo-20261024-102020 (309, 87.7, 85.1), tema-20261024-102028 (201, 85.1, 81.6). 10 versiones en total.
+   mail.ml_predicciones: tax17 4225 (2 versiones), educativo 1523, tema 1003. mail.ml_correcciones: 0 filas.
+
+3) .\scripts\ml.ps1 -EnvFile <.env del checkout principal> evaluar --tarea tax17  (exit 0, 9 s; salida sin '@')
+   version=tax17-20261024-102416 n=467 acuerdo=90.6 % macroF1=0.446 mayoritaria=82.7 % umbral=0.7
+   confianza alta: cobertura 91.9 % con acuerdo 94.4 %; ECE 0.0307
+   umbrales fijos: [{"umbral":0.8,"cobertura_pct":87.6,"acuerdo_pct":96.1},{"umbral":0.9,"cobertura_pct":78.2,"acuerdo_pct":96.4}]
+   por fuente: {"llm":{"n":346,"acuerdo_pct":87.3,"confianza_alta_cobertura_pct":89.0,"confianza_alta_acuerdo_pct":92.2},"regla":{"n":121,"acuerdo_pct":100.0,"confianza_alta_cobertura_pct":100.0,"confianza_alta_acuerdo_pct":100.0}}
+   ejemplos de entrenamiento no vistos por el modelo: 71
+   Reportado en el PR (10:24): validacion 427, 91.3 %, alta 92.0 % / 95.4 %, u0.9 77.2 % / 97.6 %.
+   Diferencia: +40 casos de validacion (correos clasificados por el LLM despues del entrenamiento); -0.7 pp de acuerdo, dentro de lo esperable.
+   Tras evaluar: mail.ml_predicciones y mail.ml_modelos sin cambios (mismos conteos, ultima version creada 15:24 UTC). Evaluar no escribe.
+   docker ps -a tras la orden: ningun contenedor ml (run --rm).
+
+4) Artefactos: C:\Code\Davi\ml-mailhub\modelos: 10 archivos .joblib, sha256 igual a mail.ml_modelos en 10 de 10.
+   C:\Code\Davi\ml-mailhub total 19.2 MB (modelos 19.1 MB, intercambio 0.1 MB: solo JSON de metricas, ningun CSV).
+
+5) Disco: imagen mailhub-ml:0.1.0 438 MB (python:3.12-slim 177 MB), etapa de pruebas mailhub-ml-pruebas:0.1.0 447 MB.
+   Imagen: usuario ml (no root), sin puertos expuestos. Servicio compose: read_only, cap_drop ALL, no-new-privileges, mem 1536m, cpus 2, pids 64, sin ports.
+
+6) Copias: backups\ conserva 2 (diaria 02:30 con adjuntos + antes-de-063 de 10:10); backups/ ignorado por git; checkout principal limpio.

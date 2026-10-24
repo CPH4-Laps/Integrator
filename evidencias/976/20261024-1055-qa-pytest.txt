@@ -1,0 +1,4 @@
+QA #977 commit 6e7812c - docker run --rm --network none --read-only --cap-drop ALL mailhub-ml-pruebas:0.1.0 (construida desde el commit)
+.........................  [100%]
+25 passed in 5.50s
+exit=0

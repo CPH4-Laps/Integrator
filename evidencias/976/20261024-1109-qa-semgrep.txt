@@ -1,0 +1,9 @@
+QA #977 commit 6e7812c - Semgrep 1.179.0 (imagen fijada por digest) con --network none, --metrics=off, --oss-only, reglas locales .semgrep (combinar.py: 112 reglas + 41 de secretos).
+Objetivo: ml/ (paquete, tests, Dockerfile, requirements), scripts/ml.ps1, scripts/guia-clasica.ps1, sql/migrations/063, sql/deshacer/063, panel/server/index.ts, panel/src/vistas/ClasificacionMl.tsx y Clasificacion.tsx, docker-compose.yml, .env.example, docs/clasificador-ml.md, prompts/gcl-v1|v2, tests/sql/probar-ml-063.js
+
+Archivos analizados: 36
+Hallazgos: 0
+Errores de analisis: 1 (PartialParsing en ml/Dockerfile:5, ENV multilinea; aviso sin impacto)
+
+Revision manual del Python: SQL siempre parametrizado (unica cadena formateada: SET statement_timeout con int()); sin eval/exec/subprocess/pickle directo; joblib.load solo tras comparar sha256 con mail.ml_modelos (registro.py:86-88); unica salida de red urllib a http://ollama:11434 (guia/ollama.py).
+Nota: el conjunto local no tiene reglas especificas de Python y ml/ no esta en OBJETIVOS de .semgrep/analizar.sh (CI): ver issue de seguimiento.

@@ -1,0 +1,98 @@
+'use strict';
+// QA #977: idempotencia (catálogo idéntico), deshacer/rehacer y matriz de privilegios de la 063. Base efímera.
+const fs = require('fs');
+const path = require('path');
+const RAIZ = process.argv[2];
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido'));
+const MIG = fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', '063-ml-clasificador.sql'), 'utf8');
+const DES = fs.readFileSync(path.join(RAIZ, 'sql', 'deshacer', '063-ml-clasificador.sql'), 'utf8');
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? ' -> ' + String(d).slice(0, 600) : ''}`); };
+
+const FOTO = `SELECT md5(string_agg(x, E'\\n' ORDER BY x)) || ' ' || count(*) FROM (
+  SELECT 'tabla ' || n.nspname || '.' || c.relname || ' ' || coalesce(c.relacl::text, '-') || ' ' ||
+         (SELECT string_agg(a.attname || ':' || format_type(a.atttypid, a.atttypmod) || ':' || coalesce(a.attacl::text, '-'), ',' ORDER BY a.attnum)
+            FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS x
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname IN ('mail', 'panel', 'obs') AND c.relkind IN ('r', 'v', 'm', 'p', 'S', 'i')
+  UNION ALL
+  SELECT 'func ' || n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ') ' ||
+         md5(pg_get_functiondef(p.oid)) || ' ' || p.prosecdef || ' ' || coalesce(p.proacl::text, '-') || ' ' || coalesce(p.proconfig::text, '-')
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('mail', 'panel', 'obs') AND p.prokind = 'f'
+  UNION ALL
+  SELECT 'con ' || conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) FROM pg_constraint
+   WHERE connamespace IN (SELECT oid FROM pg_namespace WHERE nspname IN ('mail', 'panel'))
+  UNION ALL
+  SELECT 'esquema ' || nspname || ' ' || coalesce(nspacl::text, '-') FROM pg_namespace WHERE nspname IN ('mail', 'panel', 'obs')
+) s;`;
+
+(async () => {
+  await E.asegurarEntorno({ servicios: ['postgres'] });
+  const todas = fs.readdirSync(path.join(RAIZ, 'sql', 'migrations')).filter((f) => /^\d{3}-.*\.sql$/.test(f)).sort();
+  const hasta062 = todas.filter((f) => f < '063');
+  const db = await E.crearBase('qa-976', { migraciones: hasta062 });
+  try {
+    const f0 = await db.valor(FOTO);
+    const r1 = await db.sql(MIG);
+    ok(r1.ok, 'aplicar 063 (sobre 001-062)', r1.err);
+    const f1 = await db.valor(FOTO);
+    ok(f1 !== f0, `la 063 cambia el catálogo (${f0} -> ${f1})`);
+    const r2 = await db.sql(MIG);
+    ok(r2.ok, 'reaplicar 063', r2.err);
+    const f2 = await db.valor(FOTO);
+    ok(f2 === f1, `reaplicar no cambia nada: catálogo idéntico (${f2})`);
+
+    // Matriz de privilegios tras la 063.
+    const escr = await db.valor(`SELECT coalesce(string_agg(n.nspname || '.' || c.relname || ':' || pr, ',' ORDER BY 1), '') FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN unnest(ARRAY['INSERT','UPDATE','DELETE','TRUNCATE']) pr
+     WHERE n.nspname NOT IN ('pg_catalog','information_schema','pg_toast') AND c.relkind IN ('r','p','v') AND has_table_privilege('mail_ml', c.oid, pr);`);
+    const ajenas = escr.split(',').filter((x) => x && !/^mail\.ml_(modelos|predicciones|correcciones):/.test(x));
+    ok(ajenas.length === 0, `mail_ml solo escribe en mail.ml_* (${escr})`, ajenas.join(','));
+    ok(!/TRUNCATE|ml_modelos:DELETE|ml_correcciones:DELETE/.test(escr), 'sin TRUNCATE ni DELETE en modelos/correcciones');
+    const lecturaTabla = await db.valor(`SELECT coalesce(string_agg(n.nspname || '.' || c.relname, ',' ORDER BY 1), '') FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema','pg_toast')
+       AND c.relkind IN ('r','p','v','m') AND has_table_privilege('mail_ml', c.oid, 'SELECT');`);
+    console.log(`info  tablas con SELECT completo para mail_ml: ${lecturaTabla}`);
+    const cols = await db.valor(`SELECT coalesce(string_agg(table_name || '.' || column_name, ',' ORDER BY 1), '') FROM information_schema.column_privileges
+      WHERE grantee = 'mail_ml' AND privilege_type = 'SELECT' AND table_schema = 'mail' AND table_name IN ('emails','accounts','chunks');`);
+    console.log(`info  columnas legibles por mail_ml en emails/accounts/chunks: ${cols}`);
+    ok(!/emails\.(raw|to_addrs|cc_addrs|bcc_addrs|body_html)\b/.test(cols) && !/chunks\.content\b/.test(cols), 'mail_ml sin raw, destinatarios, html ni texto de trozos', cols);
+    const tablasProhibidas = ['mail.actions', 'mail.sender_topic_rules', 'mail.settings', 'mail.attachments', 'mail.request_draft'];
+    for (const t of tablasProhibidas) {
+      const v = await db.valor(`SELECT CASE WHEN to_regclass('${t}') IS NULL THEN 'no-existe' ELSE (has_table_privilege('mail_ml', '${t}', 'SELECT') OR has_any_column_privilege('mail_ml', '${t}', 'SELECT'))::text END;`);
+      ok(v !== 'true', `mail_ml no lee ${t} (${v})`);
+    }
+    const acl = await db.valor(`SELECT string_agg(c.relname || ':' || coalesce(g.rolname, 'PUBLIC') || ':' || a.privilege_type, ',' ORDER BY 1)
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace CROSS JOIN aclexplode(c.relacl) a LEFT JOIN pg_roles g ON g.oid = a.grantee
+     WHERE n.nspname = 'mail' AND c.relname LIKE 'ml\\_%' AND a.grantee <> c.relowner;`);
+    ok(!/PUBLIC|mail_reader|mail_app|mail_panel/.test(acl), `ml_* sin PUBLIC, mail_reader, mail_app ni mail_panel (${acl})`, acl);
+    const rd = await db.valor(`SELECT bool_or(has_table_privilege('mail_reader', ('mail.' || t)::regclass, 'SELECT')) FROM unnest(ARRAY['ml_modelos','ml_predicciones','ml_correcciones']) t;`);
+    ok(rd === 'f', 'mail_reader no lee mail.ml_*');
+    const fx = await db.valor(`SELECT string_agg(n.nspname || '.' || p.proname || ':' || coalesce(g.rolname, 'PUBLIC'), ',' ORDER BY 1)
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace CROSS JOIN aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+      LEFT JOIN pg_roles g ON g.oid = a.grantee WHERE p.proname LIKE 'ml\\_%' AND a.grantee <> p.proowner;`);
+    ok(!/PUBLIC|mail_reader/.test(fx), `funciones ml_* sin EXECUTE para PUBLIC ni mail_reader (${fx})`, fx);
+    const sd = await db.valor(`SELECT string_agg(n.nspname || '.' || p.proname || ':' || coalesce(array_to_string(p.proconfig, ';'), 'SIN search_path'), ',' ORDER BY 1)
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.proname LIKE 'ml\\_%' AND p.prosecdef;`);
+    ok(!/SIN search_path/.test(sd), `SECURITY DEFINER con search_path fijo (${sd})`, sd);
+    const rolml = await db.valor(`SELECT rolsuper || ',' || rolcreatedb || ',' || rolcreaterole || ',' || rolreplication || ',' || rolbypassrls || ',' || rolinherit FROM pg_roles WHERE rolname = 'mail_ml';`);
+    ok(rolml === 'false,false,false,false,false,false', `mail_ml sin superusuario/createdb/createrole/replicación/bypassrls/inherit (${rolml})`);
+    const miembros = await db.valor(`SELECT coalesce(string_agg(r.rolname, ','), '') FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = 'mail_ml');`);
+    ok(miembros === '', `mail_ml no es miembro de otros roles (${miembros || 'ninguno'})`);
+
+    // Deshacer y rehacer.
+    const d1 = await db.sql(DES);
+    ok(d1.ok, 'deshacer 063', d1.err);
+    const f3 = await db.valor(FOTO);
+    ok(f3 === f0, `tras deshacer, catálogo idéntico al de 062 (${f3} vs ${f0})`);
+    const r3 = await db.sql(MIG);
+    ok(r3.ok, 'volver a aplicar tras deshacer', r3.err);
+    const f4 = await db.valor(FOTO);
+    ok(f4 === f1, `y el catálogo vuelve a ser el de la 063 (${f4})`);
+  } finally {
+    await db.borrar();
+    console.log('base efímera borrada');
+  }
+  console.log(fallos ? `FALLOS: ${fallos}` : 'todo ok');
+  process.exit(fallos ? 1 : 0);
+})().catch((e) => { console.error(String(e && e.message || e).slice(0, 500)); process.exit(2); });
