@@ -1,0 +1,16 @@
+QA de #980 / PR #982, commit bf48c3265a75db7b61cdbecc9414c6f4ebdd07d8 (rama feat/980-panel-pestanas). Worktree de QA propio.
+Panel desplegado en 127.0.0.1:5680 (contenedor mailhub-panel-1). Solo lectura: sin reiniciar ni reconstruir nada.
+
+1. Imagen del contenedor = mailhub-panel:0.1.0 = sha256:49986d625611d7bec5b0df84f98687128d9dd0472c9c8acfb275c04d882a1982 (healthy, arrancado 2026-10-24 19:48:16 UTC).
+
+2. Huella del codigo compilado (/app/dist, 10 archivos): find . -type f | sort | xargs sha256sum | sha256sum
+   desplegado (mailhub-panel-1)               1737786651ec1226a1755dfabc7beefe743c9180dd6d41319f788d7f2b8b3ea9
+   mailhub-panel:qa-980 (build --no-cache bf48c32) 1737786651ec1226a1755dfabc7beefe743c9180dd6d41319f788d7f2b8b3ea9
+   mailhub-panel:antes-de-980 (copia previa)  7b8351d8c7e8ab32e54aeee74d557e9a7ccf117f29fb357409c84a0e2da43b16
+   -> el panel desplegado es exactamente el del commit del PR; la imagen anterior sigue guardada para volver atras.
+
+3. HTTP desde el host (sin clave):
+   GET http://127.0.0.1:5680/            -> 200
+   GET http://127.0.0.1:5680/healthz     -> 200
+   GET http://127.0.0.1:5680/api/estado  -> 401 (sin X-Panel-Token, como debe)
+   Con el PANEL_TOKEN del contenedor (sin imprimirlo): /api/estado local -> 200 (primera linea del humo, archivo qa-05).

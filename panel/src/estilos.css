@@ -338,26 +338,15 @@ main:focus {
   font-variant-numeric: tabular-nums;
 }
 
-.contador-cuentas {
-  list-style: none;
-  padding: 0;
-  margin: 0.5rem 0 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-  gap: 0.25rem 1.5rem;
-}
-
-.contador-cuentas li {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border-top: 1px solid var(--borde);
-  padding: 0.3rem 0;
-}
-
-.contador-cuentas .direccion {
+.tabla-cuentas .direccion {
   margin: 0;
-  word-break: break-all;
+  white-space: nowrap;
+  word-break: normal;
+}
+
+.tabla-cuentas th[scope='row'],
+.tabla-cuentas td {
+  white-space: nowrap;
 }
 
 .contador-n {

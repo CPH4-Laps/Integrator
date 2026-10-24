@@ -1,0 +1,21 @@
+node tests/sql/probar-panel-064.js (base efimera del entorno compartido, datos fake example.test)
+ok    064 aplicada
+ok    la transacción de prueba se ejecuta entera
+ok    SECURITY DEFINER con search_path fijo
+ok    PUBLIC y mail_reader no la ejecutan; mail_panel sí
+ok    total: 16 adjuntos, 4 limpios, 3 con virus, 2 bloqueados, 2 no analizables, 2 pendientes, 1 en error, 1 agotado, 1 omitido
+ok    últimas 24 h: sin el bloqueado de hace 2 días
+ok    un error tras el veredicto limpio cuenta como limpio (falla la extracción, no el antivirus)
+ok    fuera de la copia diaria: 3 adjuntos con binario (infectados y no analizable) en 2 archivos
+ok    motivos solo con códigos; uno raro sale como otro
+ok    por cuenta: una fila por cuenta, por id, también la que no tiene adjuntos
+ok    analizados en 24 h y último análisis
+ok    antivirus disponible sin fallos
+ok    ninguna dirección, nombre de archivo, firma, asunto ni ruta en la respuesta
+ok    totales: SECURITY DEFINER, search_path fijo y EXECUTE solo para mail_panel
+ok    totales: cada métrica con su total de todos los tiempos y sus 24 h
+ok    totales por cuenta: por id, con la cuenta sin nada a 0 y sin dirección
+ok    ROLLBACK: no quedan los adjuntos sintéticos
+ok    ROLLBACK: no quedan las cuentas sintéticas
+todo ok
+turno: slot-1.txt liberado (16.4 s)
