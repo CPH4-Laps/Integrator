@@ -271,7 +271,7 @@ export function VistaCorreos({ cuentas, inicial, alNoAutorizado }: { cuentas: Cu
                         {f.asunto || '(sin asunto)'}
                       </button>
                       {f.adjuntos && <span className="sutil"> · adjuntos</span>}
-                      {f.borrado_en_gmail && <span className="sutil"> · ya no está en Gmail (copia local)</span>}
+                      {f.borrado_en_gmail && <span className="sutil"> · ya no está en el buzón (copia local)</span>}
                       {f.extracto && <div className="extracto">{f.extracto}</div>}
                     </td>
                     <td className="sutil">{f.etiquetas.map((e) => e.slice(e.indexOf('/') + 1)).join(' · ')}</td>

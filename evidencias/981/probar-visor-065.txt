@@ -17,7 +17,8 @@ ok    adjuntos: solo el limpio con binario es descargable
 ok    borrado en Gmail: se ve entero, con borrado_en_buzon y motivo gmail_barrido
 ok    cuerpo cortado sin recuperar: cortado y no encontrado en el buzón
 ok    sin texto: sin_texto
-ok    Outlook 404: borrado_en_buzon con motivo outlook_404
+ok    Outlook 404 (acción): borrado_en_buzon con motivo outlook_404
+ok    Outlook 404 anotado en gmail_deleted: motivo outlook_404, no «Gmail»
 ok    adjunto limpio: el binario exacto, como octet-stream, attachment, sandbox y nosniff
 ok    adjunto infectado: 404
 ok    adjunto sin analizar ni binario: 404
@@ -42,4 +43,4 @@ ok    conserva la fecha del archivo
 ok    no deja temporales
 ok    la orden solo imprime nombres de archivo y números
 todo ok
-turno: slot-1.txt liberado (31.8 s)
+turno: slot-1.txt liberado (24.4 s)

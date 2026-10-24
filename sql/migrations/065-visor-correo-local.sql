@@ -34,7 +34,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
                    WHEN NOT coalesce(mail.has_visible_text(coalesce(e.body_text, e.snippet)), false) THEN 'sin_texto'
                    ELSE 'completo' END,
                'adjuntos', e.has_attachments, 'leido', e.is_read, 'etiquetas_locales', to_jsonb(e.tags),
-               'borrado_en_gmail', d.email_id IS NOT NULL,
+               'borrado_en_gmail', d.email_id IS NOT NULL AND e.provider = 'gmail',
                'borrado_en_buzon', b.motivo IS NOT NULL,
                'borrado_motivo', b.motivo,
                'borrado_desde', b.desde,
@@ -58,7 +58,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       LEFT JOIN mail.body_recovery r ON r.email_id = e.id
       LEFT JOIN LATERAL (
           SELECT m.motivo, m.desde FROM (
-              SELECT CASE d.origen WHEN 'barrido' THEN 'gmail_barrido' ELSE 'gmail_404' END AS motivo, d.detected_at AS desde, 1 AS o
+              -- mail.gmail_deleted también guarda los 404 de Outlook (049).
+              SELECT CASE WHEN d.origen = 'barrido' THEN 'gmail_barrido' WHEN e.provider = 'outlook' THEN 'outlook_404' ELSE 'gmail_404' END AS motivo,
+                     d.detected_at AS desde, 1 AS o
                WHERE d.email_id IS NOT NULL
               UNION ALL
               SELECT 'outlook_404', min(x.updated_at), 2 FROM mail.actions x

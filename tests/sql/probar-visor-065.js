@@ -30,6 +30,7 @@ const HOST_REMOTO = 'visor.example.test';
 const GA = 'visor.gmail@example.test';
 const OA = 'visor.outlook@example.test';
 const OUTLOOK_ID = 'AQMkADAwATM0MDAAMS1hYmNkLTAwAi0wMAoARgAAA9prueba981==';
+const OUTLOOK_ID2 = 'AQMkADAwATM0MDAAMS1hYmNkLTAwAi0wMAoARgAAA9prueba982==';
 const ADJUNTO = Buffer.from('Adjunto ficticio de la prueba 981 (example.test). No es un correo real.\n');
 const SHA = crypto.createHash('sha256').update(ADJUNTO).digest('hex');
 
@@ -174,12 +175,14 @@ WITH e AS (
          ('gmail', '${GA}', '18f0a1b2c3d4e5f9', 'imagenes@proveedor.example.test', NULL, ARRAY['${GA}'], 'Solo imágenes ficticio',
           E'\\n', false, now() - interval '6 days'),
          ('outlook', '${OA}', '${OUTLOOK_ID}', 'outlook@proveedor.example.test', NULL, ARRAY['${OA}'], 'Outlook 404 ficticio',
-          'Correo ficticio de Outlook que ya no está.', false, now() - interval '7 days')
+          'Correo ficticio de Outlook que ya no está.', false, now() - interval '7 days'),
+         ('outlook', '${OA}', '${OUTLOOK_ID2}', 'outlook2@proveedor.example.test', NULL, ARRAY['${OA}'], 'Outlook 404 anotado ficticio',
+          'Otro correo ficticio de Outlook que ya no está.', false, now() - interval '8 days')
   RETURNING id, message_id)
 SELECT json_object_agg(message_id, id) FROM e;`));
-    const [E1, E2, E3, E4, E5] = ['18f0a1b2c3d4e5f6', '18f0a1b2c3d4e5f7', '18f0a1b2c3d4e5f8', '18f0a1b2c3d4e5f9', OUTLOOK_ID].map((m) => ids[m]);
+    const [E1, E2, E3, E4, E5, E6] = ['18f0a1b2c3d4e5f6', '18f0a1b2c3d4e5f7', '18f0a1b2c3d4e5f8', '18f0a1b2c3d4e5f9', OUTLOOK_ID, OUTLOOK_ID2].map((m) => ids[m]);
     const adj = JSON.parse(await db.valor(`
-INSERT INTO mail.gmail_deleted (email_id, origen) VALUES (${E2}, 'barrido');
+INSERT INTO mail.gmail_deleted (email_id, origen) VALUES (${E2}, 'barrido'), (${E6}, '404');
 INSERT INTO mail.body_recovery (email_id, status, motivo) VALUES (${E3}, 'no_encontrado', 'tope');
 INSERT INTO mail.actions (provider, account, email_id, action, payload, source, rule, status, attempts, last_error)
 VALUES ('outlook', '${OA}', ${E5}, 'add_labels', '{}', 'rule', 'mailhub-etiquetas', 'error', 99, 'no está en Outlook (404): el correo se movió o se borró');
@@ -264,7 +267,9 @@ GRANT CONNECT ON DATABASE ${db.base} TO ${rolPanel};`);
     const c4 = await det(E4);
     ok(c4.cuerpo_estado === 'sin_texto' && c4.borrado_en_buzon === false, 'sin texto: sin_texto', c4.cuerpo_estado);
     const c5 = await det(E5);
-    ok(c5.borrado_en_buzon === true && c5.borrado_motivo === 'outlook_404' && c5.borrado_en_gmail === false, 'Outlook 404: borrado_en_buzon con motivo outlook_404', JSON.stringify({ b: c5.borrado_en_buzon, m: c5.borrado_motivo }));
+    ok(c5.borrado_en_buzon === true && c5.borrado_motivo === 'outlook_404' && c5.borrado_en_gmail === false, 'Outlook 404 (acción): borrado_en_buzon con motivo outlook_404', JSON.stringify({ b: c5.borrado_en_buzon, m: c5.borrado_motivo }));
+    const c6 = await det(E6);
+    ok(c6.borrado_en_buzon === true && c6.borrado_motivo === 'outlook_404' && c6.borrado_en_gmail === false, 'Outlook 404 anotado en gmail_deleted: motivo outlook_404, no «Gmail»', JSON.stringify({ b: c6.borrado_en_buzon, m: c6.borrado_motivo, g: c6.borrado_en_gmail }));
 
     const d1 = await pedir(puerto, 'GET', `/api/correos/${E1}/adjuntos/${adj[0]}`, T);
     ok(d1.estado === 200 && d1.cuerpo.equals(ADJUNTO) && d1.h['content-type'] === 'application/octet-stream' && /^attachment;/.test(d1.h['content-disposition'])
