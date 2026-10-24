@@ -77,17 +77,25 @@ class Cliente {
   }
 
   // ---------------------------------------------------------------- candado
+  // { texto, caducado } o null si no hay candado. Caducado = sin tocar desde hace 45 min (convención de los scripts).
   leerCandado() {
-    try { const s = fs.statSync(this.candado); if (Date.now() - s.mtimeMs >= 45 * 60000) return null; return fs.readFileSync(this.candado, 'utf8'); } catch { return null; }
+    try { const s = fs.statSync(this.candado); return { texto: fs.readFileSync(this.candado, 'utf8'), caducado: Date.now() - s.mtimeMs >= 45 * 60000 }; } catch { return null; }
   }
   // Procesos que ya ceden por los leases de n8n y usan el mismo modelo y num_ctx: se intercalan con ellos.
   static cooperativo(txt) { return /analizar-remitente|regla-960|evaluar-taxonomia|guia-clasica/.test(txt || ''); }
   esMio(txt) { return (txt || '').includes(`pid=${process.pid} `); }
+  // El candado de un proceso cooperativo no se sobrescribe nunca, aunque esté caducado: algunos (análisis del
+  // remitente) no lo refrescan y siguen vivos, y al ver otro titular se paran a esperar. Solo se toma si no hay
+  // candado o si el de otro proceso no cooperativo está caducado.
   tomarCandado() {
-    const t = this.leerCandado();
-    if (t && !this.esMio(t)) return Cliente.cooperativo(t) ? 'cooperativo' : 'ocupado';
-    if (!t) { fs.writeFileSync(this.candado, `agente=desarrollador-ia guia-clasica #972 pid=${process.pid} desde=${new Date().toISOString()}\n`); this.candadoPropio = true; }
-    else { const ahora = new Date(); try { fs.utimesSync(this.candado, ahora, ahora); } catch { /* sin candado */ } }
+    const c = this.leerCandado();
+    if (c && !this.esMio(c.texto)) {
+      if (Cliente.cooperativo(c.texto)) return 'cooperativo';
+      if (!c.caducado) return 'ocupado';
+    }
+    if (c && this.esMio(c.texto)) { const ahora = new Date(); try { fs.utimesSync(this.candado, ahora, ahora); } catch { /* sin candado */ } return 'propio'; }
+    fs.writeFileSync(this.candado, `agente=desarrollador-ia guia-clasica #972 pid=${process.pid} desde=${new Date().toISOString()}\n`);
+    this.candadoPropio = true;
     return 'propio';
   }
   soltarCandado() {

@@ -158,6 +158,17 @@ const PROMO = T.promoDesdeBd([
   ps = { models: [{ name: 'qwen3.5:4b', context_length: 8192 }] };
   ok(await cli.motivo() === null, 'mismo modelo y num_ctx 8192: turno');
   cli.soltarCandado();
+  const fs = require('fs');
+  const viejo = new Date(Date.now() - 3 * 3600000);
+  fs.writeFileSync(cli.candado, 'agente=desarrollador-ia analizar-remitente #795 pid=1 desde=x\n');
+  fs.utimesSync(cli.candado, viejo, viejo);
+  ok(cli.tomarCandado() === 'cooperativo' && fs.readFileSync(cli.candado, 'utf8').includes('analizar-remitente'), 'nunca sobrescribe el candado caducado de un proceso cooperativo');
+  fs.writeFileSync(cli.candado, 'agente=qa prueba pid=2 desde=x\n');
+  ok(cli.tomarCandado() === 'ocupado', 'espera al candado vigente de otra prueba');
+  fs.utimesSync(cli.candado, viejo, viejo);
+  ok(cli.tomarCandado() === 'propio' && cli.esMio(fs.readFileSync(cli.candado, 'utf8')), 'toma el candado caducado de un proceso no cooperativo');
+  cli.soltarCandado();
+  ok(!fs.existsSync(cli.candado), 'suelta su candado al terminar');
   ok(Cliente.cooperativo('agente=desarrollador-ia analizar-remitente #795 pid=1 ') && !Cliente.cooperativo('agente=qa prueba pid=2 '), 'se intercala solo con procesos que también ceden');
 
   console.log(fallos ? `${fallos} FALLOS` : 'todo ok');
