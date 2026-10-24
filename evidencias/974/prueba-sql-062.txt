@@ -1,0 +1,23 @@
+#974 - Prueba de la migracion 062 (Postgres compartido de pruebas, base efimera, datos fake example.test, ROLLBACK), 2026-10-24 09:2x
+
+$ .\scripts\turno-prueba.ps1 -Agente desarrollador-mailhub-974 -- node tests\sql\probar-cuerpos-sin-texto-062.js
+turno: slot-1.txt tras 0.0 s
+ok    062 aplicada
+ok    la transacción de prueba se ejecuta entera
+ok    mark_sin_texto: SECURITY DEFINER con search_path fijo; mail_app la ejecuta, mail_reader y PUBLIC no
+ok    mark: 1 en el tope y 4 sin texto visible; la segunda vez, 0 (idempotente)
+ok    motivos: tope el de 20000; sin_texto el salto, NULL, espacios y el del extracto; ni el normal ni Outlook
+ok    claim: reserva los 5 anotados de la cuenta Gmail (4 sin texto y 1 del tope)
+ok    estados: recuperado, sin_cambio (sigue sin texto), no_encontrado (404), recuperado y el del tope recuperado (050)
+ok    el recuperado: body_text nuevo, extracto rellenado en una línea, 12 lo ve pendiente
+ok    con extracto previo: cambia el cuerpo y el extracto se conserva
+ok    sin texto visible en Gmail o 404: el correo local no cambia
+ok    el del tope sigue como en 050 (texto más largo)
+ok    el error guardado no lleva direcciones
+ok    ROLLBACK: no quedan la cuenta ni los correos sintéticos
+todo ok
+turno: slot-1.txt liberado (29.3 s)
+
+Deshacer (sql/deshacer/062-cuerpos-sin-texto.sql) sobre otra base efimera con todas las migraciones:
+deshacer ok: true
+funcion mail.body_recovery_mark_sin_texto quitada: t; columna motivo: 0; fila 062 en schema_migrations: 0
