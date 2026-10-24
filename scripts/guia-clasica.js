@@ -3,14 +3,15 @@
 // Guía de estudio de un tema con el pipeline clásico (#972), PROTOTIPO EN SOMBRA. Todo en la máquina.
 //   * Lee de Postgres en una sesión READ ONLY (SET ROLE mail_app): no escribe ninguna tabla, etiqueta, categoría ni tema.
 //   * El grueso lo hace scripts/clasico/pipeline.js sin LLM (dedupe, reglas, léxico de tema-asig-v3, k-means, TextRank).
-//   * Solo al final, el LLM local (qwen3.5:4b, think false, format = prompts/gcl-v1/esquema.json, num_ctx 8192 como
+//   * Solo al final, el LLM local (qwen3.5:4b, think false, format = prompts/gcl-v2/esquema.json, num_ctx 8192 como
 //     16/17) redacta una sección por concepto a partir de unas ~20-30 piezas; cede ante 13/16/17 y ante otro modelo
-//     cargado (scripts/clasico/ollama.js). Cada idea conserva una cita literal verificada (prompts/gcl-v1/validacion.js).
+//     cargado (scripts/clasico/ollama.js). Cada idea conserva una cita literal verificada (prompts/gcl-vN/validacion.js).
+//     --prompt gcl-v1 repite la versión anterior para comparar.
 //   * Escribe guia-estudio-c<cuenta>-<fecha>-v2.md/.html y flashcards-c<cuenta>-<fecha>-v2.csv en --carpeta (fuera de
 //     git) y, con --metricas, un JSON solo con agregados.
 // La consola solo muestra conteos y tiempos: nunca asuntos, cuerpos, remitentes ni direcciones.
 //
-//   node scripts/guia-clasica.js --cuenta 5634 [--tema magia] [--max-piezas 26] [--sin-llm] [--carpeta DIR]
+//   node scripts/guia-clasica.js --cuenta 5634 [--tema magia] [--max-piezas 26] [--sin-llm] [--prompt gcl-v2] [--carpeta DIR]
 //        [--metricas evidencias/972/metricas-guia.json] [--contenedor NOMBRE]
 // Lo normal es llamarlo con scripts/guia-clasica.ps1.
 
@@ -23,15 +24,17 @@ const P = require('./clasico/pipeline');
 const T = require('./clasico/texto');
 const L = require('./clasico/lexico');
 const { Cliente } = require('./clasico/ollama');
-const G = require(path.join(RAIZ, 'prompts', 'gcl-v1', 'validacion.js'));
-
-const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
-const SISTEMA = leer('gcl-v1', 'sistema.txt').trim();
-const ESQUEMA = JSON.parse(leer('gcl-v1', 'esquema.json'));
-const VERSION_TAX = 'tema-asig-v3';
 
 function opcion(nombre, defecto) { const i = process.argv.indexOf(`--${nombre}`); return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : defecto; }
 const bandera = (n) => process.argv.includes(`--${n}`);
+
+// Versión del prompt de redacción (prompts/gcl-vN): gcl-v2 exige 2-6 ideas y 2-4 flashcards en el esquema.
+const VERSION_PROMPT = /^gcl-v[0-9]{1,2}$/.test(opcion('prompt', 'gcl-v2')) ? opcion('prompt', 'gcl-v2') : 'gcl-v2';
+const G = require(path.join(RAIZ, 'prompts', VERSION_PROMPT, 'validacion.js'));
+const leer = (...p) => fs.readFileSync(path.join(RAIZ, 'prompts', ...p), 'utf8').replace(/^\uFEFF/, '');
+const SISTEMA = leer(VERSION_PROMPT, 'sistema.txt').trim();
+const ESQUEMA = JSON.parse(leer(VERSION_PROMPT, 'esquema.json'));
+const VERSION_TAX = 'tema-asig-v3';
 const O = {
   cuenta: /^[0-9]{1,9}$/.test(opcion('cuenta', '')) ? Number(opcion('cuenta')) : null,
   tema: opcion('tema', 'magia'),
@@ -146,7 +149,7 @@ const min = (ms) => (ms / 60000).toFixed(1);
 function render({ secciones, res, porId, comp, fechaTxt, nombreTema }) {
   const titulo = `Guía de estudio v2 (pipeline clásico): ${nombreTema} · cuenta #${O.cuenta} (${fechaTxt})`;
   const M = []; const H = [];
-  const nota = `Prototipo en sombra (#972): ${comp.ahora.correos} correos procesados en tu máquina sin enviar nada a la nube. El grueso lo hace un pipeline clásico (deduplicación, reglas, léxico del tema, agrupación y resumen extractivo); el LLM local (${O.modelo}, prompt gcl-v1) solo redacta ${secciones.length} secciones a partir de ${res.piezas.length} piezas. Cada idea lleva una cita literal verificada: compárala con el correo original.`;
+  const nota = `Prototipo en sombra (#972): ${comp.ahora.correos} correos procesados en tu máquina sin enviar nada a la nube. El grueso lo hace un pipeline clásico (deduplicación, reglas, léxico del tema, agrupación y resumen extractivo); el LLM local (${O.modelo}, prompt ${G.PROMPT_VERSION}) solo redacta ${secciones.length} secciones a partir de ${res.piezas.length} piezas. Cada idea lleva una cita literal verificada: compárala con el correo original.`;
   M.push(`# ${titulo}`, '', nota, '');
   H.push('<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">',
     `<title>${html(titulo)}</title><style>body{font-family:system-ui,Segoe UI,sans-serif;max-width:1000px;margin:0 auto;padding:1rem 1.5rem;line-height:1.5;color:#1f2328}`,
