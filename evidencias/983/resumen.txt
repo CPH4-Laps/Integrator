@@ -1,0 +1,47 @@
+#983 - validacion de punta a punta del clasificador ml de #976 (stack real, 24-oct 14:10-14:40). Solo agregados:
+sin contenido, asuntos, remitentes ni direcciones. Codigo de develop e04bd77 (imagen mailhub-ml:0.1.0) salvo donde se indica.
+
+1) Ordenes (scripts\ml.ps1 desde el checkout principal; docker compose run --rm: ningun contenedor ml queda tras cada orden)
+   modelos ............................ OK (10 versiones, 3 activas, artefactos presentes)
+   evaluar --tarea todas .............. OK (evaluar-todas-1414.json; no escribe)
+   predecir --tarea todas --sombra --alcance todos --limite 30000 ... OK (sombra-todos-1420.json)
+        18355 predicciones por tarea (55065 filas), 252 s. pg_stat: ml_predicciones +50419 ins / +4646 upd,
+        ml_modelos +3 upd (metricas de sombra), ml_correcciones 0. mail_ml solo puede escribir en ml_modelos (INSERT/UPDATE),
+        ml_predicciones (INSERT/UPDATE/DELETE) y ml_correcciones (INSERT/UPDATE): ninguna otra tabla de mail, panel ni public.
+   exportar-dudosos --tarea tax17|educativo --n 20 ... OK (CSV con email_id,tarea,etiqueta_propuesta,confianza,etiqueta_correcta)
+   importar-etiquetas (CSV de prueba, 4 filas) ... OK: leidas 3, guardadas 1 (origen csv), descartes correo_inexistente 1,
+        etiqueta_no_valida 1, email_id_no_valido 1. La correccion era igual a la etiqueta vigente del LLM.
+   actualizar --tarea tax17 --no-activar ... OK (actualizar-tax17-1431.json): version hija con padre la activa, 462 nuevos,
+        repaso 1257, la correccion aparece como fuente "usuario".
+   activar <hija> y activar <original> ... OK: la activa vuelve a la original.
+   Deshacer: DELETE de la correccion de prueba como superusuario (mail_ml no tiene DELETE en ml_correcciones). Despues:
+        ml_correcciones 0 filas, activas las 3 versiones originales. La version hija queda inactiva.
+
+2) Metricas del modelo activo (validacion por hash, nunca entrenada)
+   tax17     n=589 acuerdo 86,4 % (mayoritaria 78,8 %) macro-F1 0,397 umbral 0,7 alta 90,0 % / 90,4 % ECE 0,050
+             (al entrenar: n=427, 91,3 %; QA: n=467, 90,6 %). Fuente llm 82,9 %, regla 100 %.
+             recall: 02 0,48  03 0,23  04 0  05 0,58  06 0,70  07 0  08 0,99  09 0,18  10 0
+             Matriz agregada: todos los errores grandes son real X -> prediccion 08 (02->08 22, 03->08 10, 05->08 9,
+             07->08 8, 09->08 8, 10->08 7).
+   educativo n=309 acuerdo 87,7 % (73,5 %) macro-F1 0,844 alta 85,1 % / 95,1 %; no->si 20, si->no 18.
+   tema      n=201 acuerdo 85,1 % (60,2 %) macro-F1 0,515; regla 100 %, llm 62,5 %.
+
+3) Sombra sobre todo el buzon
+   tax17: predice 08 en 17686 de 18355 (96,4 %); acuerdo con la etiqueta vigente 90,7 % (validacion 86,4 %).
+   Sobre las 735 etiquetas tax-v4 posteriores al entrenamiento: 72,9 % de acuerdo (76,5 % con confianza alta);
+   todos los desacuerdos son LLM X -> ml 08 (02 103, 03 28, 05 23, 09 14, 07 9, 10 7, 06 7, 04 3).
+   educativo: 3802 "si" (20,7 %). tema: "magia" en 6652 correos (la regla cubre 603): sin clase "ninguno".
+   164 cuerpos recuperados hoy: 141 con etiqueta (regla) y 100 % de acuerdo; 23 sin etiqueta.
+
+4) Ponderacion por clase (codigo de la rama feat/983, montado sobre la imagen; entrenar --no-activar, mismas 595 de validacion)
+   equilibrar 0   : 87,7 %  F1 0,455  alta 81,3/96,3  ECE 0,037  recall 02 0,60 03 0,29
+   equilibrar 0.5 : 88,2 %  F1 0,470  alta 76,0/95,4  ECE 0,023  recall 02 0,64 03 0,50
+   equilibrar 1   : 88,1 %  F1 0,469  alta 78,0/93,8  ECE 0,043  recall 02 0,70 03 0,50
+   04, 07 y 10 siguen en recall 0 en las tres. Versiones inactivas.
+
+5) Revision de 5 correos por un modelo mas grande (autorizacion del usuario, solo 5; redactados en local antes de leerlos,
+   temporales borrados, nada copiado al repo ni a GitHub). 3 de Outlook (bandeja de entrada) y 2 de Gmail (INBOX),
+   boletines y marketing masivo con desacuerdo ml/LLM y confianza baja (0,52-0,59).
+   tax17: donde habia etiqueta tax-v4 (3), el LLM acierta 3/3 y ml 0/3; ml acierta 2/2 en los de Gmail sin etiqueta tax-v4.
+   educativo: 2 desacuerdos ml/LLM, 1 y 1 (el LLM falla con una etiqueta est-v2 antigua; ml falla con una promocion de
+   curso con temario tecnico). tema: ml acierta 1/5 (uno con "magia" y confianza alta en un correo que no es de magia).

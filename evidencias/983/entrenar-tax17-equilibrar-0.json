@@ -1,0 +1,288 @@
+{
+  "orden": "entrenar",
+  "tarea": "tax17",
+  "version": "tax17-20261024-143705",
+  "artefacto": "tax17-20261024-143705.joblib",
+  "bytes": 3153790,
+  "sha256": "c5fcb3519df41de3d46e55dc6a68568e7ccb89fb544fe1b8f59c3b3379b53f00",
+  "activo": false,
+  "acuerdo_anterior_pct": null,
+  "datos": {
+    "n_entrenamiento": 1719,
+    "n_calibracion": 566,
+    "n_validacion": 595,
+    "fuentes": {
+      "entrenamiento": {
+        "regla": 354,
+        "llm": 1365
+      },
+      "calibracion": {
+        "regla": 128,
+        "llm": 438
+      },
+      "validacion": {
+        "regla": 121,
+        "llm": 474
+      }
+    },
+    "datos_hasta": "2026-10-24 19:29:21.804282+00:00"
+  },
+  "parametros": {
+    "alpha": 1e-05,
+    "epocas": 12,
+    "k": 7,
+    "n_bits": 18,
+    "peso_emb": 0.6,
+    "peso_senales": 0.4,
+    "pesos_fuente": {
+      "usuario": 3.0,
+      "regla": 2.0,
+      "llm": 1.0
+    },
+    "objetivo": 0.95,
+    "versiones_llm": [
+      "tax-v4"
+    ],
+    "fuentes": [
+      "llm",
+      "regla",
+      "usuario"
+    ],
+    "equilibrar": 0.0,
+    "factores_clase": {
+      "08": 1.0,
+      "06": 1.0,
+      "05": 1.0,
+      "02": 1.0,
+      "09": 1.0,
+      "04": 1.0,
+      "07": 1.0,
+      "10": 1.0,
+      "03": 1.0
+    },
+    "peso_knn": 0.25,
+    "temperatura": 1.2,
+    "umbral": 0.85,
+    "ece_sin_calibrar": 0.04,
+    "ece_calibrado": 0.0185
+  },
+  "metricas": {
+    "validacion": {
+      "n": 595,
+      "acuerdo_pct": 87.7,
+      "macro_f1": 0.455,
+      "linea_base_mayoritaria_pct": 78.5,
+      "umbral": 0.85,
+      "confianza_alta_cobertura_pct": 81.3,
+      "confianza_alta_acuerdo_pct": 96.3,
+      "resto_acuerdo_pct": 50.5,
+      "umbrales_fijos": [
+        {
+          "umbral": 0.8,
+          "cobertura_pct": 86.7,
+          "acuerdo_pct": 94.6
+        },
+        {
+          "umbral": 0.9,
+          "cobertura_pct": 75.0,
+          "acuerdo_pct": 96.9
+        }
+      ],
+      "ece": 0.037,
+      "cobertura_para_acuerdo_pct": {
+        "95": 84.5,
+        "97": 70.8,
+        "98": 61.8,
+        "99": 53.1
+      },
+      "por_clase": {
+        "02": {
+          "soporte": 50,
+          "precision": 0.789,
+          "recall": 0.6,
+          "f1": 0.682
+        },
+        "03": {
+          "soporte": 14,
+          "precision": 0.667,
+          "recall": 0.286,
+          "f1": 0.4
+        },
+        "04": {
+          "soporte": 3,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "05": {
+          "soporte": 24,
+          "precision": 0.941,
+          "recall": 0.667,
+          "f1": 0.78
+        },
+        "06": {
+          "soporte": 10,
+          "precision": 0.7,
+          "recall": 0.7,
+          "f1": 0.7
+        },
+        "07": {
+          "soporte": 8,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "08": {
+          "soporte": 467,
+          "precision": 0.904,
+          "recall": 0.985,
+          "f1": 0.943
+        },
+        "09": {
+          "soporte": 11,
+          "precision": 0.833,
+          "recall": 0.455,
+          "f1": 0.588
+        },
+        "10": {
+          "soporte": 8,
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        }
+      },
+      "matriz_confusion": {
+        "clases": [
+          "02",
+          "03",
+          "04",
+          "05",
+          "06",
+          "07",
+          "08",
+          "09",
+          "10"
+        ],
+        "filas_real_columnas_prediccion": [
+          [
+            30,
+            0,
+            4,
+            0,
+            1,
+            0,
+            14,
+            0,
+            1
+          ],
+          [
+            0,
+            4,
+            0,
+            0,
+            0,
+            0,
+            10,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            3,
+            0,
+            0,
+            16,
+            0,
+            0,
+            5,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            7,
+            0,
+            2,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            6,
+            0,
+            1
+          ],
+          [
+            4,
+            2,
+            0,
+            0,
+            0,
+            0,
+            460,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            0,
+            1,
+            4,
+            5,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            7,
+            1,
+            0
+          ]
+        ]
+      },
+      "por_fuente": {
+        "llm": {
+          "n": 474,
+          "acuerdo_pct": 84.6,
+          "confianza_alta_cobertura_pct": 76.6,
+          "confianza_alta_acuerdo_pct": 95.0
+        },
+        "regla": {
+          "n": 121,
+          "acuerdo_pct": 100.0,
+          "confianza_alta_cobertura_pct": 100.0,
+          "confianza_alta_acuerdo_pct": 100.0
+        }
+      },
+      "acuerdo_sgd_pct": 87.6,
+      "acuerdo_knn_pct": 89.3,
+      "con_embedding": 346
+    },
+    "segundos": 17.8
+  }
+}

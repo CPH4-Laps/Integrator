@@ -53,6 +53,13 @@ def _fuentes(v: str) -> list[str]:
     return lista
 
 
+def _exponente(v: str) -> float:
+    x = float(v)
+    if not 0.0 <= x <= 1.0:
+        raise argparse.ArgumentTypeError("--equilibrar va de 0 a 1")
+    return x
+
+
 def _pesos(a) -> dict:
     return {"usuario": a.peso_usuario, "regla": a.peso_regla, "llm": a.peso_llm}
 
@@ -73,6 +80,9 @@ def main(argv=None) -> int:
         s = sub.add_parser(nombre)
         comunes(s)
         s.add_argument("--objetivo", type=float, default=0.95, help="acuerdo mínimo en calibración para la confianza alta")
+        s.add_argument("--equilibrar", type=_exponente, default=None,
+                       help="0-1: pondera cada clase por (n mayor / n clase)^E (tope 10) para que las minoritarias no colapsen "
+                            "en la mayoritaria; entrenar: 0 por defecto; actualizar: el de la versión activa")
         g = s.add_mutually_exclusive_group()
         g.add_argument("--activar", dest="activar", action="store_const", const=True, default=None)
         g.add_argument("--no-activar", dest="activar", action="store_const", const=False)
@@ -115,8 +125,12 @@ def main(argv=None) -> int:
         con = conectar(solo_lectura=False)
         res = []
         for t in _tareas(a.tarea):
-            fn = EN.entrenar if a.orden == "entrenar" else EN.actualizar
-            res.append(fn(con, t, objetivo=a.objetivo, pesos=_pesos(a), activar=a.activar, fuentes=a.fuentes, log=_log))
+            if a.orden == "entrenar":
+                res.append(EN.entrenar(con, t, objetivo=a.objetivo, pesos=_pesos(a), activar=a.activar, fuentes=a.fuentes,
+                                       equilibrar=a.equilibrar or 0.0, log=_log))
+            else:
+                res.append(EN.actualizar(con, t, objetivo=a.objetivo, pesos=_pesos(a), activar=a.activar, fuentes=a.fuentes,
+                                         equilibrar=a.equilibrar, log=_log))
         _salida(res if len(res) > 1 else res[0], a.salida)
     elif a.orden == "evaluar":
         con = conectar(solo_lectura=True)

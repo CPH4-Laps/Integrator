@@ -4,6 +4,7 @@ import joblib
 import numpy as np
 from conftest import PROMO_BD, fila_sintetica
 from mailhub_ml.caracteristicas import NOMBRES_SENALES, Extractor
+from mailhub_ml.entrenamiento import _y, pesos_clase
 from mailhub_ml.modelo import Modelo, cobertura_para_acuerdo, elegir_umbral, metricas, particion
 
 CLASES = [f"{i:02d}" for i in range(1, 11)]
@@ -84,6 +85,18 @@ def test_metricas_solo_agregados(filas_clasificador):
     assert r["por_fuente"]["llm"]["n"] == len(val) and r["ece"] is not None
     txt = json.dumps(r)
     assert "example.test" not in txt and "mensaje" not in txt
+
+
+def test_equilibrar_clases(filas_clasificador):
+    ys = ["08"] * 100 + ["02"] * 25 + ["07"] * 1
+    assert pesos_clase(ys, 0.0) == {"08": 1.0, "02": 1.0, "07": 1.0}
+    f = pesos_clase(ys, 0.5)
+    assert f["08"] == 1.0 and f["02"] == 2.0 and f["07"] == 10.0, "raíz de la razón, con tope 10"
+    assert pesos_clase([], 0.5) == {}
+    m = entrenar(filas_clasificador[:150])
+    filas = [{"y": "08", "peso": 1.0}, {"y": "02", "peso": 3.0}]
+    _, w = _y(m, filas, {"02": 2.0})
+    assert w.tolist() == [1.0, 6.0]
 
 
 def test_umbral_y_particion():

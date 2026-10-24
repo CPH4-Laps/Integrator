@@ -1,0 +1,176 @@
+[
+  {
+    "orden": "predecir",
+    "tarea": "tax17",
+    "version": "tax17-20261024-102416",
+    "alcance": "todos",
+    "sombra": true,
+    "umbral": 0.7,
+    "n": 18355,
+    "confianza_alta_pct": 89.1,
+    "acuerdo_con_etiqueta_actual_pct": 90.7,
+    "acuerdo_en_confianza_alta_pct": 93.1,
+    "por_fuente": {
+      "llm": {
+        "n": 2238,
+        "acuerdo_pct": 88.2,
+        "confianza_alta_pct": 90.6,
+        "acuerdo_alta_pct": 91.1
+      },
+      "regla": {
+        "n": 603,
+        "acuerdo_pct": 100.0,
+        "confianza_alta_pct": 100.0,
+        "acuerdo_alta_pct": 100.0
+      }
+    },
+    "por_particion": {
+      "calibracion": {
+        "n": 557,
+        "acuerdo_pct": 87.6,
+        "confianza_alta_pct": 91.6,
+        "acuerdo_alta_pct": 91.2
+      },
+      "entrenamiento": {
+        "n": 1694,
+        "acuerdo_pct": 93.2,
+        "confianza_alta_pct": 93.8,
+        "acuerdo_alta_pct": 94.7
+      },
+      "validacion": {
+        "n": 590,
+        "acuerdo_pct": 86.4,
+        "confianza_alta_pct": 90.0,
+        "acuerdo_alta_pct": 90.4
+      }
+    },
+    "nota": "el acuerdo sobre entrenamiento y calibración es optimista; la cifra honesta es la de validación",
+    "clases_predichas": {
+      "02": 187,
+      "03": 44,
+      "04": 13,
+      "05": 211,
+      "06": 164,
+      "07": 11,
+      "08": 17686,
+      "09": 32,
+      "10": 7
+    },
+    "guardadas": 18355,
+    "segundos": 84.9
+  },
+  {
+    "orden": "predecir",
+    "tarea": "educativo",
+    "version": "educativo-20261024-102020",
+    "alcance": "todos",
+    "sombra": true,
+    "umbral": 0.8,
+    "n": 18355,
+    "confianza_alta_pct": 69.5,
+    "acuerdo_con_etiqueta_actual_pct": 96.0,
+    "acuerdo_en_confianza_alta_pct": 98.4,
+    "por_fuente": {
+      "llm": {
+        "n": 1523,
+        "acuerdo_pct": 96.0,
+        "confianza_alta_pct": 93.8,
+        "acuerdo_alta_pct": 98.4
+      }
+    },
+    "por_particion": {
+      "calibracion": {
+        "n": 296,
+        "acuerdo_pct": 92.6,
+        "confianza_alta_pct": 84.8,
+        "acuerdo_alta_pct": 96.4
+      },
+      "entrenamiento": {
+        "n": 918,
+        "acuerdo_pct": 99.9,
+        "confianza_alta_pct": 99.7,
+        "acuerdo_alta_pct": 99.9
+      },
+      "validacion": {
+        "n": 309,
+        "acuerdo_pct": 87.7,
+        "confianza_alta_pct": 85.1,
+        "acuerdo_alta_pct": 95.1
+      }
+    },
+    "nota": "el acuerdo sobre entrenamiento y calibración es optimista; la cifra honesta es la de validación",
+    "clases_predichas": {
+      "no": 14553,
+      "si": 3802
+    },
+    "guardadas": 18355,
+    "segundos": 82.5
+  },
+  {
+    "orden": "predecir",
+    "tarea": "tema",
+    "version": "tema-20261024-102028",
+    "alcance": "todos",
+    "sombra": true,
+    "umbral": 0.65,
+    "n": 18355,
+    "confianza_alta_pct": 31.0,
+    "acuerdo_con_etiqueta_actual_pct": 94.1,
+    "acuerdo_en_confianza_alta_pct": 98.7,
+    "por_fuente": {
+      "llm": {
+        "n": 400,
+        "acuerdo_pct": 85.2,
+        "confianza_alta_pct": 80.8,
+        "acuerdo_alta_pct": 96.3
+      },
+      "regla": {
+        "n": 603,
+        "acuerdo_pct": 100.0,
+        "confianza_alta_pct": 100.0,
+        "acuerdo_alta_pct": 100.0
+      }
+    },
+    "por_particion": {
+      "calibracion": {
+        "n": 206,
+        "acuerdo_pct": 85.9,
+        "confianza_alta_pct": 80.6,
+        "acuerdo_alta_pct": 97.0
+      },
+      "entrenamiento": {
+        "n": 596,
+        "acuerdo_pct": 100.0,
+        "confianza_alta_pct": 100.0,
+        "acuerdo_alta_pct": 100.0
+      },
+      "validacion": {
+        "n": 201,
+        "acuerdo_pct": 85.1,
+        "confianza_alta_pct": 81.6,
+        "acuerdo_alta_pct": 95.7
+      }
+    },
+    "nota": "el acuerdo sobre entrenamiento y calibración es optimista; la cifra honesta es la de validación",
+    "clases_predichas": {
+      "automatizacion": 298,
+      "cloud": 1643,
+      "datos": 129,
+      "fisica": 2,
+      "ia": 4407,
+      "llm-locales": 81,
+      "magia": 6652,
+      "mlops": 5,
+      "otros": 1323,
+      "psicologia": 1287,
+      "rag": 33,
+      "redes": 683,
+      "seguridad": 4,
+      "software": 1262,
+      "vision": 299,
+      "web": 247
+    },
+    "guardadas": 18355,
+    "segundos": 76.1
+  }
+]

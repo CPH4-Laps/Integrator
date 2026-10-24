@@ -14,7 +14,7 @@
   -Pruebas    Construye la etapa de pruebas y ejecuta pytest con datos fake (sin red ni base de datos).
 
   Ordenes (argumentos tras -Orden o directamente):
-    entrenar --tarea tax17|educativo|tema|todas [--objetivo 0.95] [--no-activar] [--salida metricas.json]
+    entrenar --tarea tax17|educativo|tema|todas [--objetivo 0.95] [--equilibrar 0.5] [--no-activar] [--salida metricas.json]
     actualizar --tarea ...                       incremental con lo nuevo desde la version activa
     evaluar --tarea ... [--version V]
     predecir --tarea ... --sombra [--alcance clasificados|sin-etiqueta|todos] [--limite N]
