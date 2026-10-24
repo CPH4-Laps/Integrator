@@ -23,6 +23,7 @@ from .modelo import Modelo, metricas, particion, pct
 ALPHAS = (1e-5, 3e-5, 1e-4)
 MARGEN_ACTIVAR = 0.5  # puntos: una versión nueva se activa sola si no empeora el acuerdo en validación más que esto
 CONSERVAR_PREDICCIONES = 3
+TOPE_EQUILIBRAR = 10.0  # ninguna clase pesa más de 10 veces lo que pesa la mayoritaria
 
 
 def dir_intercambio() -> Path:
@@ -64,8 +65,21 @@ def _datos_hasta(filas):
     return max(fechas) if fechas else None
 
 
-def _y(modelo, filas):
-    return modelo._indices([f["y"] for f in filas]), np.array([f["peso"] for f in filas], dtype=np.float64)
+def pesos_clase(ys, exponente: float, tope: float = TOPE_EQUILIBRAR) -> dict:
+    """Factor por clase (n de la clase mayor / n de la clase) ^ exponente, con tope. Con exponente 0 todos valen 1."""
+    cuentas: dict = {}
+    for y in ys:
+        cuentas[y] = cuentas.get(y, 0) + 1
+    if not cuentas or exponente <= 0:
+        return {c: 1.0 for c in cuentas}
+    mayor = max(cuentas.values())
+    return {c: round(min(tope, (mayor / n) ** exponente), 4) for c, n in cuentas.items()}
+
+
+def _y(modelo, filas, factores: dict | None = None):
+    f_clase = factores or {}
+    return (modelo._indices([f["y"] for f in filas]),
+            np.array([f["peso"] * f_clase.get(f["y"], 1.0) for f in filas], dtype=np.float64))
 
 
 def _evaluar_y_calibrar(modelo, cal, val, fit_y, objetivo):
@@ -107,20 +121,21 @@ def _activar_si_no_empeora(con, tarea, acuerdo_nuevo, forzar: bool | None, val=N
 
 
 def entrenar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=None, activar: bool | None = None, fuentes=None,
-             log=print) -> dict:
+             equilibrar: float = 0.0, log=print) -> dict:
     t0 = time.time()
     filas, clases, promo = preparar(con, tarea, pesos, versiones_llm, fuentes)
     fit, cal, val = _partes(filas)
     log(f"{tarea}: {len(filas)} ejemplos etiquetados (entrenamiento {len(fit)}, calibración {len(cal)}, validación {len(val)})")
     if len(fit) < 30 or len({f['y'] for f in fit}) < 2:
         raise SystemExit(f"{tarea}: hacen falta al menos 30 ejemplos de entrenamiento y 2 clases")
+    factores = pesos_clase([f["y"] for f in fit], equilibrar)
     ext = Extractor(promo=promo).ajustar(fit)
     Xf, Ef, tf = ext.transformar(fit)
     Xc, Ec, tc = ext.transformar(cal) if cal else (None, None, None)
     mejor = None
     for alpha in ALPHAS:
         m = Modelo(tarea, clases, ext, alpha=alpha)
-        yf, wf = _y(m, fit)
+        yf, wf = _y(m, fit, factores)
         m.ajustar_sgd(Xf, yf, wf)
         m.poner_indice(Ef, tf, yf, wf)
         if cal:
@@ -131,7 +146,7 @@ def entrenar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=
         if mejor is None or acc > mejor[0] + 1e-12:
             mejor = (acc, m)
     modelo = mejor[1]
-    yf, wf = _y(modelo, fit)
+    yf, wf = _y(modelo, fit, factores)
     cal_info, mv = _evaluar_y_calibrar(modelo, cal, val, yf, objetivo)
     modelo.entrenados = {f["id"]: f["y"] for f in fit}
     version = R.nueva_version(tarea)
@@ -141,24 +156,27 @@ def entrenar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=
     parametros = {"alpha": modelo.alpha, "epocas": modelo.epocas, "k": modelo.k, "n_bits": ext.n_bits, "peso_emb": ext.peso_emb,
                   "peso_senales": ext.peso_senales, "pesos_fuente": {**E.PESOS, **(pesos or {})}, "objetivo": objetivo,
                   "versiones_llm": versiones_llm if versiones_llm is not None else E.VERSIONES_LLM[tarea],
-                  "fuentes": sorted(fuentes or E.PRIORIDAD), **cal_info}
+                  "fuentes": sorted(fuentes or E.PRIORIDAD), "equilibrar": equilibrar, "factores_clase": factores, **cal_info}
     met = {"validacion": mv, "segundos": round(time.time() - t0, 1)}
     info = R.guardar(con, modelo, version, None, datos, parametros, met, act)
     return {"orden": "entrenar", "tarea": tarea, **info, "acuerdo_anterior_pct": anterior, "datos": datos, "parametros": parametros, "metricas": met}
 
 
 def actualizar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=None, activar: bool | None = None,
-               fuentes=None, replay: int = 3, epocas: int = 5, log=print) -> dict:
+               fuentes=None, replay: int = 3, epocas: int = 5, equilibrar: float | None = None, log=print) -> dict:
     t0 = time.time()
     previo = R.activo(con, tarea)
     if previo is None:
         raise SystemExit(f"{tarea}: no hay modelo activo; ejecuta antes entrenar")
     modelo, _ = R.cargar(con, previo["version"])
     fuentes = fuentes or (previo.get("parametros") or {}).get("fuentes")
+    if equilibrar is None:
+        equilibrar = float((previo.get("parametros") or {}).get("equilibrar") or 0.0)
     filas, clases, _promo = preparar(con, tarea, pesos, versiones_llm, fuentes)
     if set(clases) - set(modelo.clases):
         raise SystemExit(f"{tarea}: hay clases nuevas ({len(set(clases) - set(modelo.clases))}); hace falta entrenar de nuevo")
     fit, cal, val = _partes(filas)
+    factores = pesos_clase([f["y"] for f in fit], equilibrar)
     nuevos = [f for f in fit if modelo.entrenados.get(f["id"]) != f["y"]]
     log(f"{tarea}: {len(nuevos)} ejemplos nuevos o con etiqueta cambiada desde {previo['version']}")
     if not nuevos:
@@ -168,10 +186,10 @@ def actualizar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_ll
     repaso = [conocidos[i] for i in rng.permutation(len(conocidos))[:replay * len(nuevos)]] if conocidos else []
     lote = nuevos + repaso
     X, _, _ = modelo.extractor.transformar(lote)
-    y, w = _y(modelo, lote)
+    y, w = _y(modelo, lote, factores)
     modelo.ajustar_sgd(X, y, w, epocas=epocas, semilla=len(modelo.entrenados))
     Ef, tf = modelo.extractor.embeddings(fit)
-    yf, wf = _y(modelo, fit)
+    yf, wf = _y(modelo, fit, factores)
     modelo.poner_indice(Ef, tf, yf, wf)
     cal_info, mv = _evaluar_y_calibrar(modelo, cal, val, yf, objetivo)
     modelo.entrenados = {f["id"]: f["y"] for f in fit}
@@ -179,7 +197,8 @@ def actualizar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_ll
     act, anterior = _activar_si_no_empeora(con, tarea, mv["acuerdo_pct"], activar, val)
     datos = {"n_entrenamiento": len(fit), "n_calibracion": len(cal), "n_validacion": len(val), "fuentes": _fuentes(filas),
              "datos_hasta": _datos_hasta(filas), "nuevos": len(nuevos), "repaso": len(repaso)}
-    parametros = {**(previo.get("parametros") or {}), **cal_info, "incremental": {"epocas": epocas, "repaso_x": replay}}
+    parametros = {**(previo.get("parametros") or {}), **cal_info, "equilibrar": equilibrar, "factores_clase": factores,
+                  "incremental": {"epocas": epocas, "repaso_x": replay}}
     met = {"validacion": mv, "segundos": round(time.time() - t0, 1)}
     info = R.guardar(con, modelo, version, previo["version"], {**datos}, parametros, met, act)
     return {"orden": "actualizar", "tarea": tarea, **info, "padre": previo["version"], "acuerdo_anterior_pct": anterior, "datos": datos, "metricas": met}

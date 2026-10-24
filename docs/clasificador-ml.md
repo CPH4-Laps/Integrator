@@ -20,6 +20,7 @@ Cada orden corre en un contenedor efímero (`docker compose run --rm --no-deps m
 |---|---|
 | Entrenar desde cero las tres tareas | `.\scripts\ml.ps1 entrenar --tarea todas` |
 | Añadir lo nuevo (correcciones, etiquetas nuevas del LLM) sin empezar de cero | `.\scripts\ml.ps1 actualizar --tarea todas` |
+| Entrenar dando más peso a las categorías con pocos ejemplos | `.\scripts\ml.ps1 entrenar --tarea tax17 --equilibrar 0.5` |
 | Ver la calidad del modelo activo | `.\scripts\ml.ps1 evaluar --tarea tax17` |
 | Guardar predicciones en sombra de lo ya clasificado | `.\scripts\ml.ps1 predecir --tarea todas --sombra` |
 | Sacar los correos en los que más duda, para etiquetarlos | `.\scripts\ml.ps1 exportar-dudosos --tarea tax17 --n 40` |
@@ -57,6 +58,8 @@ email_id,tarea,etiqueta
 | 3 | Etiqueta del LLM (etiqueta débil) | `taxonomy_results` (`tax-v4`), `study_extractions` (`est-v4/v3/v2`), `tema_asignaciones` (posición 1, sin reglas) | 1 |
 
 Por correo manda la fuente de más prioridad y, dentro de ella, la más reciente. Los pesos se cambian con `--peso-usuario`, `--peso-regla` y `--peso-llm`; `--fuentes llm` entrena solo con el LLM (para comparar con el prototipo).
+
+`--equilibrar E` (0-1, #983) multiplica además el peso de cada ejemplo por (n de la clase mayoritaria / n de su clase)^E, con tope 10, para que las categorías con pocos ejemplos no colapsen en la mayoritaria (08 es ~79 % de las etiquetas de tax17). `entrenar` usa 0 por defecto (sin cambio); `actualizar` hereda el valor de la versión activa. El valor y los factores por clase quedan en `parametros` de `mail.ml_modelos`.
 
 ### Características y modelos
 
@@ -96,6 +99,24 @@ Comparación justa con el prototipo Node, misma foto de datos y misma validació
 En educativo y tax17 Python iguala o mejora; en temas (80 casos de validación) empata dentro del ruido (un correo). Límites: el acuerdo se mide contra etiquetas del LLM y de las reglas, no contra una verdad revisada; `mail.tema_correcciones` y `mail.ml_correcciones` están vacías, así que el acuerdo con tus correcciones aún no se puede medir (las métricas lo muestran «por fuente» en cuanto haya). El macro-F1 de tax17 y temas es bajo porque hay categorías con muy pocos ejemplos: ahí es donde más ayudan tus correcciones. El dominio del remitente como rasgo hace la cifra algo optimista (el mismo remitente aparece en entrenamiento y validación, también en producción).
 
 **Sombra sobre lo ya clasificado** (`sombra-1.json`, 4646 predicciones en ~20 s): en validación, tax17 91,3 % de acuerdo con la etiqueta vigente (92,0 % con confianza alta y 95,4 % de acuerdo en ese tramo), educativo 87,7 % (85,1 % / 95,1 %) y tema 85,1 % (81,6 % / 95,7 %).
+
+## Validación de punta a punta y deriva (24-oct, tarde, #983; solo agregados)
+
+Todas las órdenes funcionan en el stack real y el contenedor no queda encendido: `modelos`, `evaluar`, `predecir --sombra` (18 355 correos por tarea en ~4 min; solo escribe en `mail.ml_predicciones` y en las métricas de `mail.ml_modelos`), `exportar-dudosos` (CSV con solo ids, propuesta y confianza), `importar-etiquetas` (1 guardada y 3 descartadas por motivo en un CSV de prueba, deshecha después como superusuario porque `mail_ml` no puede borrar correcciones), `actualizar` (versión hija con 462 ejemplos nuevos) y `activar` (ida y vuelta a la versión original).
+
+**Deriva.** Desde el entrenamiento de las 10:24 el LLM clasificó 792 correos más con tax-v4, sobre todo de Outlook, y la foto cambió:
+
+| tax17, misma validación por hash | Validación | Acuerdo | Macro-F1 | Confianza alta: cobertura / acuerdo |
+|---|---|---|---|---|
+| Versión activa (10:24) | 589 | 86,4 % | 0,397 | 90,0 % / 90,4 % (objetivo 95 %) |
+| `actualizar` (incremental) | 595 | 88,1 % | 0,463 | 84,7 % / 95,8 % |
+| `entrenar`, `--equilibrar 0` | 595 | 87,7 % | 0,455 | 81,3 % / 96,3 % |
+| `entrenar`, `--equilibrar 0.5` | 595 | 88,2 % | 0,470 | 76,0 % / 95,4 % |
+| `entrenar`, `--equilibrar 1` | 595 | 88,1 % | 0,469 | 78,0 % / 93,8 % |
+
+Sobre las 735 etiquetas de tax-v4 posteriores al entrenamiento, la versión activa coincide en el 72,9 % (76,5 % con confianza alta) y todos los desacuerdos son «LLM = X, ml = 08» (103 con LLM = 02 TRABAJO, sobre todo portales de empleo y reclutadores de Outlook). La confianza alta no protege ante la deriva: hay que reentrenar cuando `evaluar` muestre muchos `ejemplos_entrenamiento_sin_ver` (431 a las 14:15) o cuando el acuerdo en validación baje más de 2-3 puntos. Con `--equilibrar 0.5` el recall de 03 sube de 0,29 a 0,50 y el ECE baja de 0,037 a 0,023, pero 04, 07 y 10 siguen en 0 (3-8 casos de validación): ahí hacen falta correcciones del usuario.
+
+**Tema fuera de dominio.** El modelo de `tema` no tiene clase «ninguno»: aplicado a todo el buzón (`--alcance todos`) asigna «magia» a 6652 correos, cuando la regla por remitente solo cubre 603. Sus predicciones solo tienen sentido sobre correos educativos (los que ya pasan por el informe por temas); no lo apliques al buzón entero hasta que tenga una clase «ninguno» con ejemplos negativos.
 
 ## Guía por párrafos (`scripts\guia-clasica.ps1`)
 
