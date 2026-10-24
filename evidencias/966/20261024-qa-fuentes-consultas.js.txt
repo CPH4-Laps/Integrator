@@ -1,0 +1,24 @@
+// Fuentes de QA (#967): comparacion del 00 fusionado y lector enmascarado de errores de ejecucion.
+// ===== qa966-merge.js =====
+const {execSync}=require('child_process');
+const canon=(v)=>Array.isArray(v)?v.map(canon):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])):v;
+const J=(v)=>JSON.stringify(canon(v));
+const g=(r)=>JSON.parse(execSync(`git show ${r}:workflows/00-mailhub-outlook-cuenta.json`,{maxBuffer:1e9}).toString());
+const m=g('HEAD'), b=g('origin/fix/966-outlook-adjuntos-enlace'), d=g('origin/develop');
+const N='02 · Normalizar';
+const esperado=b.nodes.map(n=>n.name===N?d.nodes.find(x=>x.name===N):n);
+const dif=m.nodes.filter((n,i)=>J(n)!==J(esperado.find(x=>x.name===n.name))).map(n=>n.name);
+console.log('nodos', m.nodes.length, 'distintos de (#967 + Normalizar de develop):', dif.length?dif.join(', '):'ninguno');
+console.log('conexiones iguales a #967:', J(m.connections)===J(b.connections));
+console.log('resto del workflow igual a #967:', J({...m,nodes:0,connections:0})===J({...b,nodes:0,connections:0}));
+// ===== qa966-ex.js =====
+const fs=require('fs');
+const unflat=(arr)=>{const seen=new Map();const rev=(v)=>{if(typeof v==='string'&&/^\d+$/.test(v))return get(+v);if(Array.isArray(v))return v.map(rev);if(v&&typeof v==='object'){const o={};for(const k of Object.keys(v))o[k]=rev(v[k]);return o;}return v;};const get=(i)=>{if(seen.has(i))return seen.get(i);const raw=arr[i];if(raw&&typeof raw==='object'){const o=Array.isArray(raw)?[]:{};seen.set(i,o);for(const k of Object.keys(raw)){const x=raw[k];o[k]=(typeof x==='string'&&/^\d+$/.test(x))?get(+x):x;}return o;}seen.set(i,raw);return raw;};return get(0);};
+const mask=(s)=>String(s??'').replace(/[^\s@<>"']+@[^\s@<>"']+/g,'<dir>').replace(/[A-Za-z0-9_=+\/-]{30,}/g,'<id>').slice(0,160);
+for(const l of fs.readFileSync(process.env.TEMP+'/qa966-ex.jsonl','utf8').split('\n').filter(Boolean)){
+ const {id,data}=JSON.parse(l); let d; try{d=unflat(JSON.parse(data));}catch(e){console.log(id,'no se pudo leer',e.message);continue;}
+ const r=d.resultData||{}; const err=r.error||{};
+ const conError=Object.entries(r.runData||{}).filter(([n,runs])=>runs.some(x=>x&&x.error)).map(([n,runs])=>`${n}: ${mask(runs.find(x=>x.error).error.message)} ${runs.find(x=>x.error).error.httpCode??''}`);
+ console.log(`#${id} last=${r.lastNodeExecuted} error=${mask(err.message)} ${err.httpCode??''} node=${err.node?.name??''}`);
+ conError.forEach(x=>console.log('    nodo con error -> '+x));
+}

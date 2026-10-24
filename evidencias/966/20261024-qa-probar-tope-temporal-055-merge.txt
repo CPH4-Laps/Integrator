@@ -1,0 +1,15 @@
+# QA #967 (fusion 51f4903 = 276555e + develop 8509d77), 24-oct-2026. Comando: scripts\turno-prueba.ps1 -- node tests/sql/probar-tope-temporal-055.js (entorno compartido mailhub-pruebas, datos example.test)
+turno: slot-1.txt tras 0.0 s
+ok    055 aplicada con init.sql y 001-054
+ok    sin ajuste: el global (3000) en gmail y outlook
+ok    con ajuste vigente: el suyo en gmail y outlook; la misma dirección en los dos, el menor
+ok    mail_app lo lee (SECURITY DEFINER)
+ok    caducado el de outlook: vuelve al global; el de gmail sigue
+ok    sin ajuste vigente sigue al global de mail.settings
+ok    ROLLBACK: no queda nada de las cuentas sintéticas
+ok    mail_app y mail_reader siguen sin permisos sobre los ajustes
+ok    el deshacer vuelve a la de la 042 y quita la fila de schema_migrations
+ok    la 055 se vuelve a aplicar y aplicarla otra vez no falla (idempotente)
+todo ok
+turno: slot-1.txt liberado (11.2 s)
+exit=0

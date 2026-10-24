@@ -1,0 +1,5 @@
+# QA #967 (commit 85a39f4), 23-oct-2026 17:15. Comando: node evidencias/966/20261023-qa-059-dos-veces.js (base efimera en mailhub-pruebas, sin datos)
+ok    la 059 queda aplicada una vez con init.sql y todas las migraciones (c25c92b3c448cd8c3eee60dc4a9ca1e8|{prueba=X/prueba,mail_app=X/prueba}|1|57|1|488132579db41b2abbb4438ef8bcdcb5|336f68c44306f9ac620ff293a49bbb47|true|false)
+ok    aplicarla otra vez (COMMIT) deja igual función, permisos, migraciones, tablas y restricciones (c25c92b3c448cd8c3eee60dc4a9ca1e8|{prueba=X/prueba,mail_app=X/prueba}|1|57|1|488132579db41b2abbb4438ef8bcdcb5|336f68c44306f9ac620ff293a49bbb47|true|false)
+ok    mail_app puede ejecutar mail.history_failed y mail_reader no
+Todo correcto
