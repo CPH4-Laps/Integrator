@@ -1,0 +1,14 @@
+QA #971 - idempotencia y deshacer de 061 (script evidencias/970/qa-idempotencia-061.js, entorno compartido, base efimera sin datos)
+Commit evaluado: 59b978a
+
+ok    permisos: mail_panel ejecuta estado; mail_reader (base y grupo) y PUBLIC no ejecutan estado ni etiquetas_plan
+ok    061 aplicada por segunda vez sin error
+ok    segunda aplicación: funciones, permisos, statement_timeout y migraciones idénticos
+ok    segunda aplicación: permisos iguales
+ok    deshacer 061 se ejecuta sin error
+ok    deshacer: estado con label_plan, sin etiquetas_plan, 30 s y sin fila en schema_migrations
+ok    reaplicar 061 tras deshacer (como migrate.ps1)
+ok    tras deshacer y reaplicar: mismo estado que la primera aplicación
+ok    tras reaplicar: permisos iguales
+todo ok
+turno: slot-1.txt liberado (12.1 s)
