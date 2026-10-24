@@ -125,6 +125,8 @@ async function main(db, antes) {
 
   console.log('\n## Con la 022');
   const id = await sembrar(db);
+  // La 066 (#988) deja la retención indefinida; esta prueba es la de los plazos.
+  await db.valor(`UPDATE mail.settings SET value = 'plazos', updated_at = now() WHERE key = 'attachments_binary_retention';`);
   const nuevo = await vencidos(db);
   ok(JSON.stringify(nuevo) === JSON.stringify([...ESPERADO_68, 'colas/vlm40.png'].sort()),
     `vencen solo los procesados y los unscannable: ${nuevo.join(', ')}`, nuevo.join(', '));
@@ -180,7 +182,8 @@ UPDATE mail.attachments SET status = 'extracted', status_reason = NULL, extracte
   let antes = null;
   try {
     db = await E.crearBase('retencion-colas', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
-    const sin022 = db.migraciones.filter((m) => !m.startsWith(MIGRACION));
+    // Sin la 022 ni la 066, que parte de ella (#988).
+    const sin022 = db.migraciones.filter((m) => !m.startsWith(MIGRACION) && !m.startsWith('066-'));
     antes = await E.crearBase('retencion-colas-sin-022', { migraciones: sin022, log: (x) => console.log(`      ${x}`) });
     console.log(`# Retención de binarios frente a las colas de 10 (#599, #579): ${db.migraciones.length} migraciones; la segunda base sin la 022`);
     await main(db, antes);
