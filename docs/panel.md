@@ -21,7 +21,8 @@ Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_
 
 | Función | Qué hace |
 | --- | --- |
-| `panel.estado()` | Cuentas (`#id`, proveedor, dirección enmascarada), histórico, etiquetas (por encolar, por quitar, pendientes, hechas, con error), tope de etiquetas y freno de 24 h, IA local, lote 13, n8n (publicados, errores y colgadas), errores técnicos redactados (sin direcciones ni identificadores largos), modo de reglas y las últimas 15 filas de auditoría. Tarda unos segundos: el servidor la guarda 60 s para todas las pestañas (se renueva al instante tras un cambio hecho desde el panel), nunca lanza dos a la vez y la pestaña oculta no refresca |
+| `panel.estado()` | Cuentas (`#id`, proveedor, dirección enmascarada), histórico, etiquetas (pendientes, hechas, con error), tope de etiquetas y freno de 24 h, IA local, lote 13, n8n (publicados, errores y colgadas), errores técnicos redactados (sin direcciones ni identificadores largos), modo de reglas y las últimas 15 filas de auditoría. Tarda unos segundos: el servidor la guarda 60 s para todas las pestañas (se renueva al instante tras un cambio hecho desde el panel), nunca lanza dos a la vez y la pestaña oculta no refresca. Desde la migración 061 (#970) no calcula «por encolar» ni «por quitar» |
+| `panel.etiquetas_plan(cuenta)` | Migración 061 (#970). «Por encolar» y «Por quitar» de una cuenta Gmail u Outlook (`mail.label_plan`, que evalúa la taxonomía de todos sus correos: segundos por cuenta). Solo `#id` y números; `NULL` si la cuenta no existe. El servidor la llama cuenta a cuenta, en segundo plano, como mucho una pasada cada 10 min, y mezcla el último resultado en `/api/estado` sin esperarlo: hasta que termina la primera pasada (o si falla), la tarjeta muestra «—». Deshacer: `sql/deshacer/061-panel-estado-sin-plan.sql` |
 | `panel.etiquetas()` | Correos por etiqueta y por categoría 01–10 de cada cuenta Gmail, con los colores de `mail.gmail_managed_labels` (la subetiqueta sin color toma el de su categoría) |
 | `panel.buscar_correos(p)` | Buscador: `cuenta`, `etiqueta` (con sus subetiquetas), `desde`/`hasta` (`AAAA-MM-DD`), `q` (texto completo, asunto o remitente), 25 por página |
 | `panel.correo(id)` | Detalle de un correo: cabeceras, texto (hasta 200 000 caracteres), etiquetas y adjuntos (nombre, tipo, tamaño y estado; nunca el binario) |
@@ -77,7 +78,7 @@ Requiere que n8n guarde las ejecuciones correctas (#817, `EXECUTIONS_DATA_SAVE_O
 | `POST /api/cuentas/<id>/papelera` | `{"activar":true}` o `false` |
 | `POST /api/cuentas/<id>/historico/reintentar` | `{}` |
 
-Errores: `{"error": "..."}` con 400 (valor no válido), 401 (clave), 403 (Host u Origin, o correos e informes en remoto), 404, 405, 413, 415, 429, 503 (base no disponible) o 504 (la base tardó más de 30 s, `statement_timeout` del rol).
+Errores: `{"error": "..."}` con 400 (valor no válido), 401 (clave), 403 (Host u Origin, o correos e informes en remoto), 404, 405, 413, 415, 429, 503 (base no disponible) o 504 (la base tardó más de 60 s, `statement_timeout` del rol; 30 s antes de la migración 061). Si la pestaña Estado dice «Postgres: La base de datos tardo demasiado», es este límite y no una caída de Postgres.
 
 ## Construir y comprobar
 

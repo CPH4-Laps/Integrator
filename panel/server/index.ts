@@ -68,6 +68,57 @@ class Cache<T> {
   }
 }
 
+// Migracion 061: el plan de etiquetas (por encolar y por quitar) cuesta segundos por cuenta. Se calcula aparte, cuenta
+// a cuenta y en segundo plano, y el estado usa el ultimo calculado sin esperarlo; sin plan, la tarjeta muestra una raya.
+type Plan = { por_encolar: number; por_quitar: number };
+class PlanEtiquetas {
+  private readonly valores = new Map<number, Plan>();
+  private hasta = 0;
+  private enVuelo = false;
+  constructor(private readonly ms: number) {}
+  pedir(ids: number[]): Map<number, Plan> {
+    if (!this.enVuelo && Date.now() >= this.hasta && ids.length > 0) {
+      this.enVuelo = true;
+      void this.cargar(ids).finally(() => {
+        this.enVuelo = false;
+        this.hasta = Date.now() + this.ms;
+      });
+    }
+    return this.valores;
+  }
+  private async cargar(ids: number[]): Promise<void> {
+    for (const id of ids) {
+      try {
+        const j = await llamar<Plan | null>('SELECT panel.etiquetas_plan($1::int) AS j', [id]);
+        if (j) this.valores.set(id, { por_encolar: j.por_encolar, por_quitar: j.por_quitar });
+        else this.valores.delete(id);
+      } catch {
+        this.valores.delete(id);
+      }
+    }
+  }
+}
+const planEtiquetas = new PlanEtiquetas(10 * 60_000);
+
+function conPlan(cuentas: unknown): unknown {
+  if (!Array.isArray(cuentas)) return cuentas;
+  const lista = cuentas as { id: number; etiquetas?: Record<string, unknown> | null }[];
+  const plan = planEtiquetas.pedir(lista.filter((c) => c.etiquetas).map((c) => c.id));
+  return lista.map((c) => {
+    if (!c.etiquetas) return c;
+    const p = plan.get(c.id);
+    // Con la panel.estado() de antes de 061 los numeros ya vienen dentro.
+    return {
+      ...c,
+      etiquetas: {
+        ...c.etiquetas,
+        por_encolar: p?.por_encolar ?? c.etiquetas.por_encolar ?? null,
+        por_quitar: p?.por_quitar ?? c.etiquetas.por_quitar ?? null,
+      },
+    };
+  });
+}
+
 const cacheEstado = new Cache(60_000, async () => {
   const [bd, servicios, concurrencia, contador] = await Promise.all([
     llamar<Record<string, unknown>>('SELECT panel.estado() AS j').then(
@@ -86,7 +137,7 @@ const cacheEstado = new Cache(60_000, async () => {
   ]);
   const postgres = { nombre: 'Postgres', ok: bd.ok, ms: null, detalle: bd.ok ? null : bd.error };
   if (!bd.ok) return { generado: new Date().toISOString(), error: bd.error, servicios: [postgres, ...servicios] };
-  return { ...bd.j, concurrencia, contador, servicios: [postgres, ...servicios] };
+  return { ...bd.j, cuentas: conPlan(bd.j.cuentas), concurrencia, contador, servicios: [postgres, ...servicios] };
 });
 const cacheEtiquetas = new Cache(60_000, () => llamar<unknown>('SELECT panel.etiquetas() AS j'));
 
