@@ -1,0 +1,67 @@
+# QA #988 / PR #990, commit af5bd29 (base develop 628a26b). 24-oct-2026 ~15:50-16:05 (Bogota). Revision estatica.
+
+## Alcance del diff (git diff --name-only origin/develop...HEAD)
+CHANGELOG.md, README.md, docs/invariantes.md, evidencias/988/*, scripts/copia-diaria.ps1, scripts/restaurar.ps1,
+sql/deshacer/066-retencion-binarios-indefinida.sql, sql/invariantes.sql, sql/migrations/066-retencion-binarios-indefinida.sql,
+tests/sql/probar-retencion-adjuntos.js, tests/sql/probar-retencion-colas.js, tests/sql/probar-retencion-indefinida.js
+-> sin workflows, sin panel/, sin .env ni .cursor/. Rama fix/988-retencion-indefinida desde develop (merge-base = origin/develop).
+Commits: fix(adjuntos) ... (#988), feat(copias) ... (#988), test(adjuntos) ... (#988). PR con "Closes #988", base develop.
+Secretos (rg "AIza|sk-...|-----BEGIN|client_secret|N8N_ENCRYPTION_KEY=|@gmail.com|@outlook.|@hotmail" sobre el diff): 0 coincidencias.
+
+## 066 (sql/migrations/066-retencion-binarios-indefinida.sql)
+- L17-19: valor por defecto 'indefinida' (INSERT ... ON CONFLICT DO NOTHING: reaplicar conserva el valor elegido; un
+  valor invalido previo pasa a 'indefinida').
+- L20-27: CHECK settings_attachments_binary_retention_check, creado solo si no existe (idempotente).
+- L29-44: expired_attachment_files con la misma firma, LANGUAGE sql STABLE; L36 solo devuelve filas con
+  EXISTS (... value = 'plazos'); el HAVING es el de la 022 sin cambios.
+- L51-52: REVOKE PUBLIC / GRANT EXECUTE solo a mail_app (igual que la 022).
+- sql/deshacer/066: vuelve al cuerpo de la 022, borra la restriccion, la fila y la version registrada.
+
+## Invariante (sql/invariantes.sql L177-182)
+57 antivirus adjuntos_binarios_vaciados_retencion = count(binary_purged_at IS NOT NULL); fallo>=1 salvo con 'plazos', que
+pasa a aviso>=1. Documentado en docs/invariantes.md L47.
+
+## Copia diaria (scripts/copia-diaria.ps1)
+- L148-152: excluir = infected/blocked/unscannable; cuarentena = unscannable EXCEPT rutas de infected/blocked (un archivo
+  compartido con un infected no entra en ningun tar).
+- L162-164: modo "incluir": tar solo de la lista; sin archivos -> "vacio" y no se crea tar ni .sha256.
+- L174-175: las rutas se filtran con ^\./[A-Za-z0-9._/-]+$ antes de ir al contenedor.
+- L180-183: el tar se crea y se hashea DENTRO del contenedor n8n; al host solo llega con docker compose cp (no se abre).
+- L187: unica orden con -u root: "rm -f" de 5 rutas fijas /tmp/mailhub-copia-<tag>* (tag = 12 hex de un GUID),
+  pasadas como argumentos (sin sh -c ni comodines). No ejecuta el .sh como root ni toca /home/node/.n8n-files.
+- L194-198: sha256 del tar de cuarentena en el host frente al del contenedor; si no coincide, throw -> no borra copias.
+- L210: la limpieza de copias antiguas borra tambien -diaria-cuarentena.tar(.sha256) de los sellos que no se conservan.
+- L221: si falla, borra tambien el tar de cuarentena a medias.
+
+## Restauracion (scripts/restaurar.ps1)
+- L122-125: con -ConAdjuntos verifica el sha256 del tar de cuarentena (si no cuadra, no restaura nada).
+- L140-141: Read-Host y -cne 'RESTAURAR' (mayusculas exactas) antes de cualquier cambio; no hay parametro para saltarlo.
+- L152-162: cada tar va al contenedor con docker compose cp y se extrae con "docker compose exec -T n8n tar -xf ... -C
+  /home/node/.n8n-files" (usuario node). Ninguna extraccion en Windows.
+- Hallazgo menor (bug aparte): L159 "docker compose exec -T n8n rm -f $remoto" corre como node y el tar copiado por
+  docker compose cp es de root en /tmp (sticky): no se borra (Operation not permitted, reproducido en
+  20261024-1600-qa-02-...). Ya pasaba con el tar de adjuntos antes de la #988; ahora queda tambien el de cuarentena.
+
+## Sin extraccion en el host
+rg "Expand-Archive|tar -x|tar\.exe|IO\.Compression|-u root" scripts/copia-diaria.ps1 scripts/restaurar.ps1 scripts/backup.ps1
+   scripts/restore.ps1 scripts/programar-copia-diaria.ps1
+  scripts/restaurar.ps1:157:  & docker compose exec -T n8n tar -xf $remoto -C /home/node/.n8n-files   (dentro del contenedor)
+  scripts/copia-diaria.ps1:187: Invoke-DockerCleanup compose exec -T -u root n8n rm -f ...         (solo rm de /tmp)
+  Ninguna otra coincidencia: ni Expand-Archive, ni tar.exe, ni System.IO.Compression en el host.
+
+## Visor y panel (sin cambios en este PR)
+- sql/migrations/065-visor-correo-local.sql L19-21: panel.adjunto_descargable = status IN ('clean','extracting','extracted')
+  AND av_scanned_at IS NOT NULL; L80: panel.adjunto solo devuelve descargables.
+- panel/server/index.ts L480-492: la unica ruta de descarga (/api/correos/<id>/adjuntos/<id>) usa panel.adjunto; 403 en
+  remoto, 404 si no es descargable. panel/src/vistas/Correos.tsx L27: boton solo con descargable === true.
+- Comprobado en la base restaurada (evidencia qa-02): panel.adjunto devuelve fila solo para el extracted; unscannable,
+  infected y blocked = sin descarga.
+
+## node scripts/validate-workflows.js
+EXIT 1 solo por los dos errores de BOM ya conocidos de evidencias/976 (#986). El resto ok. Este PR no toca workflows.
+Las evidencias QA de esta carpeta van en UTF-8 sin BOM.
+
+## Notas menores (no bloquean)
+- evidencias/988/20261024-1528-01-probar-retencion-indefinida.txt y 20261024-1546-06-invariantes-stack-real-rama.txt
+  estan vacias (2 bytes). Su contenido lo cubren qa-01 y qa-04.
+- Los comentarios de desarrollo en #988 citan los commits 8f455d1 y 11d876e; tras el rebase son 31042cf y c7a1cb7.
