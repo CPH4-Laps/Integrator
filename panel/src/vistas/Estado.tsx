@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { Barra, CajaError, Cargando, Chip, Vacio, useConfirmar } from '../comunes';
 import { duracion, fecha, hace, n } from '../formato';
-import type { Antivirus, ConteoAntivirus, Carpetas, ColaIa, Contador, Cuenta, Estado as TEstado } from '../tipos';
+import type { Antivirus, ConteoAntivirus, Carpetas, ColaIa, Contador, Cuenta, Estado as TEstado, MetricasCuenta, Par, Totales } from '../tipos';
 
 const ESPERAS: Record<string, string> = {
   reglas_pausado: 'esperando: reglas pausadas',
@@ -103,6 +103,106 @@ function TablaCuentas({ cuentas, k }: { cuentas: Cuenta[]; k: Contador | undefin
         <Vacio>Todavía no hay cuentas.</Vacio>
       )}
       <p className="nota">Con error: errores seguidos del histórico, etiquetas y otras acciones con error. El detalle de cada cuenta está más abajo.</p>
+    </section>
+  );
+}
+
+const FILAS_TOTALES: { clave: keyof NonNullable<Totales['metricas']>; nombre: string; aviso?: boolean }[] = [
+  { clave: 'correos', nombre: 'Correos guardados' },
+  { clave: 'borrados_en_buzon', nombre: 'Borrados en el buzón (conservados en local)' },
+  { clave: 'etiquetas_puestas', nombre: 'Etiquetas o categorías puestas en el buzón' },
+  { clave: 'correos_etiquetados', nombre: 'Correos con etiqueta de mailhub en Gmail' },
+  { clave: 'acciones_reglas', nombre: 'Acciones creadas por las reglas' },
+  { clave: 'acciones_hechas', nombre: 'Acciones de las reglas hechas' },
+  { clave: 'acciones_error', nombre: 'Acciones con error', aviso: true },
+  { clave: 'ia_intereses', nombre: 'IA: intereses clasificados (16)' },
+  { clave: 'ia_intereses_error', nombre: 'IA: intereses con error (16)', aviso: true },
+  { clave: 'ia_taxonomia', nombre: 'IA: taxonomía clasificados (tramo 17)' },
+  { clave: 'ia_taxonomia_error', nombre: 'IA: taxonomía con error (tramo 17)', aviso: true },
+  { clave: 'embeddings', nombre: 'Trozos con embedding para la búsqueda (12)' },
+  { clave: 'adjuntos_extraidos', nombre: 'Adjuntos con texto extraído (13)' },
+  { clave: 'adjuntos_analizados', nombre: 'Adjuntos analizados por el antivirus' },
+  { clave: 'adjuntos_con_virus', nombre: 'Adjuntos con virus', aviso: true },
+];
+
+const COLUMNAS_CUENTA: { clave: keyof MetricasCuenta; nombre: string }[] = [
+  { clave: 'correos', nombre: 'Correos' },
+  { clave: 'borrados_en_buzon', nombre: 'Borrados en el buzón' },
+  { clave: 'etiquetas_puestas', nombre: 'Etiquetas puestas' },
+  { clave: 'acciones_reglas', nombre: 'Acciones de reglas' },
+  { clave: 'acciones_hechas', nombre: 'Hechas' },
+  { clave: 'acciones_error', nombre: 'Con error' },
+];
+
+const par = (p: Par | undefined) => (p ? `${n(p.total)} (${n(p.ultimas_24h)} en 24 h)` : '—');
+
+function TarjetaTotales({ t, cuentas }: { t: Totales | null | undefined; cuentas: Cuenta[] }) {
+  const tipo = new Map(cuentas.map((c) => [c.id, PROVEEDORES[c.proveedor] ?? c.proveedor]));
+  return (
+    <section className="tarjeta ancha" aria-labelledby="t-totales">
+      <h2 id="t-totales">Totales de todos los tiempos</h2>
+      {!t ? (
+        <p className="nota">Calculando los totales (se recalculan cada 5 min)…</p>
+      ) : t.error || !t.metricas ? (
+        <p className="nota aviso-texto">Totales no disponibles{t.error ? `: ${t.error}` : ''}.</p>
+      ) : (
+        <>
+          <div className="tabla-envoltura">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Métrica</th>
+                  <th scope="col">Todos los tiempos</th>
+                  <th scope="col">Últimas 24 h</th>
+                </tr>
+              </thead>
+              <tbody>
+                {FILAS_TOTALES.map((f) => {
+                  const p = t.metricas![f.clave];
+                  return (
+                    <tr key={f.clave}>
+                      <th scope="row">{f.nombre}</th>
+                      <td className={`contador-n${f.aviso && p.total > 0 ? ' aviso-texto' : ''}`}>{n(p.total)}</td>
+                      <td className={f.aviso && p.ultimas_24h > 0 ? 'aviso-texto' : ''}>{n(p.ultimas_24h)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {t.por_cuenta?.length ? (
+            <details>
+              <summary>Ver por cuenta</summary>
+              <div className="tabla-envoltura">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Cuenta</th>
+                      {COLUMNAS_CUENTA.map((c) => (
+                        <th key={c.clave} scope="col">{c.nombre}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.por_cuenta.map((c) => (
+                      <tr key={c.id}>
+                        <th scope="row">#{c.id} · {tipo.get(c.id) ?? PROVEEDORES[c.proveedor] ?? c.proveedor}</th>
+                        {COLUMNAS_CUENTA.map((k) => (
+                          <td key={k.clave}>{par(c[k.clave])}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          ) : null}
+          <p className="nota">
+            Todos los tiempos: lo que hay en la base local (mailhub no purga estos registros; al borrar un correo de mailhub se van con él). Calculado {hace(t.generado)}; se
+            recalcula como mucho cada 5 min, en segundo plano.
+          </p>
+        </>
+      )}
     </section>
   );
 }
@@ -214,7 +314,7 @@ function TarjetaAntivirus({ av, cuentas }: { av: Antivirus | undefined; cuentas:
   );
 }
 
-function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useConfirmar>['pedir'] }) {
+function TarjetaCuenta({ c, m, pedir }: { c: Cuenta; m: MetricasCuenta | undefined; pedir: ReturnType<typeof useConfirmar>['pedir'] }) {
   const h = c.historico;
   const e = c.etiquetas;
   const total = h ? Math.max(h.listados, h.estimado ?? 0) : 0;
@@ -288,6 +388,12 @@ function TarjetaCuenta({ c, pedir }: { c: Cuenta; pedir: ReturnType<typeof useCo
       <p className="nota">
         Otras acciones: {n(c.acciones.pendientes)} pendientes · {n(c.acciones.con_error)} con error
       </p>
+      {m && (
+        <p className="nota">
+          Todos los tiempos: {par(m.etiquetas_puestas)} {c.proveedor === 'outlook' ? 'categorías puestas' : 'etiquetas puestas'} · {par(m.acciones_reglas)} acciones de
+          reglas · {par(m.acciones_hechas)} hechas · {par(m.acciones_error)} con error
+        </p>
+      )}
 
       {c.carpetas && <CarpetasOutlook k={c.carpetas} />}
 
@@ -373,7 +479,7 @@ function CarpetasOutlook({ k }: { k: Carpetas }) {
   );
 }
 
-function FilaIa({ nombre, cola }: { nombre: string; cola: ColaIa }) {
+function FilaIa({ nombre, cola, total }: { nombre: string; cola: ColaIa; total: Par | undefined }) {
   const eta = cola.hechos_1h > 0 ? (cola.pendientes / cola.hechos_1h) * 60 : null;
   return (
     <tr>
@@ -384,6 +490,8 @@ function FilaIa({ nombre, cola }: { nombre: string; cola: ColaIa }) {
       <td>{n(cola.en_curso)}</td>
       <td className={cola.con_error ? 'aviso-texto' : ''}>{n(cola.con_error)}</td>
       <td>{n(cola.hechos_1h)}</td>
+      <td>{total ? n(total.ultimas_24h) : '—'}</td>
+      <td>{n(total ? total.total : cola.clasificados)}</td>
       <td>{cola.seg_por_correo === null ? '—' : `${String(cola.seg_por_correo).replace('.', ',')} s`}</td>
       <td>{cola.pendientes === 0 ? 'al día' : eta === null ? 'sin ritmo en la última hora' : duracion(eta)}</td>
     </tr>
@@ -397,6 +505,8 @@ export function VistaEstado({ estado, error, recargar }: { estado: TEstado | nul
   const adj = estado.lote13?.adjuntos ?? {};
   const cola13 = (adj.pending ?? 0) + (adj.scanning ?? 0) + (adj.clean ?? 0) + (adj.extracting ?? 0);
   const cuentas = estado.cuentas ?? [];
+  const metricas = estado.totales?.metricas;
+  const porCuenta = new Map((estado.totales?.por_cuenta ?? []).map((c) => [c.id, c]));
   return (
     <>
       {dialogo}
@@ -407,6 +517,7 @@ export function VistaEstado({ estado, error, recargar }: { estado: TEstado | nul
 
       <h2 className="titulo-seccion">Procesamiento del correo</h2>
       <div className="rejilla">
+        <TarjetaTotales t={estado.totales} cuentas={cuentas} />
         <TarjetaAntivirus av={estado.antivirus} cuentas={cuentas} />
         {estado.ia && (
           <section className="tarjeta ancha" aria-labelledby="t-ia">
@@ -420,13 +531,15 @@ export function VistaEstado({ estado, error, recargar }: { estado: TEstado | nul
                     <th scope="col">En curso</th>
                     <th scope="col">Con error</th>
                     <th scope="col">Hechos (1 h)</th>
+                    <th scope="col">Clasificados (24 h)</th>
+                    <th scope="col">Clasificados (todos los tiempos)</th>
                     <th scope="col">s/correo</th>
                     <th scope="col">Tiempo estimado</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <FilaIa nombre="Intereses (16)" cola={estado.ia.intereses} />
-                  <FilaIa nombre="Taxonomía (tramo 17)" cola={estado.ia.taxonomia} />
+                  <FilaIa nombre="Intereses (16)" cola={estado.ia.intereses} total={metricas?.ia_intereses} />
+                  <FilaIa nombre="Taxonomía (tramo 17)" cola={estado.ia.taxonomia} total={metricas?.ia_taxonomia} />
                 </tbody>
               </table>
             </div>
@@ -462,7 +575,7 @@ export function VistaEstado({ estado, error, recargar }: { estado: TEstado | nul
       {cuentas.length ? (
         <div className="rejilla">
           {cuentas.map((c) => (
-            <TarjetaCuenta key={c.id} c={c} pedir={pedir} />
+            <TarjetaCuenta key={c.id} c={c} m={porCuenta.get(c.id)} pedir={pedir} />
           ))}
         </div>
       ) : (

@@ -1,5 +1,4 @@
-node tests/sql/probar-antivirus-064.js (base efimera del entorno compartido, datos fake example.test)
-node.exe : turno: slot-1.txt tras 0.0 s
+node tests/sql/probar-panel-064.js (base efimera del entorno compartido, datos fake example.test)
 ok    064 aplicada
 ok    la transacción de prueba se ejecuta entera
 ok    SECURITY DEFINER con search_path fijo
@@ -13,7 +12,10 @@ ok    por cuenta: una fila por cuenta, por id, también la que no tiene adjuntos
 ok    analizados en 24 h y último análisis
 ok    antivirus disponible sin fallos
 ok    ninguna dirección, nombre de archivo, firma, asunto ni ruta en la respuesta
+ok    totales: SECURITY DEFINER, search_path fijo y EXECUTE solo para mail_panel
+ok    totales: cada métrica con su total de todos los tiempos y sus 24 h
+ok    totales por cuenta: por id, con la cuenta sin nada a 0 y sin dirección
 ok    ROLLBACK: no quedan los adjuntos sintéticos
 ok    ROLLBACK: no quedan las cuentas sintéticas
 todo ok
-turno: slot-1.txt liberado (18.1 s)
+turno: slot-1.txt liberado (16.4 s)

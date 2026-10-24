@@ -174,6 +174,34 @@ export type Antivirus = {
   servicio?: { disponible: boolean; caido_desde: string | null; fallos_seguidos: number } | null;
 };
 
+export type Par = { total: number; ultimas_24h: number };
+export type MetricasCuenta = {
+  correos: Par;
+  borrados_en_buzon: Par;
+  etiquetas_puestas: Par;
+  correos_etiquetados: Par;
+  acciones_reglas: Par;
+  acciones_hechas: Par;
+  acciones_error: Par;
+};
+
+/** Migración 064: totales de todos los tiempos y de 24 h; el servidor los calcula en segundo plano (null mientras tanto). */
+export type Totales = {
+  error?: string;
+  generado?: string;
+  metricas?: MetricasCuenta & {
+    ia_intereses: Par;
+    ia_intereses_error: Par;
+    ia_taxonomia: Par;
+    ia_taxonomia_error: Par;
+    embeddings: Par;
+    adjuntos_extraidos: Par;
+    adjuntos_analizados: Par;
+    adjuntos_con_virus: Par;
+  };
+  por_cuenta?: (MetricasCuenta & { id: number; proveedor: string })[];
+};
+
 export type Estado = {
   generado: string;
   error?: string;
@@ -181,6 +209,7 @@ export type Estado = {
   concurrencia?: Concurrencia;
   contador?: Contador;
   antivirus?: Antivirus;
+  totales?: Totales | null;
   reglas?: { modo: 'activo' | 'simulacro' | 'pausado'; ajuste: string | null; simulacro_hasta: string | null };
   cuentas?: Cuenta[];
   ia?: { intereses: ColaIa; taxonomia: ColaIa };
