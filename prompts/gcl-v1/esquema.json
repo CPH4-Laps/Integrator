@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "properties": {
+    "titulo": { "type": "string" },
+    "que_aprender": { "type": "string" },
+    "ideas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "idea": { "type": "string" },
+          "pieza": { "type": "integer" },
+          "evidence_quote": { "type": "string" }
+        },
+        "required": ["idea", "pieza", "evidence_quote"]
+      }
+    },
+    "ejercicios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ejercicio": { "type": "string" },
+          "pieza": { "type": "integer" },
+          "evidence_quote": { "type": "string" }
+        },
+        "required": ["ejercicio", "pieza", "evidence_quote"]
+      }
+    },
+    "flashcards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "pregunta": { "type": "string" },
+          "respuesta": { "type": "string" },
+          "pieza": { "type": "integer" },
+          "evidence_quote": { "type": "string" }
+        },
+        "required": ["pregunta", "respuesta", "pieza", "evidence_quote"]
+      }
+    },
+    "instrucciones_dirigidas_a_la_ia": { "type": "boolean" }
+  },
+  "required": ["titulo", "que_aprender", "ideas", "ejercicios", "flashcards", "instrucciones_dirigidas_a_la_ia"]
+}

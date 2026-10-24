@@ -1,0 +1,31 @@
+#972 Guia de estudio con pipeline clasico (prototipo en sombra). Solo agregados: sin asuntos, cuerpos, remitentes ni direcciones.
+Cuenta #5634, tema magia (tema-asig-v3), 24-oct-2026. Base leida en sesion READ ONLY (SET ROLE mail_app).
+
+ANTES (pipeline actual, mail.study_extractions y mail.sender_analyses de esos correos)
+  est-v4: 604 correos al LLM uno a uno, 605 intentos, 13 030 s de LLM (217 min), 2 educativos.
+  rem-v1 (analisis del remitente, en curso, no es parte de la guia): 499 analizados, 35 822 s (597 min), 476 venta, 4-5 ensenanza, 3 con utilidad >= 3.
+
+AHORA (scripts/guia-clasica.js, prompt gcl-v2, qwen3.5:4b num_ctx 8192)
+  Embudo: 604 correos -> 144 sin contenido (141 con body_text vacio) + 130 casi duplicados -> 330 unicos
+          parrafos 2282 -> contenido 1778 -> sin duplicados 1550 -> tema 1536 -> candidatos 265 -> 10 conceptos (8 en la guia) -> 26 piezas
+  Descartes: corto 145, enlaces 169, venta 106, vacio 45, saludo 30, seguimiento 6, despedida 1, baja 1, reenvio 1, otro_tema 14, parrafo_duplicado 228
+  Confianza por parrafo: alta contenido 14, alta descarte 936, dudosos 586 (61,8 % resuelto sin LLM con confianza alta)
+  Cobertura: conceptos 8/10 (80 %), parrafos candidatos cubiertos 87,2 %, terminos del tema 22 en parrafos / 10 en piezas,
+             piezas de 24 correos unicos (35 con duplicados); piezas con senal de venta 0, con termino del tema 26, con senal didactica 4
+  LLM: 8 llamadas, 95 s de LLM, 3906 tokens, 43,9 tok/s, 0 recargas de modelo, 3 esperas (197 s) cediendo a leases 16/17
+  Validacion de citas: ideas 20 validas / 5 descartadas, flashcards 18 / 2, ejercicios 0
+  gcl-v1 con las mismas piezas: ideas 5 / 3 descartadas, flashcards 13 / 2, 62 s de LLM
+  Tiempo total de reloj: 392 s (parte clasica 1,3-32 s segun la carga de la maquina)
+  Contraste: los 24 correos con pieza son "venta" para rem-v1 y "no educativo" para est-v4 (se rescatan parrafos dentro de ellos);
+             los 5 correos "ensenanza" de rem-v1 llegan a candidatos, ninguno queda entre las 26 piezas.
+
+CLASIFICADOR (scripts/clasificador-clasico.js, validacion 20 % por hash, nunca entrenada; umbral en calibracion)
+  educativo: n=1523, validacion 309, mayoritaria 73,5 %, acuerdo 87,7 %, macro-F1 0,84, sin LLM 82,5 % con 96,1 %; umbral 0,9: 60,5 % con 98,9 %
+             escenario magia #5634: 121 en validacion, 100 % con confianza alta, 100 % de acuerdo (todos "no educativo")
+  tax17:     n=1171, validacion 227, mayoritaria 79,3 %, acuerdo 86,8 %, macro-F1 0,44, sin LLM 87,2 % con 92,9 %; umbral 0,9: 62,6 % con 96,5 %
+  tema:      n=400, validacion 80, mayoritaria 16,3 %, acuerdo 62,5 %, macro-F1 0,51, sin LLM 26,3 % con 95,2 %; decididos por el LLM: 53,1 % (n=32)
+  mail.tema_correcciones vacia: acuerdo con correcciones del usuario no medible.
+
+Archivos: metricas-guia.json (gcl-v2), metricas-guia-gcl-v1.json, metricas-clasificador.json.
+Guia: C:\Code\Davi\informes-mailhub\guia-estudio-c5634-2026-10-24-0856-v2.md/.html y flashcards-c5634-2026-10-24-0856-v2.csv (fuera de git).
+Prueba sintetica: node tests/ia/probar-guia-clasica.js -> todo ok.

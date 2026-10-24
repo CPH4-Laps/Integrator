@@ -373,6 +373,45 @@ services:
     cpus: 1
     pids_limit: 64
 
+  # Clasificador clasico entrenable y guia por parrafos en Python (#976). Perfil "ml": scripts\ml.ps1 <orden>, que usa
+  # docker compose run --rm --no-deps (no queda corriendo). Rol mail_ml (migracion 063): lee solo lo necesario y escribe
+  # solo en sus tablas; la clave llega como secret (ML_DB_PASSWORD de .env, scripts\ml.ps1 -Preparar). Llega a postgres
+  # por default y a ollama por ollama_net (solo la redaccion de la guia). Modelos y archivos de intercambio en ML_DIR
+  # (fuera de git: son datos derivados del correo); escribe la guia en la carpeta de informes. Sin puertos.
+  ml:
+    image: mailhub-ml:0.1.0
+    logging: *logging
+    build:
+      context: ./ml
+      target: uso
+    restart: "no"
+    profiles: ["ml"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ML_DB_HOST: postgres
+      ML_DB_NAME: ${POSTGRES_DB}
+      ML_DB_USER: mail_ml
+      ML_MODELOS_DIR: /datos/modelos
+      ML_INTERCAMBIO_DIR: /datos/intercambio
+      ML_PROMPTS_DIR: /app/prompts
+      TZ: ${TIMEZONE:-America/Bogota}
+    secrets: [ml_db_password]
+    volumes:
+      - ${ML_DIR:-../ml-mailhub}:/datos
+      - ${PANEL_INFORMES_DIR:-../informes-mailhub}:/informes
+      - ./prompts:/app/prompts:ro
+    networks: [default, ollama_net]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2
+    pids_limit: 64
+
   # Observabilidad local (perfil "obs"): scripts\observabilidad.ps1 -Arrancar, que levanta solo estos cuatro servicios
   # (--no-deps). Configuracion en observabilidad/ y documentacion en docs/observabilidad.md. loki, alloy y el proxy
   # solo estan en redes internas (sin salida a Internet); grafana publica solo en 127.0.0.1, llega a postgres por
@@ -582,3 +621,6 @@ secrets:
     environment: GRAFANA_SECRET_KEY
   grafana_db_password:
     environment: GRAFANA_DB_PASSWORD
+  # Clave del rol mail_ml (perfil "ml"), desde .env: scripts\ml.ps1 -Preparar la genera sin mostrarla.
+  ml_db_password:
+    environment: ML_DB_PASSWORD
