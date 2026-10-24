@@ -1,0 +1,164 @@
+QA #974 / PR #975 (qa-mailhub). Stack real, solo lectura: psql en BEGIN TRANSACTION READ ONLY con el usuario del contenedor; solo conteos y #id de cuenta.
+
+# hora de la consulta
+2026-10-24 15:11:57.168871+00
+# correos sin texto visible por cuenta (ahora)
+#9 gmail sin_texto=2 total=1481
+#1485 gmail sin_texto=21 total=6413
+#5634 gmail sin_texto=3 total=4442
+#12298 gmail sin_texto=3 total=643
+#12959 outlook sin_texto=42 total=5374
+# ingeridos desde el despliegue (14:40Z) por proveedor
+outlook ingeridos=1 sin_texto=0
+# mail.body_recovery por motivo y estado
+sin_texto recuperado=164
+sin_texto sin_cambio=29
+tope no_encontrado=96
+tope recuperado=893
+# recuperados sin_texto por cuenta
+#9 recuperado=0 sin_cambio=2 no_encontrado=0
+#1485 recuperado=14 sin_cambio=21 no_encontrado=0
+#5634 recuperado=148 sin_cambio=3 no_encontrado=0
+#12298 recuperado=2 sin_cambio=3 no_encontrado=0
+# recuperados sin_texto: con trozos de cuerpo (12 en curso), extracto vacio
+recuperados=164 con_trozos=15 en_skips=0 extracto_vacio=0
+# 062 en schema_migrations
+062-cuerpos-sin-texto 2026-10-24 14:42:38.654251+00
+# ejecuciones de n8n desde 14:40Z por estado (0 error)
+success=277
+
+# reinicios
+/mailhub-n8n-1 restarts=0 started=2026-10-23T23:07:36.786264888Z
+/mailhub-postgres-1 restarts=0 started=2026-10-23T23:07:36.781758202Z
+
+$ scripts\verificar-invariantes.ps1 -SinInstantanea
+mailhub: invariantes de solo lectura, proyecto mailhub, 2026-10-24 10:09 (16,9 s)
+
+sesion
+  OK     sesion_escribible                                0   [fallo>=1]
+
+reservas
+  OK     acciones_reserva_doble                           0   [fallo>=1]
+  OK     ia_reserva_doble_16_y_17                         0   [fallo>=1]
+  OK     ia_reserva_doble_mismo_tramo                     0   [fallo>=1]
+  OK     leases_16_y_17_a_la_vez                          1   [fallo>=2]
+  OK     lease_vigente_excesivo                           0   [fallo>=1]
+
+caducadas
+  OK     lotes_sin_terminar                               0   [aviso>=1]
+  OK     acciones_running_15min                           0   [fallo>=1]
+  OK     adjuntos_reserva_min                             0   [aviso>=31;fallo>=120]
+  OK     ia_reserva_min                                   0   [aviso>=30;fallo>=120]
+  OK     historico_pedido_min                             0   [aviso>=30;fallo>=120]
+
+acciones
+  OK     reenvios_hechos                                  0   [aviso>=1;fallo>=1]
+  OK     reenvios_sin_veredicto_limpio                    0   [fallo>=1]
+  OK     reenvios_m365                                    0   [fallo>=1]
+  OK     acciones_pendientes_min                          0   [aviso>=30;fallo>=360]
+  OK     acciones_error_reintentables_30min               0   [aviso>=1]
+  OK     borrados_gmail_con_acciones_vivas                0   [fallo>=1]
+  OK     acciones_reintentos_altos                        0   [aviso>=1]
+  OK     acciones_no_repetibles_en_error                  0   [aviso>=1]
+  OK     outlook_acciones_bloqueadas_7d                   0   [fallo>=1]
+  OK     outlook_acciones_no_permitidas_hechas            0   [fallo>=1]
+
+topes
+  OK     etiquetas_24h #12298                             3   [aviso>=3000;fallo>=3001]
+  OK     etiquetas_24h #12959                          5865   [aviso>=6000;fallo>=6001]
+  OK     etiquetas_24h #1485                            105   [aviso>=3000;fallo>=3001]
+  OK     etiquetas_24h #5634                            673   [aviso>=3000;fallo>=3001]
+  OK     etiquetas_24h #9                                 3   [aviso>=3000;fallo>=3001]
+  OK     freno_24h #12298                                 0   [aviso>=270;fallo>=301]
+  OK     freno_24h #12959                                 0   [aviso>=270;fallo>=301]
+  OK     freno_24h #1485                                  0   [aviso>=270;fallo>=301]
+  OK     freno_24h #5634                                  0   [aviso>=270;fallo>=301]
+  OK     freno_24h #9                                     0   [aviso>=270;fallo>=301]
+
+antivirus
+  OK     antivirus_caido_min                              0   [aviso>=1;fallo>=60]
+  OK     adjuntos_limpios_sin_antivirus                   0   [fallo>=1]
+  OK     adjuntos_pendientes_min                          0   [aviso>=31;fallo>=240]
+  AVISO  adjuntos_en_error                               13   [aviso>=1]
+  AVISO  correos_adjuntos_sin_registrar_30min             2   [aviso>=1]
+  OK     trozos_de_adjuntos_no_extraidos                  0   [fallo>=1]
+  AVISO  adjuntos_error_reintentos_agotados              10   [aviso>=1]
+
+datos
+  OK     correos_duplicados                               0   [fallo>=1]
+  OK     extracciones_huerfanas                           0   [fallo>=1]
+  OK     adjuntos_extraidos_sin_metodo                    0   [aviso>=1]
+  OK     trozos_huerfanos                                 0   [fallo>=1]
+  OK     trozos_sin_vector                                0   [aviso>=1]
+  AVISO  correos_sin_trozos_6h                         5223   [aviso>=1]
+  OK     embeddings_pendientes                         5500   [tendencia]
+
+historico
+  OK     historico_errores_seguidos #12298                0   [aviso>=3;fallo>=10]
+  OK     historico_errores_seguidos #12959                0   [aviso>=3;fallo>=10]
+  OK     historico_errores_seguidos #1485                 0   [aviso>=3;fallo>=10]
+  OK     historico_errores_seguidos #5634                 0   [aviso>=3;fallo>=10]
+  OK     historico_errores_seguidos #9                    0   [aviso>=3;fallo>=10]
+  OK     historico_reintento_lejano_min #12298            0   [aviso>=30;fallo>=61]
+  OK     historico_reintento_lejano_min #12959            0   [aviso>=30;fallo>=61]
+  OK     historico_reintento_lejano_min #1485             0   [aviso>=30;fallo>=61]
+  OK     historico_reintento_lejano_min #5634             0   [aviso>=30;fallo>=61]
+  OK     historico_reintento_lejano_min #9                0   [aviso>=30;fallo>=61]
+  OK     historico_omitidos #12298                        0   [aviso>=1]
+  OK     historico_omitidos #12959                        0   [aviso>=1]
+  OK     historico_omitidos #1485                         0   [aviso>=1]
+  OK     historico_omitidos #5634                         0   [aviso>=1]
+  OK     historico_omitidos #9                            0   [aviso>=1]
+  OK     historico_parado_min #12298                      0   [aviso>=10;fallo>=60]
+  OK     historico_parado_min #12959                      0   [aviso>=10;fallo>=60]
+  OK     historico_parado_min #1485                       0   [aviso>=10;fallo>=60]
+  OK     historico_parado_min #5634                       0   [aviso>=10;fallo>=60]
+  OK     historico_parado_min #9                          0   [aviso>=10;fallo>=60]
+  OK     historico_terminado_con_pendientes #12298        0   [aviso>=1]
+  OK     historico_terminado_con_pendientes #12959        0   [aviso>=1]
+  OK     historico_terminado_con_pendientes #1485         0   [aviso>=1]
+  OK     historico_terminado_con_pendientes #5634         0   [aviso>=1]
+  OK     historico_terminado_con_pendientes #9            0   [aviso>=1]
+  OK     historico_pendientes #12298                      0   [tendencia]
+  OK     historico_pendientes #12959                      0   [tendencia]
+  OK     historico_pendientes #1485                       0   [tendencia]
+  OK     historico_pendientes #5634                       0   [tendencia]
+  OK     historico_pendientes #9                          0   [tendencia]
+  OK     historico_ids_muchos_intentos #12298             0   [aviso>=1]
+  OK     historico_ids_muchos_intentos #12959             0   [aviso>=1]
+  OK     historico_ids_muchos_intentos #1485              0   [aviso>=1]
+  OK     historico_ids_muchos_intentos #5634              0   [aviso>=1]
+  OK     historico_ids_muchos_intentos #9                 0   [aviso>=1]
+  OK     historico_reconciliacion_h #12298                2   [aviso>=13]
+  OK     historico_reconciliacion_h #12959                2   [aviso>=13]
+  OK     historico_reconciliacion_h #1485                 2   [aviso>=13]
+  OK     historico_reconciliacion_h #5634                 2   [aviso>=13]
+  OK     historico_reconciliacion_h #9                    2   [aviso>=13]
+  OK     carpetas_outlook_errores_seguidos #12959         0   [aviso>=3]
+
+etiquetas
+  OK     reglas_no_activas                                0   [aviso>=1]
+  OK     etiquetas_por_encolar #12298                     0   [tendencia]
+  OK     etiquetas_por_encolar #1485                      0   [tendencia]
+  OK     etiquetas_por_encolar #5634                      0   [tendencia]
+  OK     etiquetas_por_encolar #9                         0   [tendencia]
+  OK     etiquetas_fallidas_sin_aplicar_25h               0   [aviso>=1]
+
+copias
+  OK     copia_ultima_buena_h                             7   [aviso>=26;fallo>=50]
+  OK     copia_ultima_fallida                             0   [fallo>=1]
+
+n8n
+  OK     n8n_en_curso_max_min                             0   [aviso>=15;fallo>=30]
+  OK     n8n_errores_1h                                   0   [aviso>=1;fallo>=10]
+  OK     n8n_ultima_ejecucion_min mhGmailCompleto0        0   [aviso>=8;fallo>=40]
+  OK     n8n_ultima_ejecucion_min mhGmailCuenta002        0   [aviso>=8;fallo>=40]
+  OK     n8n_ultima_ejecucion_min mhGmailCuenta003        0   [aviso>=8;fallo>=40]
+  OK     n8n_ultima_ejecucion_min mhGmailCuenta004        0   [aviso>=8;fallo>=40]
+  OK     n8n_ultima_ejecucion_min mhOutlookCta0001        0   [aviso>=8;fallo>=40]
+  OK     lease_latido_min interesantes                    2   [aviso>=45;fallo>=240]
+  OK     lease_latido_min orquestador_lotes               8   [aviso>=50;fallo>=240]
+  OK     lease_latido_min taxonomia                       0   [aviso>=45;fallo>=240]
+  OK     registro_errores_fallido_24h                     0   [aviso>=1]
+
+Resumen: 101 OK, 4 AVISO, 0 FALLO. Que mirar en cada una: docs/invariantes.md.

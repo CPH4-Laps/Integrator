@@ -1,0 +1,34 @@
+#974 - Pruebas de Normalizar (datos fake example.test), 2026-10-24
+
+$ node tests/n8n/probar-cuerpo-solo-html.js --base origin/develop
+# Prueba de #974: text/plain vacío y cuerpo en HTML (Normalizar de workflows/02-normalizar-y-guardar.json y de los 00; antes: origin/develop)
+ok    Gmail: text = "\n" (text/plain vacío) y el contenido en text/html: body_text 71 car. en 02 y los 3 00; antes: mal (body_text 1 car.)
+ok    Gmail: text = "" y el contenido en text/html: body_text 71 car. en 02 y los 3 00; antes: mal (body_text 0 car.)
+ok    Gmail: text solo con espacios, NBSP y relleno invisible (U+034F, U+200C): body_text 71 car. en 02 y los 3 00; antes: mal (body_text 8 car.)
+ok    Gmail: sin text y con text/html (como antes): body_text 71 car. en 02 y los 3 00; antes: ok (body_text 71 car.)
+ok    Gmail: text/plain con texto -> se queda el texto, no el HTML: body_text 17 car. en 02 y los 3 00; antes: ok (body_text 17 car.)
+ok    Gmail: text "\n" y HTML sin texto visible (solo imagen) -> sin texto, sin error: body_text 0 car. en 02 y los 3 00; antes: ok (body_text 1 car.)
+ok    Gmail: ni text ni html -> body_text null (como antes): body_text null car. en 02 y los 3 00; antes: ok (body_text null)
+ok    Outlook: HTML sin texto visible y bodyPreview con texto -> se guarda el bodyPreview: body_text 22 car. en 02 y los 3 00; antes: mal (body_text 0 car.)
+ok    Outlook: HTML con texto -> el texto del HTML (como antes): body_text 71 car. en 02 y los 3 00; antes: ok (body_text 71 car.)
+
+Resultado: ok (9 casos)
+
+$ node tests/n8n/probar-cid-codificado.js
+# Prueba de #512: cid: codificado frente al contentId de Graph (Normalizar de workflows/02-normalizar-y-guardar.json)
+ok    cid: con la arroba como %40 y contentId de Graph con @ (el caso de #512): esperado 0, inline_sin_obtener=0, 1 partes inline
+ok    cid: en mayúsculas y contentId con <> (ya emparejaba): esperado 0, inline_sin_obtener=0, 1 partes inline
+ok    contentId de Graph codificado y cid: del html con @: esperado 0, inline_sin_obtener=0, 1 partes inline
+ok    la misma imagen con y sin codificar y Graph no la devuelve: falta 1 (se sigue reteniendo): esperado 1, inline_sin_obtener=1, 0 partes inline
+ok    codificación rota (%E0%A4%A): no rompe 02 y, sin parte, se retiene: esperado 1, inline_sin_obtener=1, 0 partes inline
+ok    codificación rota que Graph devuelve igual: empareja tal cual: esperado 0, inline_sin_obtener=0, 1 partes inline
+ok    una codificada que llega y otra que no: falta 1: esperado 1, inline_sin_obtener=1, 1 partes inline
+ok    parte de Graph sin binario (descarga fallida): empareja el cid y 08 la registra unscannable: esperado 0, inline_sin_obtener=0, 1 partes inline
+
+Resultado: ok (8 casos)
+
+$ node scripts/validate-workflows.js (ultimas lineas; salida 0)
+ok    16 Correos interesantes coincide con su prompt
+ok    17 Taxonomía de correo coincide con su prompt
+ok    00 Mailhub Gmail completo y las plantillas por cuenta (Gmail y Outlook) coinciden con los workflows separados
+ok    00 de Outlook: solo GET, PATCH de categories y masterCategories (39 peticiones prohibidas bloqueadas)

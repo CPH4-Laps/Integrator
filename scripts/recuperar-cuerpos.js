@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Prepara el workflow de una sola vez que recupera los cuerpos recortados de una cuenta Gmail (#904): lo importa y lo
+// Prepara el workflow de una sola vez que recupera los cuerpos recortados (#904) o guardados sin texto visible (#974)
+// de una cuenta Gmail: lo importa y lo
 // ejecuta scripts\recuperar-cuerpos.ps1 con "n8n execute" (otro proceso, sin reiniciar n8n). Toma del 00 exportado de
 // esa cuenta su dirección y su credencial de Gmail, y copia tal cual el nodo «Normalizar» de workflows/02 para que el
 // texto salga igual que al ingerir. Nunca imprime la dirección ni nada de la credencial; el archivo de salida lo borra
@@ -50,7 +51,7 @@ const tecnico = "const tecnico = (v) => String(v ?? '').replace(/[^\\s@<>\"']+@[
 const nodos = [
   { id: id(1), name: 'Ejecutar', type: 'n8n-nodes-base.manualTrigger', typeVersion: 1, position: [0, 0], parameters: {} },
   code(2, 'Config', [200, 0], `return [{ json: { account: ${JSON.stringify(cuenta)}, lote: ${lote} } }];`),
-  pg(3, 'Reservar', [400, 0], '-- Como mucho «lote» correos de esta cuenta en el tope de 20000 (050, #904).\nSELECT mail.body_recovery_claim($1::jsonb) AS r;',
+  pg(3, 'Reservar', [400, 0], '-- Como mucho «lote» correos de esta cuenta en el tope de 20000 (050, #904) o sin texto visible (062, #974).\nSELECT mail.body_recovery_claim($1::jsonb) AS r;',
     '={{ JSON.stringify($json) }}'),
   code(4, 'Separar', [600, 0], [
     'const r = $json.r ?? {};',
@@ -75,7 +76,7 @@ const nodos = [
   code(9, 'Normalizar', [1600, -200], normalizar),
   code(10, 'Resultado', [1800, -200], [
     "const ids = new Map($('Separar').all().map((i) => [String(i.json.message_id), i.json.email_id]));",
-    'return $input.all().map(({ json: e }) => ({ json: { email_id: ids.get(String(e.message_id)) ?? null, ok: true, body_text: e.body_text ?? null } }))',
+    'return $input.all().map(({ json: e }) => ({ json: { email_id: ids.get(String(e.message_id)) ?? null, ok: true, body_text: e.body_text ?? null, snippet: e.snippet ?? null } }))',
     '  .filter((i) => i.json.email_id != null);',
   ].join('\n')),
   code(11, 'Fallo al obtener', [1400, 0], [
@@ -91,7 +92,7 @@ const nodos = [
     "const cuerpo = typeof $json.body === 'string' ? $json.body : $json.body?.error?.message;",
     "return { json: { email_id: s.email_id, ok: false, http_status: $json.statusCode ?? null, error: tecnico(cuerpo ?? $json.error?.message ?? 'sin respuesta') } };",
   ].join('\n'), 'runOnceForEachItem'),
-  pg(13, 'Guardar', [2000, 0], '-- Solo body_text, y solo si es más largo; o el estado del fallo (050, #904).\nSELECT (mail.body_recovery_finish($1::jsonb))->>\'status\' AS estado;',
+  pg(13, 'Guardar', [2000, 0], '-- Solo body_text (y el extracto vacío, 062), y solo si es más largo; o el estado del fallo (050, #904).\nSELECT (mail.body_recovery_finish($1::jsonb))->>\'status\' AS estado;',
     '={{ JSON.stringify($json) }}'),
 ];
 const c = (a, ...ramas) => [a, { main: ramas.map((r) => (r ? [].concat(r).map((node) => ({ node, type: 'main', index: 0 })) : [])) }];
