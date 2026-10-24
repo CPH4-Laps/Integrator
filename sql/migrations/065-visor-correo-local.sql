@@ -79,8 +79,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 $$;
 
 -- p: [{p: 'gmail' | 'outlook', m: id del proveedor}, ...]. Devuelve [{p, m, cuenta, id}] de los que hay copia local.
+-- Sin enable_nestloop: el índice único empieza por (provider, account) y, sin la cuenta, cada id recorría todos los de
+-- su proveedor (1500 ids, 1 s); con hash join, 5000 ids en menos de 0,1 s.
 CREATE OR REPLACE FUNCTION panel.ids_por_mensaje(p jsonb) RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET enable_nestloop = off AS $$
 DECLARE
     v jsonb;
 BEGIN
