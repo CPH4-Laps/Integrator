@@ -1,0 +1,116 @@
+{
+  "version": "guia-clasica-v1",
+  "prompt_version": "gcl-v2",
+  "taxonomia": "tema-asig-v3",
+  "modelo": "qwen3.5:4b",
+  "num_ctx": 8192,
+  "cuenta": 5634,
+  "tema": "magia",
+  "fecha": "2026-10-24-1025",
+  "pipeline": {
+    "correos": 604,
+    "tiempos_ms": {
+      "segmentar_limpiar": 293,
+      "dedupe_correos": 223,
+      "dedupe_parrafos": 112,
+      "puntuar": 986,
+      "agrupar_resumir": 88
+    },
+    "correos_sin_contenido": 3,
+    "correos_unicos": 466,
+    "correos_duplicados": 135,
+    "parrafos": 4746,
+    "parrafos_contenido": 3480,
+    "parrafos_tras_dedupe": 2754,
+    "comparaciones_simhash": 24611,
+    "motivos_descarte": {
+      "corto": 729,
+      "vacio": 48,
+      "enlaces": 169,
+      "venta": 122,
+      "saludo": 146,
+      "reenvio": 1,
+      "despedida": 6,
+      "seguimiento": 44,
+      "baja": 1,
+      "parrafo_duplicado": 726,
+      "otro_tema": 14
+    },
+    "parrafos_tras_filtros": 2740,
+    "confianza": {
+      "alta_contenido": 14,
+      "alta_descarte": 2060,
+      "dudosos": 666
+    },
+    "pct_sin_llm": 75.7,
+    "candidatos": 296,
+    "conceptos_detectados": 10,
+    "piezas": 25,
+    "piezas_con_senal_venta": 0,
+    "piezas_con_senal_didactica": 5,
+    "piezas_con_termino_tema": 23,
+    "conceptos_en_guia": 8,
+    "cobertura_conceptos_pct": 80,
+    "cobertura_parrafos_candidatos_pct": 88.5,
+    "terminos_tema_en_parrafos": 25,
+    "terminos_tema_en_piezas": 8,
+    "correos_con_contenido": 466,
+    "correos_en_piezas": 23,
+    "tiempo_total_ms": 1702
+  },
+  "redaccion": {
+    "llamadas": 0,
+    "reintentos": 0,
+    "errores": 0,
+    "inyeccion": 0,
+    "validacion": {},
+    "ms_total": 1,
+    "secciones": 8,
+    "secciones_sin_llm": 8
+  },
+  "antes": {
+    "est": {
+      "n": 604,
+      "ms": 13030320,
+      "intentos": 605,
+      "educativos": 2,
+      "versiones": [
+        "est-v4"
+      ]
+    },
+    "rem": {
+      "n": 603,
+      "ms": 40931823,
+      "utiles_3": 3,
+      "venta": 543,
+      "ensenanza": 5
+    }
+  },
+  "contraste": {
+    "con_pieza": 23,
+    "con_pieza_rem_venta": 22,
+    "con_pieza_rem_ensenanza": 0,
+    "con_pieza_est_no_educativo": 23,
+    "rem_ensenanza_total": 5,
+    "rem_ensenanza_con_pieza": 0,
+    "etapa_utiles_llm": {
+      "total": 7,
+      "vacio": 0,
+      "contenido": 7,
+      "sin_duplicados": 7,
+      "tema": 7,
+      "candidato": 6,
+      "pieza": 0
+    },
+    "etapa_todos": {
+      "total": 604,
+      "vacio": 0,
+      "contenido": 601,
+      "sin_duplicados": 601,
+      "tema": 601,
+      "candidato": 257,
+      "pieza": 35
+    }
+  },
+  "tiempo_total_ms": 2291
+}

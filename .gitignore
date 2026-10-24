@@ -14,3 +14,7 @@ Thumbs.db
 .cursor/
 tests/fixtures/generados/
 .semgrep-tmp/
+
+# Python (contenedor ml, #976)
+__pycache__/
+.pytest_cache/

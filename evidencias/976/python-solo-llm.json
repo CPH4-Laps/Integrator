@@ -1,0 +1,781 @@
+[
+  {
+    "orden": "entrenar",
+    "tarea": "tax17",
+    "version": "tax17-20261024-101859",
+    "artefacto": "tax17-20261024-101859.joblib",
+    "bytes": 2331236,
+    "sha256": "17c2df5ef57c37dadc63baf45ad378a159bb14412601228472fdbda2d07644a1",
+    "activo": false,
+    "acuerdo_anterior_pct": null,
+    "datos": {
+      "n_entrenamiento": 889,
+      "n_calibracion": 304,
+      "n_validacion": 301,
+      "fuentes": {
+        "validacion": {
+          "llm": 301
+        },
+        "entrenamiento": {
+          "llm": 889
+        },
+        "calibracion": {
+          "llm": 304
+        }
+      },
+      "datos_hasta": "2026-10-24 15:15:43.349648+00:00"
+    },
+    "parametros": {
+      "alpha": 1e-05,
+      "epocas": 12,
+      "k": 7,
+      "n_bits": 18,
+      "peso_emb": 0.6,
+      "peso_senales": 0.4,
+      "pesos_fuente": {
+        "usuario": 3.0,
+        "regla": 2.0,
+        "llm": 1.0
+      },
+      "objetivo": 0.95,
+      "versiones_llm": [
+        "tax-v4"
+      ],
+      "fuentes": [
+        "llm"
+      ],
+      "peso_knn": 0.5,
+      "temperatura": 1.3,
+      "umbral": 0.85,
+      "ece_sin_calibrar": 0.0286,
+      "ece_calibrado": 0.0399
+    },
+    "metricas": {
+      "validacion": {
+        "n": 301,
+        "acuerdo_pct": 88.4,
+        "macro_f1": 0.463,
+        "linea_base_mayoritaria_pct": 77.1,
+        "umbral": 0.85,
+        "confianza_alta_cobertura_pct": 73.8,
+        "confianza_alta_acuerdo_pct": 96.4,
+        "resto_acuerdo_pct": 65.8,
+        "umbrales_fijos": [
+          {
+            "umbral": 0.8,
+            "cobertura_pct": 79.7,
+            "acuerdo_pct": 95.0
+          },
+          {
+            "umbral": 0.9,
+            "cobertura_pct": 66.1,
+            "acuerdo_pct": 97.0
+          }
+        ],
+        "ece": 0.017,
+        "cobertura_para_acuerdo_pct": {
+          "95": 84.7,
+          "97": 63.5,
+          "98": 53.5,
+          "99": 38.9
+        },
+        "por_clase": {
+          "02": {
+            "soporte": 23,
+            "precision": 0.938,
+            "recall": 0.652,
+            "f1": 0.769
+          },
+          "03": {
+            "soporte": 7,
+            "precision": 0.75,
+            "recall": 0.429,
+            "f1": 0.545
+          },
+          "04": {
+            "soporte": 3,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "05": {
+            "soporte": 17,
+            "precision": 0.923,
+            "recall": 0.706,
+            "f1": 0.8
+          },
+          "06": {
+            "soporte": 8,
+            "precision": 0.667,
+            "recall": 0.75,
+            "f1": 0.706
+          },
+          "07": {
+            "soporte": 4,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "08": {
+            "soporte": 232,
+            "precision": 0.912,
+            "recall": 0.987,
+            "f1": 0.948
+          },
+          "09": {
+            "soporte": 3,
+            "precision": 0.5,
+            "recall": 0.333,
+            "f1": 0.4
+          },
+          "10": {
+            "soporte": 4,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          }
+        },
+        "matriz_confusion": {
+          "clases": [
+            "02",
+            "03",
+            "04",
+            "05",
+            "06",
+            "07",
+            "08",
+            "09",
+            "10"
+          ],
+          "filas_real_columnas_prediccion": [
+            [
+              15,
+              0,
+              2,
+              0,
+              1,
+              0,
+              5,
+              0,
+              0
+            ],
+            [
+              0,
+              3,
+              0,
+              0,
+              0,
+              0,
+              4,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              12,
+              0,
+              1,
+              4,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              6,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              3,
+              0,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              229,
+              0,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              3,
+              1,
+              0
+            ]
+          ]
+        },
+        "por_fuente": {
+          "llm": {
+            "n": 301,
+            "acuerdo_pct": 88.4,
+            "confianza_alta_cobertura_pct": 73.8,
+            "confianza_alta_acuerdo_pct": 96.4
+          }
+        },
+        "acuerdo_sgd_pct": 88.4,
+        "acuerdo_knn_pct": 88.9,
+        "con_embedding": 226
+      },
+      "segundos": 8.6
+    }
+  },
+  {
+    "orden": "entrenar",
+    "tarea": "educativo",
+    "version": "educativo-20261024-101907",
+    "artefacto": "educativo-20261024-101907.joblib",
+    "bytes": 1343828,
+    "sha256": "124477d0cfafaed949806a0413cdb8289d16a0f97c13f7287e99cf77ed3786b6",
+    "activo": false,
+    "acuerdo_anterior_pct": null,
+    "datos": {
+      "n_entrenamiento": 918,
+      "n_calibracion": 296,
+      "n_validacion": 309,
+      "fuentes": {
+        "validacion": {
+          "llm": 309
+        },
+        "calibracion": {
+          "llm": 296
+        },
+        "entrenamiento": {
+          "llm": 918
+        }
+      },
+      "datos_hasta": "2026-10-24 02:17:46.557152+00:00"
+    },
+    "parametros": {
+      "alpha": 1e-05,
+      "epocas": 12,
+      "k": 7,
+      "n_bits": 18,
+      "peso_emb": 0.6,
+      "peso_senales": 0.4,
+      "pesos_fuente": {
+        "usuario": 3.0,
+        "regla": 2.0,
+        "llm": 1.0
+      },
+      "objetivo": 0.95,
+      "versiones_llm": [
+        "est-v4",
+        "est-v3",
+        "est-v2"
+      ],
+      "fuentes": [
+        "llm"
+      ],
+      "peso_knn": 0.0,
+      "temperatura": 1.8,
+      "umbral": 0.8,
+      "ece_sin_calibrar": 0.0338,
+      "ece_calibrado": 0.0225
+    },
+    "metricas": {
+      "validacion": {
+        "n": 309,
+        "acuerdo_pct": 87.7,
+        "macro_f1": 0.844,
+        "linea_base_mayoritaria_pct": 73.5,
+        "umbral": 0.8,
+        "confianza_alta_cobertura_pct": 85.1,
+        "confianza_alta_acuerdo_pct": 95.1,
+        "resto_acuerdo_pct": 45.7,
+        "umbrales_fijos": [
+          {
+            "umbral": 0.8,
+            "cobertura_pct": 85.1,
+            "acuerdo_pct": 95.1
+          },
+          {
+            "umbral": 0.9,
+            "cobertura_pct": 77.7,
+            "acuerdo_pct": 96.7
+          }
+        ],
+        "ece": 0.0423,
+        "cobertura_para_acuerdo_pct": {
+          "95": 87.4,
+          "97": 77.0,
+          "98": 75.4,
+          "99": 10.4
+        },
+        "por_clase": {
+          "no": {
+            "soporte": 227,
+            "precision": 0.92,
+            "recall": 0.912,
+            "f1": 0.916
+          },
+          "si": {
+            "soporte": 82,
+            "precision": 0.762,
+            "recall": 0.78,
+            "f1": 0.771
+          }
+        },
+        "matriz_confusion": {
+          "clases": [
+            "no",
+            "si"
+          ],
+          "filas_real_columnas_prediccion": [
+            [
+              207,
+              20
+            ],
+            [
+              18,
+              64
+            ]
+          ]
+        },
+        "por_fuente": {
+          "llm": {
+            "n": 309,
+            "acuerdo_pct": 87.7,
+            "confianza_alta_cobertura_pct": 85.1,
+            "confianza_alta_acuerdo_pct": 95.1
+          }
+        },
+        "acuerdo_sgd_pct": 87.7,
+        "acuerdo_knn_pct": 80.7,
+        "con_embedding": 212
+      },
+      "segundos": 8.6
+    }
+  },
+  {
+    "orden": "entrenar",
+    "tarea": "tema",
+    "version": "tema-20261024-101912",
+    "artefacto": "tema-20261024-101912.joblib",
+    "bytes": 1624255,
+    "sha256": "11ddf972ac60732c438fa1cc6b327f10bad90595f15fc2705cee6d91da564bee",
+    "activo": false,
+    "acuerdo_anterior_pct": null,
+    "datos": {
+      "n_entrenamiento": 242,
+      "n_calibracion": 78,
+      "n_validacion": 80,
+      "fuentes": {
+        "entrenamiento": {
+          "llm": 242
+        },
+        "validacion": {
+          "llm": 80
+        },
+        "calibracion": {
+          "llm": 78
+        }
+      },
+      "datos_hasta": "2026-10-24 02:20:52.012181+00:00"
+    },
+    "parametros": {
+      "alpha": 0.0001,
+      "epocas": 12,
+      "k": 7,
+      "n_bits": 18,
+      "peso_emb": 0.6,
+      "peso_senales": 0.4,
+      "pesos_fuente": {
+        "usuario": 3.0,
+        "regla": 2.0,
+        "llm": 1.0
+      },
+      "objetivo": 0.95,
+      "versiones_llm": [],
+      "fuentes": [
+        "llm"
+      ],
+      "peso_knn": 0.0,
+      "temperatura": 1.0,
+      "umbral": 0.85,
+      "ece_sin_calibrar": 0.1037,
+      "ece_calibrado": 0.1037
+    },
+    "metricas": {
+      "validacion": {
+        "n": 80,
+        "acuerdo_pct": 61.2,
+        "macro_f1": 0.474,
+        "linea_base_mayoritaria_pct": 16.2,
+        "umbral": 0.85,
+        "confianza_alta_cobertura_pct": 28.8,
+        "confianza_alta_acuerdo_pct": 95.7,
+        "resto_acuerdo_pct": 47.4,
+        "umbrales_fijos": [
+          {
+            "umbral": 0.8,
+            "cobertura_pct": 36.2,
+            "acuerdo_pct": 93.1
+          },
+          {
+            "umbral": 0.9,
+            "cobertura_pct": 16.2,
+            "acuerdo_pct": 92.3
+          }
+        ],
+        "ece": 0.1006,
+        "cobertura_para_acuerdo_pct": {
+          "95": 31.2,
+          "97": 13.8,
+          "98": 13.8,
+          "99": 13.8
+        },
+        "por_clase": {
+          "automatizacion": {
+            "soporte": 5,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "cloud": {
+            "soporte": 6,
+            "precision": 0.8,
+            "recall": 0.667,
+            "f1": 0.727
+          },
+          "datos": {
+            "soporte": 0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "ia": {
+            "soporte": 9,
+            "precision": 0.571,
+            "recall": 0.444,
+            "f1": 0.5
+          },
+          "llm-locales": {
+            "soporte": 6,
+            "precision": 0.25,
+            "recall": 0.333,
+            "f1": 0.286
+          },
+          "mlops": {
+            "soporte": 2,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "otros": {
+            "soporte": 6,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "psicologia": {
+            "soporte": 8,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "rag": {
+            "soporte": 2,
+            "precision": 1.0,
+            "recall": 0.5,
+            "f1": 0.667
+          },
+          "redes": {
+            "soporte": 12,
+            "precision": 0.75,
+            "recall": 0.75,
+            "f1": 0.75
+          },
+          "software": {
+            "soporte": 7,
+            "precision": 0.5,
+            "recall": 0.857,
+            "f1": 0.632
+          },
+          "vision": {
+            "soporte": 13,
+            "precision": 0.611,
+            "recall": 0.846,
+            "f1": 0.71
+          },
+          "web": {
+            "soporte": 4,
+            "precision": 0.8,
+            "recall": 1.0,
+            "f1": 0.889
+          }
+        },
+        "matriz_confusion": {
+          "clases": [
+            "automatizacion",
+            "cloud",
+            "datos",
+            "ia",
+            "llm-locales",
+            "mlops",
+            "otros",
+            "psicologia",
+            "rag",
+            "redes",
+            "software",
+            "vision",
+            "web"
+          ],
+          "filas_real_columnas_prediccion": [
+            [
+              0,
+              1,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              0
+            ],
+            [
+              0,
+              4,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              4,
+              1,
+              0,
+              1,
+              0,
+              0,
+              1,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              3,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              1,
+              1
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              8,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              1,
+              0,
+              0,
+              0,
+              0,
+              9,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              6,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              11,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              4
+            ]
+          ]
+        },
+        "por_fuente": {
+          "llm": {
+            "n": 80,
+            "acuerdo_pct": 61.2,
+            "confianza_alta_cobertura_pct": 28.8,
+            "confianza_alta_acuerdo_pct": 95.7
+          }
+        },
+        "acuerdo_sgd_pct": 61.2,
+        "acuerdo_knn_pct": 60.0,
+        "con_embedding": 80
+      },
+      "segundos": 4.7
+    }
+  }
+]

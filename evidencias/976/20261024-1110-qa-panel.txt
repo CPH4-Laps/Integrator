@@ -1,0 +1,18 @@
+QA #977 commit 6e7812c - panel
+
+1) docker build --no-cache --target construir panel (exit 0):
+   > tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit   (typecheck ok)
+   vite build: 26 modules transformed, built in 1.24s
+   node --test: tests 8, pass 8, fail 0
+
+2) Panel real (mailhub-panel-1, desplegado desde la rama, healthy):
+   GET /healthz                                        -> 200
+   GET /api/clasificacion/ml (local, sin clave)        -> 401
+   GET /api/clasificacion/ml con X-Forwarded-For       -> 403 (acceso remoto)
+   GET /api/clasificacion/ml?tarea=tax17 con X-Forwarded-Host/Proto -> 403
+   GET /api/clasificacion con X-Forwarded-For          -> 403
+   Codigo: panel/server/index.ts api(): autenticarRemoto() primero; la ruta /api/clasificacion(/corregir|/ml|/ml/corregir) entra en
+   clasificacion(), que lanza 403 si a.remoto antes de despachar a clasificacionMl() (index.ts:286-287). La escritura va solo por
+   panel.ml_corregir (mail.ml_correcciones + panel.auditoria); mail_panel no lee las tablas ml_* (probar-ml-063: ok).
+   Estado, contador y plan de etiquetas (061) sin cambios en el diff (solo index.ts rutas de clasificacion, Clasificacion.tsx,
+   ClasificacionMl.tsx nuevo y tipos.ts).

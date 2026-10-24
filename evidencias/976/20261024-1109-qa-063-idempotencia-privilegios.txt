@@ -1,0 +1,34 @@
+QA #977 commit 6e7812c - script propio de QA (qa-063.js, abajo) en base efimera del entorno compartido, borrada al terminar.
+Foto del catalogo (tablas/vistas/indices con ACL y columnas con ACL, funciones con md5 de su definicion, SECURITY DEFINER, ACL y search_path, restricciones y ACL de esquemas mail/panel/obs): md5 + numero de objetos.
+
+ok    aplicar 063 (sobre 001-062)
+ok    la 063 cambia el catálogo (02eaba82047d4952a894332d5dffdede 720 -> eb8330e5ab78f64b6e3fc55ac5b1e9d7 762)
+ok    reaplicar 063
+ok    reaplicar no cambia nada: catálogo idéntico (eb8330e5ab78f64b6e3fc55ac5b1e9d7 762)
+ok    mail_ml solo escribe en mail.ml_* (mail.ml_modelos:INSERT,mail.ml_correcciones:INSERT,mail.ml_predicciones:INSERT,mail.ml_modelos:UPDATE,mail.ml_correcciones:UPDATE,mail.ml_predicciones:UPDATE,mail.ml_predicciones:DELETE)
+ok    sin TRUNCATE ni DELETE en modelos/correcciones
+info  tablas con SELECT completo para mail_ml: mail.ml_modelos,mail.ml_correcciones,mail.ml_predicciones,mail.promo_patterns,mail.tema_catalogo,mail.tema_asignaciones,mail.tema_correcciones
+info  columnas legibles por mail_ml en emails/accounts/chunks: emails.subject,chunks.source,emails.snippet,emails.received_at,emails.provider,accounts.provider,emails.message_id,emails.labels,emails.id,accounts.id,emails.from_addr,chunks.embedding,chunks.email_id,emails.body_text,accounts.address,emails.account
+ok    mail_ml sin raw, destinatarios, html ni texto de trozos
+ok    mail_ml no lee mail.actions (false)
+ok    mail_ml no lee mail.sender_topic_rules (false)
+ok    mail_ml no lee mail.settings (false)
+ok    mail_ml no lee mail.attachments (false)
+ok    mail_ml no lee mail.request_draft (no-existe)
+ok    ml_* sin PUBLIC, mail_reader, mail_app ni mail_panel (ml_correcciones:mail_ml:INSERT,ml_correcciones:mail_ml:SELECT,ml_correcciones:mail_ml:UPDATE,ml_modelos:mail_ml:INSERT,ml_modelos:mail_ml:SELECT,ml_modelos:mail_ml:UPDATE,ml_predicciones:mail_ml:INSERT,ml_predicciones:mail_ml:SELECT,ml_predicciones:mail_ml:UPDATE,ml_predicciones:mail_ml:DELETE)
+ok    mail_reader no lee mail.ml_*
+ok    funciones ml_* sin EXECUTE para PUBLIC ni mail_reader (mail.ml_activar:mail_ml,panel.ml_clasificacion:mail_panel,panel.ml_corregir:mail_panel,mail.ml_reglas_correos:mail_ml,mail.ml_senales:mail_ml)
+ok    SECURITY DEFINER con search_path fijo (panel.ml_clasificacion:search_path=pg_catalog, pg_temp,panel.ml_corregir:search_path=pg_catalog, pg_temp,mail.ml_reglas_correos:search_path=pg_catalog, pg_temp,mail.ml_senales:search_path=pg_catalog, pg_temp)
+ok    mail_ml sin superusuario/createdb/createrole/replicación/bypassrls/inherit (false,false,false,false,false,false)
+ok    mail_ml no es miembro de otros roles (ninguno)
+ok    deshacer 063
+FALLO tras deshacer, catálogo idéntico al de 062 (befbd283be23a916aa6c756668e56df9 720 vs 02eaba82047d4952a894332d5dffdede 720)
+ok    volver a aplicar tras deshacer
+FALLO y el catálogo vuelve a ser el de la 063 (5b9dfad9a135810009c8c346998e3f0c 762)
+base efímera borrada
+FALLOS: 2
+
+Analisis de los 2 FALLO (diferencias tras deshacer, una segunda ejecucion lista las lineas distintas):
+  1) panel.auditoria auditoria_accion_check: misma lista de 8 acciones, ordenada alfabeticamente en vez del orden original (equivalente).
+  2) mail.entity_graph_changes y mail.schema_migrations: ACL NULL (por defecto) pasa a explicito {owner=arwdDxtm/owner} por el REVOKE ALL ON ALL TABLES ... FROM mail_ml del deshacer (mismos permisos efectivos: solo el propietario).
+  => Deshacer funcionalmente correcto; diferencias cosmeticas. Reaplicar la 063 sobre 063: catalogo identico (md5 igual).
