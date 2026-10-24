@@ -25,7 +25,9 @@ Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_
 | `panel.etiquetas_plan(cuenta)` | Migración 061 (#970). «Por encolar» y «Por quitar» de una cuenta Gmail u Outlook (`mail.label_plan`, que evalúa la taxonomía de todos sus correos: segundos por cuenta). Solo `#id` y números; `NULL` si la cuenta no existe. El servidor la llama cuenta a cuenta, en segundo plano, como mucho una pasada cada 10 min, y mezcla el último resultado en `/api/estado` sin esperarlo: hasta que termina la primera pasada (o si falla), la tarjeta muestra «—». Deshacer: `sql/deshacer/061-panel-estado-sin-plan.sql` |
 | `panel.etiquetas()` | Correos por etiqueta y por categoría 01–10 de cada cuenta Gmail, con los colores de `mail.gmail_managed_labels` (la subetiqueta sin color toma el de su categoría) |
 | `panel.buscar_correos(p)` | Buscador: `cuenta`, `etiqueta` (con sus subetiquetas), `desde`/`hasta` (`AAAA-MM-DD`), `q` (texto completo, asunto o remitente), 25 por página |
-| `panel.correo(id)` | Detalle de un correo: cabeceras, texto (hasta 200 000 caracteres), etiquetas y adjuntos (nombre, tipo, tamaño y estado; nunca el binario) |
+| `panel.correo(id)` | Detalle de un correo: cabeceras, texto (hasta 200 000 caracteres), etiquetas y adjuntos (nombre, tipo, tamaño y estado; nunca el binario). Desde la migración 064 (#981), además: si ya no está en el buzón y por qué (`gmail_barrido`, `gmail_404`, `outlook_404`, `no_encontrado`), el estado del cuerpo (`completo`, `cortado` sin recuperar o `sin_texto` también en el buzón), los temas del informe por temas con la corrección del usuario y, por adjunto, su `id` y si se puede descargar |
+| `panel.adjunto(correo, adjunto)` | Migración 064. Nombre, tipo, tamaño y ruta del binario de un adjunto **descargable** de ese correo: veredicto limpio del antivirus (`clean`, `extracting` o `extracted` con `av_scanned_at`), binario guardado y no vaciado por la retención. `NULL` en cualquier otro caso (infectado, bloqueado, sin analizar, sin binario u otro correo) |
+| `panel.ids_por_mensaje(p)` | Migración 064. Ids internos de una lista de hasta 5000 ids del proveedor (`[{p: 'gmail'|'outlook', m}]`), con la cuenta para elegir el correcto si dos cuentas comparten id. La usa el servidor para reescribir los enlaces de los informes antiguos. Deshacer: `sql/deshacer/064-visor-correo-local.sql` |
 | `panel.reglas_cambiar(modo, ip, navegador)` | `pausado` o `activo`, igual que `reglas-modo.ps1 -Pausar` y `-Activar` (si ya estaban activas no cambia nada) |
 | `panel.papelera_cambiar(cuenta, activar, ip, navegador)` | `mail.accounts.gmail_trash_candidates`, igual que `candidato-papelera.ps1` |
 | `panel.historico_reintentar(cuenta, ip, navegador)` | `errors_in_row = 0` y `retry_after = NULL` en `mail.history_import`, con el mismo bloqueo que `mail.history_step`. No toca el cursor, los ids ni el freno |
@@ -34,6 +36,24 @@ Redes: `default` (postgres y n8n) y, solo para comprobar que responden, `ollama_
 | `panel.concurrencia()` | Migración 038 (#818). Solo agregados para «Concurrencia y carga»: por workflow publicado (cuenta como `#id`) y por disparador, ejecuciones en curso, en la última hora, solapes, duración media y p95, con error y concurrencia máxima; consumidores de Ollama, reservados, reintentos y errores de IA en 1 h; reservas dobles; y el semáforo con sus motivos. Lee las tablas de n8n: del texto de cada ejecución solo busca los nombres de los nodos disparadores de su workflow (los primeros 8000 caracteres) y no devuelve nada más. ~0,1 s |
 
 Las tres de control dejan una fila en `panel.auditoria` (cuándo, acción, cuenta, antes, después, si cambió algo, IP y navegador), también cuando no cambian nada. Deshacer: `sql/deshacer/037-panel.sql` y `sql/deshacer/038-concurrencia-carga.sql`.
+
+## Visor local del correo (#981)
+
+Los informes, las guías, el análisis por remitente y la pestaña Clasificación enlazan la **copia guardada en mailhub**, nunca el correo en Gmail u Outlook (que el usuario puede borrar del buzón): `http://127.0.0.1:5680/correo/<id>`, con el id interno de `mail.emails`. La pestaña Correos usa el mismo detalle y lo abre en otra pestaña con «Abrir en otra pestaña».
+
+- **Qué muestra.** Asunto, remitente, destinatarios, fecha, cuenta, categoría (etiquetas 01–10), tema del informe por temas, etiquetas, adjuntos y el texto guardado, siempre como texto (React, nunca HTML: no se carga ninguna imagen ni recurso remoto que avise al remitente). Avisos: «ya no está en el buzón: copia local» (barrido o 404 de Gmail, 404 de Outlook o cuerpo no encontrado al recuperarlo), texto incompleto (cortado y ya sin recuperar, #904) y sin texto también en el buzón (#974).
+- **Adjuntos.** Solo los limpios con binario (`panel.adjunto`) se descargan, solo en local: `GET /api/correos/<id>/adjuntos/<adjunto>` con la clave, como `application/octet-stream` y `Content-Disposition: attachment` (el navegador nunca lo abre). El servicio monta el volumen `mail_files` en `/adjuntos` en solo lectura. Infectados, bloqueados, sin analizar o vaciados por la retención aparecen en la lista sin descarga.
+- **Clave en la pestaña nueva.** La clave vive en `sessionStorage` de cada pestaña. En local, la pestaña que abre un enlace `/correo/<id>` se la pide a otra pestaña abierta del panel por `BroadcastChannel` (mismo origen; los informes y su visor tienen origen opaco y no pueden pedirla); si no hay ninguna, pide la clave como siempre. En remoto nunca se comparte.
+- **Acceso remoto.** Con `PANEL_REMOTO_CORREOS=false` el visor solo dice «Disponible solo en local», sin pedir ningún dato (la API responde 403); con `true`, el detalle va cifrado como la pestaña Correos. Los adjuntos no se descargan en remoto.
+- **Informes ya generados.** Al servir un `.html`, `.md` o `.xlsx` (local o remoto, cifrado), el servidor cambia cada enlace de Gmail (`mail.google.com/...#all/<id>`, con o sin `authuser`) u Outlook (`webLink` con `ItemID` o `.../id/<id>`) por el visor: relativo (`/correo/<id>`) si se ve en el panel y absoluto (`http://127.0.0.1:<puerto>/correo/<id>`) en las descargas y en los Excel. Los que no tienen copia local van a `/correo/sin-copia`, que lo explica; si la base no responde, a `/correo/sin-copia?error=1`. Nunca queda un enlace al proveedor. Para los archivos abiertos con doble clic, reescríbelos en disco (copia antes la carpeta):
+
+```powershell
+Copy-Item -Recurse C:\Code\Davi\informes-mailhub C:\Code\Davi\informes-mailhub-copia-<fecha>
+docker compose --profile panel run --rm --no-deps -v C:\Code\Davi\informes-mailhub:/informes-rw panel node dist/server/reescribir-informes.js /informes-rw            # cuenta
+docker compose --profile panel run --rm --no-deps -v C:\Code\Davi\informes-mailhub:/informes-rw panel node dist/server/reescribir-informes.js /informes-rw --escribir # escribe
+```
+
+  Solo imprime nombres de archivo y números, conserva la fecha de cada archivo (la pestaña Informes ordena por fecha) y escribe cada uno aparte antes de renombrarlo encima. Los generadores (`guia-estudio.js`, `informe-temas.js`, `analizar-remitente.js` y la guía Python) ya escriben el enlace al visor; `MAILHUB_PANEL_URL` cambia el panel por defecto (`http://127.0.0.1:5680`).
 
 ## Concurrencia y carga (#818)
 
@@ -73,6 +93,8 @@ Requiere que n8n guarde las ejecuciones correctas (#817, `EXECUTIONS_DATA_SAVE_O
 | `GET /api/etiquetas` | `panel.etiquetas()` (1 min en caché) |
 | `GET /api/correos?q=&cuenta=&etiqueta=&desde=&hasta=&pagina=` | `panel.buscar_correos` |
 | `GET /api/correos/<id>` | `panel.correo` (404 si no existe) |
+| `GET /api/correos/<id>/adjuntos/<adjunto>` | Binario de un adjunto limpio (`panel.adjunto`), solo en local; 404 si no es descargable o el binario ya no está |
+| `GET /correo/<id>`, `GET /correo/sin-copia` | El `index.html` del panel (sin datos): el visor pide el correo a la API |
 | `GET /api/informes` | Lista de la carpeta de informes |
 | `POST /api/reglas` | `{"modo":"pausado"}` o `{"modo":"activo","confirmacion":"ACTIVAR"}` |
 | `POST /api/cuentas/<id>/papelera` | `{"activar":true}` o `false` |
