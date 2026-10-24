@@ -224,7 +224,7 @@ export type Correo = {
   borrado_en_gmail: boolean;
   etiquetas: string[];
   archivos: { id?: number; nombre: string | null; tipo: string | null; bytes: number; estado: string; en_linea: boolean; descargable?: boolean }[];
-  /** Migración 064 (#981); sin ella no llegan. */
+  /** Migración 065 (#981); sin ella no llegan. */
   cuerpo_estado?: 'completo' | 'cortado' | 'sin_texto';
   borrado_en_buzon?: boolean;
   borrado_motivo?: 'gmail_barrido' | 'gmail_404' | 'outlook_404' | 'no_encontrado' | null;

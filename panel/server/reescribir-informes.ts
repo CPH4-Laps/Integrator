@@ -32,7 +32,7 @@ async function main(): Promise<void> {
     if (st.size > 32 * 1024 * 1024) continue;
     const r = await reescribirArchivo(path.extname(archivo).slice(1).toLowerCase(), await readFile(archivo), resolver, PANEL_LOCAL);
     if (!r) continue;
-    if (r.r.error) throw new Error('No se pudieron resolver los ids (falta la migracion 064 o la base no responde): no se ha escrito nada mas');
+    if (r.r.error) throw new Error('No se pudieron resolver los ids (falta la migracion 065 o la base no responde): no se ha escrito nada mas');
     total.cambiados++;
     total.enlaces += r.r.cambiados;
     total.resueltos += r.r.resueltos;

@@ -1,4 +1,4 @@
--- 064: visor local del correo en el panel (#981, petición del usuario del 24-oct, 14:05: los informes y la
+-- 065: visor local del correo en el panel (#981, petición del usuario del 24-oct, 14:05: los informes y la
 -- clasificación no deben llevar a Gmail ni a Outlook, porque muchos correos se van a borrar del buzón). La aplica
 -- scripts/migrate.ps1 como superusuario, en una transacción y una sola vez; volver a ejecutarla no cambia nada. Solo
 -- funciones del esquema panel: no cambia etiquetas, categorías, temas, workflows, topes, freno ni reglas.

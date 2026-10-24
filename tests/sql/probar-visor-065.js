@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Visor local del correo (#981, migración 064) de extremo a extremo: base efímera del entorno compartido con init.sql y
+// Visor local del correo (#981, migración 065) de extremo a extremo: base efímera del entorno compartido con init.sql y
 // todas las migraciones, correos y adjuntos inventados (example.test; uno borrado en Gmail, uno 404 de Outlook, uno con
 // el cuerpo cortado sin recuperar y otro sin texto), un volumen propio con el binario de un adjunto limpio, una carpeta
 // de informes sintéticos con enlaces de Gmail y Outlook, y el panel construido desde esta rama en un contenedor propio
@@ -7,7 +7,7 @@
 // /correo/<id>, la descarga de adjuntos, la reescritura de enlaces de HTML, Markdown y Excel (local, descarga y remoto
 // cifrado) y la política de PANEL_REMOTO_CORREOS. Al terminar borra base, rol, contenedor, volumen, imagen y carpeta,
 // también si falla. Nunca toca el stack real. Solo imprime comprobaciones.
-//   .\scripts\turno-prueba.ps1 -- node tests/sql/probar-visor-064.js
+//   .\scripts\turno-prueba.ps1 -- node tests/sql/probar-visor-065.js
 'use strict';
 
 const crypto = require('crypto');
@@ -158,8 +158,8 @@ function arrancarPanel(db, rolPanel, clave, puerto, informes, remotoCorreos) {
     if (b.status !== 0) return;
 
     await E.asegurarEntorno({ servicios: ['postgres'] });
-    db = await E.crearBase('visor-064', { migraciones: 'todas' });
-    ok(await db.valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '064-visor-correo-local';") === '1', '064 aplicada');
+    db = await E.crearBase('visor-065', { migraciones: 'todas' });
+    ok(await db.valor("SELECT count(*) FROM mail.schema_migrations WHERE version = '065-visor-correo-local';") === '1', '065 aplicada');
 
     const ids = JSON.parse(await db.valor(`
 INSERT INTO mail.accounts (provider, address, kind) VALUES ('gmail', '${GA}', 'personal'), ('outlook', '${OA}', 'personal');

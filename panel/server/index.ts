@@ -447,7 +447,7 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
   throw new ErrorHttp(404, 'No existe');
 }
 
-// Binario de un adjunto limpio (panel.adjunto, migracion 064) del volumen en solo lectura: siempre como descarga y
+// Binario de un adjunto limpio (panel.adjunto, migracion 065) del volumen en solo lectura: siempre como descarga y
 // como octet-stream, para que el navegador nunca lo interprete; nombre con solo caracteres seguros.
 async function descargarAdjunto(res: ServerResponse, correo: string, id: string, soloCabeceras: boolean): Promise<void> {
   const x = await llamar<{ nombre: string | null; ruta: string; bytes: number } | null>('SELECT panel.adjunto($1::bigint, $2::bigint) AS j', [correo, id]);

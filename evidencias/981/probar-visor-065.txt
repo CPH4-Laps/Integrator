@@ -1,6 +1,6 @@
 construyendo el panel de la rama (npm ci, typecheck, build y pruebas)...
 ok    la imagen del panel se construye (incluye typecheck y npm test)
-ok    064 aplicada
+ok    065 aplicada
 ok    mail_panel ejecuta panel.adjunto y panel.ids_por_mensaje
 ok    mail_reader y mail_app no; panel.adjunto_descargable solo por dentro
 ok    SECURITY DEFINER con search_path fijo
@@ -41,6 +41,5 @@ ok    reescribir-informes --escribir: HTML, Markdown y Excel en disco con http:/
 ok    conserva la fecha del archivo
 ok    no deja temporales
 ok    la orden solo imprime nombres de archivo y números
-panel de prueba en marcha (datos fake); acceso en un archivo temporal
 todo ok
-turno: slot-1.txt liberado (114.3 s)
+turno: slot-1.txt liberado (31.8 s)

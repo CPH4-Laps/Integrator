@@ -1,4 +1,4 @@
--- Deshace sql/migrations/064-visor-correo-local.sql (#981). No lo aplica migrate.ps1: se ejecuta a mano, como
+-- Deshace sql/migrations/065-visor-correo-local.sql (#981). No lo aplica migrate.ps1: se ejecuta a mano, como
 -- superusuario. Vuelve la panel.correo() de 037; el visor /correo/<id> del panel sigue abriendo, pero sin el aviso de
 -- borrado en Outlook, sin el estado del cuerpo, sin temas ni descarga de adjuntos, y los informes antiguos ya no se
 -- reescriben al servirlos (los enlaces de Gmail llevan a la página «sin copia local»).
@@ -27,5 +27,5 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
      WHERE e.id = p_id;
 $$;
 DROP FUNCTION IF EXISTS panel.adjunto_descargable(mail.attachments);
-DELETE FROM mail.schema_migrations WHERE version = '064-visor-correo-local';
+DELETE FROM mail.schema_migrations WHERE version = '065-visor-correo-local';
 COMMIT;
