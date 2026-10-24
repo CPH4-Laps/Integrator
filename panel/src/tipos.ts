@@ -238,6 +238,24 @@ export type RecursoClasificado = {
   asignados: { tema: string; metodo: string; confianza: string | null }[];
   correccion: { tema: string; antes: string; fecha: string } | null;
 };
+export type CorreoMl = {
+  id: number;
+  cuenta_id: number;
+  recibido: string;
+  asunto: string | null;
+  prediccion: { clase: string; p: number } | null;
+  vigente: { etiqueta: string; fuente: 'usuario' | 'regla' | 'llm' } | null;
+  correccion: { etiqueta: string; fecha: string } | null;
+};
+export type ClasificacionMl = {
+  tarea: 'tax17' | 'educativo';
+  vista: 'dudosos' | 'corregidos' | 'todos';
+  modelo: { version: string; creado: string; umbral: number | null; acuerdo_pct: number | null; cobertura_pct: number | null } | null;
+  correcciones: number;
+  total: number;
+  desde_fila: number;
+  correos: CorreoMl[];
+};
 export type Clasificacion = {
   temas: { id: string; nombre: string }[];
   version: string | null;

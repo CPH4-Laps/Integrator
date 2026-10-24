@@ -1,0 +1,33 @@
+#976 Clasificador clasico entrenable y guia por parrafos en Python (en sombra). Solo agregados: sin asuntos, cuerpos,
+remitentes ni direcciones. 24-oct-2026, stack real (migracion 063 aplicada a las 10:13 tras la copia
+mailhub-20261024-101049-antes-de-063-ml-clasificador.dump, 491 MB, lectura completa ok).
+
+IMAGEN mailhub-ml:0.1.0: 438 MB en disco (177 MB de la base python:3.12-slim); 99 MB comprimida. Dependencias fijadas por
+hash, sin vulnerabilidades conocidas en OSV. Semgrep local (--network none): 0 hallazgos en los archivos nuevos.
+
+PRUEBAS
+  pytest (datos fake, sin red): 25 passed  -> *-pytest.txt
+  tests/sql/probar-ml-063.js (entorno compartido, example.test): 49 ok, todo ok -> *-probar-ml-063.txt
+  panel: docker build --target construir (typecheck + build + npm test) ok; desplegado solo el panel, HTTP 200, healthy
+
+ENTRENAMIENTO DEFINITIVO (entrenamiento-2.json, entrenamiento-2-tax17.json; validacion apartada por hash, nunca entrenada)
+  tax17      validacion 427: acuerdo 91,3 % (base 83,5 %), macro-F1 0,46, confianza alta 92,0 % con 95,4 %, umbral 0,9 77,2 % con 97,6 %
+  educativo  validacion 309: acuerdo 87,7 % (base 73,5 %), macro-F1 0,84, confianza alta 85,1 % con 95,1 %, umbral 0,9 77,7 % con 96,7 %
+  tema       validacion 201: acuerdo 85,1 % (base 60,2 %), macro-F1 0,52, confianza alta 81,6 % con 95,7 %, umbral 0,9 68,7 % con 99,3 %
+  Entrenar las tres tareas: ~30 s. Artefactos: 1,3-2,5 MB por version.
+
+COMPARACION CON NODE (misma foto de datos y misma validacion, solo etiquetas del LLM; node-misma-foto.json, python-solo-llm.json)
+  educativo  Node 87,4 % / F1 0,836 / u0,9 61,2 % con 98,4 %   Python 87,7 % / F1 0,844 / u0,9 77,7 % con 96,7 %
+  tax17      Node 86,4 % / F1 0,417 / u0,9 59,1 % con 96,6 %   Python 88,4 % / F1 0,463 / u0,9 66,1 % con 97,0 %
+  tema       Node 62,5 % / F1 0,514 / u0,9 0 %                 Python 61,2 % / F1 0,474 / u0,9 16,2 % con 92,3 %  (n=80: 1 correo)
+
+SOMBRA (sombra-1.json): 4646 predicciones en ~20 s en mail.ml_predicciones; acuerdo en validacion igual al de arriba.
+  No cambia taxonomy_results, etiquetas, categorias, temas, workflows, topes, freno, reglas ni taxonomia_reclasificar.
+
+GUIA (cuenta #5634, tema magia)
+  Parte clasica, misma foto (guia-sinllm-node.json / guia-sinllm-python.json): 604 correos -> 466 unicos -> 296 candidatos -> 10 conceptos (8 en la guia)
+    piezas 25 / 24; con senal didactica 5 / 9; con termino del tema 23 / 24; terminos del tema en piezas 8 / 9; correos distintos 23 / 23;
+    cobertura de candidatos 88,5 % / 89,2 %; con senal de venta 0 / 0.
+  Redaccion (metricas-guia.json): 8 llamadas, 0 reintentos, 0 errores, 89 s de LLM, 3729 tokens, 44,9 tok/s, 0 recargas, 375 s cediendo a 17/16/13;
+    ideas 20 validas / 5 descartadas, flashcards 16 / 3. Candado de Ollama tomado y liberado por scripts\ml.ps1.
+  Archivos: C:\Code\Davi\informes-mailhub\guia-estudio-c5634-2026-10-24-1037-v2.md/.html y flashcards-c5634-2026-10-24-1037-v2.csv (fuera de git).

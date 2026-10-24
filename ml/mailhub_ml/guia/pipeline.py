@@ -164,19 +164,27 @@ def procesar(correos: list[dict], promo=(), temas: list[dict] | None = None, obj
         lim = fr[:240]
         V = vec.transform([T.tokens(x["f"]) for x in lim]) if lim else None
         tr = C.textrank(V) if lim else []
-        orden = sorted(range(len(lim)), key=lambda i: -(tr[i] * (0.5 + lim[i]["p"]["puntuacion"])))
+        # Centralidad (TextRank) x valor del párrafo, con un plus si la propia frase tiene señal didáctica y otro si el
+        # párrafo nombra términos del tema.
+        didactica = [min(T.contar(T.ENSENANZA, T.norm(x["f"])), 2) for x in lim]
+        orden = sorted(range(len(lim)), key=lambda i: -(tr[i] * (0.5 + lim[i]["p"]["puntuacion"]) * (1 + 0.25 * didactica[i])
+                                                        * (1.25 if lim[i]["p"]["aciertos"] > 0 else 1.0)))
         elegidas = []
-        for i in orden:
-            if len(elegidas) >= g["cupo"]:
-                break
-            x = lim[i]
-            if any((V[e["i"]] @ V[i].T).toarray()[0, 0] > 0.5 or e["x"]["p"] is x["p"] for e in elegidas):
-                continue
-            texto = x["f"]
-            sig = x["todas"][x["j"] + 1] if x["j"] + 1 < len(x["todas"]) else None
-            if sig and len(texto) + len(sig) + 1 <= O["max_pieza"]:
-                texto = f"{texto} {sig}"
-            elegidas.append({"i": i, "x": x, "texto": texto[:O["max_pieza"]]})
+        # MMR: nunca dos frases parecidas (coseno > 0,5) ni dos del mismo párrafo; en la primera pasada, además, un
+        # correo distinto por pieza; si el cupo no se llena, la segunda pasada admite repetir correo.
+        for distinto_correo in (True, False):
+            for i in orden:
+                if len(elegidas) >= g["cupo"]:
+                    break
+                x = lim[i]
+                if any(e["i"] == i or (V[e["i"]] @ V[i].T).toarray()[0, 0] > 0.5 or e["x"]["p"] is x["p"]
+                       or (distinto_correo and e["x"]["p"]["correo"] == x["p"]["correo"]) for e in elegidas):
+                    continue
+                texto = x["f"]
+                sig = x["todas"][x["j"] + 1] if x["j"] + 1 < len(x["todas"]) else None
+                if sig and len(texto) + len(sig) + 1 <= O["max_pieza"]:
+                    texto = f"{texto} {sig}"
+                elegidas.append({"i": i, "x": x, "texto": texto[:O["max_pieza"]]})
         g["piezas"] = []
         for e in elegidas:
             n += 1

@@ -284,6 +284,7 @@ async function archivoRemoto(res: ServerResponse, a: Acceso, cuerpo: Record<stri
 // 403 (ni lista ni escritura), tambien con PANEL_REMOTO_INFORMES=true.
 async function clasificacion(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso, metodo: string): Promise<void> {
   if (a.remoto) throw new ErrorHttp(403, 'La clasificacion de temas solo se revisa en local');
+  if (u.pathname === '/api/clasificacion/ml' || u.pathname === '/api/clasificacion/ml/corregir') return clasificacionMl(req, res, u, a, metodo);
   if (u.pathname === '/api/clasificacion') {
     if (metodo !== 'GET' && metodo !== 'HEAD') {
       res.setHeader('Allow', 'GET');
@@ -317,6 +318,44 @@ async function clasificacion(req: IncomingMessage, res: ServerResponse, u: URL, 
   enviarJson(res, 200, r);
 }
 
+// Categoria (01-10) y educativo del clasificador clasico en sombra (#976): ver los dudosos del modelo activo y
+// corregirlos para que el siguiente entrenamiento aprenda de ellos. Solo en local (lo comprueba clasificacion()).
+async function clasificacionMl(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso, metodo: string): Promise<void> {
+  if (u.pathname === '/api/clasificacion/ml') {
+    if (metodo !== 'GET' && metodo !== 'HEAD') {
+      res.setHeader('Allow', 'GET');
+      throw new ErrorHttp(405, 'Solo GET');
+    }
+    const pagina = Number(u.searchParams.get('pagina') ?? '0');
+    if (!Number.isInteger(pagina) || pagina < 0 || pagina > 400) throw new ErrorHttp(400, 'Pagina no valida');
+    const tarea = u.searchParams.get('tarea') ?? 'tax17';
+    if (!['tax17', 'educativo'].includes(tarea)) throw new ErrorHttp(400, 'Tarea no valida');
+    const vista = u.searchParams.get('vista') ?? 'dudosos';
+    if (!['dudosos', 'corregidos', 'todos'].includes(vista)) throw new ErrorHttp(400, 'Vista no valida');
+    const cuenta = u.searchParams.get('cuenta');
+    const filtros = { tarea, vista, cuenta: cuenta ? String(idCuenta(cuenta)) : undefined, desde_fila: pagina * 25 };
+    return enviarJson(res, 200, await llamar('SELECT panel.ml_clasificacion($1::jsonb) AS j', [JSON.stringify(filtros)]));
+  }
+  if (metodo !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    throw new ErrorHttp(405, 'Solo POST');
+  }
+  if (escrituras.superado()) throw new ErrorHttp(429, 'Demasiados cambios en un minuto');
+  escrituras.sumar();
+  const cuerpo = await leerJson(req);
+  if (cuerpo.confirmacion !== 'CORREGIR') throw new ErrorHttp(400, 'Falta la confirmacion');
+  const correo = typeof cuerpo.correo === 'number' ? String(cuerpo.correo) : cuerpo.correo;
+  if (typeof correo !== 'string' || !/^[0-9]{1,18}$/.test(correo)) throw new ErrorHttp(400, 'Correo no valido');
+  const tarea = cuerpo.tarea;
+  if (tarea !== 'tax17' && tarea !== 'educativo') throw new ErrorHttp(400, 'Tarea no valida');
+  const etiqueta = cuerpo.etiqueta;
+  const valida = tarea === 'tax17' ? /^(0[1-9]|10)$/ : /^(si|no)$/;
+  if (etiqueta !== null && (typeof etiqueta !== 'string' || !valida.test(etiqueta))) throw new ErrorHttp(400, 'Etiqueta no valida');
+  const r = await llamar('SELECT panel.ml_corregir($1::bigint, $2, $3, $4, $5) AS j', [correo, tarea, etiqueta, ipCliente(req, a), navegador(req, a)]);
+  console.log(JSON.stringify({ nivel: 'info', evento: 'control', ruta: '/api/clasificacion/ml/corregir', remoto: false }));
+  enviarJson(res, 200, r);
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso): Promise<void> {
   const ruta = u.pathname;
   const metodo = req.method ?? 'GET';
@@ -331,7 +370,7 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
   }
 
   if (ruta === '/api/informes/archivo' && a.remoto && metodo === 'POST') return archivoRemoto(res, a, cuerpoRemoto ?? {});
-  if (ruta === '/api/clasificacion' || ruta === '/api/clasificacion/corregir') return clasificacion(req, res, u, a, metodo);
+  if (/^\/api\/clasificacion(\/corregir|\/ml|\/ml\/corregir)?$/.test(ruta)) return clasificacion(req, res, u, a, metodo);
 
   const control = /^\/api\/(reglas|cuentas\/[0-9]{1,9}\/(papelera|historico\/reintentar))$/.test(ruta);
   if (control) {
