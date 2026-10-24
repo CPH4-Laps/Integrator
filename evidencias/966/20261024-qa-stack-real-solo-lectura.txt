@@ -1,0 +1,106 @@
+# QA #967 (#966), 24-oct-2026. Stack real, solo lectura: psql en BEGIN TRANSACTION READ ONLY con el usuario del contenedor. Solo conteos, estados, horas, #id de cuenta e ids de ejecucion; ningun asunto, remitente, direccion, id de mensaje ni nombre de carpeta. Sin peticiones a Graph.
+
+## hora
+              now              
+-------------------------------
+ 2026-10-24 15:22:54.828579+00
+
+## A. Historico de Outlook #12959
+   state   | errors_in_row | sin_espera |          finished_at          | importados | borrados | pendientes | omitidos | borrados_con_correo_local 
+-----------+---------------+------------+-------------------------------+------------+----------+------------+----------+---------------------------
+ terminado |             0 | t          | 2026-10-24 12:16:55.241407+00 |       5371 |        2 |          0 |        0 |                         0
+
+## B. Bandeja de entrada: inventario de Graph (mail.mail_folders, GET del 00) frente a local (solo recuentos)
+ graph_total_inbox |    inventario_actualizado     | local_total | guardados_desde_despliegue | duplicados 
+-------------------+-------------------------------+-------------+----------------------------+------------
+              5261 | 2026-10-24 13:15:17.112715+00 |        5374 |                          8 |          0
+
+## C. Ejecuciones de mhOutlookCta0001 desde 2026-10-23 21:31Z, y desde 2026-10-24 00:52Z
+ status  | count |            min             |            max             
+---------+-------+----------------------------+----------------------------
+ crashed |     1 | 2026-10-23 22:22:54.868+00 | 2026-10-23 22:22:54.868+00
+ error   |     5 | 2026-10-23 22:22:48.023+00 | 2026-10-24 00:51:08.761+00
+ success |  1272 | 2026-10-23 21:31:08.057+00 | 2026-10-24 15:22:50.036+00
+
+ status  | count 
+---------+-------
+ success |  1021
+
+## C2. Errores de cualquier workflow entre 22:00Z y 01:30Z (correlacion con el entorno)
+    workflowId    | status  | count |            min             |            max             
+------------------+---------+-------+----------------------------+----------------------------
+ mhGmailCuenta002 | error   |     1 | 2026-10-23 22:22:51.091+00 | 2026-10-23 22:22:51.091+00
+ mhOutlookCta0001 | crashed |     1 | 2026-10-23 22:22:54.868+00 | 2026-10-23 22:22:54.868+00
+ mhOutlookCta0001 | error   |     5 | 2026-10-23 22:22:48.023+00 | 2026-10-24 00:51:08.761+00
+
+## D. Acciones de #12959 actualizadas desde 2026-10-23 21:21Z
+   action    | status  | count | cerradas_sin_reintento 
+-------------+---------+-------+------------------------
+ add_labels  | done    |  3631 |                      0
+ add_labels  | error   |     1 |                      1
+ add_labels  | pending |     7 |                      0
+ check_marca | done    |   106 |                      0
+ check_marca | error   |     1 |                      1
+
+   action    |                           motivo                           | count 
+-------------+------------------------------------------------------------+-------
+ add_labels  | no está en Outlook (HTTP 404: movido de carpeta o borrado) |     1
+ check_marca | no está en Outlook (HTTP 404: movido de carpeta o borrado) |     1
+
+## D2. Acciones hechas de Outlook (todas las cuentas) que no son de categorias (debe ser 0)
+ no_permitidas_hechas 
+----------------------
+                    0
+
+## D3. Ajustes: reenvios, marcar leido y anclados (#12959)
+       ?column?       
+----------------------
+ forwards_enabled=off
+
+                                        ?column?                                        
+----------------------------------------------------------------------------------------
+ outlook_marcar_leido=false no_etiquetar_marcados=null (por defecto true) kind=personal
+
+## E. add_labels desde el despliegue sobre correos con bandera al guardarse (debe ser 0 filas)
+ status | count 
+--------+-------
+
+## F. Adjuntos de correos de #12959 guardados desde 2026-10-23 21:31Z (0 filas: no ha llegado ninguno con adjuntos)
+ status | is_inline | con_antivirus | count 
+--------+-----------+---------------+-------
+
+## F2. Adjuntos de Outlook con binario limpios/extraidos/omitidos sin veredicto de antivirus (debe ser 0)
+ count 
+-------
+     0
+
+## G. Correos de #12959 con has_attachments y sin partes registradas, por ventana de ingesta
+         ventana         | con_adjuntos | sin_partes 
+-------------------------+--------------+------------
+ 1 antes del despliegue  |          366 |          1
+ 2 entre 21:20Z y 21:31Z |            1 |          1
+ 3 desde 21:31Z          |            0 |          0
+
+## H. 059 registrada
+            version             |          applied_at           
+--------------------------------+-------------------------------
+ 059-historico-outlook-borrados | 2026-10-23 21:23:27.798526+00
+
+
+## I. Log de n8n desde 2026-10-23 21:31Z (solo recuentos)
+lineas: 913
+405: 0
+There was a problem in 'Outlook' (nodo trigger Outlook): 2
+
+## J. Las 6 ejecuciones de mhOutlookCta0001 en error/crashed (nodo y error tecnico, enmascarados)
+#18662 22:22:48Z: timeout exceeded when trying to connect (Postgres; mhGmailCuenta002 falla igual a las 22:22:51Z)
+#18669 22:22:54Z: crashed, 'Workflow did not finish, possible out-of-memory issue' (mismo evento del entorno; n8n y Postgres se reiniciaron a las 23:07Z)
+#18722, #18919, #19454, #19518 (23:13Z-00:51Z): 'Comprobar fallos': 'The DNS server returned an error' (red; los demas tramos siguieron)
+Desde 2026-10-24 00:52Z: ninguna en error.
+
+## K. Reinicios
+/mailhub-n8n-1 restarts=0 started=2026-10-23T23:07:36.786264888Z
+/mailhub-postgres-1 restarts=0 started=2026-10-23T23:07:36.781758202Z
+
+## L. Lineas 'There was a problem in ''Outlook'' node' (hora; sin contenido)
+2026-10-23T23:36:42Z y 2026-10-24T00:50:44Z: dentro del corte de DNS (23:13Z-00:51Z); a las 23:36:42Z el trigger de Gmail de mhGmailCuenta004 registra lo mismo. Ninguna despues. 405 en el log: 0.
