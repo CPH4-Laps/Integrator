@@ -1,0 +1,64 @@
+QA #971 - medicion en el stack real (23-oct-2026, ~19:40 hora local), SOLO LECTURA: transacciones BEGIN TRANSACTION READ ONLY ... ROLLBACK.
+No se aplica la 061 ni se crea ninguna funcion: el cuerpo nuevo de panel.estado() (061) se ejecuta como bloque DO con
+RETURN -> PERFORM (resultado descartado). Solo se imprime 't' (longitud del JSON > 0), tiempos e #id de cuenta: ningun dato de correo.
+mail_panel tiene ahora statement_timeout=2min (mitigacion en vivo de #970), default_transaction_read_only=off.
+
+1) Como mail_panel (login por socket dentro del contenedor):
+Timing is on.
+BEGIN
+Time: 0.232 ms
+panel_estado_actual_mail_panel
+t
+Time: 22920.403 ms (00:22.920)
+panel_contador_056
+t
+Time: 35.978 ms
+panel_concurrencia
+t
+Time: 272.178 ms
+panel_etiquetas_plan_existe
+f
+Time: 0.417 ms
+ROLLBACK
+Time: 0.548 ms
+
+2) Como superusuario (mismo READ ONLY + ROLLBACK): cuerpo de 061 vs panel.estado() actual
+Timing is on.
+BEGIN
+Time: 0.134 ms
+SET
+Time: 0.139 ms
+SET
+Time: 0.091 ms
+cuerpo_061_pasada_1
+DO
+Time: 3724.230 ms (00:03.724)
+panel_estado_actual_con_label_plan
+t
+Time: 19056.992 ms (00:19.057)
+cuerpo_061_pasada_2
+DO
+Time: 2887.219 ms (00:02.887)
+panel_contador_056
+t
+Time: 21.533 ms
+panel_concurrencia
+t
+Time: 202.529 ms
+ROLLBACK
+Time: 0.595 ms
+
+3) Coste del plan de etiquetas por cuenta (lo que panel.etiquetas_plan hace en segundo plano; limite nuevo 60 s):
+BEGIN
+SET
+NOTICE:  cuenta #9 (gmail): plan 779 ms
+NOTICE:  cuenta #1485 (gmail): plan 6810 ms
+NOTICE:  cuenta #5634 (gmail): plan 5700 ms
+NOTICE:  cuenta #12298 (gmail): plan 354 ms
+DO
+NOTICE:  cuenta #12959 (outlook): plan 9044 ms
+ROLLBACK
+
+Resumen: panel.estado() actual 19,1-22,9 s (el issue midio 40,9 s en el pico); cuerpo de 061 2,9-3,7 s (~6x mas rapido).
+Plan por cuenta 0,35-9,0 s (maximo 9,0 s, la cuenta Outlook), una pasada completa ~22,7 s como mucho cada 10 min y solo
+mientras alguna pestana pide /api/estado. panel.contador() (056) 22-36 ms y panel.concurrencia() 203-272 ms: sin cambios.

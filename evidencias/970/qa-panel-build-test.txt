@@ -1,0 +1,37 @@
+QA #971 - panel: npm ci + npm run build (typecheck + vite + tsc servidor) + npm test, en node:24-alpine (la imagen del panel usa node 24.22.1)
+Commit evaluado: 59b978a
+
+v24.22.1
+> tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 25 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/web/index.html                   0.58 kB │ gzip:  0.33 kB
+dist/web/assets/index-COcAqKBL.css    9.53 kB │ gzip:  2.81 kB
+dist/web/assets/index-pPSYgtSX.js   279.74 kB │ gzip: 85.13 kB
+
+✓ built in 252ms
+(build terminado sin errores)
+
+> mailhub-panel@0.1.0 test
+> tsc -p tsconfig.test.json && node --test "dist-test/test/*.test.js"
+
+✔ derivacion HKDF v1: vector fijo y dos claves distintas (3.95363ms)
+✔ HMAC: vector fijo e igual en WebCrypto y node:crypto (18.354488ms)
+✔ textos de firma y AAD iguales en las dos implementaciones (0.750191ms)
+✔ cifrado cruzado navegador -> servidor y servidor -> navegador (6.331252ms)
+✔ IV aleatorio de 96 bits por mensaje (0.990435ms)
+✔ texto cifrado alterado, AAD distinta o clave de otro token: no se descifra (8.648094ms)
+✔ verificacion: valida, HMAC incorrecto, timestamp viejo o futuro, nonce repetido, ruta o cuerpo cambiados (10.701178ms)
+✔ cache de nonces: caduca y tiene tope (0.45071ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 161.987741

@@ -1,0 +1,46 @@
+QA #974 / PR #975, commit 5f35859, 2026-10-24 (qa-mailhub). Datos fake example.test; sin contenido de correos.
+Version publicada (workflow_history del activeVersionId) de los cinco 00 en el n8n real, leida con psql en BEGIN TRANSACTION READ ONLY. Solo nombres de nodo y claves que difieren (nunca valores). Las diferencias con la rama base son las propias de cada cuenta: credenciales, 'Cuenta: ...' (direccion) y '04 · Por cuenta' (enrutado por cuenta).
+
+## mhGmailCompleto0: versión activa creada 2026-10-24T14:41:30.467+00:00; anterior 2026-10-24T01:47:56.272+00:00; 4 versiones en el historial
+ok    «02 · Normalizar» publicado = el de la rama del PR #975
+ok    ... y contiene conTexto()
+ok    borrador = versión publicada
+ok    frente a la versión publicada anterior solo cambia: 02 · Normalizar [parameters: parameters.jsCode]
+info  frente a origin/feat/958-taxonomia-ampliada (workflows/00-mailhub-gmail-completo.json) + Normalizar del PR, nodos distintos: Gmail [credentials] | Cuenta: Gmail [parameters: parameters.assignments] | 04 · Por cuenta [parameters: parameters.rules] | 04 · HTTP: Gmail [credentials] | 04 · HTTP: Gmail (leer) [credentials] | Histórico · Listar página [credentials] | Histórico · Obtener mensaje [credentials]
+ok    Normalizar no aparece entre las diferencias con la rama base
+ok    nodos de taxonomía (tax-v3/tax-v4) de #963 intactos: 4 comparados, 0 distintos
+ok    la versión publicada contiene tax-v4
+
+## mhGmailCuenta002: versión activa creada 2026-10-24T14:41:01.278+00:00; anterior 2026-10-23T18:10:05.979+00:00; 2 versiones en el historial
+ok    «02 · Normalizar» publicado = el de la rama del PR #975
+ok    ... y contiene conTexto()
+ok    borrador = versión publicada
+ok    frente a la versión publicada anterior solo cambia: 02 · Normalizar [parameters: parameters.jsCode]
+info  frente a origin/develop (workflows/00-mailhub-gmail-cuenta.json) + Normalizar del PR, nodos distintos: Gmail [credentials] | Cuenta: Gmail [parameters: parameters.assignments] | 04 · Por cuenta [parameters: parameters.rules] | 04 · HTTP: Gmail [credentials] | 04 · HTTP: Gmail (leer) [credentials] | Histórico · Listar página [credentials] | Histórico · Obtener mensaje [credentials]
+ok    Normalizar no aparece entre las diferencias con la rama base
+
+## mhGmailCuenta003: versión activa creada 2026-10-24T14:41:09.862+00:00; anterior 2026-10-23T18:12:59.195+00:00; 2 versiones en el historial
+ok    «02 · Normalizar» publicado = el de la rama del PR #975
+ok    ... y contiene conTexto()
+ok    borrador = versión publicada
+ok    frente a la versión publicada anterior solo cambia: 02 · Normalizar [parameters: parameters.jsCode]
+info  frente a origin/develop (workflows/00-mailhub-gmail-cuenta.json) + Normalizar del PR, nodos distintos: Gmail [credentials] | Cuenta: Gmail [parameters: parameters.assignments] | 04 · Por cuenta [parameters: parameters.rules] | 04 · HTTP: Gmail [credentials] | 04 · HTTP: Gmail (leer) [credentials] | Histórico · Listar página [credentials] | Histórico · Obtener mensaje [credentials]
+ok    Normalizar no aparece entre las diferencias con la rama base
+
+## mhGmailCuenta004: versión activa creada 2026-10-24T14:41:19.651+00:00; anterior 2026-10-23T18:15:50.444+00:00; 2 versiones en el historial
+ok    «02 · Normalizar» publicado = el de la rama del PR #975
+ok    ... y contiene conTexto()
+ok    borrador = versión publicada
+ok    frente a la versión publicada anterior solo cambia: 02 · Normalizar [parameters: parameters.jsCode]
+info  frente a origin/develop (workflows/00-mailhub-gmail-cuenta.json) + Normalizar del PR, nodos distintos: Gmail [credentials] | Cuenta: Gmail [parameters: parameters.assignments] | 04 · Por cuenta [parameters: parameters.rules] | 04 · HTTP: Gmail [credentials] | 04 · HTTP: Gmail (leer) [credentials] | Histórico · Listar página [credentials] | Histórico · Obtener mensaje [credentials]
+ok    Normalizar no aparece entre las diferencias con la rama base
+
+## mhOutlookCta0001: versión activa creada 2026-10-24T14:41:42.402+00:00; anterior 2026-10-23T21:31:32.77+00:00; 3 versiones en el historial
+ok    «02 · Normalizar» publicado = el de la rama del PR #975
+ok    ... y contiene conTexto()
+ok    borrador = versión publicada
+ok    frente a la versión publicada anterior solo cambia: 02 · Normalizar [parameters: parameters.jsCode]
+info  frente a origin/fix/966-outlook-adjuntos-enlace (workflows/00-mailhub-outlook-cuenta.json) + Normalizar del PR, nodos distintos: Outlook [credentials] | Cuenta: Outlook [parameters: parameters.assignments] | Inline · Graph: lista de adjuntos [credentials] | Inline · Graph: descargar [credentials] | 04 · Por cuenta [parameters: parameters.rules] | 04 · HTTP: Outlook [credentials] | 04 · HTTP: Outlook (leer) [credentials] | Adjuntos · Obtener con el nodo [credentials] | Histórico · Listar página [credentials] | Histórico · Obtener mensaje [credentials] | Carpetas · Listar [credentials]
+ok    Normalizar no aparece entre las diferencias con la rama base
+
+Resultado: ok
