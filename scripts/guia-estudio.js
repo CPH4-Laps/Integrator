@@ -679,9 +679,11 @@ const md = (t) => String(t ?? '').replace(/\s+/g, ' ').replace(/([\\`*_{}\[\]<>|
 const html = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const urlSegura = (u) => (typeof u === 'string' && /^https?:\/\/[^\s<>"'()\[\]{}|\\^`]+$/i.test(u) ? u : null);
 const csv = (t) => `"${String(t ?? '').replace(/"/g, '""')}"`;
-// authuser abre el mensaje en la cuenta a la que pertenece (con varias cuentas en el navegador, /u/0/ es solo la primera).
-const enlaceCorreo = (r) => (r.provider === 'gmail' && /^[0-9a-f]{10,24}$/i.test(r.message_id || '')
-  ? `https://mail.google.com/mail/u/0/${r.cuenta ? `?authuser=${encodeURIComponent(r.cuenta)}` : ''}#all/${r.message_id}` : null);
+// La copia guardada en mailhub (visor /correo/<id> del panel, #981), nunca el correo en Gmail u Outlook: muchos se
+// borran del buzón. MAILHUB_PANEL_URL cambia el panel (por defecto el local, puerto 5680).
+const PANEL_URL = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?$/.test(process.env.MAILHUB_PANEL_URL || '')
+  ? process.env.MAILHUB_PANEL_URL : 'http://127.0.0.1:5680';
+const enlaceCorreo = (r) => (/^[0-9]{1,18}$/.test(String(r.id ?? '')) ? `${PANEL_URL}/correo/${r.id}` : null);
 const minutosDe = (r) => r.result.minutos || MINUTOS[r.tipo] || 20;
 
 function planificar(temas) {
@@ -836,7 +838,7 @@ function render(d) {
   const notas = [
     'Las ideas clave solo se conservan si su cita aparece literalmente en el correo; los enlaces salen siempre del propio correo (el modelo elige un número de una lista, no escribe URLs).',
     'Los temas, el «qué aprender» y las flashcards son síntesis de un modelo local de 4B sin evaluación de calidad: pueden ser imprecisos.',
-    'El enlace «correo» abre el mensaje en la cuenta de Gmail a la que pertenece (parámetro authuser; el navegador tiene que tener abierta esa cuenta).',
+    `El enlace «correo» abre la copia guardada en mailhub (${PANEL_URL}/correo/<id>, con el panel arrancado), también si el correo ya no está en el buzón; nunca abre Gmail ni Outlook.`,
     `Regenerar: \`.\\scripts\\guia-estudio.ps1${O.cuentas ? ` -Cuenta ${O.cuentas.join(',')}` : ''}\` (solo procesa correos nuevos); parámetros \`-Cuenta\`, \`-Semanas\`, \`-Horas\`, \`-Desde\`, \`-MaxTemas\`, \`-SoloGuia\` y \`-Regenerar\` (vuelve a analizar todo).`,
   ];
   M.push('<a id="notas-y-limites"></a>', '## Notas y límites', '', ...notas.map((n) => `- ${n}`), '');

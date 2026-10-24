@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import os
 import re
-from urllib.parse import quote
 
 
 def md(t) -> str:
@@ -18,10 +18,15 @@ def csv_campo(t) -> str:
     return '"' + ("" if t is None else str(t)).replace('"', '""') + '"'
 
 
+# La copia guardada en mailhub (visor /correo/<id> del panel, #981), nunca el correo en Gmail u Outlook: muchos se borran
+# del buzón. MAILHUB_PANEL_URL cambia el panel (por defecto el local, puerto 5680).
+_PANEL = os.environ.get("MAILHUB_PANEL_URL", "")
+PANEL_URL = _PANEL if re.fullmatch(r"https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?", _PANEL) else "http://127.0.0.1:5680"
+
+
 def enlace_correo(c) -> str | None:
-    if c and c.get("provider") == "gmail" and re.fullmatch(r"[0-9a-fA-F]{10,24}", c.get("message_id") or ""):
-        auth = f"?authuser={quote(c['cuenta'])}" if c.get("cuenta") else ""
-        return f"https://mail.google.com/mail/u/0/{auth}#all/{c['message_id']}"
+    if c and re.fullmatch(r"[0-9]{1,18}", str(c.get("id") or "")):
+        return f"{PANEL_URL}/correo/{c['id']}"
     return None
 
 
