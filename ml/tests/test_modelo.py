@@ -4,7 +4,7 @@ import joblib
 import numpy as np
 from conftest import PROMO_BD, fila_sintetica
 from mailhub_ml.caracteristicas import NOMBRES_SENALES, Extractor
-from mailhub_ml.modelo import Modelo, elegir_umbral, metricas, particion
+from mailhub_ml.modelo import Modelo, cobertura_para_acuerdo, elegir_umbral, metricas, particion
 
 CLASES = [f"{i:02d}" for i in range(1, 11)]
 
@@ -87,8 +87,10 @@ def test_metricas_solo_agregados(filas_clasificador):
 
 
 def test_umbral_y_particion():
-    P = np.array([[0.95, 0.05]] * 10 + [[0.6, 0.4]] * 10)
-    y = np.array([0] * 10 + [1] * 10)
+    P = np.array([[0.95, 0.05]] * 40 + [[0.6, 0.4]] * 10)
+    y = np.array([0] * 40 + [1] * 10)
     assert elegir_umbral(P, y, 0.95) == 0.65
+    assert elegir_umbral(P[30:], y[30:], 0.95) is None, "10 aciertos no bastan para asegurar el 95 % (cota de Wilson)"
+    assert cobertura_para_acuerdo(P, y) == {"95": 84.0, "97": 82.0, "98": 80.0, "99": 80.0}
     assert particion(12345) in ("validacion", "calibracion", "entrenamiento")
     assert particion(12345) == particion(12345)

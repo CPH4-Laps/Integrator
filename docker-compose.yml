@@ -375,7 +375,8 @@ services:
 
   # Clasificador clasico entrenable y guia por parrafos en Python (#976). Perfil "ml": scripts\ml.ps1 <orden>, que usa
   # docker compose run --rm --no-deps (no queda corriendo). Rol mail_ml (migracion 063): lee solo lo necesario y escribe
-  # solo en sus tablas; la clave llega como secret (ML_DB_PASSWORD de .env, scripts\ml.ps1 -Preparar). Llega a postgres
+  # solo en sus tablas; la clave es ML_DB_PASSWORD de .env (scripts\ml.ps1 -Preparar), como el panel: un secret de
+  # compose no se puede montar en un servicio read_only y el contenedor solo existe mientras dura la orden. Llega a postgres
   # por default y a ollama por ollama_net (solo la redaccion de la guia). Modelos y archivos de intercambio en ML_DIR
   # (fuera de git: son datos derivados del correo); escribe la guia en la carpeta de informes. Sin puertos.
   ml:
@@ -393,11 +394,11 @@ services:
       ML_DB_HOST: postgres
       ML_DB_NAME: ${POSTGRES_DB}
       ML_DB_USER: mail_ml
+      ML_DB_PASSWORD: ${ML_DB_PASSWORD:-}
       ML_MODELOS_DIR: /datos/modelos
       ML_INTERCAMBIO_DIR: /datos/intercambio
       ML_PROMPTS_DIR: /app/prompts
       TZ: ${TIMEZONE:-America/Bogota}
-    secrets: [ml_db_password]
     volumes:
       - ${ML_DIR:-../ml-mailhub}:/datos
       - ${PANEL_INFORMES_DIR:-../informes-mailhub}:/informes
@@ -621,6 +622,3 @@ secrets:
     environment: GRAFANA_SECRET_KEY
   grafana_db_password:
     environment: GRAFANA_DB_PASSWORD
-  # Clave del rol mail_ml (perfil "ml"), desde .env: scripts\ml.ps1 -Preparar la genera sin mostrarla.
-  ml_db_password:
-    environment: ML_DB_PASSWORD

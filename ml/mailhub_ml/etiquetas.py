@@ -69,10 +69,12 @@ def resolver(filas_etq: list[dict], pesos: dict | None = None) -> dict[int, dict
     return res
 
 
-def cargar(con, tarea: str, versiones_llm: list[str] | None = None, pesos: dict | None = None) -> dict[int, dict]:
+def cargar(con, tarea: str, versiones_llm: list[str] | None = None, pesos: dict | None = None, fuentes=None) -> dict[int, dict]:
+    """fuentes: subconjunto de ('usuario', 'regla', 'llm'); por defecto todas."""
     from .bd import filas
     versiones = versiones_llm if versiones_llm is not None else VERSIONES_LLM[tarea]
-    return resolver(filas(con, SQL_ETIQUETAS[tarea], {"versiones": versiones}), pesos)
+    permitidas = set(fuentes or PRIORIDAD)
+    return resolver([f for f in filas(con, SQL_ETIQUETAS[tarea], {"versiones": versiones}) if f["fuente"] in permitidas], pesos)
 
 
 # ------------------------------------------------------------------ lotes del usuario

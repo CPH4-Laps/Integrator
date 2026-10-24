@@ -46,6 +46,13 @@ def _tareas(v: str) -> list[str]:
     return list(E.TAREAS) if v == "todas" else [v]
 
 
+def _fuentes(v: str) -> list[str]:
+    lista = sorted({x.strip() for x in v.split(",") if x.strip()})
+    if not lista or set(lista) - set(E.PRIORIDAD):
+        raise argparse.ArgumentTypeError("fuentes válidas: usuario, regla, llm")
+    return lista
+
+
 def _pesos(a) -> dict:
     return {"usuario": a.peso_usuario, "regla": a.peso_regla, "llm": a.peso_llm}
 
@@ -59,6 +66,7 @@ def main(argv=None) -> int:
         s.add_argument("--peso-usuario", type=float, default=E.PESOS["usuario"])
         s.add_argument("--peso-regla", type=float, default=E.PESOS["regla"])
         s.add_argument("--peso-llm", type=float, default=E.PESOS["llm"])
+        s.add_argument("--fuentes", type=_fuentes, help="fuentes de etiquetas separadas por comas (usuario,regla,llm); por defecto todas")
         s.add_argument("--salida", help="nombre de un .json en la carpeta de intercambio con las métricas")
 
     for nombre in ("entrenar", "actualizar"):
@@ -108,11 +116,11 @@ def main(argv=None) -> int:
         res = []
         for t in _tareas(a.tarea):
             fn = EN.entrenar if a.orden == "entrenar" else EN.actualizar
-            res.append(fn(con, t, objetivo=a.objetivo, pesos=_pesos(a), activar=a.activar, log=_log))
+            res.append(fn(con, t, objetivo=a.objetivo, pesos=_pesos(a), activar=a.activar, fuentes=a.fuentes, log=_log))
         _salida(res if len(res) > 1 else res[0], a.salida)
     elif a.orden == "evaluar":
         con = conectar(solo_lectura=True)
-        res = [EN.evaluar(con, t, a.version, pesos=_pesos(a)) for t in _tareas(a.tarea)]
+        res = [EN.evaluar(con, t, a.version, pesos=_pesos(a), fuentes=a.fuentes) for t in _tareas(a.tarea)]
         _salida(res if len(res) > 1 else res[0], a.salida)
     elif a.orden == "predecir":
         con = conectar(solo_lectura=not a.sombra)

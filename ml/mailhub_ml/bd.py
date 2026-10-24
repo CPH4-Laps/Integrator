@@ -1,7 +1,7 @@
 """Conexión a Postgres con el rol mail_ml (migración 063): lectura de lo necesario y escritura solo en sus tablas.
 
-La clave llega como secret de compose (/run/secrets/ml_db_password, desde ML_DB_PASSWORD de .env) y nunca se escribe en
-la salida. Las órdenes que solo leen abren la sesión en modo READ ONLY.
+La clave llega en ML_DB_PASSWORD (de .env, como el panel) o en un archivo (ML_DB_PASSWORD_FILE) y nunca se escribe en la
+salida. Las órdenes que solo leen abren la sesión en modo READ ONLY.
 """
 
 from __future__ import annotations

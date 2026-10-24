@@ -135,13 +135,37 @@ class Modelo:
                 "ece_sin_calibrar": ece(base, y_idx), "ece_calibrado": ece(P, y_idx)}
 
 
+def wilson_inferior(aciertos: int, n: int, z: float = 1.0) -> float:
+    """Cota inferior de Wilson del acuerdo (z = 1: ~84 % de confianza unilateral). Penaliza los tramos con pocos casos."""
+    if n == 0:
+        return 0.0
+    p = aciertos / n
+    return (p + z * z / (2 * n) - z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / (1 + z * z / n)
+
+
 def elegir_umbral(P, y_idx, objetivo: float):
+    """El umbral más bajo de la rejilla cuyo tramo en calibración tiene un acuerdo (cota de Wilson) >= objetivo."""
     pmax, pred = P.max(axis=1), P.argmax(axis=1)
     for u in REJILLA_UMBRAL:
         altos = pmax >= u
-        if altos.sum() >= 5 and float((pred[altos] == y_idx[altos]).mean()) >= objetivo:
+        n = int(altos.sum())
+        if n >= 5 and wilson_inferior(int((pred[altos] == y_idx[altos]).sum()), n) >= objetivo:
             return u
     return None
+
+
+def cobertura_para_acuerdo(P, y_idx, objetivos=(0.95, 0.97, 0.98, 0.99)) -> dict:
+    """Curva riesgo-cobertura descriptiva: la mayor cobertura (ordenando por confianza) con acuerdo >= objetivo."""
+    if len(y_idx) == 0:
+        return {}
+    orden = np.argsort(-P.max(axis=1), kind="stable")
+    ok = (P.argmax(axis=1) == y_idx)[orden].astype(float)
+    acum = np.cumsum(ok) / np.arange(1, len(ok) + 1)
+    res = {}
+    for o in objetivos:
+        validos = np.where(acum >= o)[0]
+        res[f"{int(o * 100)}"] = round(100 * float(validos.max() + 1) / len(ok), 1) if len(validos) else 0.0
+    return res
 
 
 def ece(P, y_idx, bins: int = 10) -> float | None:
@@ -195,7 +219,7 @@ def metricas(clases: list[str], y_idx, P, umbral, fuentes=None, entrenamiento_y=
         "resto_acuerdo_pct": pct(int((acierto & ~altos).sum()), int((~altos).sum())),
         "umbrales_fijos": [{"umbral": u, "cobertura_pct": pct(int((pmax >= u).sum()), n),
                             "acuerdo_pct": pct(int((acierto & (pmax >= u)).sum()), int((pmax >= u).sum()))} for u in (0.8, 0.9)],
-        "ece": ece(P, y_idx), "por_clase": por_clase,
+        "ece": ece(P, y_idx), "cobertura_para_acuerdo_pct": cobertura_para_acuerdo(P, y_idx), "por_clase": por_clase,
         "matriz_confusion": {"clases": [c for k, c in enumerate(clases) if matriz[k, :].sum() or matriz[:, k].sum()]},
     }
     usadas = [k for k in range(K) if matriz[k, :].sum() or matriz[:, k].sum()]

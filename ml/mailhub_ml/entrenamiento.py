@@ -29,8 +29,8 @@ def dir_intercambio() -> Path:
     return Path(os.environ.get("ML_INTERCAMBIO_DIR", "/datos/intercambio"))
 
 
-def preparar(con, tarea: str, pesos=None, versiones_llm=None) -> tuple[list[dict], list[str], list[dict]]:
-    etq = E.cargar(con, tarea, versiones_llm, pesos)
+def preparar(con, tarea: str, pesos=None, versiones_llm=None, fuentes=None) -> tuple[list[dict], list[str], list[dict]]:
+    etq = E.cargar(con, tarea, versiones_llm, pesos, fuentes)
     clases = E.clases(con, tarea)
     validas = set(clases)
     correos = F.leer_correos(con, list(etq.keys()))
@@ -84,21 +84,32 @@ def _evaluar_y_calibrar(modelo, cal, val, fit_y, objetivo):
     return cal_info, mv
 
 
-def _activar_si_no_empeora(con, tarea, acuerdo_nuevo, forzar: bool | None):
+def _activar_si_no_empeora(con, tarea, acuerdo_nuevo, forzar: bool | None, val=None):
+    """Activa la versión nueva si su acuerdo no baja más de MARGEN_ACTIVAR puntos respecto a la activa, medida esta
+    sobre la MISMA validación actual (si su artefacto no se puede cargar, con la cifra guardada)."""
     if forzar is not None:
         return forzar, None
     previo = R.activo(con, tarea)
     if previo is None:
         return True, None
     anterior = ((previo.get("metricas") or {}).get("validacion") or {}).get("acuerdo_pct")
+    if val:
+        try:
+            m_prev, _ = R.cargar(con, previo["version"])
+            if set(f["y"] for f in val) <= set(m_prev.clases):
+                yv = m_prev._indices([f["y"] for f in val])
+                anterior = pct(int((m_prev.predecir(val)["P"].argmax(axis=1) == yv).sum()), len(val))
+        except SystemExit:
+            pass
     if anterior is None or acuerdo_nuevo is None:
         return True, anterior
     return acuerdo_nuevo >= anterior - MARGEN_ACTIVAR, anterior
 
 
-def entrenar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=None, activar: bool | None = None, log=print) -> dict:
+def entrenar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=None, activar: bool | None = None, fuentes=None,
+             log=print) -> dict:
     t0 = time.time()
-    filas, clases, promo = preparar(con, tarea, pesos, versiones_llm)
+    filas, clases, promo = preparar(con, tarea, pesos, versiones_llm, fuentes)
     fit, cal, val = _partes(filas)
     log(f"{tarea}: {len(filas)} ejemplos etiquetados (entrenamiento {len(fit)}, calibración {len(cal)}, validación {len(val)})")
     if len(fit) < 30 or len({f['y'] for f in fit}) < 2:
@@ -124,25 +135,27 @@ def entrenar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=
     cal_info, mv = _evaluar_y_calibrar(modelo, cal, val, yf, objetivo)
     modelo.entrenados = {f["id"]: f["y"] for f in fit}
     version = R.nueva_version(tarea)
-    act, anterior = _activar_si_no_empeora(con, tarea, mv["acuerdo_pct"], activar)
+    act, anterior = _activar_si_no_empeora(con, tarea, mv["acuerdo_pct"], activar, val)
     datos = {"n_entrenamiento": len(fit), "n_calibracion": len(cal), "n_validacion": len(val), "fuentes": _fuentes(filas),
              "datos_hasta": _datos_hasta(filas)}
     parametros = {"alpha": modelo.alpha, "epocas": modelo.epocas, "k": modelo.k, "n_bits": ext.n_bits, "peso_emb": ext.peso_emb,
                   "peso_senales": ext.peso_senales, "pesos_fuente": {**E.PESOS, **(pesos or {})}, "objetivo": objetivo,
-                  "versiones_llm": versiones_llm if versiones_llm is not None else E.VERSIONES_LLM[tarea], **cal_info}
+                  "versiones_llm": versiones_llm if versiones_llm is not None else E.VERSIONES_LLM[tarea],
+                  "fuentes": sorted(fuentes or E.PRIORIDAD), **cal_info}
     met = {"validacion": mv, "segundos": round(time.time() - t0, 1)}
     info = R.guardar(con, modelo, version, None, datos, parametros, met, act)
     return {"orden": "entrenar", "tarea": tarea, **info, "acuerdo_anterior_pct": anterior, "datos": datos, "parametros": parametros, "metricas": met}
 
 
 def actualizar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_llm=None, activar: bool | None = None,
-               replay: int = 3, epocas: int = 5, log=print) -> dict:
+               fuentes=None, replay: int = 3, epocas: int = 5, log=print) -> dict:
     t0 = time.time()
     previo = R.activo(con, tarea)
     if previo is None:
         raise SystemExit(f"{tarea}: no hay modelo activo; ejecuta antes entrenar")
     modelo, _ = R.cargar(con, previo["version"])
-    filas, clases, _promo = preparar(con, tarea, pesos, versiones_llm)
+    fuentes = fuentes or (previo.get("parametros") or {}).get("fuentes")
+    filas, clases, _promo = preparar(con, tarea, pesos, versiones_llm, fuentes)
     if set(clases) - set(modelo.clases):
         raise SystemExit(f"{tarea}: hay clases nuevas ({len(set(clases) - set(modelo.clases))}); hace falta entrenar de nuevo")
     fit, cal, val = _partes(filas)
@@ -163,7 +176,7 @@ def actualizar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_ll
     cal_info, mv = _evaluar_y_calibrar(modelo, cal, val, yf, objetivo)
     modelo.entrenados = {f["id"]: f["y"] for f in fit}
     version = R.nueva_version(tarea)
-    act, anterior = _activar_si_no_empeora(con, tarea, mv["acuerdo_pct"], activar)
+    act, anterior = _activar_si_no_empeora(con, tarea, mv["acuerdo_pct"], activar, val)
     datos = {"n_entrenamiento": len(fit), "n_calibracion": len(cal), "n_validacion": len(val), "fuentes": _fuentes(filas),
              "datos_hasta": _datos_hasta(filas), "nuevos": len(nuevos), "repaso": len(repaso)}
     parametros = {**(previo.get("parametros") or {}), **cal_info, "incremental": {"epocas": epocas, "repaso_x": replay}}
@@ -172,18 +185,23 @@ def actualizar(con, tarea: str, objetivo: float = 0.95, pesos=None, versiones_ll
     return {"orden": "actualizar", "tarea": tarea, **info, "padre": previo["version"], "acuerdo_anterior_pct": anterior, "datos": datos, "metricas": met}
 
 
-def evaluar(con, tarea: str, version: str | None = None, pesos=None, versiones_llm=None) -> dict:
+def evaluar(con, tarea: str, version: str | None = None, pesos=None, versiones_llm=None, fuentes=None) -> dict:
     f = R.fila(con, version) if version else R.activo(con, tarea)
     if f is None:
         raise SystemExit(f"{tarea}: no hay modelo activo ni versión indicada")
     modelo, _ = R.cargar(con, f["version"])
-    filas, _clases, _ = preparar(con, modelo.tarea, pesos, versiones_llm)
+    filas, _clases, _ = preparar(con, modelo.tarea, pesos, versiones_llm, fuentes or (f.get("parametros") or {}).get("fuentes"))
     fit, _cal, val = _partes(filas)
     yv = modelo._indices([x["y"] for x in val])
     out = modelo.predecir(val) if val else {"P": np.zeros((0, len(modelo.clases)))}
     yf = modelo._indices([x["y"] for x in fit])
     return {"orden": "evaluar", "tarea": modelo.tarea, "version": f["version"], "validacion": metricas(modelo.clases, yv, out["P"], modelo.umbral,
             [x["fuente"] for x in val], yf), "ejemplos_entrenamiento_sin_ver": sum(1 for x in fit if modelo.entrenados.get(x["id"]) != x["y"])}
+
+
+def _resumir(grupos: dict) -> dict:
+    return {k: {"n": v["n"], "acuerdo_pct": pct(v["acuerdo"], v["n"]), "confianza_alta_pct": pct(v["alta"], v["n"]),
+                "acuerdo_alta_pct": pct(v["acuerdo_alta"], v["alta"])} for k, v in sorted(grupos.items())}
 
 
 SQL_ALCANCE = {
@@ -218,19 +236,17 @@ def predecir(con, tarea: str, alcance: str = "clasificados", limite: int = 20000
             st["confianza_alta"] += d["confianza_alta"]
             e = etq.get(c["id"])
             if e is not None:
-                parte = particion(c["id"])
-                st["particion"][parte] = st["particion"].get(parte, 0) + 1
-                fu = st["por_fuente"].setdefault(e["fuente"], {"n": 0, "acuerdo": 0, "alta": 0, "acuerdo_alta": 0})
                 ok = d["clase"] == e["y"]
                 st["con_etiqueta"] += 1
                 st["acuerdo"] += ok
-                fu["n"] += 1
-                fu["acuerdo"] += ok
-                if d["confianza_alta"]:
-                    st["con_etiqueta_alta"] += 1
-                    st["acuerdo_alta"] += ok
-                    fu["alta"] += 1
-                    fu["acuerdo_alta"] += ok
+                st["con_etiqueta_alta"] += d["confianza_alta"]
+                st["acuerdo_alta"] += ok and d["confianza_alta"]
+                for grupo, clave in (("por_fuente", e["fuente"]), ("particion", particion(c["id"]))):
+                    g = st[grupo].setdefault(clave, {"n": 0, "acuerdo": 0, "alta": 0, "acuerdo_alta": 0})
+                    g["n"] += 1
+                    g["acuerdo"] += ok
+                    g["alta"] += d["confianza_alta"]
+                    g["acuerdo_alta"] += ok and d["confianza_alta"]
             filas_bd.append((c["id"], tarea, f["version"], d["clase"], round(d["p"], 4), round(d["margen"], 4), d["confianza_alta"],
                              e["y"] if e else None, e["fuente"] if e else None))
         log(f"{tarea}: {st['n']} de {len(ids)} correos")
@@ -252,15 +268,17 @@ def predecir(con, tarea: str, alcance: str = "clasificados", limite: int = 20000
            "n": st["n"], "confianza_alta_pct": pct(st["confianza_alta"], st["n"]),
            "acuerdo_con_etiqueta_actual_pct": pct(st["acuerdo"], st["con_etiqueta"]),
            "acuerdo_en_confianza_alta_pct": pct(st["acuerdo_alta"], st["con_etiqueta_alta"]),
-           "por_fuente": {k: {"n": v["n"], "acuerdo_pct": pct(v["acuerdo"], v["n"]), "confianza_alta_pct": pct(v["alta"], v["n"]),
-                              "acuerdo_alta_pct": pct(v["acuerdo_alta"], v["alta"])} for k, v in st["por_fuente"].items()},
-           "particion_de_los_etiquetados": st["particion"], "clases_predichas": dict(sorted(st["clases_predichas"].items())),
+           "por_fuente": _resumir(st["por_fuente"]),
+           "por_particion": _resumir(st["particion"]),
+           "nota": "el acuerdo sobre entrenamiento y calibración es optimista; la cifra honesta es la de validación",
+           "clases_predichas": dict(sorted(st["clases_predichas"].items())),
            "guardadas": len(filas_bd) if sombra else 0, "segundos": round(time.time() - t0, 1)}
     if sombra:
         with con.cursor() as cur:
             cur.execute("UPDATE mail.ml_modelos SET metricas = metricas || %s WHERE version = %s",
-                        (Jsonb({"sombra": {k: res[k] for k in ("alcance", "n", "confianza_alta_pct", "acuerdo_con_etiqueta_actual_pct",
-                                                                 "acuerdo_en_confianza_alta_pct", "segundos")}}), f["version"]))
+                        (Jsonb({"sombra": {**{k: res[k] for k in ("alcance", "n", "confianza_alta_pct", "acuerdo_con_etiqueta_actual_pct",
+                                                                    "acuerdo_en_confianza_alta_pct", "segundos")},
+                                           "validacion": res["por_particion"].get("validacion")}}), f["version"]))
         con.commit()
     return res
 
