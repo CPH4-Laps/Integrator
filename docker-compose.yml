@@ -358,11 +358,14 @@ services:
       PANEL_REMOTO_CORREOS: ${PANEL_REMOTO_CORREOS:-false}
       PANEL_REMOTO_INFORMES: ${PANEL_REMOTO_INFORMES:-false}
       PANEL_INFORMES_DIR: /informes
+      PANEL_ADJUNTOS_DIR: /adjuntos
       TZ: ${TIMEZONE:-America/Bogota}
     ports:
       - "127.0.0.1:${PANEL_HOST_PORT:-5680}:8080"
     volumes:
       - ${PANEL_INFORMES_DIR:-../informes-mailhub}:/informes:ro
+      # Binarios de los adjuntos (#981): el visor /correo/<id> descarga solo los limpios (panel.adjunto), solo en local.
+      - mail_files:/adjuntos:ro
     networks: [default, ollama_net, ai_net, av_net]
     read_only: true
     tmpfs: ["/tmp:size=16m"]

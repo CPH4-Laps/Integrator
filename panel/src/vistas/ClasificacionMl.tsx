@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { CajaError, Cargando, Chip, Vacio, useCarga, useConfirmar } from '../comunes';
+import { CajaError, Cargando, Chip, EnlaceCorreo, Vacio, useCarga, useConfirmar } from '../comunes';
 import { fecha, n } from '../formato';
 import type { ClasificacionMl, CorreoMl, Cuenta } from '../tipos';
 
@@ -140,7 +140,7 @@ export function ClasificacionMlVista({ cuentas, alNoAutorizado }: { cuentas: Cue
                       <td>{fecha(c.recibido)}</td>
                       <td>#{c.cuenta_id}</td>
                       <td>
-                        {c.asunto || '(sin asunto)'}
+                        <EnlaceCorreo id={c.id}>{c.asunto || '(sin asunto)'}</EnlaceCorreo>
                         <div className="sutil">id {c.id}</div>
                       </td>
                       <td>
