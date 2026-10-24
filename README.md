@@ -589,7 +589,7 @@ Archivos en disco: n8n monta el volumen `mail_files` en `/home/node/.n8n-files`,
 - mailhub no reenvía correos por su cuenta (D35): con los reenvíos desactivados, que es el valor por defecto, las reglas con `forward_to` no reenvían nada. Los `forward` cerrados mientras estaban desactivados no se envían al activarlos.
 - Si activas los reenvíos, el reenvío desde Gmail se envía como texto plano sin adjuntos. Desde Outlook se usa el reenvío nativo de Graph, que sí incluye adjuntos.
 - Al archivar en Outlook el mensaje cambia de id, así que una acción posterior sobre ese mismo correo fallará. Por eso el archivado siempre se ejecuta el último.
-- Del cuerpo solo se guarda el texto plano (hasta 200.000 caracteres; los guardados antes en el tope de 20.000 se recuperan con `scripts\recuperar-cuerpos.ps1`, #904). Los adjuntos se guardan en `mail_files` (08), pero aún no se extrae su texto.
+- Del cuerpo solo se guarda el texto plano (hasta 200.000 caracteres; los guardados antes en el tope de 20.000 se recuperan con `scripts\recuperar-cuerpos.ps1`, #904). Si el `text/plain` no tiene nada visible, se guarda el texto del HTML; los guardados antes sin texto se recuperan con el mismo script (#974, migración 062). Los adjuntos se guardan en `mail_files` (08), pero aún no se extrae su texto.
 - El correo de cuentas M365 corporativas queda copiado en tu Postgres local. Revisa que lo permita la política de tu empresa.
 
 ## Estructura
