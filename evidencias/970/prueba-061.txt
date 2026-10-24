@@ -1,0 +1,17 @@
+node tests/sql/probar-panel-estado-061.js (scripts\turno-prueba.ps1, entorno compartido mailhub-pruebas)
+ok    061 aplicada
+ok    la transacción de prueba se ejecuta entera
+ok    panel.estado() ya no llama a mail.label_plan
+ok    etiquetas_plan: SECURITY DEFINER con search_path fijo
+ok    etiquetas_plan: PUBLIC y mail_reader no la ejecutan; mail_panel sí
+ok    mail_panel con statement_timeout de 60 s
+ok    panel.estado(): etiquetas de la cuenta sin por encolar ni por quitar y con el resto
+ok    etiquetas_plan: mismos números que mail.label_plan y solo id y números
+ok    etiquetas_plan: hay algo que encolar con los correos sintéticos
+ok    etiquetas_plan de una cuenta que no existe: NULL
+ok    ninguna dirección en el plan
+ok    ROLLBACK: no quedan la cuenta ni los correos sintéticos
+todo ok
+turno: slot-1.txt liberado (18.1 s)
+
+npm run typecheck (panel): sin errores

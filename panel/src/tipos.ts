@@ -31,8 +31,9 @@ export type Cuenta = {
   borrados_en_gmail: number;
   historico: Historico | null;
   etiquetas: {
-    por_encolar: number;
-    por_quitar: number;
+    /** Calculados aparte por el servidor (migración 061): null hasta que termina el primer plan de la cuenta. */
+    por_encolar: number | null;
+    por_quitar: number | null;
     pendientes: number;
     hechas: number;
     con_error: number;
