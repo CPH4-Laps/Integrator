@@ -1,7 +1,7 @@
 import { api } from '../api';
 import { Barra, CajaError, Cargando, Chip, Vacio, useConfirmar } from '../comunes';
 import { duracion, fecha, hace, n } from '../formato';
-import type { Carpetas, ColaIa, Concurrencia, Contador, Cuenta, Estado as TEstado } from '../tipos';
+import type { Antivirus, ConteoAntivirus, Carpetas, ColaIa, Contador, Cuenta, Estado as TEstado } from '../tipos';
 
 const ESPERAS: Record<string, string> = {
   reglas_pausado: 'esperando: reglas pausadas',
@@ -12,83 +12,20 @@ const ESPERAS: Record<string, string> = {
   tope_24h: 'esperando: freno de 300 en 24 h',
 };
 
-const ACCIONES: Record<string, string> = {
-  reglas_pausar: 'Pausar reglas',
-  reglas_activar: 'Activar reglas',
-  papelera_activar: 'Activar candidato a papelera',
-  papelera_desactivar: 'Desactivar candidato a papelera',
-  historico_reintentar: 'Reintentar histórico',
-  tema_corregir: 'Corregir tema de un recurso',
-  tema_confirmar: 'Confirmar tema de un recurso',
-  tema_quitar: 'Quitar corrección de tema',
-};
-
-function TarjetaReglas({ estado, pedir }: { estado: TEstado; pedir: ReturnType<typeof useConfirmar>['pedir'] }) {
-  const r = estado.reglas;
-  if (!r) return null;
-  const tono = r.modo === 'activo' ? 'ok' : r.modo === 'pausado' ? 'error' : 'aviso';
-  return (
-    <section className="tarjeta" aria-labelledby="t-reglas">
-      <h2 id="t-reglas">Reglas de 03</h2>
-      <p className="grande">
-        <Chip tono={tono}>{r.modo === 'activo' ? 'Activas' : r.modo === 'pausado' ? 'Pausadas' : 'Simulacro'}</Chip>
-      </p>
-      <p className="nota">
-        {r.modo === 'activo' && 'Ponen etiquetas y alertas y encolan sus acciones (50 correos por ejecución; freno de 300 en 24 h o 50 % de un lote).'}
-        {r.modo === 'pausado' && 'Solo se anota lo que harían (mail.rule_log). La pausa la pone el freno automático o un usuario.'}
-        {r.modo === 'simulacro' && `Simulacro hasta ${fecha(r.simulacro_hasta)}: solo se anota lo que harían.`}
-      </p>
-      <div className="botones">
-        <button
-          type="button"
-          className="peligro"
-          disabled={r.modo === 'pausado'}
-          onClick={() =>
-            pedir({
-              titulo: 'Pausar reglas',
-              texto: <p>Las reglas de 03 dejarán de aplicar etiquetas, alertas y acciones: solo anotarán lo que harían. El histórico de Gmail también espera. Es lo mismo que <code>scripts\reglas-modo.ps1 -Pausar</code>.</p>,
-              boton: 'Pausar',
-              peligro: true,
-              accion: () => api.post('/api/reglas', { modo: 'pausado' }),
-            })
-          }
-        >
-          Pausar reglas
-        </button>
-        <button
-          type="button"
-          className="principal"
-          disabled={r.modo === 'activo'}
-          onClick={() =>
-            pedir({
-              titulo: 'Activar reglas',
-              texto: (
-                <>
-                  <p>Desde ese momento las reglas ponen etiquetas y alertas y encolan sus acciones en el buzón (con el límite de 50 correos por ejecución y el freno de 300 acciones en 24 h o el 50 % de un lote).</p>
-                  <p>Lo anotado durante el simulacro o la pausa <strong>no</strong> se aplica. Es lo mismo que <code>scripts\reglas-modo.ps1 -Activar</code>.</p>
-                </>
-              ),
-              boton: 'Activar',
-              palabra: 'ACTIVAR',
-              accion: () => api.post('/api/reglas', { modo: 'activo', confirmacion: 'ACTIVAR' }),
-            })
-          }
-        >
-          Activar reglas
-        </button>
-      </div>
-    </section>
-  );
-}
-
 const PROVEEDORES: Record<string, string> = { gmail: 'Gmail', outlook: 'Outlook' };
 
-function TarjetaContador({ k, cuentas }: { k: Contador | undefined; cuentas: Cuenta[] }) {
+// Igual que enmascararDireccion del servidor (y aplicarla dos veces no cambia nada): en la tabla de cuentas la
+// dirección va siempre enmascarada, también en local.
+const enmascarar = (d: string) => {
+  const m = /^([^@]{0,2})[^@]*@(.+)$/.exec(d);
+  return m ? `${m[1]}…@${m[2]}` : '…';
+};
+
+function TarjetaContador({ k }: { k: Contador | undefined }) {
   if (!k) return null;
-  const direccion = new Map(cuentas.map((c) => [c.id, c.direccion]));
   return (
     <section className="tarjeta contador" aria-labelledby="t-contador">
-      <h2 id="t-contador">Correos guardados</h2>
+      <h2 id="t-contador">Total correos guardados</h2>
       {k.error || k.total === undefined ? (
         <p className="nota aviso-texto">Contador no disponible{k.error ? `: ${k.error}` : ''}.</p>
       ) : (
@@ -100,21 +37,179 @@ function TarjetaContador({ k, cuentas }: { k: Contador | undefined; cuentas: Cue
             <div><dt>Histórico pendiente</dt><dd>{n(k.historico_pendiente)}</dd></div>
             <div><dt>Borrados en Gmail, conservados</dt><dd>{n(k.borrados_en_gmail)}</dd></div>
           </dl>
-          {k.por_cuenta?.length ? (
-            <ul className="contador-cuentas">
-              {k.por_cuenta.map((c) => (
-                <li key={c.id}>
-                  <span>
-                    <strong>{PROVEEDORES[c.proveedor] ?? c.proveedor}</strong> #{c.id}{' '}
-                    <span className="sutil direccion">{direccion.get(c.id) ?? ''}</span>
-                  </span>
-                  <span className="contador-n">{n(c.correos)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </>
       )}
+    </section>
+  );
+}
+
+function TablaCuentas({ cuentas, k }: { cuentas: Cuenta[]; k: Contador | undefined }) {
+  const correos = new Map((k?.por_cuenta ?? []).map((c) => [c.id, c.correos]));
+  return (
+    <section className="tarjeta" aria-labelledby="t-cuentas">
+      <h2 id="t-cuentas">Cuentas</h2>
+      {cuentas.length ? (
+        <div className="tabla-envoltura">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Cuenta</th>
+                <th scope="col">Dirección</th>
+                <th scope="col">Correos</th>
+                <th scope="col">Último correo</th>
+                <th scope="col">Histórico</th>
+                <th scope="col">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cuentas.map((c) => {
+                const h = c.historico;
+                const total = h ? Math.max(h.listados, h.estimado ?? 0) : 0;
+                const avisos = (h?.errores_seguidos ?? 0) + (c.etiquetas?.con_error ?? 0) + c.acciones.con_error;
+                return (
+                  <tr key={c.id}>
+                    <th scope="row">
+                      #{c.id} <span className="sutil">· {PROVEEDORES[c.proveedor] ?? c.proveedor}{c.tipo !== 'personal' ? ` (${c.tipo})` : ''}</span>
+                    </th>
+                    <td className="direccion">{enmascarar(c.direccion)}</td>
+                    <td className="contador-n">{n(correos.get(c.id) ?? c.correos)}</td>
+                    <td>{hace(c.ultimo_correo)}</td>
+                    <td>
+                      {h ? (
+                        <>
+                          <Chip tono={h.estado === 'terminado' ? 'ok' : h.errores_seguidos > 0 ? 'aviso' : 'info'}>{h.estado}</Chip>
+                          {h.estado !== 'terminado' && total > 0 && <span className="sutil"> {Math.floor((h.importados / total) * 100)} %</span>}
+                        </>
+                      ) : (
+                        <span className="sutil">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {!c.activa ? (
+                        <Chip tono="aviso">desactivada</Chip>
+                      ) : avisos > 0 ? (
+                        <Chip tono="aviso">activa · {n(avisos)} con error</Chip>
+                      ) : (
+                        <Chip tono="ok">activa</Chip>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Vacio>Todavía no hay cuentas.</Vacio>
+      )}
+      <p className="nota">Con error: errores seguidos del histórico, etiquetas y otras acciones con error. El detalle de cada cuenta está más abajo.</p>
+    </section>
+  );
+}
+
+const GRUPOS_AV: { clave: keyof ConteoAntivirus; nombre: string; aviso?: boolean }[] = [
+  { clave: 'limpio', nombre: 'Limpios' },
+  { clave: 'infectado', nombre: 'Con virus', aviso: true },
+  { clave: 'bloqueado', nombre: 'Bloqueados' },
+  { clave: 'no_analizable', nombre: 'No analizables' },
+  { clave: 'pendiente', nombre: 'Sin analizar aún' },
+  { clave: 'en_error', nombre: 'En error (se reintenta)', aviso: true },
+  { clave: 'agotado', nombre: 'Reintentos agotados', aviso: true },
+  { clave: 'omitido', nombre: 'Omitidos sin análisis' },
+];
+
+const MOTIVOS_AV: Record<string, string> = {
+  'blocked:blocked_type': 'bloqueados por tipo peligroso',
+  'blocked:mime_mismatch': 'bloqueados por extensión engañosa',
+  'unscannable:too_large': 'demasiado grandes para analizar',
+  'unscannable:missing_binary': 'sin archivo que analizar',
+  'unscannable:save_failed': 'no se pudieron guardar',
+};
+
+function TarjetaAntivirus({ av, cuentas }: { av: Antivirus | undefined; cuentas: Cuenta[] }) {
+  if (!av) return null;
+  if (av.error || !av.total) {
+    return (
+      <section className="tarjeta ancha" aria-labelledby="t-antivirus">
+        <h2 id="t-antivirus">Antivirus de adjuntos</h2>
+        <p className="nota aviso-texto">Datos del antivirus no disponibles{av.error ? `: ${av.error}` : ''}.</p>
+      </section>
+    );
+  }
+  const t = av.total;
+  const tipo = new Map(cuentas.map((c) => [c.id, PROVEEDORES[c.proveedor] ?? c.proveedor]));
+  const s = av.servicio;
+  const motivos = Object.entries(av.motivos ?? {}).filter(([, v]) => v > 0);
+  const filas: { id: string; nombre: string; c: ConteoAntivirus }[] = [
+    { id: 'total', nombre: 'Total', c: t },
+    ...(av.ultimas_24h ? [{ id: '24h', nombre: 'Últimas 24 h', c: av.ultimas_24h }] : []),
+    ...(av.por_cuenta ?? []).map((c) => ({ id: `c${c.id}`, nombre: `#${c.id} · ${tipo.get(c.id) ?? PROVEEDORES[c.proveedor] ?? c.proveedor}`, c })),
+  ];
+  return (
+    <section className="tarjeta ancha" aria-labelledby="t-antivirus">
+      <h2 id="t-antivirus">Antivirus de adjuntos</h2>
+      {s && (
+        <p>
+          {s.disponible ? (
+            <Chip tono="ok">ClamAV disponible</Chip>
+          ) : (
+            <Chip tono="error">ClamAV no disponible desde {hace(s.caido_desde)} ({n(s.fallos_seguidos)} fallos seguidos)</Chip>
+          )}
+          <span className="sutil"> · {n(av.analizados_24h)} analizados en 24 h · último análisis {hace(av.ultimo_analisis)}</span>
+        </p>
+      )}
+      <dl className="cifras">
+        <div><dt>Adjuntos</dt><dd>{n(t.adjuntos)}</dd></div>
+        {GRUPOS_AV.map((g) => (
+          <div key={g.clave}>
+            <dt>{g.nombre}</dt>
+            <dd className={g.aviso && t[g.clave] > 0 ? 'aviso-texto' : ''}>{n(t[g.clave])}</dd>
+          </div>
+        ))}
+      </dl>
+      {av.fuera_de_copia && (
+        <p className="nota">
+          Fuera de la copia diaria: <strong>{n(av.fuera_de_copia.adjuntos)}</strong> adjuntos ({n(av.fuera_de_copia.archivos)} archivos) con virus, bloqueados o no analizables.
+          La copia no guarda archivos potencialmente peligrosos en el disco de Windows.
+        </p>
+      )}
+      {motivos.length > 0 && (
+        <p className="nota">
+          Motivos: {motivos.map(([m, v]) => `${n(v)} ${MOTIVOS_AV[m] ?? (m.startsWith('blocked:') ? 'bloqueados por otra política' : 'no analizables por otro motivo')}`).join(' · ')}
+        </p>
+      )}
+      <details>
+        <summary>Ver por cuenta y últimas 24 h</summary>
+        <div className="tabla-envoltura">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Adjuntos de</th>
+                <th scope="col">Total</th>
+                {GRUPOS_AV.map((g) => (
+                  <th key={g.clave} scope="col">{g.nombre}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((f) => (
+                <tr key={f.id}>
+                  <th scope="row">{f.nombre}</th>
+                  <td>{n(f.c.adjuntos)}</td>
+                  {GRUPOS_AV.map((g) => (
+                    <td key={g.clave} className={g.aviso && f.c[g.clave] > 0 ? 'aviso-texto' : ''}>{n(f.c[g.clave])}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p className="nota">
+        Con virus: el antivirus encontró una firma y el archivo se vació. Bloqueados: tipo peligroso o extensión engañosa, no se guardan. No analizables: demasiado
+        grandes, sin archivo o sin poder guardarse. Sin analizar aún: en cola del antivirus. Reintentos agotados: fallaron 3 veces y ya no se reintentan. Solo
+        números: ningún nombre de archivo ni correo. Las últimas 24 h cuentan por la hora en que llegó el adjunto.
+      </p>
     </section>
   );
 }
@@ -295,184 +390,24 @@ function FilaIa({ nombre, cola }: { nombre: string; cola: ColaIa }) {
   );
 }
 
-const SEMAFORO = {
-  verde: { tono: 'ok', texto: 'Verde: sin sobrecarga' },
-  ambar: { tono: 'aviso', texto: 'Ámbar: vigilar' },
-  rojo: { tono: 'error', texto: 'Rojo: sobrecarga o trabajo repetido' },
-} as const;
-
-const segundos = (v: number | null) => (v === null ? '—' : `${String(v).replace('.', ',')} s`);
-
-function TarjetaConcurrencia({ c }: { c: Concurrencia | undefined }) {
-  if (!c) return null;
-  const x = c.n8n;
-  const o = c.ollama;
-  const d = c.dobles;
-  const s = c.semaforo;
-  return (
-    <section className="tarjeta ancha" aria-labelledby="t-concurrencia">
-      <h2 id="t-concurrencia">Concurrencia y carga</h2>
-      {c.error && <p className="nota aviso-texto">{c.error}</p>}
-      {s && (
-        <>
-          <p className="grande">
-            <Chip tono={SEMAFORO[s.color].tono}>{SEMAFORO[s.color].texto}</Chip>
-          </p>
-          {s.motivos.length ? (
-            <ul className="nota">
-              {s.motivos.map((m) => (
-                <li key={m}>{m}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="nota">Ningún disparador ha arrancado mientras seguía su ejecución anterior, Ollama atiende a un solo consumidor y ningún correo está reservado dos veces.</p>
-          )}
-        </>
-      )}
-      {d && d.acciones > 0 && (
-        <p className="caja-error" role="alert">
-          {n(d.acciones)} {d.acciones === 1 ? 'correo tiene' : 'correos tienen'} la misma acción reservada por dos ejecuciones a la vez.
-        </p>
-      )}
-      <p className="nota">
-        Normal: disparadores distintos a la vez (la cola de acciones, el histórico y la IA son tramos distintos del mismo workflow). Sobrecarga: un disparador que
-        arranca cuando el anterior sigue (solape), dos consumidores de Ollama a la vez o un mismo correo reservado dos veces.
-      </p>
-
-      {x?.error ? (
-        <p className="nota aviso-texto">n8n: {x.error}</p>
-      ) : (
-        x && (
-          <>
-            <h3>Ejecuciones de n8n</h3>
-            <dl className="cifras">
-              <div><dt>En curso ahora</dt><dd>{n(x.en_curso)}</dd></div>
-              <div><dt>Ejecuciones (1 h)</dt><dd>{n(x.ejecuciones_1h)}</dd></div>
-              <div><dt>Solapes (1 h)</dt><dd className={x.solapes_1h ? 'aviso-texto' : ''}>{n(x.solapes_1h)}</dd></div>
-              <div><dt>Máximo a la vez (1 h)</dt><dd>{n(x.concurrencia_max_1h)}</dd></div>
-            </dl>
-            <div className="tabla-envoltura">
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Cuenta · disparador</th>
-                    <th scope="col">En curso</th>
-                    <th scope="col">Ejecuciones (1 h)</th>
-                    <th scope="col">Solapes (1 h)</th>
-                    <th scope="col">Duración media</th>
-                    <th scope="col">p95</th>
-                    <th scope="col">Con error (1 h)</th>
-                    <th scope="col">Última</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(x.workflows ?? []).flatMap((w) =>
-                    w.disparadores.map((t) => (
-                      <tr key={`${w.id}-${t.nombre}`}>
-                        <th scope="row">
-                          {w.cuenta_id !== null ? `#${w.cuenta_id}` : w.nombre} <span className="sutil">· {t.nombre}</span>
-                        </th>
-                        <td>
-                          {n(t.en_curso)}
-                          {t.en_curso_desde_s !== null && <span className="sutil"> (desde hace {duracion(t.en_curso_desde_s / 60)})</span>}
-                        </td>
-                        <td>{n(t.ejecuciones_1h)}</td>
-                        <td className={t.solapes_1h ? 'aviso-texto' : ''}>{n(t.solapes_1h)}</td>
-                        <td>{segundos(t.media_s)}</td>
-                        <td>{segundos(t.p95_s)}</td>
-                        <td className={t.errores_1h ? 'aviso-texto' : ''}>{n(t.errores_1h)}</td>
-                        <td>{hace(t.ultima)}</td>
-                      </tr>
-                    )),
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )
-      )}
-
-      {o && (
-        <>
-          <h3>Ollama</h3>
-          <dl className="cifras">
-            <div><dt>Consumidores a la vez</dt><dd className={o.a_la_vez > 1 ? 'aviso-texto' : ''}>{n(o.a_la_vez)}</dd></div>
-            <div><dt>En cola (reservados)</dt><dd>{n(o.en_cola)}</dd></div>
-            <div><dt>Reintentos y errores (1 h)</dt><dd className={o.reintentos_1h >= 3 ? 'aviso-texto' : ''}>{n(o.reintentos_1h)}</dd></div>
-            <div><dt>Correos hechos (1 h)</dt><dd>{n(o.hechos_1h)}</dd></div>
-          </dl>
-          <ul className="lista-servicios">
-            {o.consumidores.map((k) => (
-              <li key={k.nombre}>
-                <Chip tono={k.activo ? 'info' : 'ok'}>{k.activo ? 'trabajando' : 'en espera'}</Chip> <strong>{k.nombre}</strong>
-                {k.activo && <span className="sutil"> · desde {hace(k.desde)} · {n(k.reservados)} reservados</span>}
-              </li>
-            ))}
-          </ul>
-          <p className="nota">
-            Ollama atiende una petición a la vez con un solo modelo cargado: lo reservado por un tramo espera en su cola. Reintentos y errores: correos de 16 y 17 que
-            fallaron o se volvieron a reservar en la última hora (por ejemplo, un HTTP 500 de Ollama).
-          </p>
-        </>
-      )}
-      {d && (
-        <p className="nota">
-          Reservas dobles: {n(d.acciones)} acciones · reservas caducadas de IA {n(d.ia_caducadas)} y de adjuntos {n(d.adjuntos_caducados)} · mismo correo en 16 y 17
-          a la vez {n(d.mismo_correo_16_y_17)} (tramos distintos: no es duplicado, pero suma carga).
-        </p>
-      )}
-    </section>
-  );
-}
-
+// Pestaña principal (#980): total de correos, cuentas y procesamiento del correo. Lo técnico está en Sistema.
 export function VistaEstado({ estado, error, recargar }: { estado: TEstado | null; error: unknown; recargar: () => void }) {
   const { pedir, dialogo } = useConfirmar(recargar);
   if (!estado) return error ? <CajaError error={error} reintentar={recargar} /> : <Cargando texto="Calculando el estado (tarda unos segundos)…" />;
   const adj = estado.lote13?.adjuntos ?? {};
   const cola13 = (adj.pending ?? 0) + (adj.scanning ?? 0) + (adj.clean ?? 0) + (adj.extracting ?? 0);
+  const cuentas = estado.cuentas ?? [];
   return (
     <>
       {dialogo}
       {error ? <CajaError error={error} reintentar={recargar} /> : null}
       {estado.error && <CajaError error={new Error(`Postgres: ${estado.error}`)} reintentar={recargar} />}
-      <TarjetaContador k={estado.contador} cuentas={estado.cuentas ?? []} />
+      <TarjetaContador k={estado.contador} />
+      <TablaCuentas cuentas={cuentas} k={estado.contador} />
+
+      <h2 className="titulo-seccion">Procesamiento del correo</h2>
       <div className="rejilla">
-        <TarjetaReglas estado={estado} pedir={pedir} />
-        <section className="tarjeta" aria-labelledby="t-servicios">
-          <h2 id="t-servicios">Servicios</h2>
-          <ul className="lista-servicios">
-            {estado.servicios.map((s) => (
-              <li key={s.nombre}>
-                <Chip tono={s.ok ? 'ok' : 'error'}>{s.ok ? 'responde' : 'no responde'}</Chip> <strong>{s.nombre}</strong>
-                {s.detalle && <span className="sutil"> · {s.detalle}</span>}
-                {s.ms !== null && <span className="sutil"> · {s.ms} ms</span>}
-              </li>
-            ))}
-          </ul>
-          {estado.n8n && !estado.n8n.error && (
-            <p className="nota">
-              n8n: {n(estado.n8n.publicados)} workflows publicados · {n(estado.n8n.errores_24h)} ejecuciones con error en 24 h ·{' '}
-              <span className={estado.n8n.colgadas_10m ? 'aviso-texto' : ''}>{n(estado.n8n.colgadas_10m)} en curso hace más de 10 min</span>
-            </p>
-          )}
-          <p className="nota">Señal indirecta por la red de compose (el panel no ve Docker).</p>
-        </section>
-      </div>
-
-      <TarjetaConcurrencia c={estado.concurrencia} />
-
-      <h2 className="titulo-seccion">Cuentas</h2>
-      {estado.cuentas?.length ? (
-        <div className="rejilla">
-          {estado.cuentas.map((c) => (
-            <TarjetaCuenta key={c.id} c={c} pedir={pedir} />
-          ))}
-        </div>
-      ) : (
-        <Vacio>Todavía no hay cuentas.</Vacio>
-      )}
-
-      <div className="rejilla">
+        <TarjetaAntivirus av={estado.antivirus} cuentas={cuentas} />
         {estado.ia && (
           <section className="tarjeta ancha" aria-labelledby="t-ia">
             <h2 id="t-ia">IA local</h2>
@@ -500,7 +435,7 @@ export function VistaEstado({ estado, error, recargar }: { estado: TEstado | nul
         )}
         {estado.lote13 && (
           <section className="tarjeta" aria-labelledby="t-lote">
-            <h2 id="t-lote">Lote 13 (adjuntos y embeddings)</h2>
+            <h2 id="t-lote">Texto y búsqueda de adjuntos (lote 13)</h2>
             <dl className="cifras">
               <div><dt>Adjuntos en cola</dt><dd>{n(cola13)}</dd></div>
               <div><dt>Embeddings pendientes</dt><dd>{n(estado.lote13.embeddings_pendientes)}</dd></div>
@@ -523,83 +458,16 @@ export function VistaEstado({ estado, error, recargar }: { estado: TEstado | nul
         )}
       </div>
 
-      <section className="tarjeta" aria-labelledby="t-errores">
-        <h2 id="t-errores">Últimos errores técnicos</h2>
-        <p className="nota">Redactados: sin direcciones ni identificadores largos.</p>
-        {estado.errores?.length || estado.n8n?.ultimos_errores?.length ? (
-          <div className="tabla-envoltura">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Cuándo</th>
-                  <th scope="col">Origen</th>
-                  <th scope="col">Cuenta</th>
-                  <th scope="col">Detalle</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(estado.n8n?.ultimos_errores ?? []).map((x, i) => (
-                  <tr key={`n${i}`}>
-                    <td>{fecha(x.cuando)}</td>
-                    <td>n8n ({x.modo})</td>
-                    <td>—</td>
-                    <td>Ejecución con error: {x.workflow ?? '?'}</td>
-                  </tr>
-                ))}
-                {(estado.errores ?? []).map((x, i) => (
-                  <tr key={`e${i}`}>
-                    <td>{fecha(x.cuando)}</td>
-                    <td>
-                      {x.origen}
-                      {x.regla && <span className="sutil"> · {x.regla}</span>}
-                    </td>
-                    <td>{x.cuenta_id !== null ? `#${x.cuenta_id}` : '—'}</td>
-                    <td className="error-texto">
-                      {x.error}
-                      {x.intentos !== null && <span className="sutil"> ({x.intentos} intentos)</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Vacio>Sin errores técnicos recientes.</Vacio>
-        )}
-      </section>
-
-      <section className="tarjeta" aria-labelledby="t-auditoria">
-        <h2 id="t-auditoria">Cambios hechos desde el panel</h2>
-        {estado.auditoria?.length ? (
-          <div className="tabla-envoltura">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Cuándo</th>
-                  <th scope="col">Acción</th>
-                  <th scope="col">Cuenta</th>
-                  <th scope="col">Antes → después</th>
-                </tr>
-              </thead>
-              <tbody>
-                {estado.auditoria.map((a, i) => (
-                  <tr key={i}>
-                    <td>{fecha(a.creado)}</td>
-                    <td>{ACCIONES[a.accion] ?? a.accion}</td>
-                    <td>{a.cuenta_id !== null ? `#${a.cuenta_id}` : '—'}</td>
-                    <td>
-                      {a.antes ?? '—'} → {a.despues ?? '—'}
-                      {!a.cambio && <span className="sutil"> (sin cambio)</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Vacio>Todavía no se ha cambiado nada desde el panel.</Vacio>
-        )}
-      </section>
+      <h2 className="titulo-seccion">Detalle por cuenta</h2>
+      {cuentas.length ? (
+        <div className="rejilla">
+          {cuentas.map((c) => (
+            <TarjetaCuenta key={c.id} c={c} pedir={pedir} />
+          ))}
+        </div>
+      ) : (
+        <Vacio>Todavía no hay cuentas.</Vacio>
+      )}
     </>
   );
 }

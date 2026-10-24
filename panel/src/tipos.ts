@@ -148,12 +148,39 @@ export type Contador = {
   por_cuenta?: { id: number; proveedor: string; correos: number; borrados_en_gmail: number | null; historico_pendiente: number }[];
 };
 
+export type ConteoAntivirus = {
+  adjuntos: number;
+  limpio: number;
+  infectado: number;
+  bloqueado: number;
+  no_analizable: number;
+  pendiente: number;
+  en_error: number;
+  agotado: number;
+  omitido: number;
+};
+
+/** Migración 064: solo números y códigos de motivo; nunca nombres de archivo, firmas ni direcciones. */
+export type Antivirus = {
+  error?: string;
+  generado?: string;
+  total?: ConteoAntivirus;
+  ultimas_24h?: ConteoAntivirus;
+  analizados_24h?: number;
+  ultimo_analisis?: string | null;
+  fuera_de_copia?: { adjuntos: number; archivos: number };
+  motivos?: Record<string, number>;
+  por_cuenta?: (ConteoAntivirus & { id: number; proveedor: string })[];
+  servicio?: { disponible: boolean; caido_desde: string | null; fallos_seguidos: number } | null;
+};
+
 export type Estado = {
   generado: string;
   error?: string;
   servicios: Servicio[];
   concurrencia?: Concurrencia;
   contador?: Contador;
+  antivirus?: Antivirus;
   reglas?: { modo: 'activo' | 'simulacro' | 'pausado'; ajuste: string | null; simulacro_hasta: string | null };
   cuentas?: Cuenta[];
   ia?: { intereses: ColaIa; taxonomia: ColaIa };
