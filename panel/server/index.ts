@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { aadPeticion, aadRespuesta, cifrar, derivarClaves, descifrar, Nonces, VENTANA_MS, VERSION, verificarPeticion } from './cifrado.js';
@@ -312,7 +312,7 @@ async function archivoRemoto(res: ServerResponse, a: Acceso, cuerpo: Record<stri
     auditarInformeRemoto(relativa, 'bloqueado', descarga);
     throw new ErrorHttp(403, 'Este tipo de archivo solo se abre en local');
   }
-  const datos = await leerInforme(relativa);
+  const datos = await leerInforme(relativa, descarga);
   auditarInformeRemoto(relativa, datos ? 'servido' : 'no-existe', descarga);
   if (!datos) throw new ErrorHttp(404, 'No existe');
   enviarCifrado(res, 200, datos, respuestasCifradas.get(res)!);
@@ -477,7 +477,55 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
     if (correo === null || correo === undefined) throw new ErrorHttp(404, 'Ese correo no existe');
     return enviarJson(res, 200, correo);
   }
+  const adjunto = /^\/api\/correos\/([0-9]{1,18})\/adjuntos\/([0-9]{1,18})$/.exec(ruta);
+  if (adjunto) {
+    if (a.remoto) throw new ErrorHttp(403, 'Los adjuntos solo se descargan en local');
+    return descargarAdjunto(res, adjunto[1]!, adjunto[2]!, metodo === 'HEAD');
+  }
   throw new ErrorHttp(404, 'No existe');
+}
+
+// Binario de un adjunto limpio (panel.adjunto, migracion 065) del volumen en solo lectura: siempre como descarga y
+// como octet-stream, para que el navegador nunca lo interprete; nombre con solo caracteres seguros.
+async function descargarAdjunto(res: ServerResponse, correo: string, id: string, soloCabeceras: boolean): Promise<void> {
+  const x = await llamar<{ nombre: string | null; ruta: string; bytes: number } | null>('SELECT panel.adjunto($1::bigint, $2::bigint) AS j', [correo, id]);
+  if (!x) throw new ErrorHttp(404, 'Ese adjunto no se puede descargar (sin veredicto limpio del antivirus o sin binario guardado)');
+  const partes = x.ruta.split('/');
+  if (partes.length > 4 || partes.some((p) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(p))) throw new ErrorHttp(404, 'No existe');
+  const base = config.adjuntos;
+  let archivo: string;
+  let bytes: number;
+  try {
+    archivo = await realpath(path.resolve(base, ...partes));
+    const baseReal = await realpath(base);
+    const st = await stat(archivo);
+    if (!archivo.startsWith(baseReal + path.sep) || !st.isFile() || st.size === 0) throw new Error('fuera');
+    bytes = st.size;
+  } catch {
+    throw new ErrorHttp(404, 'El binario de ese adjunto ya no esta en el disco');
+  }
+  const nombre = (x.nombre ?? `adjunto-${id}`).replace(/[\r\n"\\/]/g, '_').slice(0, 200);
+  const ascii = nombre.replace(/[^A-Za-z0-9._-]/g, '_');
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Length', String(bytes));
+  res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+  res.setHeader('Cache-Control', 'no-store');
+  console.log(JSON.stringify({ nivel: 'info', evento: 'adjunto-descargado', remoto: false }));
+  if (soloCabeceras) {
+    res.end();
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    const flujo = createReadStream(archivo);
+    flujo.on('error', () => {
+      res.destroy();
+      resolve();
+    });
+    flujo.on('end', () => resolve());
+    flujo.pipe(res);
+  });
 }
 
 const ESTATICOS: Record<string, string> = {
@@ -493,7 +541,8 @@ async function estatico(res: ServerResponse, ruta: string, soloCabeceras: boolea
   let archivo: string;
   let mime: string;
   let inmutable = false;
-  if (ruta === '/' || ruta === '/index.html') {
+  // /correo/<id> es una vista del propio panel (#981): el mismo index.html, sin datos; el correo llega por la API.
+  if (ruta === '/' || ruta === '/index.html' || /^\/correo\/(?:[0-9]{1,18}|sin-copia)$/.test(ruta)) {
     archivo = path.join(config.web, 'index.html');
     mime = 'text/html; charset=utf-8';
   } else if (/^\/assets\/[A-Za-z0-9._-]{1,200}$/.test(ruta)) {

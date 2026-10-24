@@ -117,7 +117,7 @@ SELECT json_build_object(
        'lista', coalesce(json_agg(json_build_object('fecha', to_char(received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'),
             'de', left(coalesce(nullif(from_name, ''), from_addr, ''), 80),
             'asunto', left(regexp_replace(coalesce(nullif(subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
-            'provider', provider, 'message_id', message_id, 'cuenta', account, 'util', util, 'educ', educ, 'star', star, 'imp', imp)
+            'id', id, 'provider', provider, 'message_id', message_id, 'cuenta', account, 'util', util, 'educ', educ, 'star', star, 'imp', imp)
             ORDER BY received_at DESC) FILTER (WHERE util OR educ OR star OR imp), '[]')) FROM lim)
 );`, { vs: G.VERSIONES, desde: O.desde, utiles: UTILES, cuentas: O.cuentas });
 }

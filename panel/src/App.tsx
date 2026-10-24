@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { api, clave, guardarClave, olvidarClave, remoto } from './api';
-import { Chip, useCarga } from './comunes';
+import { api, clave, guardarClave, olvidarClave, pedirClaveAOtraPestana, remoto } from './api';
+import { Cargando, Chip, useCarga } from './comunes';
 import { hace, soloHora } from './formato';
 import type { Estado } from './tipos';
 import { FILTROS_VACIOS, VistaCorreos, type Filtros } from './vistas/Correos';
@@ -8,6 +8,7 @@ import { VistaEstado } from './vistas/Estado';
 import { VistaEtiquetas } from './vistas/Etiquetas';
 import { VistaClasificacion } from './vistas/Clasificacion';
 import { VistaInformes } from './vistas/Informes';
+import { RUTA_CORREO, VistaCorreoLocal } from './vistas/CorreoLocal';
 import { VistaSistema } from './vistas/Sistema';
 
 const PESTANAS = [
@@ -104,6 +105,9 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
   };
 
   const modo = estado.datos?.reglas?.modo;
+  const rutaCorreo = RUTA_CORREO.exec(window.location.pathname)?.[1] ?? null;
+  // En local los correos siempre se ven; en remoto, lo que diga el servidor (y nada mientras no conteste).
+  const visorConCorreos = !remoto ? true : estado.datos?.acceso ? estado.datos.acceso.correos : estado.error ? false : null;
   return (
     <>
       <a href="#contenido" className="saltar">
@@ -133,6 +137,15 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
           Salir
         </button>
       </header>
+      {rutaCorreo !== null ? (
+        <main id="contenido" tabIndex={-1}>
+          <p className="nota">
+            Copia guardada en mailhub: no se abre Gmail ni Outlook. <a href="/">Ir al panel</a>
+          </p>
+          <VistaCorreoLocal ruta={rutaCorreo} conCorreos={visorConCorreos} alNoAutorizado={noAutorizado} />
+        </main>
+      ) : (
+        <>
       <nav className="pestanas" role="tablist" aria-label="Secciones">
         {pestanas.map((p, i) => (
           <button
@@ -173,6 +186,8 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
         {actual === 'clasificacion' && <VistaClasificacion cuentas={estado.datos?.cuentas ?? []} alNoAutorizado={noAutorizado} />}
         {actual === 'sistema' && <VistaSistema estado={estado.datos} error={estado.error} recargar={estado.recargar} />}
       </main>
+        </>
+      )}
     </>
   );
 }
@@ -180,11 +195,21 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
 export function App() {
   const [dentro, setDentro] = useState(() => clave() !== null);
   const [motivo, setMotivo] = useState<string | null>(null);
+  // Pestaña nueva (un enlace /correo/<id>): primero se pide la clave a otra pestaña del panel abierta en local.
+  const [buscando, setBuscando] = useState(() => !remoto && clave() === null);
+  useEffect(() => {
+    if (!buscando) return;
+    void pedirClaveAOtraPestana().then((ok) => {
+      if (ok) setDentro(true);
+      setBuscando(false);
+    });
+  }, [buscando]);
   const salir = useCallback((m: string | null) => {
     olvidarClave();
     setMotivo(m);
     setDentro(false);
   }, []);
+  if (buscando) return <Cargando texto="Buscando la sesión del panel…" />;
   if (!dentro)
     return (
       <Acceso

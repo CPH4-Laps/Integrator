@@ -105,3 +105,10 @@ def test_chat_sin_herramientas_y_con_esquema():
     assert r["json"] == {"titulo": "x"}
     assert enviado["think"] is False and enviado["stream"] is False and "tools" not in enviado
     assert enviado["options"]["num_ctx"] == 8192 and enviado["format"] == {"type": "object"}
+
+
+def test_enlace_al_visor_local_nunca_al_proveedor():
+    from mailhub_ml.guia import render as R
+    assert R.enlace_correo({"id": 1234, "provider": "gmail", "message_id": "abc1000def0", "cuenta": "lectora@example.test"}) == "http://127.0.0.1:5680/correo/1234"
+    assert R.enlace_correo({"id": "1; drop", "provider": "gmail", "message_id": "abc1000def0"}) is None
+    assert R.enlace_correo(None) is None

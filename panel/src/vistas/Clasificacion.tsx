@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { CajaError, Cargando, Chip, Vacio, useCarga, useConfirmar } from '../comunes';
+import { CajaError, Cargando, Chip, EnlaceCorreo, Vacio, useCarga, useConfirmar } from '../comunes';
 import { fecha, n } from '../formato';
 import type { Clasificacion, Cuenta, RecursoClasificado } from '../tipos';
 import { ClasificacionMlVista } from './ClasificacionMl';
@@ -161,7 +161,7 @@ function ClasificacionTemas({ cuentas, alNoAutorizado }: { cuentas: Cuenta[]; al
                       <td>{fecha(r.recibido)}</td>
                       <td>#{r.cuenta_id}</td>
                       <td>
-                        {r.asunto || '(sin asunto)'}
+                        <EnlaceCorreo id={r.id}>{r.asunto || '(sin asunto)'}</EnlaceCorreo>
                         {r.tema_est && <div className="extracto">{r.tema_est}</div>}
                       </td>
                       <td>

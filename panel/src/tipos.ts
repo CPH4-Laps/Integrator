@@ -279,7 +279,14 @@ export type Correo = {
   etiquetas_locales: string[];
   borrado_en_gmail: boolean;
   etiquetas: string[];
-  archivos: { nombre: string | null; tipo: string | null; bytes: number; estado: string; en_linea: boolean }[];
+  archivos: { id?: number; nombre: string | null; tipo: string | null; bytes: number; estado: string; en_linea: boolean; descargable?: boolean }[];
+  /** Migración 065 (#981); sin ella no llegan. */
+  cuerpo_estado?: 'completo' | 'cortado' | 'sin_texto';
+  borrado_en_buzon?: boolean;
+  borrado_motivo?: 'gmail_barrido' | 'gmail_404' | 'outlook_404' | 'no_encontrado' | null;
+  borrado_desde?: string | null;
+  temas?: { tema: string; nombre: string }[];
+  tema_corregido?: string | null;
 };
 
 export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };

@@ -1,0 +1,101 @@
+// QA #981 (PR #985): humo de SOLO LECTURA del visor en el panel real, dentro de su contenedor (clave de su entorno, nunca
+// impresa). Solo GET y HEAD; ninguna escritura. Solo imprime codigos HTTP, recuentos y comprobaciones: nunca asuntos,
+// textos, nombres de adjuntos, direcciones ni ids.
+//   Get-Content <este archivo> | docker exec -i mailhub-panel-1 node --input-type=module -
+import http from 'node:http';
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+
+const TOKEN = process.env.PANEL_TOKEN ?? '';
+const PUB = process.env.PANEL_PUBLIC_PORT ?? '5680';
+const T = { 'X-Panel-Token': TOKEN };
+const PROVEEDOR = /https?:\/\/(?:mail\.google\.com|outlook\.(?:live|office|office365)\.com)\//gi;
+let fallos = 0;
+const ok = (c, t) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}`); };
+
+function pedir(metodo, ruta, cab = {}) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: 8080, method: metodo, path: ruta, headers: { Host: `127.0.0.1:${PUB}`, ...cab } }, (res) => {
+      const t = [];
+      res.on('data', (x) => t.push(x));
+      res.on('end', () => resolve({ estado: res.statusCode, h: res.headers, cuerpo: Buffer.concat(t) }));
+    });
+    r.on('error', reject);
+    r.end();
+  });
+}
+
+async function* archivos(dir, nivel = 0) {
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    if (e.name.startsWith('.') || e.name.startsWith('~$')) continue;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory() && nivel < 2) yield* archivos(p, nivel + 1);
+    else if (e.isFile() && /\.(?:html|md|xlsx)$/i.test(e.name)) yield p;
+  }
+}
+
+ok(TOKEN.length >= 32, 'R0 el contenedor tiene PANEL_TOKEN (no se imprime)');
+
+// Informes en disco (montados en solo lectura): enlaces al proveedor y al visor.
+const { leerZip } = await import('/app/dist/server/zip.js');
+const ids = new Set();
+let n = 0, proveedor = 0, visor = 0, sinCopia = 0;
+for await (const f of archivos('/informes')) {
+  n++;
+  const datos = await readFile(f);
+  const textos = f.toLowerCase().endsWith('.xlsx') ? (leerZip(datos) ?? []).map((x) => x.datos.toString('utf8')) : [datos.toString('utf8')];
+  for (const t of textos) {
+    proveedor += (t.match(PROVEEDOR) ?? []).length;
+    for (const m of t.matchAll(/\/correo\/([0-9]{1,18}|sin-copia)/g)) {
+      visor++;
+      if (m[1] === 'sin-copia') sinCopia++; else ids.add(m[1]);
+    }
+  }
+}
+ok(n > 0 && proveedor === 0, `R1 informes en disco (html, md y xlsx): ${n} archivos, ${proveedor} enlaces a Gmail u Outlook`);
+ok(visor > 0, `R2 enlaces al visor en disco: ${visor} (${ids.size} correos distintos, ${sinCopia} sin copia)`);
+
+// Visor y API en local.
+const muestra = [...ids].sort((a, b) => Number(a) - Number(b)).filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 100)) === 0).slice(0, 100);
+const vista = await pedir('GET', `/correo/${muestra[0]}`);
+ok(vista.estado === 200 && vista.cuerpo.includes('id="raiz"') && /script-src 'self'/.test(vista.h['content-security-policy'] ?? '') && !/https?:/.test((vista.h['content-security-policy'] ?? '').replace(/form-action[^;]*/, '')),
+  `R3 /correo/<id>: ${vista.estado}, index del panel con CSP sin origenes remotos`);
+ok((await pedir('GET', `/api/correos/${muestra[0]}`)).estado === 401, 'R4 /api/correos/<id> sin clave: 401');
+let detalles = 0, borrados = 0, estructura = 0, malos = 0;
+const motivos = {}, cuerpos = {};
+let descargable = null, noDescargable = null;
+for (const id of muestra) {
+  const r = await pedir('GET', `/api/correos/${id}`, T);
+  if (r.estado !== 200) { malos++; continue; }
+  const j = JSON.parse(r.cuerpo.toString());
+  detalles++;
+  if (typeof j.borrado_en_buzon === 'boolean' && typeof j.cuerpo_estado === 'string' && Array.isArray(j.archivos) && j.archivos.every((a) => typeof a.id === 'number' && typeof a.descargable === 'boolean')) estructura++;
+  if (j.borrado_en_buzon) { borrados++; motivos[j.borrado_motivo] = (motivos[j.borrado_motivo] ?? 0) + 1; }
+  cuerpos[j.cuerpo_estado] = (cuerpos[j.cuerpo_estado] ?? 0) + 1;
+  for (const a of j.archivos) {
+    if (a.descargable && !descargable) descargable = [j.id, a.id];
+    if (!a.descargable && !noDescargable) noDescargable = [j.id, a.id];
+  }
+}
+ok(detalles === muestra.length && estructura === detalles, `R5 detalle de ${detalles}/${muestra.length} correos de la muestra con la estructura nueva (borrado_en_buzon, cuerpo_estado, adjuntos con id y descargable); ${malos} no 200`);
+console.log(`      en la muestra: ${borrados} ya no estan en el buzon ${JSON.stringify(motivos)}; cuerpo ${JSON.stringify(cuerpos)}`);
+if (descargable) {
+  const h = await pedir('HEAD', `/api/correos/${descargable[0]}/adjuntos/${descargable[1]}`, T);
+  ok(h.estado === 200 && h.h['content-type'] === 'application/octet-stream' && /^attachment;/.test(h.h['content-disposition'] ?? '') && /sandbox/.test(h.h['content-security-policy'] ?? '') && Number(h.h['content-length']) > 0,
+    `R6 adjunto limpio (HEAD): ${h.estado}, octet-stream, attachment y sandbox, desde el volumen en solo lectura`);
+  ok((await pedir('HEAD', `/api/correos/${descargable[0]}/adjuntos/${descargable[1]}`)).estado === 401, 'R7 adjunto sin clave: 401');
+} else console.log('      (sin adjuntos descargables en la muestra)');
+if (noDescargable) ok((await pedir('HEAD', `/api/correos/${noDescargable[0]}/adjuntos/${noDescargable[1]}`, T)).estado === 404, 'R8 adjunto no descargable (sin veredicto limpio o sin binario): 404');
+
+// Informes servidos por el panel: ninguno lleva al proveedor.
+const lista = JSON.parse((await pedir('GET', '/api/informes', T)).cuerpo.toString());
+let servidos = 0, provServidos = 0;
+for (const a of lista.archivos.filter((x) => ['html', 'md'].includes(x.tipo))) {
+  const r = await pedir('GET', `/informes/${a.ruta.split('/').map(encodeURIComponent).join('/')}`);
+  if (r.estado !== 200) continue;
+  servidos++;
+  provServidos += (r.cuerpo.toString().match(PROVEEDOR) ?? []).length;
+}
+ok(servidos > 0 && provServidos === 0, `R9 informes HTML y Markdown servidos por el panel: ${servidos}, ${provServidos} enlaces a Gmail u Outlook`);
+console.log(fallos ? `${fallos} FALLOS` : 'todo ok');
+process.exit(fallos ? 1 : 0);

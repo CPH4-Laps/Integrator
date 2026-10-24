@@ -1,0 +1,51 @@
+QA #981 (PR #985) sobre la rama fusionada con develop (commit 8eea918 = feat/981 a416d50 + develop 9702475 con #982). Datos fake example.test, base efimera del entorno compartido mailhub-pruebas.
+
+Orden: .\scripts\turno-prueba.ps1 -- node tests/sql/probar-visor-065.js
+Resultado: 43 ok, 0 fallos.
+
+construyendo el panel de la rama (npm ci, typecheck, build y pruebas)...
+ok    la imagen del panel se construye (incluye typecheck y npm test)
+ok    065 aplicada
+ok    mail_panel ejecuta panel.adjunto y panel.ids_por_mensaje
+ok    mail_reader y mail_app no; panel.adjunto_descargable solo por dentro
+ok    SECURITY DEFINER con search_path fijo
+ok    ids_por_mensaje: más de 5000, error
+ok    binario del adjunto en el volumen de prueba
+ok    el panel de prueba arranca
+ok    /correo/<id>: 200, el index.html del panel y ningún dato del correo
+ok    /correo/sin-copia: 200
+ok    /correo/abc: 404
+ok    API sin clave: 401
+ok    correo normal: asunto, no borrado, cuerpo completo
+ok    correo normal: tema del informe por temas
+ok    adjuntos: solo el limpio con binario es descargable
+ok    borrado en Gmail: se ve entero, con borrado_en_buzon y motivo gmail_barrido
+ok    cuerpo cortado sin recuperar: cortado y no encontrado en el buzón
+ok    sin texto: sin_texto
+ok    Outlook 404 (acción): borrado_en_buzon con motivo outlook_404
+ok    Outlook 404 anotado en gmail_deleted: motivo outlook_404, no «Gmail»
+ok    adjunto limpio: el binario exacto, como octet-stream, attachment, sandbox y nosniff
+ok    adjunto infectado: 404
+ok    adjunto sin analizar ni binario: 404
+ok    adjunto pedido con otro correo: 404
+ok    adjunto sin clave: 401
+ok    HTML en el panel: Gmail (con y sin authuser) y Outlook al visor relativo; sin copia a /correo/sin-copia
+ok    HTML: ningún enlace al proveedor ni la dirección de la cuenta; los recursos intactos
+ok    HTML descargado: enlace absoluto a 127.0.0.1
+ok    Markdown: al visor
+ok    Excel: hipervínculo absoluto al visor y la hoja intacta
+ok    el archivo en disco no se toca al servirlo
+ok    remoto /correo/<id>: 200 sin datos (el visor dirá «Disponible solo en local»)
+ok    remoto firmado /api/correos/<id>: 403 cifrado
+ok    remoto firmado adjunto: 403
+ok    remoto: informe cifrado con enlaces relativos al visor y ninguno al proveedor
+ok    el panel de prueba arranca con PANEL_REMOTO_CORREOS=true
+ok    remoto con correos: detalle cifrado (también el borrado en el buzón)
+ok    remoto con correos: adjuntos 403
+ok    reescribir-informes sin --escribir: cuenta y no cambia nada
+ok    reescribir-informes --escribir: HTML, Markdown y Excel en disco con http://127.0.0.1:5680/correo/<id>
+ok    conserva la fecha del archivo
+ok    no deja temporales
+ok    la orden solo imprime nombres de archivo y números
+todo ok
+turno: slot-2.txt liberado (25.2 s)
