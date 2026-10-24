@@ -91,12 +91,22 @@ async function pedir(ver, usuario, numPredict = 384) {
   };
 }
 
+// Con la máquina cargada, docker exec de psql puede no responder: hasta 3 intentos con 15 s de pausa.
+function conReintentos(fn) {
+  for (let i = 1; ; i++) {
+    try { return fn(); } catch (e) {
+      if (i >= 3) throw e;
+      log(`psql falló (${String(e.message).slice(0, 60)}); reintento ${i} de 2 en 15 s`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15000);
+    }
+  }
+}
 // Lease «taxonomia» de 17: con él, ni 17 ni 16 mandan nada a Ollama. inicio identifica esta toma para soltarla.
 function tomarLease() {
-  return G.json("SELECT to_json(t) FROM (SELECT mail.try_lease_exclusivo('taxonomia', 15, ARRAY['orquestador_lotes', 'interesantes']) AS tomado, now()::text AS inicio) t;");
+  return conReintentos(() => G.json("SELECT to_json(t) FROM (SELECT mail.try_lease_exclusivo('taxonomia', 15, ARRAY['orquestador_lotes', 'interesantes']) AS tomado, now()::text AS inicio) t;"));
 }
 function soltarLease(inicio) {
-  G.psql("UPDATE mail.batch_runs SET lease_until = now(), last_finished = now() WHERE name = 'taxonomia' AND last_started = ((SELECT j FROM _p)->>'inicio')::timestamptz;", { inicio });
+  conReintentos(() => G.psql("UPDATE mail.batch_runs SET lease_until = now(), last_finished = now() WHERE name = 'taxonomia' AND last_started = ((SELECT j FROM _p)->>'inicio')::timestamptz;", { inicio }));
 }
 async function conLease(fn) {
   for (let i = 0; ; i++) {
