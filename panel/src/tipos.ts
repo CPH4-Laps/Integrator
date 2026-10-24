@@ -148,12 +148,68 @@ export type Contador = {
   por_cuenta?: { id: number; proveedor: string; correos: number; borrados_en_gmail: number | null; historico_pendiente: number }[];
 };
 
+export type ConteoAntivirus = {
+  adjuntos: number;
+  limpio: number;
+  infectado: number;
+  bloqueado: number;
+  no_analizable: number;
+  pendiente: number;
+  en_error: number;
+  agotado: number;
+  omitido: number;
+};
+
+/** Migración 064: solo números y códigos de motivo; nunca nombres de archivo, firmas ni direcciones. */
+export type Antivirus = {
+  error?: string;
+  generado?: string;
+  total?: ConteoAntivirus;
+  ultimas_24h?: ConteoAntivirus;
+  analizados_24h?: number;
+  ultimo_analisis?: string | null;
+  fuera_de_copia?: { adjuntos: number; archivos: number };
+  motivos?: Record<string, number>;
+  por_cuenta?: (ConteoAntivirus & { id: number; proveedor: string })[];
+  servicio?: { disponible: boolean; caido_desde: string | null; fallos_seguidos: number } | null;
+};
+
+export type Par = { total: number; ultimas_24h: number };
+export type MetricasCuenta = {
+  correos: Par;
+  borrados_en_buzon: Par;
+  etiquetas_puestas: Par;
+  correos_etiquetados: Par;
+  acciones_reglas: Par;
+  acciones_hechas: Par;
+  acciones_error: Par;
+};
+
+/** Migración 064: totales de todos los tiempos y de 24 h; el servidor los calcula en segundo plano (null mientras tanto). */
+export type Totales = {
+  error?: string;
+  generado?: string;
+  metricas?: MetricasCuenta & {
+    ia_intereses: Par;
+    ia_intereses_error: Par;
+    ia_taxonomia: Par;
+    ia_taxonomia_error: Par;
+    embeddings: Par;
+    adjuntos_extraidos: Par;
+    adjuntos_analizados: Par;
+    adjuntos_con_virus: Par;
+  };
+  por_cuenta?: (MetricasCuenta & { id: number; proveedor: string })[];
+};
+
 export type Estado = {
   generado: string;
   error?: string;
   servicios: Servicio[];
   concurrencia?: Concurrencia;
   contador?: Contador;
+  antivirus?: Antivirus;
+  totales?: Totales | null;
   reglas?: { modo: 'activo' | 'simulacro' | 'pausado'; ajuste: string | null; simulacro_hasta: string | null };
   cuentas?: Cuenta[];
   ia?: { intereses: ColaIa; taxonomia: ColaIa };

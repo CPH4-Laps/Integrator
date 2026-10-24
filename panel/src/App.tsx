@@ -9,6 +9,7 @@ import { VistaEtiquetas } from './vistas/Etiquetas';
 import { VistaClasificacion } from './vistas/Clasificacion';
 import { VistaInformes } from './vistas/Informes';
 import { RUTA_CORREO, VistaCorreoLocal } from './vistas/CorreoLocal';
+import { VistaSistema } from './vistas/Sistema';
 
 const PESTANAS = [
   { id: 'estado', nombre: 'Estado' },
@@ -16,6 +17,7 @@ const PESTANAS = [
   { id: 'correos', nombre: 'Correos' },
   { id: 'informes', nombre: 'Informes' },
   { id: 'clasificacion', nombre: 'Clasificación' },
+  { id: 'sistema', nombre: 'Sistema' },
 ] as const;
 type Pestana = (typeof PESTANAS)[number]['id'];
 const REFRESCO_MS = 20_000;
@@ -182,6 +184,7 @@ function Panel({ salir }: { salir: (motivo: string | null) => void }) {
         {actual === 'correos' && <VistaCorreos cuentas={estado.datos?.cuentas ?? []} inicial={filtros} alNoAutorizado={noAutorizado} />}
         {actual === 'informes' && <VistaInformes alNoAutorizado={noAutorizado} />}
         {actual === 'clasificacion' && <VistaClasificacion cuentas={estado.datos?.cuentas ?? []} alNoAutorizado={noAutorizado} />}
+        {actual === 'sistema' && <VistaSistema estado={estado.datos} error={estado.error} recargar={estado.recargar} />}
       </main>
         </>
       )}

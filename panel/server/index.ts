@@ -119,8 +119,42 @@ function conPlan(cuentas: unknown): unknown {
   });
 }
 
+// Migracion 064: panel.totales() recorre las tablas grandes enteras (todos los tiempos). Como el plan de etiquetas, se
+// calcula en segundo plano, como mucho una vez cada 5 min, y el estado lleva el ultimo resultado sin esperarlo.
+class EnSegundoPlano<T> {
+  private valor: T | null = null;
+  private hasta = 0;
+  private enVuelo = false;
+  constructor(
+    private readonly ms: number,
+    private readonly cargar: () => Promise<T>,
+  ) {}
+  ultimo(): T | null {
+    if (!this.enVuelo && Date.now() >= this.hasta) {
+      this.enVuelo = true;
+      void this.cargar()
+        .then(
+          (v) => {
+            this.valor = v;
+          },
+          () => {},
+        )
+        .finally(() => {
+          this.enVuelo = false;
+          this.hasta = Date.now() + this.ms;
+        });
+    }
+    return this.valor;
+  }
+}
+const totales = new EnSegundoPlano(5 * 60_000, () =>
+  llamar<Record<string, unknown>>('SELECT panel.totales() AS j').catch((e: unknown) => ({
+    error: e instanceof ErrorBd ? e.message : 'No disponible',
+  })),
+);
+
 const cacheEstado = new Cache(60_000, async () => {
-  const [bd, servicios, concurrencia, contador] = await Promise.all([
+  const [bd, servicios, concurrencia, contador, antivirus] = await Promise.all([
     llamar<Record<string, unknown>>('SELECT panel.estado() AS j').then(
       (j) => ({ ok: true as const, j }),
       (e: unknown) => ({ ok: false as const, error: e instanceof ErrorBd ? e.message : 'Base de datos no disponible' }),
@@ -134,10 +168,14 @@ const cacheEstado = new Cache(60_000, async () => {
     llamar<Record<string, unknown>>('SELECT panel.contador() AS j').catch((e: unknown) => ({
       error: e instanceof ErrorBd ? e.message : 'No disponible',
     })),
+    // Migracion 064: solo numeros del antivirus de adjuntos; sin ella, el resto del estado se sigue viendo.
+    llamar<Record<string, unknown>>('SELECT panel.antivirus() AS j').catch((e: unknown) => ({
+      error: e instanceof ErrorBd ? e.message : 'No disponible',
+    })),
   ]);
   const postgres = { nombre: 'Postgres', ok: bd.ok, ms: null, detalle: bd.ok ? null : bd.error };
   if (!bd.ok) return { generado: new Date().toISOString(), error: bd.error, servicios: [postgres, ...servicios] };
-  return { ...bd.j, cuentas: conPlan(bd.j.cuentas), concurrencia, contador, servicios: [postgres, ...servicios] };
+  return { ...bd.j, cuentas: conPlan(bd.j.cuentas), concurrencia, contador, antivirus, totales: totales.ultimo(), servicios: [postgres, ...servicios] };
 });
 const cacheEtiquetas = new Cache(60_000, () => llamar<unknown>('SELECT panel.etiquetas() AS j'));
 
