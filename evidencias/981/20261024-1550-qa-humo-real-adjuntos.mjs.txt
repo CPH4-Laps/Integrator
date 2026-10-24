@@ -1,0 +1,25 @@
+import http from 'node:http';
+const T = { 'X-Panel-Token': process.env.PANEL_TOKEN ?? '' };
+const pedir = (m, r, c = {}) => new Promise((ok, ko) => { const q = http.request({ host: '127.0.0.1', port: 8080, method: m, path: r, headers: { Host: `127.0.0.1:${process.env.PANEL_PUBLIC_PORT ?? '5680'}`, ...c } }, (s) => { const t = []; s.on('data', (x) => t.push(x)); s.on('end', () => ok({ estado: s.statusCode, h: s.headers, cuerpo: Buffer.concat(t) })); }); q.on('error', ko); q.end(); });
+let con = 0, desc = null, nodesc = null, fallos = 0;
+for (let p = 0; p < 15 && !(desc && nodesc); p++) {
+  const j = JSON.parse((await pedir('GET', `/api/correos?pagina=${p}`, T)).cuerpo.toString());
+  const filas = Object.values(j).find((v) => Array.isArray(v) && v.length && typeof v[0] === 'object' && 'id' in v[0]) ?? [];
+  for (const f of filas.filter((x) => x.adjuntos)) {
+    con++;
+    const d = JSON.parse((await pedir('GET', `/api/correos/${f.id}`, T)).cuerpo.toString());
+    for (const a of d.archivos ?? []) { if (a.descargable && !desc) desc = [d.id, a.id]; if (!a.descargable && !nodesc) nodesc = [d.id, a.id]; }
+    if (desc && nodesc) break;
+  }
+}
+const ok = (c, t) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}`); };
+console.log(`      correos con adjuntos revisados: ${con}`);
+if (desc) {
+  const h = await pedir('HEAD', `/api/correos/${desc[0]}/adjuntos/${desc[1]}`, T);
+  ok(h.estado === 200 && h.h['content-type'] === 'application/octet-stream' && /^attachment;/.test(h.h['content-disposition'] ?? '') && /sandbox/.test(h.h['content-security-policy'] ?? '') && Number(h.h['content-length']) > 0 && h.h['x-content-type-options'] === 'nosniff', `R6 adjunto limpio (HEAD): ${h.estado}, octet-stream, attachment, sandbox y nosniff, desde el volumen en solo lectura`);
+  const g = await pedir('GET', `/api/correos/${desc[0]}/adjuntos/${desc[1]}`, T);
+  ok(g.estado === 200 && g.cuerpo.length === Number(h.h['content-length']), `R6b GET del mismo adjunto: ${g.estado} y los bytes coinciden con Content-Length (no se imprime nada)`);
+  ok((await pedir('HEAD', `/api/correos/${desc[0]}/adjuntos/${desc[1]}`)).estado === 401, 'R7 adjunto sin clave: 401');
+} else ok(false, 'R6 no se encontro ningun adjunto descargable');
+if (nodesc) ok((await pedir('HEAD', `/api/correos/${nodesc[0]}/adjuntos/${nodesc[1]}`, T)).estado === 404, 'R8 adjunto no descargable (sin veredicto limpio o sin binario): 404');
+console.log(fallos ? `${fallos} FALLOS` : 'todo ok');

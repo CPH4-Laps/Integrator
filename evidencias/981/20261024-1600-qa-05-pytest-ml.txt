@@ -1,0 +1,6 @@
+QA #981 (PR #985) sobre la rama fusionada con develop (commit 8eea918 = feat/981 a416d50 + develop 9702475 con #982). Datos fake example.test, base efimera del entorno compartido mailhub-pruebas.
+
+Orden: docker build --target pruebas -t mailhub-ml-pruebas:qa-981 ml; docker run --rm --network none --read-only ... mailhub-ml-pruebas:qa-981 (como scripts\ml.ps1 -Pruebas).
+
+..........................                                               [100%]
+26 passed in 5.42s
