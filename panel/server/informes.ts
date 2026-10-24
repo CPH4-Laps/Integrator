@@ -3,6 +3,8 @@ import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { config } from './config.js';
+import { llamar } from './db.js';
+import { reescribirArchivo, type Encontrado, type Resolver } from './enlaces.js';
 import { CSP_INFORME } from './seguridad.js';
 
 type Tipo = { mime: string; descarga: boolean };
@@ -86,22 +88,43 @@ async function resolver(relativa: string): Promise<{ archivo: string; tipo: Tipo
   }
 }
 
-// Archivo entero en memoria para cifrarlo (acceso remoto, #915). El contenedor tiene 256 MB: los mayores son de ~2 MB.
+// Archivo entero en memoria para cifrarlo (acceso remoto, #915) o para cambiar sus enlaces al correo (#981). El
+// contenedor tiene 256 MB: los mayores son de ~2 MB.
 const MAX_CIFRADO = 32 * 1024 * 1024;
+const CON_ENLACES = new Set(['.html', '.md', '.xlsx']);
+export const PANEL_LOCAL = `http://127.0.0.1:${config.puertoPublico}`;
 
-export async function leerInforme(relativa: string): Promise<Buffer | null> {
+const idsPorMensaje: Resolver = async (mensajes) =>
+  (await llamar<Encontrado[] | null>('SELECT panel.ids_por_mensaje($1::jsonb) AS j', [JSON.stringify(mensajes)])) ?? [];
+
+// Los enlaces de Gmail y Outlook de los informes antiguos, al visor local. Relativos si el informe se ve en el panel;
+// absolutos (127.0.0.1) si sale del panel: descarga o Excel.
+async function conEnlacesLocales(archivo: string, datos: Buffer, absolutos: boolean): Promise<Buffer> {
+  const ext = path.extname(archivo).toLowerCase();
+  if (!CON_ENLACES.has(ext)) return datos;
+  const base = absolutos || ext === '.xlsx' ? PANEL_LOCAL : '';
+  const r = await reescribirArchivo(ext.slice(1), datos, idsPorMensaje, base);
+  if (r?.r.error) {
+    console.log(JSON.stringify({ nivel: 'aviso', evento: 'enlaces-informe', motivo: 'sin-resolver' }));
+  }
+  return r ? r.datos : datos;
+}
+
+export async function leerInforme(relativa: string, absolutos = false): Promise<Buffer | null> {
   const r = await resolver(relativa);
   if (!r || r.bytes > MAX_CIFRADO) return null;
-  return readFile(r.archivo);
+  return conEnlacesLocales(r.archivo, await readFile(r.archivo), absolutos);
 }
 
 export async function servirInforme(relativa: string, descargar: boolean, res: ServerResponse, soloCabeceras: boolean): Promise<boolean> {
   const r = await resolver(relativa);
   if (!r) return false;
   const nombre = path.basename(r.archivo);
+  const enMemoria = CON_ENLACES.has(path.extname(r.archivo).toLowerCase()) && r.bytes <= MAX_CIFRADO;
+  const datos = enMemoria && !soloCabeceras ? await conEnlacesLocales(r.archivo, await readFile(r.archivo), descargar || r.tipo.descarga) : null;
   res.statusCode = 200;
   res.setHeader('Content-Type', r.tipo.mime);
-  res.setHeader('Content-Length', String(r.bytes));
+  if (datos || !enMemoria) res.setHeader('Content-Length', String(datos ? datos.length : r.bytes));
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Security-Policy', CSP_INFORME);
   const ascii = nombre.replace(/[^A-Za-z0-9._-]/g, '_');
@@ -109,6 +132,10 @@ export async function servirInforme(relativa: string, descargar: boolean, res: S
   res.setHeader('Content-Disposition', `${disposicion}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
   if (soloCabeceras) {
     res.end();
+    return true;
+  }
+  if (datos) {
+    res.end(datos);
     return true;
   }
   await new Promise<void>((resolve) => {
