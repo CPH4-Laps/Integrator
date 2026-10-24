@@ -1,0 +1,91 @@
+QA de #980 / PR #982, commit bf48c3265a75db7b61cdbecc9414c6f4ebdd07d8 (rama feat/980-panel-pestanas). Worktree de QA propio.
+Stack real (MVP), solo lectura: BEGIN READ ONLY ... ROLLBACK con psql dentro de mailhub-postgres-1. Sin cifras de correo, direcciones ni contenidos en la salida: solo tiempos y booleanos.
+
+1. Tiempos con SET LOCAL ROLE mail_panel (psql \timing, resultado forzado con length(f()::text) para que el planificador no descarte la llamada):
+calentamiento true
+panel.antivirus() como mail_panel
+true
+Time: 7.074 ms
+panel.totales() como mail_panel
+true
+Time: 155.021 ms
+panel.contador() como mail_panel
+true
+Time: 22.170 ms
+panel.estado() como mail_panel
+true
+Time: 2869.260 ms (00:02.869)
+panel.antivirus() segunda vez
+true
+Time: 8.049 ms
+panel.totales() segunda vez
+true
+Time: 173.418 ms
+
+   Antivirus ~7-8 ms, totales ~0,16-0,17 s (esperado ~1 s: dentro), contador ~22 ms, estado ~2,9 s (esperado ~2,7 s; la 064 no redefine panel.estado()).
+
+2. Cifras de panel.antivirus() y panel.totales() frente a las tablas (recalculadas por separado con count(*) sobre mail.attachments, mail.emails y mail.accounts; criterio de copia-diaria.ps1:145):
+version 064 registrada: true
+adjuntos = count(mail.attachments): true
+con virus = status infected: true
+bloqueados = status blocked: true
+no analizables = status unscannable: true
+limpios = con veredicto y no infected/blocked/unscannable: true
+sin analizar = pending/scanning sin veredicto: true
+en error < 3 intentos: true
+reintentos agotados >= 3: true
+la suma de los 8 grupos = total: true
+fuera de la copia (adjuntos) = criterio de copia-diaria.ps1: true
+fuera de la copia (archivos distintos) = criterio de copia-diaria.ps1: true
+motivos suman bloqueados + no analizables: true
+por cuenta <= total (resto: cuentas ya no configuradas): true
+suma por cuenta = adjuntos de cuentas configuradas: true
+totales.adjuntos_con_virus = antivirus.con virus: true
+totales.adjuntos_analizados = con veredicto: true
+totales.correos = count(mail.emails) = contador.total: true
+servicio del antivirus presente: true
+sin @ en antivirus ni totales: true
+
+Resultado: 19/19 coherentes.
+
+---- SQL de la parte 2 ----
+BEGIN READ ONLY;
+WITH qa_av AS (SELECT panel.antivirus() AS j, panel.totales() AS t, panel.contador() AS k), a AS (
+  SELECT a.status, a.attempts, a.av_scanned_at, a.storage_path FROM mail.attachments a
+), g AS (
+  SELECT count(*) AS adjuntos,
+         count(*) FILTER (WHERE status = 'infected') AS infectado,
+         count(*) FILTER (WHERE status = 'blocked') AS bloqueado,
+         count(*) FILTER (WHERE status = 'unscannable') AS no_analizable,
+         count(*) FILTER (WHERE status NOT IN ('infected', 'blocked', 'unscannable') AND av_scanned_at IS NOT NULL) AS limpio,
+         count(*) FILTER (WHERE av_scanned_at IS NULL AND status IN ('pending', 'scanning')) AS pendiente,
+         count(*) FILTER (WHERE av_scanned_at IS NULL AND status = 'error' AND attempts < 3) AS en_error,
+         count(*) FILTER (WHERE av_scanned_at IS NULL AND status = 'error' AND attempts >= 3) AS agotado,
+         count(*) FILTER (WHERE av_scanned_at IS NOT NULL) AS analizados,
+         count(*) FILTER (WHERE storage_path IS NOT NULL AND status IN ('infected', 'blocked', 'unscannable')) AS fuera_adj,
+         count(DISTINCT storage_path) FILTER (WHERE status IN ('infected', 'blocked', 'unscannable')) AS fuera_arch
+    FROM a
+)
+SELECT 'adjuntos = count(mail.attachments): ' || ((j->'total'->>'adjuntos')::bigint = g.adjuntos)::text
+       || E'\ncon virus = status infected: ' || ((j->'total'->>'infectado')::bigint = g.infectado)::text
+       || E'\nbloqueados = status blocked: ' || ((j->'total'->>'bloqueado')::bigint = g.bloqueado)::text
+       || E'\nno analizables = status unscannable: ' || ((j->'total'->>'no_analizable')::bigint = g.no_analizable)::text
+       || E'\nlimpios = con veredicto y no infected/blocked/unscannable: ' || ((j->'total'->>'limpio')::bigint = g.limpio)::text
+       || E'\nsin analizar = pending/scanning sin veredicto: ' || ((j->'total'->>'pendiente')::bigint = g.pendiente)::text
+       || E'\nen error < 3 intentos: ' || ((j->'total'->>'en_error')::bigint = g.en_error)::text
+       || E'\nreintentos agotados >= 3: ' || ((j->'total'->>'agotado')::bigint = g.agotado)::text
+       || E'\nla suma de los 8 grupos = total: ' || ((SELECT sum(v::bigint) FROM jsonb_each_text(j->'total') e(k, v) WHERE k <> 'adjuntos') = g.adjuntos)::text
+       || E'\nfuera de la copia (adjuntos) = criterio de copia-diaria.ps1: ' || ((j->'fuera_de_copia'->>'adjuntos')::bigint = g.fuera_adj)::text
+       || E'\nfuera de la copia (archivos distintos) = criterio de copia-diaria.ps1: ' || ((j->'fuera_de_copia'->>'archivos')::bigint = g.fuera_arch)::text
+       || E'\nmotivos suman bloqueados + no analizables: ' || (coalesce((SELECT sum(v::bigint) FROM jsonb_each_text(j->'motivos') e(k, v)), 0) = g.bloqueado + g.no_analizable)::text
+       || E'\npor cuenta <= total (resto: cuentas ya no configuradas): ' || ((SELECT sum((x->>'adjuntos')::bigint) FROM jsonb_array_elements(j->'por_cuenta') x) <= g.adjuntos)::text
+       || E'\nsuma por cuenta = adjuntos de cuentas configuradas: ' || ((SELECT sum((x->>'adjuntos')::bigint) FROM jsonb_array_elements(j->'por_cuenta') x)
+            = (SELECT count(*) FROM mail.attachments a JOIN mail.emails e ON e.id = a.email_id JOIN mail.accounts c ON c.provider = e.provider AND c.address = e.account))::text
+       || E'\ntotales.adjuntos_con_virus = antivirus.con virus: ' || ((t->'metricas'->'adjuntos_con_virus'->>'total')::bigint = g.infectado)::text
+       || E'\ntotales.adjuntos_analizados = con veredicto: ' || ((t->'metricas'->'adjuntos_analizados'->>'total')::bigint = g.analizados)::text
+       || E'\ntotales.correos = count(mail.emails) = contador.total: ' || ((t->'metricas'->'correos'->>'total')::bigint = (SELECT count(*) FROM mail.emails)
+            AND (t->'metricas'->'correos'->>'total')::bigint = (k->>'total')::bigint)::text
+       || E'\nservicio del antivirus presente: ' || (j ? 'servicio')::text
+       || E'\nsin @ en antivirus ni totales: ' || (strpos(j::text, '@') = 0 AND strpos(t::text, '@') = 0)::text
+  FROM qa_av, g;
+ROLLBACK;

@@ -1,0 +1,85 @@
+QA de #980 / PR #982, commit bf48c3265a75db7b61cdbecc9414c6f4ebdd07d8 (rama feat/980-panel-pestanas). Worktree de QA propio.
+Aplicar 064 dos y tres veces, deshacer, deshacer dos veces y reaplicar como migrate.ps1, en una base efimera del entorno compartido (sin datos).
+La foto es un md5 de las funciones (fuente, search_path, ACL, SECURITY DEFINER, volatilidad) y tablas de mail y panel mas mail.schema_migrations.
+
+turno: slot-1.txt tras 0.0 s
+ok    064 aplicada por crearBase: 2 funciones y 1 fila en schema_migrations
+antivirus={prueba=X/prueba,mail_panel=X/prueba} def=true cfg={"search_path=pg_catalog, pg_temp"} vol=s
+totales={prueba=X/prueba,mail_panel=X/prueba} def=true cfg={"search_path=pg_catalog, pg_temp"} vol=s
+ok    EXECUTE (aparte del propietario) solo para mail_panel -> mail_panel
+ok    aplicar 064 por segunda vez no falla
+ok    tras la segunda aplicación el catálogo de mail y panel y schema_migrations son idénticos -> ef96409fc2c03e36ca77a6059c420e33 453 / ef96409fc2c03e36ca77a6059c420e33 453
+ok    y una tercera, también
+ok    mail_panel ejecuta panel.antivirus()
+ok    mail_panel ejecuta panel.totales()
+ok    mail_reader no ejecuta panel.antivirus()
+ok    mail_app no ejecuta panel.totales()
+ok    el deshacer se ejecuta
+ok    deshacer: sin las 2 funciones y sin la fila de schema_migrations
+ok    sin 064, panel.estado() sigue respondiendo a mail_panel
+ok    sin 064, panel.antivirus() falla (el servidor lo recoge con .catch)
+ok    volver a aplicarla como migrate.ps1 (migración + fila en una transacción)
+ok    tras deshacer y reaplicar, el catálogo es el mismo que al principio
+todo ok
+turno: slot-1.txt liberado (14.7 s)
+
+Resultado: 16/16 ok.
+
+---- Script usado (fuera del repo) ----
+'use strict';
+// QA #980: aplicar 064 dos veces no cambia nada, su deshacer funciona y volver a aplicarla deja lo mismo.
+const fs = require('fs');
+const path = require('path');
+const RAIZ = 'C:\\Code\\Davi\\Integrator-qa-980';
+const E = require(path.join(RAIZ, 'tests', 'lib', 'entorno-compartido'));
+const MIG = fs.readFileSync(path.join(RAIZ, 'sql', 'migrations', '064-panel-antivirus-totales.sql'), 'utf8');
+const DES = fs.readFileSync(path.join(RAIZ, 'sql', 'deshacer', '064-panel-antivirus-totales.sql'), 'utf8');
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${d ? ` -> ${d}` : ''}`); };
+
+const FOTO = `SELECT md5(string_agg(x, '|' ORDER BY x)) || ' ' || count(*) FROM (
+  SELECT p.oid::regprocedure::text || p.prosrc || coalesce(p.proconfig::text, '') || coalesce(p.proacl::text, '') || p.prosecdef::text || p.provolatile::text AS x
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname IN ('mail', 'panel')
+  UNION ALL SELECT c.oid::regclass::text || c.relkind::text || coalesce(c.relacl::text, '') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname IN ('mail', 'panel')
+  UNION ALL SELECT 'mig:' || version FROM mail.schema_migrations) t;`;
+const FUNCS = "SELECT count(*) FROM pg_proc WHERE oid IN (to_regprocedure('panel.antivirus()'), to_regprocedure('panel.totales()'));";
+const REG = "SELECT count(*) FROM mail.schema_migrations WHERE version = '064-panel-antivirus-totales';";
+
+(async () => {
+  await E.asegurarEntorno({ servicios: ['postgres'] });
+  const db = await E.crearBase('qa-980', { migraciones: 'todas' });
+  try {
+    const f0 = await db.valor(FOTO);
+    ok(await db.valor(REG) === '1' && await db.valor(FUNCS) === '2', '064 aplicada por crearBase: 2 funciones y 1 fila en schema_migrations');
+    const acl = await db.valor("SELECT string_agg(p.proname || '=' || p.proacl::text || ' def=' || p.prosecdef::text || ' cfg=' || p.proconfig::text || ' vol=' || p.provolatile::text, E'\\n' ORDER BY p.proname) FROM pg_proc p WHERE p.oid IN ('panel.antivirus()'::regprocedure, 'panel.totales()'::regprocedure);");
+    console.log(acl.replace(/qa_980_\w+/g, '<base>'));
+    const roles = await db.valor("SELECT string_agg(DISTINCT CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE x.grantee::regrole::text END, ',') FROM pg_proc p, aclexplode(p.proacl) x WHERE p.oid IN ('panel.antivirus()'::regprocedure, 'panel.totales()'::regprocedure) AND x.privilege_type = 'EXECUTE' AND x.grantee <> p.proowner;");
+    ok(roles === 'mail_panel', 'EXECUTE (aparte del propietario) solo para mail_panel', roles);
+    const r1 = await db.sql(MIG);
+    ok(r1.ok, 'aplicar 064 por segunda vez no falla', r1.err);
+    const f1 = await db.valor(FOTO);
+    ok(f1 === f0, 'tras la segunda aplicación el catálogo de mail y panel y schema_migrations son idénticos', `${f0} / ${f1}`);
+    const r2 = await db.sql(MIG);
+    ok(r2.ok && await db.valor(FOTO) === f0, 'y una tercera, también');
+    ok(await db.valor("SET ROLE mail_panel;\nSELECT (panel.antivirus() ? 'total')::text;") === 'true', 'mail_panel ejecuta panel.antivirus()');
+    ok(await db.valor("SET ROLE mail_panel;\nSELECT (panel.totales() ? 'metricas')::text;") === 'true', 'mail_panel ejecuta panel.totales()');
+    ok(!(await db.sql('SELECT panel.antivirus();', 'mail_reader')).ok, 'mail_reader no ejecuta panel.antivirus()');
+    ok(!(await db.sql('SELECT panel.totales();', 'mail_app')).ok, 'mail_app no ejecuta panel.totales()');
+    const d = await db.sql(DES);
+    ok(d.ok, 'el deshacer se ejecuta', d.err);
+    ok(await db.valor(FUNCS) === '0' && await db.valor(REG) === '0', 'deshacer: sin las 2 funciones y sin la fila de schema_migrations');
+    ok(await db.valor("SET ROLE mail_panel;\nSELECT (panel.estado() ? 'cuentas')::text;") === 'true', 'sin 064, panel.estado() sigue respondiendo a mail_panel');
+    ok(!(await db.sql("SET ROLE mail_panel;\nSELECT panel.antivirus();")).ok, 'sin 064, panel.antivirus() falla (el servidor lo recoge con .catch)');
+    const d2 = await db.sql(DES);
+    ok(d2.ok, 'el deshacer dos veces no falla', d2.err);
+    const r3 = await db.sql(`BEGIN;\n${MIG.replace('\\set ON_ERROR_STOP on', '')}\nINSERT INTO mail.schema_migrations (version) VALUES ('064-panel-antivirus-totales');\nCOMMIT;`);
+    ok(r3.ok, 'volver a aplicarla como migrate.ps1 (migración + fila en una transacción)', r3.err);
+    ok(await db.valor(FOTO) === f0, 'tras deshacer y reaplicar, el catálogo es el mismo que al principio');
+  } finally {
+    await E.borrarBase(db);
+  }
+  console.log(fallos ? `${fallos} FALLOS` : 'todo ok');
+  process.exitCode = fallos ? 1 : 0;
+})().catch((e) => { console.error(e); process.exitCode = 1; });
+
+
