@@ -1,0 +1,54 @@
+QA #974 / PR #975, commit 5f35859, 2026-10-24 (qa-mailhub). Datos fake example.test; sin contenido de correos.
+Prueba propia: Normalizar + Detectar texto oculto reales (02 y los tres 00) con HTML malicioso y patologico, text/plain vacio.
+$ node qa974-seguridad.js <worktree>
+ok    [02] script
+ok    [02] style
+ok    [02] atributos on*
+ok    [02] iframe/svg
+ok    [02] sin etiquetas HTML en body_text
+ok    [02] prompt injection oculta (display:none)
+ok    [02] padding font-size:0 / color=fondo
+ok    [02] entidades &lt;script&gt; quedan como texto plano
+ok    [02] rendimiento 200 KB normal: 11 ms
+ok    [02] rendimiento 5000 <script sin cierre: 43 ms
+FALLO [02] rendimiento 50000 < sin cierre: 3303 ms
+ok    [00-gmail-completo] script
+ok    [00-gmail-completo] style
+ok    [00-gmail-completo] atributos on*
+ok    [00-gmail-completo] iframe/svg
+ok    [00-gmail-completo] sin etiquetas HTML en body_text
+ok    [00-gmail-completo] prompt injection oculta (display:none)
+ok    [00-gmail-completo] padding font-size:0 / color=fondo
+ok    [00-gmail-completo] entidades &lt;script&gt; quedan como texto plano
+ok    [00-gmail-completo] rendimiento 200 KB normal: 7 ms
+ok    [00-gmail-completo] rendimiento 5000 <script sin cierre: 41 ms
+FALLO [00-gmail-completo] rendimiento 50000 < sin cierre: 5021 ms
+ok    [00-gmail-cuenta] script
+ok    [00-gmail-cuenta] style
+ok    [00-gmail-cuenta] atributos on*
+ok    [00-gmail-cuenta] iframe/svg
+ok    [00-gmail-cuenta] sin etiquetas HTML en body_text
+ok    [00-gmail-cuenta] prompt injection oculta (display:none)
+ok    [00-gmail-cuenta] padding font-size:0 / color=fondo
+ok    [00-gmail-cuenta] entidades &lt;script&gt; quedan como texto plano
+ok    [00-gmail-cuenta] rendimiento 200 KB normal: 11 ms
+ok    [00-gmail-cuenta] rendimiento 5000 <script sin cierre: 58 ms
+FALLO [00-gmail-cuenta] rendimiento 50000 < sin cierre: 5308 ms
+ok    [00-outlook-cuenta] script
+ok    [00-outlook-cuenta] style
+ok    [00-outlook-cuenta] atributos on*
+ok    [00-outlook-cuenta] iframe/svg
+ok    [00-outlook-cuenta] sin etiquetas HTML en body_text
+ok    [00-outlook-cuenta] prompt injection oculta (display:none)
+ok    [00-outlook-cuenta] padding font-size:0 / color=fondo
+ok    [00-outlook-cuenta] entidades &lt;script&gt; quedan como texto plano
+ok    [00-outlook-cuenta] rendimiento 200 KB normal: 8 ms
+ok    [00-outlook-cuenta] rendimiento 5000 <script sin cierre: 67 ms
+FALLO [00-outlook-cuenta] rendimiento 50000 < sin cierre: 4713 ms
+
+Resultado: 4 fallos
+
+Referencia origin/develop (sin text/plain, ya pasaba antes del PR; bug abierto #704):
+develop, sin text/plain, 25000 '<' sin cierre (75000 car.): gmail 804 ms, outlook 777 ms
+develop, sin text/plain, 50000 '<' sin cierre (150000 car.): gmail 3518 ms, outlook 4618 ms
+develop, sin text/plain, 100000 '<' sin cierre (300000 car.): gmail 20606 ms, outlook 22794 ms
