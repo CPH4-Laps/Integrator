@@ -1,0 +1,60 @@
+# Prueba de la retención de binarios (#68, #69): entorno compartido mailhub-pruebas
+
+## workflows/14-retencion-adjuntos.json y sql/migrations/011-retencion-adjuntos.sql
+ok    Schedule «A las 03:00» diario: {"field":"days","daysInterval":1,"triggerAtHour":3,"triggerAtMinute":0}
+ok    cadena: buscar vencidos, preparar, sobrescribir con 0 bytes, solo los escritos, anotar: Buscar binarios vencidos -> Preparar vaciado -> Sobrescribir con 0 bytes -> Solo los escritos -> Anotar neutralizado
+ok    «Ejecutar ahora» lanza el aviso (#335) y la retención: Avisar reenvíos retenidos, Buscar binarios vencidos
+ok    sin Execute Command, solo la credencial mailhubPgApp0001 y la escritura sigue con el lote si falla un archivo: mailhubPgApp0001
+ok    plazos 30 y 7 días, lote de 200; attachment_file_purged no cambia status ni status_reason
+
+## Entorno compartido: base y n8n propios
+   base t_retencion_68_8375bf23 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b en 2.3 s
+   n8n de prueba mailhub-pruebas-n8n-f7a3ceac listo en 17.6 s, respondio en 17.5 s e importo en 0.0 s (bloque, 0 arranques de la CLI, 0.0 s esperando la publicacion) (slot-1.txt heredado)
+   stack compartido de la prueba listo en 23.8 s: base t_retencion_68_8375bf23, red mailhub-pruebas-t-973a0d73, mailhub-pruebas-n8n-f7a3ceac (slot-1.txt), servicios postgres
+ok    stack de la prueba listo en 23.8 s (base t_retencion_68_8375bf23)
+
+## Migraciones con scripts/migrate.ps1 -Container
+ok    migraciones del repo aplicadas, la 011 incluida: Aplicada 001-adjuntos, Aplicada 002-extracciones, Aplicada 003-trozos-pgvector, Aplicada 004-antivirus-reenvios, Aplicada 005-modo-estricto-reenvios, Aplicada 006-extraccion-tika, Aplicada 007-escanear-inline-filtradas, Aplicada 008-inline-outlook-sin-obtener, Aplicada 009-politica-m365, Aplicada 010-aviso-reenvios-retenidos, Aplicada 011-retencion-adjuntos, Aplicada 012-lector-batch-runs, Aplicada 013-grafo-entidades, Aplicada 014-embeddings-pendientes, Aplicada 015-consultas-entidad, Aplicada 016-ocr-glm, Aplicada 017-vision-qwen, Aplicada 018-rol-ia-y-borradores-m365, Aplicada 019-veredicto-antivirus-protegido, Aplicada 020-busqueda-hibrida, Aplicada 021-bloqueo-inline-sin-obtener, Aplicada 022-retencion-sin-colas, Aplicada 023-reenvios-desactivados, Aplicada 025-simulacro-reglas, Aplicada 026-historico-gmail, Aplicada 027-upsert-rechaza-ejemplo, Aplicada 028-etiquetas-gmail, Aplicada 029-tope-etiquetas-gmail, Aplicada 030-correos-interesantes, Aplicada 031-prefiltro-interesantes-v2, Aplicada 032-sin-clasificar, Aplicada 033-guia-estudio, Aplicada 034-analisis-remitente, Aplicada 035-taxonomia-gmail, Aplicada 036-taxonomia-sin-esperar, Aplicada 037-panel, Aplicada 038-concurrencia-carga, Aplicada 039-reescanear-sin-binario, Aplicada 040-observabilidad, Aplicada 041-observabilidad-grafana, Aplicada 042-tope-etiquetas-temporal, Aplicada 043-registro-errores-robusto, Aplicada 044-hora-error-historico, Aplicada 045-no-perder-nada, Aplicada 046-invariante-copia, Aplicada 047-sin-clasificar-promos, Aplicada 048-cpu-encolar-etiquetas, Aplicada 049-outlook-todo-en-uno, Aplicada 050-int-v4-y-cuerpos-completos, Aplicada 051-outlook-carpetas-intocables, Aplicada 052-acciones-internas-etiquetas, Aplicada 053-outlook-indice-remitentes, Aplicada 054-tema-correcciones, Aplicada 055-tope-temporal-outlook, Aplicada 056-panel-contador, Aplicada 058-reglas-remitente-tema, Aplicada 059-historico-outlook-borrados, Aplicada 061-panel-estado-sin-plan, Aplicada 062-cuerpos-sin-texto, Aplicada 063-ml-clasificador, Aplicada 064-panel-antivirus-totales, Aplicada 066-retencion-binarios-indefinida
+
+## Permisos
+ok    mail_app ejecuta las dos funciones; mail_reader y PUBLIC no; mail_reader no ve binary_purged_at: true true false false false
+ok    mail_reader no puede listar los archivos vencidos: SQL (mail_reader): ERROR:  permission denied for function expired_attachment_files
+
+## n8n: credencial de mail_app y workflow 14 del repo
+ok    credencial Postgres mailhub (escritura) importada
+ok    14 importado del repo (sin publicar: los Schedule no corren durante la prueba)
+ok    sin adjuntos en la base, 14 termina sin tocar nada: null
+
+## Datos fake: archivos en el volumen de n8n y adjuntos con fechas simuladas
+ok    17 adjuntos y 13 archivos de 4096 B (no-escribible.bin de root con modo 444, para provocar un fallo de escritura): {"retencion/extracted31.bin":4096,"retencion/unscannable8.bin":4096,"retencion/compartido.bin":4096,"retencion/skipped31.bin":4096,"retencion/no-escribible.bin":4096,"retencion/clean29.bin":4096,"retencion/clean40.bin":4096,"retencion/extracted10.bin":4096,"retencion/unscannable6.bin":4096,"retencion/pending40.bin":4096,"retencion/scanning40.bin":4096,"retencion/extracting40.bin":4096,"retencion/error40.bin":4096}
+
+## 14 con la retención indefinida (066, #988, por defecto): no vacía nada
+ok    attachments_binary_retention = indefinida: 14 no encuentra vencidos y no cambia archivos ni filas: Ejecutar ahora: 1; Avisar reenvíos retenidos: 1; Buscar binarios vencidos: 0
+   attachments_binary_retention = plazos para el resto de la prueba (criterios de la 011 y la 022)
+
+## 14: primera ejecucion
+ok    desde SQL como mail_app, expired_attachment_files(200, 30, 7) devuelve: retencion/extracted31.bin, retencion/no-escribible.bin, retencion/skipped31.bin, retencion/unscannable8.bin
+ok    14 termina sin error; vencidos: retencion/extracted31.bin, retencion/no-escribible.bin, retencion/skipped31.bin, retencion/unscannable8.bin; escritos: retencion/extracted31.bin, retencion/skipped31.bin, retencion/unscannable8.bin; filas anotadas: 3: null
+ok    elige solo los archivos con todos sus adjuntos vencidos; el que no se puede escribir no se anota y el resto del lote sigue: items por nodo: Ejecutar ahora: 1; Avisar reenvíos retenidos: 1; Buscar binarios vencidos: 4; Preparar vaciado: 4; Sobrescribir con 0 bytes: 4; Solo los escritos: 3; Anotar neutralizado: 3
+ok    criterio 1: extracted de 31 días a 0 bytes, storage_path NULL y binary_purged_at; sigue extracted con su texto: {"id":1,"status":"extracted","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":"TEXTO-EXTRAIDO-68: factura fake FE-2026-0068 por 123,45 EUR","created_at":"2026-09-23T20:30:20.347773+00:00"}
+ok    criterio 2: unscannable de 8 días a 0 bytes, con su estado y motivo: {"id":2,"status":"unscannable","status_reason":"encrypted","storage_path":null,"purgado":true,"extracted_text":null,"created_at":"2026-10-16T20:30:20.552188+00:00"}
+ok    criterio 3: el archivo compartido por un extracted de 31 días y otro de 5 no se toca: 4096 B
+ok    skipped de 31 días con archivo (p. ej. archive de 10) también a 0 bytes: es un estado limpio con archivo
+ok    criterio 4: los adjuntos sin binario (blocked, too_large, limits_exceeded) se ignoran sin error: [{"status":"blocked","status_reason":"mime_mismatch","storage_path":null,"binary_purged_at":null},{"status":"unscannable","status_reason":"too_large","storage_path":null,"binary_purged_at":null},{"status":"unscannable","status_reason":"limits_exceeded","storage_path":null,"binary_purged_at":null}]
+ok    criterio 4: el archivo que no se puede escribir conserva su storage_path y se reintentará; el resto del lote siguió
+ok    criterio 5: no toca clean29, clean40, extracted10, unscannable6, pending40, scanning40, extracting40, error40
+
+## 14 otra vez: no cambia nada
+ok    mismas filas y mismos tamaños; solo vuelve a intentar el archivo que no se pudo escribir: ["retencion/no-escribible.bin"]
+
+## El segundo adjunto del archivo compartido vence
+ok    criterio 3: con los dos vencidos, el archivo pasa a 0 bytes y se anotan las dos filas: [{"id":3,"status":"extracted","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":"TEXTO-EXTRAIDO-68: factura fake FE-2026-0068 por 123,45 EUR","created_at":"2026-09-23T20:30:20.858662+00:00"},{"id":4,"status":"extracted","status_reason":null,"storage_path":null,"purgado":true,"extracted_text":"TEXTO-EXTRAIDO-68: factura fake FE-2026-0068 por 123,45 EUR","created_at":"2026-09-23T20:30:54.178735+00:00"}]
+ok    el archivo que fallaba, ya escribible, se vacía en este reintento
+
+## La rama del aviso (#335) sigue igual
+ok    «Ejecutar ahora» también corre el aviso y termina sin alertas (no hay forward): {"held":0,"emails":0,"listed":0,"notification_id":null}
+
+## Limpieza
+ok    sin contenedores, redes, base ni roles de la prueba en el entorno compartido (el entorno sigue en marcha)
+
+Resultado: ok (123.7 s)

@@ -174,6 +174,12 @@ WITH cfg AS (
       FROM mail.attachments x LEFT JOIN mail.attachment_retries r ON r.attachment_id = x.id
      WHERE x.status = 'error' AND mail.adjunto_error_reintentable(x.status_reason)
        AND (coalesce(r.requeues, 0) >= 5 OR x.storage_path IS NULL)
+    UNION ALL
+    -- Binarios vaciados por la retencion de 14 (011): con la retencion indefinida (066, #988, por defecto) ninguno.
+    SELECT 57, 'antivirus', 'adjuntos_binarios_vaciados_retencion', count(*),
+           CASE WHEN (SELECT s.value FROM mail.settings s WHERE s.key = 'attachments_binary_retention') = 'plazos' THEN 1 END,
+           CASE WHEN (SELECT s.value FROM mail.settings s WHERE s.key = 'attachments_binary_retention') = 'plazos' THEN NULL ELSE 1 END, 0
+      FROM mail.attachments x WHERE x.binary_purged_at IS NOT NULL
     -- Datos: duplicados, huerfanos y vectorizacion -----------------------------------------------------------------
     UNION ALL
     SELECT 60, 'datos', 'correos_duplicados', count(*), NULL, 1, 0

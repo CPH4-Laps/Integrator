@@ -1,0 +1,27 @@
+# #988 CA5: despliegue en el stack real (proyecto compose mailhub), 24-oct-2026 15:44-15:47 (hora de Bogota). Solo conteos.
+
+1. Copia previa: scripts\copia-diaria.ps1 de la rama (llama a backup.ps1) -> backups\mailhub-20261024-153709-diaria.dump
+   (sha256 3a669a96...44d6), -diaria-adjuntos.tar (689 archivos) y -diaria-cuarentena.tar (131 archivos), los tres con
+   .sha256 verificado. Borrada mailhub-20261024-145436-antes-de-065-visor-correo-local.dump. Quedan 2 copias:
+   la diaria de las 02:30 (023007, con adjuntos) y la nueva (153709, con adjuntos y cuarentena).
+2. Migracion: scripts\migrate.ps1 -NoBackup -MigrationsDir <worktree>\sql\migrations desde el checkout principal
+   (develop, sin cambios). Pendiente solo 066 -> "Aplicada 066-retencion-binarios-indefinida". Sin tocar workflows.
+
+Conteos (superusuario, transaccion READ ONLY):
+  ANTES   adjuntos=1027 con_binario=837 archivos=726 bytes=286119161 purgados=0 unscannable_con_binario=132 inline_con_binario=278 vencidos_30_7=0 vencidos_1_1=713 ajuste=<sin fila>
+  DESPUES adjuntos=1027 con_binario=837 archivos=726 bytes=286119161 purgados=0 unscannable_con_binario=132 inline_con_binario=278 vencidos_30_7=0 vencidos_1_1=0 ajuste=indefinida
+  (vencidos_1_1: lo que venceria con plazos de 1 dia; tras la 066, nada aunque se llame con cualquier plazo)
+
+Disco del contenedor n8n (/home/node/.n8n-files): 820 archivos; los 726 referenciados existen (1 es un adjunto vacio
+legitimo); 95 de 0 bytes, vaciados por 09 (inline filtradas y bloqueados, no por la retencion: ver #989); 0 huerfanos.
+
+Contenedores (docker inspect, antes de la copia y despues de la migracion):
+  /mailhub-n8n-1 2026-10-23T23:07:36.786264888Z restarts=0
+  /mailhub-postgres-1 2026-10-23T23:07:36.781758202Z restarts=0
+
+Invariantes (scripts\verificar-invariantes.ps1 -SinInstantanea):
+  rama:    Resumen: 101 OK, 4 AVISO, 1 FALLO; adjuntos_binarios_vaciados_retencion 0 [fallo>=1] OK
+  develop: Resumen: 100 OK, 4 AVISO, 1 FALLO
+  El unico FALLO es etiquetas_24h de la cuenta Outlook (#12959, 4277-4290 [fallo>=3001]), igual con develop: anterior y
+  ajeno a esta historia. AVISO: adjuntos_en_error 13, correos_adjuntos_sin_registrar_30min 2,
+  adjuntos_error_reintentos_agotados 12, correos_sin_trozos_6h 3274 (todos anteriores).

@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+// QA #988: copia diaria con cuarentena y restauracion en un proyecto compose aislado (mailhub-qa988), con datos fake
+// example.test. El servicio "postgres" del proyecto es solo un cliente (psql/pg_dump) contra el Postgres compartido de
+// mailhub-pruebas (base t_* propia); "n8n" es la imagen de n8n dormida con /home/node/.n8n-files en tmpfs. Sin puertos ni
+// volumenes. Nunca toca el stack real (mailhub). Uso: scripts\turno-prueba.ps1 -- node <este archivo>
+'use strict';
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const E = require('C:/Code/Davi/Integrator-qa-988/tests/lib/entorno-compartido');
+
+const DIR = __dirname;
+const BACKUPS = path.join(DIR, 'backups');
+const CUENTA = 'fake.copia988@example.test';
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? `\n      ${String(d).trim().replace(/\n/g, '\n      ')}` : ''}`); };
+
+function run(cmd, args, opciones = {}) {
+  const r = spawnSync(cmd, args, { cwd: DIR, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true, ...opciones });
+  return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
+}
+const dc = (...a) => run('docker', ['compose', ...a]);
+const n8n = (cmd, root = false) => dc('exec', '-T', ...(root ? ['-u', 'root'] : []), 'n8n', 'sh', '-c', cmd).out.trim();
+const ps = (script, args, input) => run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(DIR, 'scripts', script), ...args],
+  { input: input === undefined ? '' : input });
+
+function compose(base) {
+  return `name: mailhub-qa988
+services:
+  postgres:
+    image: mailhub-postgres:17-pgvector0.8.7
+    entrypoint: ["sh", "-c", "exec sleep 2147483647"]
+    init: true
+    environment:
+      POSTGRES_USER: prueba
+      POSTGRES_DB: ${base}
+      PGHOST: mailhub-pruebas-postgres-1
+      PGPASSWORD: prueba-no-secreta
+    networks: [pruebas]
+    labels: { mailhub.pruebas: qa988 }
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.42.6
+    entrypoint: ["sh", "-c", "exec sleep 2147483647"]
+    init: true
+    network_mode: none
+    tmpfs: ["/home/node/.n8n-files:uid=1000,gid=1000,mode=0755"]
+    labels: { mailhub.pruebas: qa988 }
+networks:
+  pruebas: { external: true, name: mailhub-pruebas-net }
+`;
+}
+
+// [clave, estado, ruta, motivo]
+const ADJ = [
+  ['limpio', 'extracted', 'qa/limpio1.bin'],
+  ['cifrado', 'unscannable', 'qa/cifrado1.bin', 'encrypted'],
+  ['grande', 'unscannable', 'qa/grande1.bin', 'limits_exceeded'],
+  ['infectado', 'infected', 'qa/infectado1.bin'],
+  ['bloqueado', 'blocked', 'qa/bloqueado1.bin', 'mime_mismatch'],
+  ['compartido', 'unscannable', 'qa/infectado1.bin', 'encrypted'],
+];
+const ARCHIVOS = ['qa/limpio1.bin', 'qa/cifrado1.bin', 'qa/grande1.bin', 'qa/infectado1.bin', 'qa/bloqueado1.bin'];
+
+const SEMBRAR = `
+INSERT INTO mail.accounts (provider, address, kind, enabled) VALUES ('gmail', '${CUENTA}', 'personal', false);
+CREATE FUNCTION public.qa_adj(p_mid text, p_estado text, p_ruta text, p_motivo text) RETURNS bigint LANGUAGE plpgsql AS $$
+DECLARE v_email bigint; v_id bigint; v_ini text;
+BEGIN
+  INSERT INTO mail.emails (provider, account, message_id, subject, body_text, from_addr, has_attachments, received_at)
+  VALUES ('gmail', '${CUENTA}', p_mid, 'Fake 988 ' || p_mid, 'Cuerpo fake', 'remitente@proveedor.example.test', true, now())
+  RETURNING id INTO v_email;
+  v_ini := CASE WHEN p_estado IN ('unscannable', 'blocked') THEN p_estado ELSE 'pending' END;
+  INSERT INTO mail.attachments (email_id, part_index, filename, declared_mime, size_bytes, sha256, storage_path, status, status_reason)
+  VALUES (v_email, 0, 'fake-' || p_mid || '.bin', 'application/octet-stream', 4096, encode(sha256(convert_to(p_mid, 'UTF8')), 'hex'),
+          p_ruta, v_ini, CASE WHEN v_ini = 'pending' THEN NULL ELSE p_motivo END) RETURNING id INTO v_id;
+  IF p_estado IN ('extracted', 'infected') THEN UPDATE mail.attachments SET status = 'scanning' WHERE id = v_id; END IF;
+  IF p_estado = 'infected' THEN UPDATE mail.attachments SET status = 'infected', status_reason = 'Fake.Firma.988', av_scanned_at = now() WHERE id = v_id; END IF;
+  IF p_estado = 'extracted' THEN
+    UPDATE mail.attachments SET status = 'clean', av_scanned_at = now() WHERE id = v_id;
+    UPDATE mail.attachments SET status = 'extracting' WHERE id = v_id;
+    UPDATE mail.attachments SET status = 'extracted', extracted_text = 'texto fake 988', extraction_method = 'tika', pages = 1 WHERE id = v_id;
+  END IF;
+  RETURN v_id;
+END $$;`;
+
+const hashes = () => {
+  const out = n8n(`cd /home/node/.n8n-files && find . -type f | sort | xargs -r sha256sum`);
+  return Object.fromEntries(out.split('\n').filter(Boolean).map((l) => { const [h, f] = l.trim().split(/\s+/); return [f.replace(/^\.\//, ''), h]; }));
+};
+const listarTar = (archivo) => {
+  dc('cp', archivo, 'n8n:/tmp/qa988-listar.tar');
+  const out = n8n('tar -tf /tmp/qa988-listar.tar | sort', true);
+  n8n('rm -f /tmp/qa988-listar.tar', true);
+  return out.split('\n').filter(Boolean).map((x) => x.replace(/^\.\//, ''));
+};
+const sha = (f) => require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const restos = () => n8n('ls -1 /tmp | grep -E "^mailhub-" || true', true);
+
+(async () => {
+  const t = Date.now();
+  let db = null;
+  let arriba = false;
+  try {
+    db = await E.crearBase('qa988-copia', { migraciones: 'todas', log: (x) => console.log(`      ${x}`) });
+    fs.writeFileSync(path.join(DIR, 'docker-compose.yml'), compose(db.base));
+    let r = dc('up', '-d', '--wait');
+    arriba = true;
+    ok(r.status === 0, 'proyecto aislado mailhub-qa988 arriba (cliente psql y n8n dormido, sin puertos ni volumenes)', r.out);
+    ok(/^t_qa988_copia_[0-9a-f]{8}$/.test(dc('exec', '-T', 'postgres', 'sh', '-c', 'psql -X -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select current_database()"').out.trim()),
+      'el servicio postgres del proyecto apunta a la base t_* propia del Postgres compartido');
+
+    console.log('\n## Datos fake');
+    await db.valor(SEMBRAR);
+    const id = {};
+    for (const [k, est, ruta, mot] of ADJ) id[k] = Number(await db.valor(`SELECT public.qa_adj('qa988-${k}', '${est}', '${ruta}', ${mot ? `'${mot}'` : 'NULL'});`));
+    n8n(`mkdir -p /home/node/.n8n-files/qa && for f in ${ARCHIVOS.join(' ')}; do head -c 4096 /dev/urandom > /home/node/.n8n-files/$f; done`);
+    const antes = hashes();
+    const estados = await db.filas('SELECT status, count(*)::int n FROM mail.attachments GROUP BY 1 ORDER BY 1');
+    ok(Object.keys(antes).length === 5, `5 archivos fake en el tmpfs de n8n; adjuntos: ${JSON.stringify(estados)}`, JSON.stringify(antes));
+
+    console.log('\n## copia-diaria.ps1');
+    r = ps('copia-diaria.ps1', []);
+    console.log(r.out.split('\n').filter((l) => /OK |FALLO|cuarentena/.test(l)).map((l) => `      ${l.trim()}`).join('\n'));
+    ok(r.status === 0, 'copia-diaria.ps1 termina con 0', r.out.slice(-1500));
+    const nombres = fs.readdirSync(BACKUPS).sort();
+    const dump = nombres.find((n) => /-diaria\.dump$/.test(n));
+    const tarAdj = nombres.find((n) => /-diaria-adjuntos\.tar$/.test(n));
+    const tarCuar = nombres.find((n) => /-diaria-cuarentena\.tar$/.test(n));
+    ok(dump && tarAdj && tarCuar && nombres.includes(`${tarCuar}.sha256`) && nombres.includes(`${tarAdj}.sha256`),
+      `en backups: ${nombres.join(', ')}`);
+    for (const f of [dump, tarAdj, tarCuar]) {
+      const esperado = fs.readFileSync(path.join(BACKUPS, `${f}.sha256`), 'utf8').trim().split(/\s+/)[0];
+      ok(esperado === sha(path.join(BACKUPS, f)), `sha256 de ${f} igual a su .sha256`);
+    }
+    const lAdj = listarTar(path.join(BACKUPS, tarAdj));
+    const lCuar = listarTar(path.join(BACKUPS, tarCuar));
+    ok(JSON.stringify(lAdj) === JSON.stringify(['qa/limpio1.bin']), `tar de adjuntos (listado dentro de n8n): ${lAdj.join(', ')}`);
+    ok(JSON.stringify(lCuar) === JSON.stringify(['qa/cifrado1.bin', 'qa/grande1.bin']),
+      `tar de cuarentena: ${lCuar.join(', ')} (ni infected, ni blocked, ni el unscannable que comparte archivo con un infected)`);
+    ok(restos() === '', `sin temporales mailhub-* en /tmp de n8n tras la copia (rm -f como root): ${restos() || 'ninguno'}`);
+    const copia = await db.filas('SELECT ok, archivo IS NOT NULL AS archivo FROM obs.copias ORDER BY id DESC LIMIT 1');
+    ok(copia[0] && copia[0].ok === true, `obs.copias anota la copia buena: ${JSON.stringify(copia)}`);
+    const enHost = fs.readdirSync(DIR, { recursive: true }).filter((x) => /\.bin$/i.test(String(x)));
+    ok(enHost.length === 0, 'ningun archivo de adjunto extraido en el disco de Windows (solo los .tar)', enHost.join(', '));
+
+    console.log('\n## Estado posterior a la copia (lo que la restauracion debe deshacer)');
+    await db.valor(`INSERT INTO mail.emails (provider, account, message_id, subject, body_text, from_addr, received_at)
+      VALUES ('gmail', '${CUENTA}', 'qa988-posterior', 'Posterior fake', 'x', 'otro@proveedor.example.test', now());`);
+    dc('restart', 'n8n');
+    ok(Object.keys(hashes()).length === 0, 'tras reiniciar n8n, el tmpfs de adjuntos esta vacio (simula perder los binarios)');
+
+    console.log('\n## restaurar.ps1 exige escribir RESTAURAR');
+    for (const resp of ['restaurar', 'SI', '']) {
+      r = ps('restaurar.ps1', ['-Path', path.join(BACKUPS, dump), '-ConAdjuntos', '-SinCopiaPrevia'], `${resp}\r\n`);
+      const sigue = Number(await db.valor(`SELECT count(*) FROM mail.emails WHERE message_id = 'qa988-posterior';`));
+      ok(/Cancelado: no se ha tocado nada/.test(r.out) && sigue === 1 && Object.keys(hashes()).length === 0,
+        `respuesta ${JSON.stringify(resp)}: cancela sin tocar la base ni los adjuntos`, r.out.slice(-800));
+    }
+
+    console.log('\n## restaurar.ps1 -ConAdjuntos con RESTAURAR');
+    r = ps('restaurar.ps1', ['-Path', path.join(BACKUPS, dump), '-ConAdjuntos'], 'RESTAURAR\r\n');
+    console.log(r.out.split('\n').filter((l) => /sha256|Verificando|devueltos|Restaurad|ERROR/.test(l)).map((l) => `      ${l.trim()}`).join('\n'));
+    ok(r.status === 0 && /tambien los de cuarentena/.test(r.out), 'restaurar.ps1 termina bien y devuelve tambien la cuarentena', r.out.slice(-1500));
+    ok(/Verificando .*-diaria-cuarentena\.tar/.test(r.out), 'verifica el sha256 del tar de cuarentena antes de restaurar');
+    const posterior = Number(await db.valor(`SELECT count(*) FROM mail.emails WHERE message_id = 'qa988-posterior';`));
+    const est2 = await db.filas('SELECT status, count(*)::int n FROM mail.attachments GROUP BY 1 ORDER BY 1');
+    ok(posterior === 0 && JSON.stringify(est2) === JSON.stringify(estados), `base restaurada: sin el correo posterior y adjuntos ${JSON.stringify(est2)}`);
+    const despues = hashes();
+    const esperado = Object.fromEntries(['qa/cifrado1.bin', 'qa/grande1.bin', 'qa/limpio1.bin'].map((f) => [f, antes[f]]));
+    ok(JSON.stringify(despues) === JSON.stringify(esperado),
+      `binarios devueltos al contenedor con el mismo sha256: ${Object.keys(despues).join(', ')}; infected y blocked siguen fuera`, JSON.stringify(despues));
+    const duenos = n8n('cd /home/node/.n8n-files && find . -type f -exec stat -c "%U %a" {} + | sort -u');
+    ok(/^node /.test(duenos), `extraidos como el usuario node, no root: ${duenos.replace(/\n/g, '; ')}`);
+    const quedan = n8n('cd /tmp && for f in mailhub-*; do [ -e "$f" ] && stat -c "%n %U %s" "$f"; done; true', true);
+    ok(quedan === '', `sin temporales mailhub-* en /tmp de n8n tras restaurar: ${quedan.replace(/\n/g, ', ') || 'ninguno'}`);
+    const borrarNode = n8n('cd /tmp && for f in mailhub-restaurar-*; do rm -f "$f" 2>&1 | head -1; done; true');
+    console.log(`      rm -f como node (lo que hace restaurar.ps1): ${borrarNode || '(sin salida)'}`);
+    n8n('rm -f /tmp/mailhub-restaurar-*', true);
+    const previa = fs.readdirSync(BACKUPS).filter((n) => /antes-de-restaurar\.dump$/.test(n));
+    ok(previa.length === 1, `copia previa del estado actual: ${previa.join(', ')}`);
+
+    console.log('\n## Visor (065): los unscannable, infected y blocked no se descargan');
+    const visor = await db.filas(`SELECT a.status, a.storage_path, panel.adjunto(a.email_id, a.id) IS NOT NULL AS descarga
+      FROM mail.attachments a ORDER BY a.id`);
+    ok(visor.every((x) => x.descarga === (x.status === 'extracted')), `panel.adjunto: ${visor.map((x) => `${x.status}=${x.descarga}`).join(', ')}`);
+    ok(await db.valor(`SELECT count(*) FROM mail.expired_attachment_files(200, 30, 7);`) === '0', 'tras restaurar, expired_attachment_files sigue sin devolver nada');
+  } catch (e) {
+    fallos++;
+    console.log(`FALLO ${e.stack || e.message}`);
+  } finally {
+    if (arriba) { const d = dc('down', '--remove-orphans'); ok(d.status === 0, 'proyecto mailhub-qa988 bajado (sin -v: no tiene volumenes)', d.out); }
+    if (db) {
+      await E.borrarBase(db).then((n) => console.log(`      base ${n} borrada con sus roles`), (e) => { fallos++; console.log(`FALLO borrar: ${e.message}`); });
+      await E.borrarBase(`${db.base}_restaurando`.slice(0, 63)).catch(() => {});
+    }
+    console.log(`\nResultado: ${fallos === 0 ? 'ok' : `${fallos} fallos`} (${((Date.now() - t) / 1000).toFixed(1)} s)`);
+    process.exitCode = fallos ? 1 : 0;
+  }
+})();

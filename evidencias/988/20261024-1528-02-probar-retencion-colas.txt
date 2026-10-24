@@ -1,0 +1,35 @@
+turno: slot-1.txt tras 0.0 s
+      base t_retencion_colas_0b71d956 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 62 migraciones en 10.1 s
+      base t_retencion_colas_sin_022_38a35ef3 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 60 migraciones en 10.7 s
+# Retención de binarios frente a las colas de 10 (#599, #579): 62 migraciones; la segunda base sin la 022
+
+## Estructura
+ok    14 sigue llamando a mail.expired_attachment_files(200, 30, 7): no cambia
+ok    misma firma, STABLE y LANGUAGE sql (s sql p_limit integer, p_clean_days integer, p_unscannable_days integer)
+ok    permisos como en la 011: solo mail_app la ejecuta (mail_reader y PUBLIC no)
+
+## Sin la 022: el fallo de #599 y #579
+ok    la 011 da por vencidos 6 archivos de adjuntos aún en cola (Tika, OCR, visión y el compartido): colas/compartido.png, colas/dedupe40.png, colas/ocr40.png, colas/tika40.png, colas/vacio40.png, colas/vision40.png
+
+## Con la 022
+ok    vencen solo los procesados y los unscannable: colas/vlm40.png, retencion/extracted31.bin, retencion/no-escribible.bin, retencion/skipped31.bin, retencion/unscannable8.bin
+ok    ningún clean de las colas de Tika (sin motivo, dedupe_24h, empty), OCR o visión, ni los extracting de OCR o visión, con 40 días
+ok    el archivo compartido por un extracted de 40 días y un pending_vision de 40 no se toca
+ok    con los adjuntos de probar-retencion-adjuntos.js elige los mismos archivos que espera esa prueba: retencion/extracted31.bin, retencion/no-escribible.bin, retencion/skipped31.bin, retencion/unscannable8.bin
+
+## Las colas reservan los adjuntos con su binario
+ok    claim_ocr reserva el pending_ocr de 40 días con su storage_path (paso 4 de #579): {"id":21,"ruta":"colas/ocr40.png","motivo":"ocr_en_curso"}
+ok    claim_vision reserva el pending_vision de 40 días con su storage_path: {"id":22,"ruta":"colas/vision40.png","motivo":"vision_en_curso"}
+ok    claim_extraction reserva los clean de Tika de 40 días (sin motivo, dedupe_24h, empty) con su storage_path
+
+## Sale de la cola después del día 30
+ok    la imagen de 40 días, ya descrita por la visión (extracted/vlm), vence en la siguiente ejecución; el resto no cambia
+ok    attachment_file_purged la anota como en la 011 (sigue extracted, storage_path NULL) y no se repite
+
+## La 022 se puede volver a ejecutar
+ok    segunda ejecución sin errores, con el mismo resultado y los mismos permisos
+      base t_retencion_colas_0b71d956 borrada con sus roles
+      base t_retencion_colas_sin_022_38a35ef3 borrada con sus roles
+
+Resultado: ok (32.4 s)
+turno: slot-1.txt liberado (32.5 s)
