@@ -83,7 +83,19 @@ for (const concreto of ['finanzas_pagos', 'compras_facturas', 'compras_pedidos',
 }
 v = V.validar(salida([{ etiqueta: 'info_marketing', evidence_quote: '20 % de descuento' }, { etiqueta: 'info_webinars', evidence_quote: 'nuevos planes' }]), e);
 ok(v.labels.length === 2 && !v.result.errores.includes('marketing_con_otro_contexto'), 'Marketing con una etiqueta que no es concreta (Webinars): se conservan las dos');
-ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'info_marketing', evidence_quote: '20 % de descuento' }]), e)) === '["08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones"]', 'Marketing sola: se acepta');
+ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'info_marketing', evidence_quote: '20 % de descuento' }]), e)) === '["08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones"]', 'Marketing sola con señal de venta: se acepta');
+const humano = { senales: { dominio: 'marca.example.test', lista: true, categoria_gmail: 'CATEGORY_UPDATES', automatico: false } };
+e = correo('Conoce la nueva colección de otoño', 'Te presentamos lo nuevo de la marca.', humano);
+v = V.validar(salida([{ etiqueta: 'info_marketing', evidence_quote: 'nueva colección de otoño' }]), e);
+ok(JSON.stringify(v.labels) === '["08 INFORMACIÓN Y SUSCRIPCIONES/Boletines"]' && v.result.errores.includes('marketing_sin_venta'), 'Marketing sin señal de venta → Boletines (#965)');
+e = correo('Conoce la nueva colección de otoño', 'Te presentamos lo nuevo de la marca.');
+ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'info_marketing', evidence_quote: 'nueva colección de otoño' }]), e)) === '["10 ARCHIVO Y CONTROL/Notificaciones automáticas"]', 'Marketing sin señal de venta y remitente automático → Notificaciones automáticas');
+e = correo('Conoce la nueva colección de otoño', 'Te presentamos lo nuevo de la marca.', { senales: { ...humano.senales, categoria_gmail: 'CATEGORY_PROMOTIONS' } });
+ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'info_marketing', evidence_quote: 'nueva colección de otoño' }]), e)) === '["08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones"]', 'Marketing en Promociones de Gmail: se acepta');
+e = correo('Últimas horas para inscribirte', 'Cupos limitados en el programa.', humano);
+ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'info_marketing', evidence_quote: 'Últimas horas' }]), e)) === '["08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones"]', 'Marketing con urgencia: se acepta');
+e = correo('Conoce la nueva colección de otoño', 'Te presentamos lo nuevo de la marca.', { senales: { ...humano.senales, proveedor: 'outlook', categoria_gmail: 'CATEGORY_PROMOTIONS' } });
+ok(JSON.stringify(etiquetas(salida([{ etiqueta: 'info_marketing', evidence_quote: 'nueva colección de otoño' }]), e)) === '["08 INFORMACIÓN Y SUSCRIPCIONES/Boletines"]', 'Outlook: la categoría de Gmail no cuenta como señal de venta');
 
 e = correo('Diplomado en datos', 'Inscríbete hoy con 50 % de descuento. Cupos limitados.');
 v = V.validar(salida([{ etiqueta: 'edu_cursos', evidence_quote: 'Diplomado en datos' }]), e);

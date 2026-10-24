@@ -13,8 +13,8 @@
 //     fragmentos y cada fragmento (de 4 caracteres o más) tiene que estar en la misma fuente.
 //   * Solo etiquetas de la lista. Cursos, Universidad o Certificaciones con descuento o «beca» porcentual, cupón o código
 //     promocional pasan a Marketing y promociones (Cursos, además, con cualquier precio o pago). Marketing y promociones
-//     nunca junto a un contexto concreto (pago, factura, pedido, reserva, suscripción, trabajo: #965) y Notificaciones
-//     automáticas solo si no queda otro contexto.
+//     solo con una señal de venta (si no, Boletines o Notificaciones automáticas) y nunca junto a un contexto concreto
+//     (pago, factura, pedido, reserva, suscripción, trabajo: #965); Notificaciones automáticas solo sin otro contexto.
 //   * 01 ACCIÓN/Pendiente de respuesta lo decide después mail.finish_taxonomy con las cabeceras del correo; su cita no
 //     puede salir del remitente. Nunca 01 Urgente, Hoy ni Esta semana.
 
@@ -103,7 +103,8 @@ function construirEntrada(e) {
   ].join('\n');
   const recorte = { intento, tokens_cuerpo: corte.tokens, caracteres_cuerpo: cuerpo.length,
     recortado: corte.recortado || sinEnlaces.length > LIMITES.cuerpo };
-  return { texto, origen: `${asunto}\n${cuerpo}`, fuentes: { asunto, cuerpo, remitente: de }, recorte };
+  return { texto, origen: `${asunto}\n${cuerpo}`, fuentes: { asunto, cuerpo, remitente: de }, recorte,
+    senales: { automatico: s.automatico === true, categoria_gmail: outlook ? null : s.categoria_gmail ?? null } };
 }
 
 // Comparación tolerante pero literal: sin tildes, mayúsculas, tipos de comillas ni guiones, y espacios colapsados.
@@ -143,6 +144,11 @@ const PROMO_FUERTE = new RegExp([...DESCUENTO, ...PRECIO_PAGO].join('|'));
 // Qué pasa a Marketing: Cursos con cualquier señal fuerte; Universidad y Certificaciones solo con descuento, «beca»
 // porcentual, cupón o código (una matrícula o un examen pueden llevar su precio sin ser publicidad).
 const PROMO_EDU = { edu_cursos: PROMO_FUERTE, edu_universidad: PROMO_DESCUENTO, edu_certificaciones: PROMO_DESCUENTO };
+// Marketing solo si vende (#965): alguna señal fuerte o de urgencia (copia de 'urgencia' de mail.promo_patterns) en lo que
+// vio el modelo, o la categoría Promociones de Gmail. Sin ninguna, pasa a Boletines (o a Notificaciones automáticas si el
+// remitente es automático): nombrar una marca o un producto no es vender.
+const URGENCIA = /ultimas? horas|solo (por )?hoy|cupos limitados|plazas limitadas|ultimos cupos|ultima oportunidad|termina (hoy|manana|esta noche)|quedan [0-9]+ (horas|dias|cupos|plazas)|tiempo limitado|oferta (valida|por tiempo)|cuenta regresiva|last chance|ends (today|tonight)|only today|limited time|final hours|last day to/;
+const vende = (origenNorm, senales) => PROMO_FUERTE.test(origenNorm) || URGENCIA.test(origenNorm) || senales?.categoria_gmail === 'CATEGORY_PROMOTIONS';
 
 // salida: el JSON del modelo (ya parseado). Devuelve lo que guarda mail.finish_taxonomy.
 function validar(salida, entrada) {
@@ -166,6 +172,10 @@ function validar(salida, entrada) {
     if (PROMO_EDU[id] && PROMO_EDU[id].test(origenNorm)) {
       errores.push(`promocion:${id}`);
       id = MARKETING;
+    }
+    if (id === MARKETING && !vende(origenNorm, entrada.senales)) {
+      errores.push('marketing_sin_venta');
+      id = entrada.senales?.automatico === true ? NOTIFICACIONES : 'info_boletines';
     }
     if (!aceptadas.some((a) => a.id === id)) aceptadas.push({ id, cita: String(c.evidence_quote).slice(0, 200), fuente });
   }
