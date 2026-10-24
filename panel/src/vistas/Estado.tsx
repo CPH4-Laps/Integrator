@@ -224,6 +224,8 @@ const MOTIVOS_AV: Record<string, string> = {
   'unscannable:too_large': 'demasiado grandes para analizar',
   'unscannable:missing_binary': 'sin archivo que analizar',
   'unscannable:save_failed': 'no se pudieron guardar',
+  'unscannable:encrypted': 'cifrados o con contraseña',
+  'unscannable:limits_exceeded': 'superan los límites del antivirus (comprimidos muy grandes o anidados)',
 };
 
 function TarjetaAntivirus({ av, cuentas }: { av: Antivirus | undefined; cuentas: Cuenta[] }) {
@@ -307,7 +309,7 @@ function TarjetaAntivirus({ av, cuentas }: { av: Antivirus | undefined; cuentas:
       </details>
       <p className="nota">
         Con virus: el antivirus encontró una firma y el archivo se vació. Bloqueados: tipo peligroso o extensión engañosa, no se guardan. No analizables: demasiado
-        grandes, sin archivo o sin poder guardarse. Sin analizar aún: en cola del antivirus. Reintentos agotados: fallaron 3 veces y ya no se reintentan. Solo
+        grandes, cifrados, por encima de los límites del antivirus, sin archivo o sin poder guardarse. Sin analizar aún: en cola del antivirus. Reintentos agotados: fallaron 3 veces y ya no se reintentan. Solo
         números: ningún nombre de archivo ni correo. Las últimas 24 h cuentan por la hora en que llegó el adjunto.
       </p>
     </section>
