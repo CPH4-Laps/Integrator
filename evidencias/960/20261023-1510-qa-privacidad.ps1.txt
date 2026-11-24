@@ -1,0 +1,59 @@
+# QA #962: busca la dirección de la regla 1 y su dominio sin imprimirlos nunca. Solo muestra booleanos y conteos.
+$ErrorActionPreference = 'Stop'
+$o = 'C:\Code\Davi\qa-962-salidas'
+$wt = 'C:\Code\Davi\Integrator-qa-962'
+$tmp = Join-Path $o 'priv'
+New-Item -ItemType Directory -Force $tmp | Out-Null
+
+$sh = "PGCLIENTENCODING=UTF8 psql -X -q -At -U `"`$POSTGRES_USER`" -d `"`$POSTGRES_DB`" -c `"BEGIN READ ONLY; SELECT address || '|' || mail.webmail_domain(split_part(address, '@', 2))::text FROM mail.sender_topic_rules WHERE id = 1; ROLLBACK;`""
+[IO.File]::WriteAllText("$tmp\q.sh", $sh + "`n", (New-Object Text.UTF8Encoding $false))
+docker cp "$tmp\q.sh" mailhub-postgres-1:/tmp/qa962-priv.sh | Out-Null
+cmd /c "docker exec mailhub-postgres-1 sh /tmp/qa962-priv.sh > ""$tmp\d.txt"" 2>nul"
+docker exec mailhub-postgres-1 rm -f /tmp/qa962-priv.sh | Out-Null
+$linea = ([IO.File]::ReadAllLines("$tmp\d.txt", [Text.Encoding]::UTF8) | Where-Object { $_ -match '@' } | Select-Object -First 1)
+Remove-Item "$tmp\d.txt", "$tmp\q.sh" -Force
+$dir, $webmail = $linea.Trim() -split '\|'
+$local, $dom = $dir -split '@', 2
+$sha = [Security.Cryptography.SHA256]::Create()
+$h = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($dir)) | Select-Object -First 4 | ForEach-Object { $_.ToString('x2') })
+"hash de la direccion leida = f4890298: $($h -eq 'f4890298')"
+"dominio de webmail generico: $webmail; longitud de la parte local: $($local.Length)"
+
+$gh = (Get-Command gh).Source
+$fuentes = [ordered]@{
+  'diff PR (develop...rama)' = "git -C $wt diff origin/develop...origin/feat/960-regla-remitente-tema"
+  'commits (mensajes, autor, rama)' = "git -C $wt log --format=%H%n%an%n%ae%n%B origin/develop..origin/feat/960-regla-remitente-tema"
+  'nombres de ramas remotas' = "git -C $wt branch -r"
+  'issue 960' = "`"$gh`" api repos/CPH4-Laps/Integrator/issues/960"
+  'issue 960 comentarios' = "`"$gh`" api --paginate repos/CPH4-Laps/Integrator/issues/960/comments"
+  'PR 962' = "`"$gh`" api repos/CPH4-Laps/Integrator/pulls/962"
+  'PR 962 comentarios' = "`"$gh`" api --paginate repos/CPH4-Laps/Integrator/issues/962/comments"
+  'PR 962 revisiones' = "`"$gh`" api --paginate repos/CPH4-Laps/Integrator/pulls/962/reviews"
+  'PR 962 comentarios de codigo' = "`"$gh`" api --paginate repos/CPH4-Laps/Integrator/pulls/962/comments"
+  'issue 958' = "`"$gh`" api repos/CPH4-Laps/Integrator/issues/958"
+  'issue 958 comentarios' = "`"$gh`" api --paginate repos/CPH4-Laps/Integrator/issues/958/comments"
+}
+$i = 0
+$textos = [ordered]@{}
+foreach ($k in $fuentes.Keys) {
+  $f = Join-Path $tmp "f$i.txt"; $i++
+  cmd /c "$($fuentes[$k]) > ""$f"" 2>nul"
+  $textos[$k] = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8)
+  Remove-Item $f -Force
+}
+Get-ChildItem C:\Code\Davi\regla-960 -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+  $textos["regla-960\$($_.Name) ($($_.Length) bytes)"] = [IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8)
+}
+Get-ChildItem "$wt\evidencias\960" -File | ForEach-Object { $textos["evidencias\960\$($_.Name)"] = [IO.File]::ReadAllText($_.FullName, [Text.Encoding]::UTF8) }
+
+$rx = [regex]'(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}'
+foreach ($k in $textos.Keys) {
+  $t = $textos[$k]
+  $enDir = $t.IndexOf($dir, [StringComparison]::OrdinalIgnoreCase) -ge 0
+  $enDom = if ($webmail -eq 'true') { 'n/a (webmail)' } else { $t.IndexOf($dom, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+  $enLocal = if ($local.Length -ge 5) { $t.IndexOf($local, [StringComparison]::OrdinalIgnoreCase) -ge 0 } else { 'n/a (corta)' }
+  $otros = @($rx.Matches($t) | ForEach-Object { $_.Value.ToLowerInvariant() } | Where-Object { $_ -notmatch '@([a-z0-9-]+\.)*example\.test$' -and $_ -ne 'hbarrieta25@gmail.com' -and $_ -notmatch 'noreply\.github\.com$' } | Sort-Object -Unique)
+  "{0,-58} bytes={1,7} direccion={2} dominio={3} parte_local={4} otras_direcciones_no_fake={5}" -f $k, $t.Length, $enDir, $enDom, $enLocal, $otros.Count
+}
+$dir = $null; $local = $null; $dom = $null
+Remove-Item $tmp -Recurse -Force

@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 
 // Subconjunto de Markdown convertido a elementos de React (nunca innerHTML): titulos, listas, tablas, citas, codigo,
-// negrita, cursiva, codigo en linea y enlaces http(s).
+// negrita, cursiva, codigo en linea y enlaces http(s) o al visor local del correo (/correo/<id>, #981).
 function enLinea(texto: string, clave: string): ReactNode[] {
   const salida: ReactNode[] = [];
-  const patron = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^\s)]+)\))/g;
+  const patron = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^\s)]+|\/correo\/(?:[0-9]{1,18}|sin-copia)(?:\?error=1)?)\))/g;
   let ultimo = 0;
   let m: RegExpExecArray | null;
   let i = 0;

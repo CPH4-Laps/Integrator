@@ -6,7 +6,8 @@
 // tema-asig-v3 (#925), en dos pasos: candidatos por embeddings y términos (con términos negativos) y verificación con
 // qwen3.5:4b, que tiene que citar literalmente el recurso; sin evidencia, «Otros». tema-asig-v2 (la de #898) sigue
 // disponible con --version-asig para comparar. Las correcciones del usuario desde el panel (mail.tema_correcciones,
-// migración 054) mandan sobre su recurso y sirven de ejemplos para los parecidos.
+// migración 054) mandan sobre su recurso y sirven de ejemplos para los parecidos. Después mandan las reglas remitente ->
+// tema del usuario (mail.sender_topic_rules, migración 058, #960), sin llamar al modelo.
 // Lo que no encaja se agrupa por similitud; los grupos grandes salen como temas emergentes y el resto va a «Otros».
 // Los vectores de los temas, las verificaciones y las síntesis por tema (est-tema-v1) se guardan en
 // mail.study_topic_cache: volver a ejecutarlo sin cambios no llama a Ollama. La asignación final queda en
@@ -116,7 +117,7 @@ SELECT json_build_object(
        'lista', coalesce(json_agg(json_build_object('fecha', to_char(received_at AT TIME ZONE 'America/Bogota', 'YYYY-MM-DD'),
             'de', left(coalesce(nullif(from_name, ''), from_addr, ''), 80),
             'asunto', left(regexp_replace(coalesce(nullif(subject, ''), '(sin asunto)'), '\\s+', ' ', 'g'), 200),
-            'provider', provider, 'message_id', message_id, 'cuenta', account, 'util', util, 'educ', educ, 'star', star, 'imp', imp)
+            'id', id, 'provider', provider, 'message_id', message_id, 'cuenta', account, 'util', util, 'educ', educ, 'star', star, 'imp', imp)
             ORDER BY received_at DESC) FILTER (WHERE util OR educ OR star OR imp), '[]')) FROM lim)
 );`, { vs: G.VERSIONES, desde: O.desde, utiles: UTILES, cuentas: O.cuentas });
 }
@@ -178,7 +179,7 @@ const COSTO_BECA = { gratis: 'beca real/gratuita', pago: 'oferta de pago', desco
 const costoTxt = (costo, idTema) => (idTema === TEMA_BECAS ? COSTO_BECA : COSTO_TXT)[costo];
 const METODO_TXT = { terminos: 'términos del tema', 'terminos+similitud': 'términos y similitud', similitud: 'similitud',
   modelo: V3 ? 'verificado por el modelo local (cita literal)' : 'desempate del modelo local', usuario: 'corrección tuya en el panel',
-  provisional: 'similitud (pendiente de verificar)' };
+  regla_remitente: 'regla tuya por remitente', provisional: 'similitud (pendiente de verificar)' };
 const enlaceRec = (r) => r.url || null;
 
 function filaRecurso(r, idTema, nombres) {
@@ -271,7 +272,7 @@ function render(d) {
       ['Nivel básico', cuenta(recursos, (r) => r.nivel === 'basico')], ['Nivel intermedio', cuenta(recursos, (r) => r.nivel === 'intermedio')], ['Nivel avanzado', cuenta(recursos, (r) => r.nivel === 'avanzado')],
       ...porTipo.map(([k, v]) => [`Tipo: ${k}`, v])].map(([k, v]) => `<tr><td>${html(k)}</td><td>${v}</td></tr>`),
     '</tbody></table></div>',
-    `<p class="nota">${V3 ? `Asignación (${VERSION_ASIG}, en dos pasos): ${st.metodos['terminos+similitud'] || 0} por un único tema con términos y entre los 3 más parecidos, ${st.metodos.similitud || 0} por similitud clara (≥ ${O.alto} y margen ≥ ${O.margen} sobre el segundo), ${st.metodos.modelo || 0} verificadas por el modelo local con una cita literal del recurso, ${st.metodos.usuario || 0} por corrección tuya y ${st.metodos.provisional || 0} provisionales. Lo que no tiene evidencia va a «Otros». Si un recurso está mal clasificado, corrígelo en el panel (pestaña Clasificación): la corrección manda y sirve de ejemplo para los parecidos.` : `Asignación: ${st.metodos.terminos || 0} por términos del tema, ${st.metodos['terminos+similitud'] || 0} por términos y similitud, ${st.metodos.similitud || 0} solo por similitud y ${st.metodos.modelo || 0} por desempate del modelo local (umbral de similitud ${O.bajo} con términos y ${O.alto} sin ellos).`} Los temas marcados como detectados salen de agrupar por similitud lo que no encajaba. Las ideas, temas y flashcards los redacta un modelo local de 4B: verifícalos en el recurso original.</p>`,
+    `<p class="nota">${V3 ? `Asignación (${VERSION_ASIG}, en dos pasos): ${st.metodos['terminos+similitud'] || 0} por un único tema con términos y entre los 3 más parecidos, ${st.metodos.similitud || 0} por similitud clara (≥ ${O.alto} y margen ≥ ${O.margen} sobre el segundo), ${st.metodos.modelo || 0} verificadas por el modelo local con una cita literal del recurso, ${st.metodos.usuario || 0} por corrección tuya, ${st.metodos.regla_remitente || 0} por una regla tuya por remitente y ${st.metodos.provisional || 0} provisionales. Lo que no tiene evidencia va a «Otros». Si un recurso está mal clasificado, corrígelo en el panel (pestaña Clasificación): la corrección manda y sirve de ejemplo para los parecidos.` : `Asignación: ${st.metodos.terminos || 0} por términos del tema, ${st.metodos['terminos+similitud'] || 0} por términos y similitud, ${st.metodos.similitud || 0} solo por similitud y ${st.metodos.modelo || 0} por desempate del modelo local (umbral de similitud ${O.bajo} con términos y ${O.alto} sin ellos).`} Los temas marcados como detectados salen de agrupar por similitud lo que no encajaba. Las ideas, temas y flashcards los redacta un modelo local de 4B: verifícalos en el recurso original.</p>`,
     `<p class="nota">Regenerar: <code>.\\scripts\\informe-temas.ps1${O.cuentas ? ` -Cuenta ${O.cuentas.join(',')}` : ''}</code> (no vuelve a llamar al modelo para lo que ya está en caché); parámetros <code>-Desde AAAA-MM-DD</code>, <code>-Temas 'Nombre=término1, término2'</code>, <code>-SoloGratis</code> y <code>-SinModelo</code>. Para analizar correos nuevos, ejecuta antes <code>.\\scripts\\guia-estudio.ps1</code>.</p></section>`);
 
   // Temas
@@ -374,6 +375,7 @@ async function main() {
   const recursos = G.deduplicar(todos);
   st.duplicados = todos.length - recursos.length;
   const correcciones = cargarCorrecciones();
+  const reglas = G.reglasTema();
   const paraPrototipos = V3 && (O.cuentas || O.desde || O.soloGratis) ? cargarTodos() : todos;
   try {
     if (O.calibrar) {
@@ -394,7 +396,7 @@ async function main() {
       log(`términos en ${V3 ? 'conceptos' : 'conceptos/ideas/asunto'}: ${JSON.stringify(debiles)}`);
       return;
     }
-    const conVec = await asignador.asignar(recursos, paraPrototipos, correcciones, conOllama, st, { sinFuga: O.metricas });
+    const conVec = await asignador.asignar(recursos, paraPrototipos, correcciones, conOllama, st, { sinFuga: O.metricas, reglas });
     for (const r of recursos) for (const a of r.asig) st.metodos[a.metodo] = (st.metodos[a.metodo] || 0) + 1;
 
     // Temas emergentes: grupos por similitud de lo que no encajó.
@@ -478,7 +480,7 @@ async function main() {
     log(`xlsx: ${fXlsx} (${tam(fXlsx)}) hojas=${nombresHojas.length}`);
     log(`recursos=${recursos.length} duplicados=${st.duplicados} temas=${temas.length} emergentes=${emergentes.length} otros=${otros.length}`);
     log(`por tema: ${temas.map((t) => `${t.id}=${t.recursos.length}`).join(' ')}`);
-    log(V3 ? `asignación (${VERSION_ASIG}): ${JSON.stringify(st.metodos)} ${JSON.stringify(st.v3)} correcciones=${correcciones.size} guardadas=${st.guardadas}`
+    log(V3 ? `asignación (${VERSION_ASIG}): ${JSON.stringify(st.metodos)} ${JSON.stringify(st.v3)} correcciones=${correcciones.size} reglas_remitente=${reglas.size} guardadas=${st.guardadas}`
       : `asignación: ${JSON.stringify(st.metodos)} dudosos=${st.dudosos} desempates_cache=${st.asigCache} desempates_modelo=${st.asigModelo} errores=${st.asigErrores}`);
     log(`síntesis: llamadas=${st.sintesis.llamadas} cache=${st.sintesis.cache} sin_sintesis=${st.sinSintesis} | vectores de temas nuevos=${st.embeddings}`);
     const l = d.limpieza;

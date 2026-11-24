@@ -1,0 +1,60 @@
+#974 - Diagnostico y recuperacion en el stack real, 2026-10-24 (solo conteos, tipos MIME y tamanos; sin contenido,
+asuntos, remitentes ni direcciones). Las cuentas se nombran por su #id de mail.accounts.
+
+1. Correos sin texto visible en body_text (NOT mail.has_visible_text), antes del arreglo
+   cuenta  proveedor  total  sin_texto  origen      con_adjuntos  borrados_en_gmail  en_body_recovery(#904)
+   #9      gmail       1481      2      historico        0               0                  0
+   #1485   gmail       6413     35      historico        6               4 (barrido)        0
+   #5634   gmail       4442    151      historico        2               0                  0
+   #12298  gmail        643      5      historico        1               0                  0
+   #12959  outlook     5372     42      historico       27               -                  -
+   Ingeridos 21-23 oct; 0 con trozos de cuerpo. Del remitente de la regla de #960 (603 correos): 141 con body_text = "\n",
+   todos multipart/mixed. Content-Type raiz de los 193 de Gmail: 143+6+2 multipart/mixed, 11+7+1 multipart/alternative,
+   1 multipart/related, 17+2+1+2 text/html.
+
+2. Muestra con la API de Gmail (GET format=full, campos payload(mimeType, headers Content-*, body.size); y el nodo Gmail
+   de n8n simple=false para ver lo que da mailparser). 23 correos de 4 cuentas. Formato: tipo[charset]{cte}:bytes(hijos)
+   text = tipo/largo/visibles que da mailparser; html = tipo/largo/visibles tras htmlToText.
+   c5634 x8: multipart/mixed:0(multipart/alternative:0(text/plain[utf-8]{7bit}:0 text/html[utf-8]{quoted-printable}:~7300-11000))
+             o multipart/alternative:0(text/plain[utf-8]{7bit}:0 text/html[utf-8]{quoted-printable}:~32300)
+             text=string/1/0  html=string/7180-32294/1012-2502   -> RECUPERABLE
+   c1485:    multipart/alternative:0(text/plain[utf-8]{7bit}:0 text/html[utf-8]{quoted-printable}:96147)  text=string/1/0 html vis 1950
+             text/html[iso-8859-1]{quoted-printable}:4154                                                text=string/0/0 html vis 444
+             multipart/mixed(multipart/alternative(text/plain[us-ascii]{qp}:2 text/html[utf-8]{qp}:6531) pdf ics) text=1/0 html vis 1340
+             multipart/alternative(text/plain[utf-8]{7bit}:92 text/html[utf-8]{qp}:10883)                 text=56/0 (relleno) html vis 439
+             text/html[us-ascii]{7bit}:45 / :487                                                         html vis 0 -> SIN TEXTO EN ORIGEN
+   c12298:   multipart/alternative(text/plain[utf-8]{qp}:0 text/html[utf-8]{qp}:75461)                    text=1/0 html vis 2943
+             multipart/mixed(multipart/alternative(text/plain[us-ascii]{qp}:6 text/html[utf-8]{base64}:7106) multipart/mixed(pdf pkpass)) html vis 1280
+             multipart/mixed(text/html[utf-8]{qp}:5481)  text=undefined  html vis 0 (solo imagenes)       -> SIN TEXTO EN ORIGEN
+             text/html[us-ascii]{7bit}:45 / :56                                                          html vis 0 -> SIN TEXTO EN ORIGEN
+   c9:       text/html[us-ascii]{7bit}:45 x2                                                             html vis 0 -> SIN TEXTO EN ORIGEN
+   Causa: text/plain vacio (0 bytes, o solo espacios/relleno invisible) + text/html con el contenido. mailparser da
+   text = "\n" o "" y Normalizar hacia `m.text ?? htmlToText(m.html)`: `??` no sustituye un texto vacio.
+   No es charset ni transfer-encoding (utf-8/iso-8859-1, quoted-printable/base64 se decodifican bien), ni el Merge de
+   #929/#930, ni correos borrados (todos existen en Gmail: 0 respuestas 404).
+
+3. Outlook (#12959): GET a Graph /me/messages/{id}?$select=body,bodyPreview,hasAttachments de los 42: todos 200, HTML
+   sin texto visible y bodyPreview vacio; 38 solo con imagenes (<img>), 27 con adjuntos. Sin texto en origen.
+
+4. Despliegue sin reinicios (09:32-09:47)
+   - Copia: backups\mailhub-20261024-093210-antes-de-062-cuerpos-sin-texto.dump (507.529.431 bytes, sha256 81b878f7...f364,
+     indice 2155 entradas, lectura completa ok). Borrada la de antes de 060; quedan la diaria 20261024-023007 (con adjuntos)
+     y esta.
+   - actualizar-00.ps1 -ViaApi (PUT 200, activate 200) de mhGmailCuenta002/003/004 (plantilla de develop + #974),
+     mhGmailCompleto0 (rama de #963 + #974) y mhOutlookCta0001 (rama de #967 + #974). Antes se comprobo que lo
+     publicado era identico a esas ramas y que lo desplegado solo cambia el nodo «02 · Normalizar».
+   - migrate.ps1 solo 062 (carpeta temporal, -NoBackup tras la copia anterior).
+   - n8n y Postgres sin reiniciar (StartedAt 2026-10-23T23:07:36Z, restarts=0). Errores de n8n desde 09:40: 0.
+     verificar-invariantes: 101 OK, 4 AVISO (los de antes: antivirus x3, correos_sin_trozos_6h), 0 FALLO.
+
+5. Recuperacion (scripts\recuperar-cuerpos.ps1 -Id <00>, solo GET a Gmail)
+   cuenta  sin_texto  recuperados  sin_cambio (sin texto en Gmail)  no_encontrados
+   #5634      151        148            3                              0
+   #1485       35         14           21                              0
+   #12298       5          2            3                              0
+   #9           2          0            2                              0
+   total      193        164           29                              0
+   Remitente de la regla de #960: 141 de 141 recuperados (0 sin texto). Longitud media recuperada: 2354 (#5634),
+   1679 (#1485), 3211 (#12298). Los 29 sin cambio: 21 text/html y 8 multipart/mixed sin texto visible en el HTML.
+   Outlook: 42 sin texto en origen (punto 3). Nada borrado en local ni en los buzones.
+   Trozos: 12 los genera en su ciclo normal (a las 09:50, 6 de 164 ya con trozos).

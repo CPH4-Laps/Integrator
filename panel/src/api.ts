@@ -43,6 +43,59 @@ export function guardarClave(valor: string): void {
   }
 }
 
+// Un enlace /correo/<id> de un informe abre una pestana nueva sin clave (sessionStorage es de cada pestana). En local
+// la pide a otra pestana abierta del panel por BroadcastChannel, que solo llega a paginas del mismo origen: los informes
+// y el visor de informes se sirven con origen opaco (CSP sandbox) y no pueden pedirla ni escucharla. En remoto, nunca.
+const CANAL = 'mailhub-panel-sesion';
+
+export function compartirClave(): void {
+  if (remoto || typeof BroadcastChannel === 'undefined') return;
+  const canal = new BroadcastChannel(CANAL);
+  canal.onmessage = (e: MessageEvent) => {
+    const valor = sessionStorage.getItem(CLAVE);
+    if ((e.data as { tipo?: string } | null)?.tipo === 'pedir' && valor) canal.postMessage({ tipo: 'clave', valor });
+  };
+}
+
+export function pedirClaveAOtraPestana(ms = 700): Promise<boolean> {
+  if (remoto || clave() !== null || typeof BroadcastChannel === 'undefined') return Promise.resolve(clave() !== null);
+  return new Promise((resolve) => {
+    const canal = new BroadcastChannel(CANAL);
+    const fin = (ok: boolean) => {
+      window.clearTimeout(espera);
+      canal.close();
+      resolve(ok);
+    };
+    const espera = window.setTimeout(() => fin(false), ms);
+    canal.onmessage = (e: MessageEvent) => {
+      const d = e.data as { tipo?: string; valor?: unknown } | null;
+      if (d?.tipo === 'clave' && typeof d.valor === 'string' && /^[A-Za-z0-9_-]{32,256}$/.test(d.valor)) {
+        sessionStorage.setItem(CLAVE, d.valor);
+        fin(true);
+      }
+    };
+    canal.postMessage({ tipo: 'pedir' });
+  });
+}
+
+// Solo en local: un adjunto limpio como archivo (el servidor lo manda como octet-stream y en remoto responde 403).
+export async function descargarAdjunto(correo: number, adjunto: number, nombre: string): Promise<void> {
+  const token = clave();
+  if (remoto || !token) throw new ErrorApi(403, 'Los adjuntos solo se descargan en local');
+  const r = await enviar(`/api/correos/${correo}/adjuntos/${adjunto}`, { method: 'GET', headers: { 'X-Panel-Token': token } });
+  if (!r.ok) {
+    const j = (await r.json().catch(() => null)) as { error?: string } | null;
+    throw new ErrorApi(r.status, j?.error ?? `Error HTTP ${r.status}`);
+  }
+  const enlace = document.createElement('a');
+  enlace.href = URL.createObjectURL(await r.blob());
+  enlace.download = nombre;
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 60_000);
+}
+
 export function olvidarClave(): void {
   claveRemota = null;
   claves = null;

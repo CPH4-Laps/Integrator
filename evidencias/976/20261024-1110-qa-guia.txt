@@ -1,0 +1,65 @@
+QA #977 commit 6e7812c - guia por parrafos. Script propio (verificar_guia.py, abajo) en el contenedor ml con --network none sobre el HTML
+montado en solo lectura; solo imprime conteos (nunca contenido). Venta con mailhub_ml.texto.clasificar_parrafo + los 6 patrones de mail.promo_patterns.
+
+Python  guia-estudio-c5634-2026-10-24-1037-v2.html:
+{"secciones": 8, "piezas": 24, "ideas": 20, "citas_ok": 20, "citas_en_su_pieza": 20, "citas_fuera": 0, "citas_4_25_palabras": 20, "ejercicios": 0, "flashcards": 16, "piezas_venta_por_regla": 0, "piezas_con_cta": 0, "piezas_descartables": {}, "piezas_con_inyeccion": 0, "piezas_con_direccion": 0, "piezas_con_url": 0, "promo_patrones": 6}
+Node    guia-estudio-c5634-2026-10-24-0856-v2.html (prototipo #972, referencia):
+{"secciones": 8, "piezas": 26, "ideas": 20, "citas_ok": 20, "citas_en_su_pieza": 20, "citas_fuera": 0, "citas_4_25_palabras": 20, "ejercicios": 0, "flashcards": 18, "piezas_venta_por_regla": 0, "piezas_con_cta": 0, "piezas_descartables": {"corto": 1}, "piezas_con_inyeccion": 0, "piezas_con_direccion": 0, "piezas_con_url": 0, "promo_patrones": 6}
+
+Lectura: 20 de 20 ideas con cita literal (4-25 palabras) contenida en la pieza que dicen usar; 0 piezas de venta, 0 con llamadas a la
+accion, 0 con inyeccion, 0 con direcciones o URL. Metricas iguales o mejores que Node (resumen.txt: piezas con senal didactica 9 vs 5,
+con termino del tema 24/24 vs 23/25).
+Modo cooperativo (metricas-guia.json): 8 llamadas, 0 recargas, 5 esperas (375 s) por lease_17 x13, lease_16 x4, lease_13 x6 y
+otro_modelo_cargado x2; pytest test_turno_cooperativo_en_ollama cubre los 4 motivos. Candado: scripts/ml.ps1 Enter-Candado no toca el
+de un proceso cooperativo, espera al de uno no cooperativo vigente (<45 min) y Exit-Candado solo borra el suyo (pid propio).
+
+--- verificar_guia.py ---
+"""QA #977: verifica la guía v2 sin imprimir su contenido (solo conteos)."""
+import html as H
+import json
+import re
+import sys
+
+from mailhub_ml import texto as T
+from mailhub_ml.guia.validacion import normalizar
+
+doc = open(sys.argv[1], encoding="utf-8").read()
+promo = T.promo_desde_bd(json.load(open(sys.argv[2], encoding="utf-8")) or [])
+secciones = re.findall(r'<section id="concepto-(\d+)">(.*?)</section>', doc, re.S)
+st = {"secciones": len(secciones), "piezas": 0, "ideas": 0, "citas_ok": 0, "citas_en_su_pieza": 0, "citas_fuera": 0,
+      "citas_4_25_palabras": 0, "ejercicios": 0, "flashcards": 0, "piezas_venta_por_regla": 0, "piezas_con_cta": 0,
+      "piezas_descartables": {}, "piezas_con_inyeccion": 0, "piezas_con_direccion": 0, "piezas_con_url": 0, "promo_patrones": len(promo)}
+for _n, cuerpo in secciones:
+    piezas = {int(k): H.unescape(v) for k, v in re.findall(r'<blockquote><strong>(\d+)\.</strong> (.*?) <span class="nota">', cuerpo, re.S)}
+    st["piezas"] += len(piezas)
+    for t in piezas.values():
+        c = T.clasificar_parrafo(t, promo)
+        if c["motivo"] == "venta":
+            st["piezas_venta_por_regla"] += 1
+        elif c["motivo"]:
+            st["piezas_descartables"][c["motivo"]] = st["piezas_descartables"].get(c["motivo"], 0) + 1
+        if T.senales_venta(T.norm(t), promo)["cta"]:
+            st["piezas_con_cta"] += 1
+        if T.INYECCION.search(T.norm(t)):
+            st["piezas_con_inyeccion"] += 1
+        if T.CORREOS.search(t):
+            st["piezas_con_direccion"] += 1
+        if T.URLS.search(t):
+            st["piezas_con_url"] += 1
+    ul = re.search(r"<h3>Ideas clave</h3><ul>(.*?)</ul>", cuerpo, re.S)
+    for idea in re.findall(r'<span class="nota">\(pieza (\d+): «(.*?)»\)</span></li>', ul.group(1) if ul else "", re.S):
+        st["ideas"] += 1
+        n, cita = int(idea[0]), normalizar(H.unescape(idea[1]))
+        if 4 <= len(cita.split()) <= 25:
+            st["citas_4_25_palabras"] += 1
+        if n in piezas and cita in normalizar(piezas[n]):
+            st["citas_en_su_pieza"] += 1
+            st["citas_ok"] += 1
+        elif any(cita in normalizar(p) for p in piezas.values()):
+            st["citas_ok"] += 1
+        else:
+            st["citas_fuera"] += 1
+    pr = re.search(r"<h3>Práctica</h3><ul>(.*?)</ul>", cuerpo, re.S)
+    st["ejercicios"] += len(re.findall(r"<li>", pr.group(1))) if pr else 0
+    st["flashcards"] += len(re.findall(r"<details>", cuerpo))
+print(json.dumps(st, ensure_ascii=False))

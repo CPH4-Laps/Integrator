@@ -1,0 +1,28 @@
+Diagnostico de la cuenta Outlook #12959 (mhOutlookCta0001) en el stack real, 23-oct-2026 15:45-15:56 (hora local).
+Solo conteos y estados: ningun asunto, remitente, direccion, nombre de carpeta, id de mensaje ni contenido.
+
+n8n (execution_entity, ultimas 4 h): 406 ejecuciones success y 5 error, todas trigger; publicado (active=t).
+  - 04 cada minuto: 0-32 s. Carpetas cada 5 min: ~0 s. Historico cada 2 min: ~0,1 s (solo «esperar»).
+  - Las 5 en error (19:14-20:46 UTC): «Histórico de Outlook: Method not allowed - please check you are using the
+    right HTTP method» en «Histórico · Obtener mensaje» (15,3 s: 3 intentos de 5 s).
+  - Log de n8n (30 h): ningun «There was a problem in 'Outlook'» (el trigger no ha fallado).
+
+Ingesta (mail.emails de #12959): 5365 correos, todos de la Bandeja de entrada.
+  - Por hora (UTC): 12h 140, 13h-18h ~600/h (historico), 19h 187 (hasta 19:20), 20h 3 (trigger, el ultimo 20:04).
+
+Historico (mail.history_import / history_import_ids):
+  - state importando, last_wait reintento_ids, pages 11, page_token nulo (listado terminado), errors_in_row 0.
+  - ids: 5352 importado, 3 pendiente (tries 5-6, retry_after 6 h: 01:15 y 02:47 UTC del 24-oct).
+  - 045: un id nunca pasa a «omitido»; en Outlook no hay barrido que lo pase a «borrado» -> no termina nunca.
+
+Graph (GET de solo lectura con un workflow temporal sin guardar ejecuciones, borrado al terminar):
+  - Bandeja de entrada: totalItemCount 5366 (locales 5365). Mas reciente: 20:03:18 UTC (el ultimo guardado).
+  - id pendiente 1: 404 ErrorItemNotFound (ya no existe con ese id).
+  - id pendiente 2: 404 ErrorItemNotFound.
+  - id pendiente 3: 200, en la Bandeja de entrada, hasAttachments=true, 1 parte #microsoft.graph.referenceAttachment
+    (543 bytes, no inline); GET .../attachments/{id}/$value -> 405. Es el correo que falta (5366 - 5365).
+
+Categorias (mail.actions de #12959): siguen avanzando, 60-75 add_labels por 10 min entre 15:00 y 15:50;
+  12 pendientes, 1 create_label en error final (del 22-oct). Tope temporal 6000 en 24 h; freno 0 de 300.
+IA 17 (mail.taxonomy_results de Outlook): tax-v2 88-128 clasificados/h hasta las 15:00; tax-v3 desde las 15:00:
+  24 en 48 min (8 cada 10 min). 1853 correos esperan a la IA; 1914 sin categoria.

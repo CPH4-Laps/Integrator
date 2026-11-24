@@ -1,0 +1,57 @@
+QA #981 (PR #985) sobre la rama fusionada con develop (commit 8eea918 = feat/981 a416d50 + develop 9702475 con #982). Datos fake example.test, base efimera del entorno compartido mailhub-pruebas.
+
+Orden: .\scripts\turno-prueba.ps1 -- node evidencias/981/20261024-1530-qa-complementaria.js.txt <worktree> mailhub-panel:qa-981
+A: 065 dos veces y deshacer; B: seguridad del visor y adjuntos; C: reescritura determinista e idempotente.
+
+ok    A1 aplicar 065 sobre 001-064 cambia el catalogo
+ok    A2 aplicar 065 por segunda vez: catalogo identico
+ok    A3 deshacer 065: catalogo identico al de antes de la 065 (panel.correo de la 037, sin adjunto ni ids_por_mensaje)
+ok    A4 deshacer quita la fila de schema_migrations
+ok    A5 volver a aplicar 065 tras deshacer: igual que la primera vez
+ok    A6 permisos: solo mail_panel ejecuta adjunto e ids_por_mensaje; adjunto_descargable sin EXECUTE para PUBLIC ni mail_panel
+ok    B0 la base rechaza un storage_path con .. (CHECK de 001)
+ok    B0 la base rechaza un storage_path absoluta (CHECK de 001)
+ok    B0 la base rechaza un storage_path con barra invertida (CHECK de 001)
+ok    B0 datos fake: 3 correos y 7 adjuntos (limpios con rutas maliciosas, purgado y bloqueado)
+ok    B0 volumen de prueba con el binario y un enlace simbolico a /etc/passwd
+ok    B0 el panel de prueba arranca
+ok    B1 /correo/<id> sirve el index del panel sin datos del correo
+ok    B2 CSP del visor: script-src sin inline, eval ni origenes remotos ('self')
+ok    B3 CSP del visor: img-src y connect-src sin origenes remotos (img 'self' data:; connect 'self')
+ok    B4 visor con nosniff
+ok    B5 API: JSON con nosniff; el HTML del correo llega como texto literal (lo pinta React en <pre>, nunca innerHTML)
+ok    B6 el visor no usa innerHTML ni dangerouslySetInnerHTML; el cuerpo va en <pre> como texto
+ok    B7 panel.correo marca descargables los 5 limpios con ruta y no el purgado ni el bloqueado (la ruta no se valida en SQL: la valida el servidor)
+ok    B8 adjunto declarado text/html: se descarga como octet-stream y attachment
+ok    B9 nombre malicioso (comillas, CRLF, <svg>, ../, ñ): sin cabecera inyectada, filename solo [A-Za-z0-9._-] y filename* codificado
+ok    B10 descarga con CSP sandbox y default-src none, no-store y nosniff
+ok    B11 storage_path ./<sha>: 404 sin contenido del sistema
+ok    B11 storage_path x//<sha>: 404 sin contenido del sistema
+ok    B11 enlace simbolico a /etc/passwd: 404 sin contenido del sistema
+ok    B11 ruta de mas de 4 niveles: 404 sin contenido del sistema
+ok    B11 binario purgado: 404 sin contenido del sistema
+ok    B11 bloqueado por el antivirus: 404 sin contenido del sistema
+ok    B12 ruta manipulada /api/correos/<id>/adjuntos/..%2F..%2Fetc%2Fpasswd: 404
+ok    B12 ruta manipulada /api/correos/<id>/adjuntos/../../../etc/passwd: 404
+ok    B12 ruta manipulada /api/correos/<id>/adjuntos/-1: 404
+ok    B12 ruta manipulada /api/correos/<id>/adjuntos/1x: 404
+ok    B13 adjunto de otro correo: 404
+ok    B14 adjunto con clave incorrecta: 401
+ok    B15 detalle con clave incorrecta: 401
+ok    B16 con el id del proveedor (hex) el visor y la API dan 404: solo id interno
+ok    B17 remoto /correo/<id>: 200 sin datos
+ok    B18 remoto con la clave en claro: 401
+ok    B19 remoto firmado detalle: 403
+ok    B20 remoto firmado adjunto: 403
+ok    C1 servir dos veces da el mismo resultado (determinista)
+ok    C2 servido: ningun enlace a mail.google.com ni Outlook, ni la direccion de la cuenta
+ok    C3 Gmail con #inbox, u/1, #label y mayusculas; con authuser elige la cuenta (mismo id en dos cuentas)
+ok    C4 Outlook /mail/id/ y owa ItemID al visor; Outlook sin id a sin-copia; visor con otro puerto normalizado; recursos intactos
+ok    C5 simulacion dos veces: misma salida y archivos sin tocar
+ok    C6 --escribir: sin enlaces al proveedor y con http://127.0.0.1:5680/correo/<id>
+ok    C7 --escribir por segunda vez: 0 cambiados y archivos byte a byte iguales (idempotente)
+ok    C8 la misma entrada en otra carpeta da el mismo archivo (determinista)
+ok    C9 el .xlsx reescrito sigue siendo un ZIP legible y sin enlaces al proveedor (7 false)
+ok    C10 la orden solo imprime nombres de archivo y numeros
+todo ok
+turno: slot-1.txt liberado (33.1 s)

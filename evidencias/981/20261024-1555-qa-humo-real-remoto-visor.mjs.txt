@@ -1,0 +1,19 @@
+import http from 'node:http';
+import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
+const TOKEN = process.env.PANEL_TOKEN ?? '';
+const HOST = (process.env.PANEL_ALLOWED_HOSTS ?? '').split(',')[0];
+const auth = Buffer.from(hkdfSync('sha256', Buffer.from(TOKEN), 'mailhub-panel-e2e-v1', 'mailhub-panel auth v1', 32));
+const tunel = { Host: `localhost:${process.env.PANEL_PUBLIC_PORT ?? '5680'}`, 'X-Forwarded-Host': HOST, 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '198.51.100.20' };
+const pedir = (m, r, c = {}) => new Promise((ok, ko) => { const q = http.request({ host: '127.0.0.1', port: 8080, method: m, path: r, headers: c }, (s) => { const t = []; s.on('data', (x) => t.push(x)); s.on('end', () => ok({ estado: s.statusCode, h: s.headers, cuerpo: Buffer.concat(t) })); }); q.on('error', ko); q.end(); });
+const firmada = (m, r) => { const ts = String(Date.now()); const n = randomBytes(16).toString('base64url'); const f = createHmac('sha256', auth).update(['mailhub-panel v1 firma', m, r, ts, n, createHash('sha256').update(Buffer.alloc(0)).digest('hex')].join('\n')).digest('base64url'); return pedir(m, r, { ...tunel, 'X-Panel-Ts': ts, 'X-Panel-Nonce': n, 'X-Panel-Firma': f }); };
+let fallos = 0; const ok = (c, t) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}`); };
+let id = null;
+for (const f of await readdir('/informes')) { if (!/\.html$/.test(f)) continue; const m = /\/correo\/([0-9]{1,18})/.exec(await readFile(`/informes/${f}`, 'utf8')); if (m) { id = m[1]; break; } }
+const v = await pedir('GET', `/correo/${id}`, tunel);
+ok(v.estado === 200 && v.cuerpo.includes('id="raiz"') && !v.cuerpo.includes('"asunto"'), `R10 remoto /correo/<id>: ${v.estado}, solo el index (el visor dice «Disponible solo en local» sin pedir datos)`);
+const d = await firmada('GET', `/api/correos/${id}`);
+ok(d.estado === 403 && d.h['x-panel-cifrado'] === 'v1', `R11 remoto firmado /api/correos/<id>: ${d.estado} cifrado (PANEL_REMOTO_CORREOS=false)`);
+const a = await firmada('GET', `/api/correos/${id}/adjuntos/1`);
+ok(a.estado === 403, `R12 remoto firmado adjunto: ${a.estado}`);
+console.log(fallos ? `${fallos} FALLOS` : 'todo ok');

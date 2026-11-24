@@ -58,6 +58,8 @@ export const config = {
   },
   zonaHoraria: texto('TZ', 'America/Bogota'),
   informes: path.resolve(texto('PANEL_INFORMES_DIR', '/informes')),
+  // Volumen de los binarios de los adjuntos (mail_files de n8n), montado en solo lectura (#981).
+  adjuntos: path.resolve(texto('PANEL_ADJUNTOS_DIR', '/adjuntos')),
   web: path.resolve(texto('PANEL_WEB_DIR', path.join(raiz, 'web'))),
   servicios: {
     n8n: texto('PANEL_N8N_URL', 'http://n8n:5678'),

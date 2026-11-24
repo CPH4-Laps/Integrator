@@ -15,7 +15,8 @@
      -SinCopiaPrevia.
   6. Restaura la base con scripts\restore.ps1 (en una base temporal; si falla, la actual queda intacta; para y arranca
      n8n). Con -ConAdjuntos y si la copia tiene tar, devuelve tambien los binarios de adjuntos a /home/node/.n8n-files
-     (los nombres son el sha256 del contenido: no pisa nada distinto).
+     (los nombres son el sha256 del contenido: no pisa nada distinto) y, si tiene tar de cuarentena (unscannable, #988),
+     tambien esos, extraidos solo dentro del contenedor n8n: nunca en Windows.
   Se pierde todo lo posterior a la copia, tambien lo que haya hecho n8n. Las copias de backup.ps1 no llevan el
   historial de ejecuciones de n8n (#885): tras restaurar, n8n arranca sin ejecuciones guardadas.
 
@@ -108,13 +109,20 @@ if ($ext -eq '.sql') {
     Write-Host '  ERROR: no es una copia en formato custom de pg_dump.' -ForegroundColor Red; $ok = $false
 }
 $tar = $null
+$tarCuarentena = $null
 if ($nombre -match '^mailhub-(\d{8}-\d{6})') {
     $candidato = Join-Path $dir ("mailhub-{0}-diaria-adjuntos.tar" -f $Matches[1])
     if (Test-Path $candidato) { $tar = $candidato }
+    $candidato = Join-Path $dir ("mailhub-{0}-diaria-cuarentena.tar" -f $Matches[1])
+    if (Test-Path $candidato) { $tarCuarentena = $candidato }
 }
 if ($ConAdjuntos) {
     if (-not $tar) { Write-Host '  ERROR: esta copia no tiene tar de adjuntos (-ConAdjuntos).' -ForegroundColor Red; $ok = $false }
     else { Write-Host "Verificando $([IO.Path]::GetFileName($tar)) ..."; if (-not (Test-Sha256File $tar)) { $ok = $false } }
+    if ($tarCuarentena) {
+        Write-Host "Verificando $([IO.Path]::GetFileName($tarCuarentena)) ..."
+        if (-not (Test-Sha256File $tarCuarentena)) { $ok = $false }
+    }
 }
 if (-not $ok) { throw 'La copia no ha pasado la verificacion de integridad: no se restaura nada.' }
 
@@ -141,16 +149,18 @@ try {
     }
     & (Join-Path $PSScriptRoot 'restore.ps1') -Path $Path -Force
     if ($ConAdjuntos -and $tar) {
-        $remoto = "/tmp/mailhub-restaurar-$([guid]::NewGuid().ToString('N').Substring(0, 12)).tar"
-        $ErrorActionPreference = 'Continue'
-        & docker compose cp $tar "n8n:$remoto" 2>&1 | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw 'No se pudo copiar el tar de adjuntos al contenedor n8n.' }
-        & docker compose exec -T n8n tar -xf $remoto -C /home/node/.n8n-files 2>&1 | Out-Host
-        $codigo = $LASTEXITCODE
-        & docker compose exec -T n8n rm -f $remoto 2>&1 | Out-Null
-        $ErrorActionPreference = 'Stop'
-        if ($codigo -ne 0) { throw 'No se pudieron extraer los binarios de adjuntos.' }
-        Write-Host 'Binarios de adjuntos devueltos.'
+        foreach ($t in @($tar, $tarCuarentena | Where-Object { $_ })) {
+            $remoto = "/tmp/mailhub-restaurar-$([guid]::NewGuid().ToString('N').Substring(0, 12)).tar"
+            $ErrorActionPreference = 'Continue'
+            & docker compose cp $t "n8n:$remoto" 2>&1 | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "No se pudo copiar $([IO.Path]::GetFileName($t)) al contenedor n8n." }
+            & docker compose exec -T n8n tar -xf $remoto -C /home/node/.n8n-files 2>&1 | Out-Host
+            $codigo = $LASTEXITCODE
+            & docker compose exec -T n8n rm -f $remoto 2>&1 | Out-Null
+            $ErrorActionPreference = 'Stop'
+            if ($codigo -ne 0) { throw "No se pudieron extraer los binarios de $([IO.Path]::GetFileName($t))." }
+        }
+        Write-Host $(if ($tarCuarentena) { 'Binarios de adjuntos devueltos, tambien los de cuarentena (unscannable).' } else { 'Binarios de adjuntos devueltos.' })
     }
     Write-Host "Restauracion terminada: $nombre"
 } finally {

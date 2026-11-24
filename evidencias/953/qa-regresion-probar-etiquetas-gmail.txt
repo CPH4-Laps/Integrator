@@ -1,0 +1,85 @@
+turno: slot-1.txt tras 0.0 s
+## Base de prueba con todas las migraciones
+      base t_etiquetas_769_39af4721 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 55 migraciones en 10.9 s
+      base t_etiquetas_769_39af4721 (roles t_etiquetas_769_39af4721_app, t_etiquetas_769_39af4721_reader, t_etiquetas_769_39af4721_n8n) en el Postgres compartido mailhub-pruebas-postgres-1 (mailhub-postgres:17-pgvector0.8.7); cliente mailhub-pruebas-cliente-9aee3cc7
+## Archivos del repo
+ok    la 028 solo inserta add_labels, sync_labels y create_label
+FALLO 04 Ejecutor de acciones: «HTTP: tu.cuenta@gmail.com (leer)» es un GET sin cuerpo con la credencial de Gmail
+ok    04 Ejecutor de acciones: «¿Leer de Gmail?» separa los GET del resto
+ok    04 Ejecutor de acciones: «Encolar etiquetas» llama a enqueue_gmail_labels(20) con mail_app
+FALLO 00 Mailhub Gmail completo: «04 · HTTP: Gmail (leer)» es un GET sin cuerpo con la credencial de Gmail
+ok    00 Mailhub Gmail completo: «¿Leer de Gmail?» separa los GET del resto
+ok    00 Mailhub Gmail completo: «Encolar etiquetas» llama a enqueue_gmail_labels(20) con mail_app
+ok    00: 04 reserva primero y encola después
+ok    00: un fallo de «Encolar etiquetas» va a «Fallos de los tramos»
+FALLO Construir petición: sync_labels es GET /labels y create_label solo con nombres mailhub
+FALLO Resultado: solo guarda las etiquetas mailhub
+## Modos de las reglas
+ok    pausado: no encola
+ok    simulacro: no encola
+ok    sin acciones mientras no está activo
+## Sin ids: sincronizar, crear y etiquetar
+FALLO primero sync_labels
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":3000,"encoladas":1,"pendientes":0,"usadas_24h":1}],"encoladas":1}
+FALLO con sync_labels en cola espera
+      {"cuentas":[{"motivo":"comprobando_borrados","tope_24h":3000,"encoladas":0,"pendientes":0,"usadas_24h":1}],"encoladas":0}
+ok    sync_labels no guarda las etiquetas del usuario
+FALLO después create_label de la padre y de las que faltan, la padre primero
+      []
+FALLO ids guardados de las 3 etiquetas creadas
+      {}
+FALLO una acción add_labels con los dos ids, como acción de reglas
+      []
+FALLO add_labels hecha
+FALLO idempotente: al día, no encola nada más
+      {"cuentas":[{"motivo":"creando_etiquetas","tope_24h":3000,"encoladas":20,"pendientes":0,"usadas_24h":42}],"encoladas":20}
+## Solo las etiquetas de la lista
+ok    'reenviado', 'historico' y otras: nada
+FALLO etiqueta local nueva: solo se encola la que falta
+      []
+ok    ninguna acción de archivar, marcar leído o reenviar
+## Más recientes primero y presupuesto del freno
+FALLO con límite 1, primero el más reciente
+      []
+FALLO luego el más antiguo
+ok    con el tope de etiquetas en 140, como mucho 140 acciones de etiquetas en 24 h (140)
+ok    luego espera (tope_etiquetas_24h)
+ok    mail.history_step no espera por tope_24h
+ok    con el tope en 260, como mucho 260 (260)
+ok    el freno no ha saltado
+ok    las reglas de 03 siguen teniendo margen bajo el tope de 300
+ok    pasadas 24 h termina con todos
+ok    ningún nombre encolado dos veces para el mismo correo
+## Invalid label: el usuario borró la etiqueta en Gmail
+FALLO falla con Invalid label y se olvida el id
+FALLO la etiqueta se vuelve a crear con otro id
+      {"02 TRABAJO/Empleo actual":"Label_116","02 TRABAJO/Proyectos":"Label_117","02 TRABAJO/Recursos humanos":"Label_118","02 TRABAJO/Clientes y proveedores":"Label_119","02 TRABAJO/Carrera profesional":"Label_120","03 EDUCACIÓN/Universidad":"Label_121","03 EDUCACIÓN/Colegio":"Label_122","03 EDUCACIÓN/Cursos":"Label_123","03 EDUCACIÓN/Cursos gratis":"Label_124","03 EDUCACIÓN/Certificaciones":"Label_125","04 PERSONAL/Familia":"Label_126","04 PERSONAL/Amigos":"Label_127","04 PERSONAL/Eventos y viajes":"Label_128","05 FINANZAS/Bancos":"Label_129","05 FINANZAS/Pagos":"Label_130","05 FINANZAS/Impuestos":"Label_131","05 FINANZAS/Seguros":"Label_132","06 COMPRAS Y SERVICIOS/Pedidos y envíos":"Label_133","06 COMPRAS Y SERVICIOS/Facturas":"Label_134","06 COMPRAS Y SERVICIOS/Reservas":"Label_135","06 COMPRAS Y SERVICIOS/Garantías":"Label_136","07 CUENTAS Y SEGURIDAD/Alertas de seguridad":"Label_137","07 CUENTAS Y SEGURIDAD/Recuperación de cuentas":"Label_138","07 CUENTAS Y SEGURIDAD/Suscripciones digitales":"Label_139","08 INFORMACIÓN Y SUSCRIPCIONES/Boletines":"Label_140","08 INFORMACIÓN Y SUSCRIPCIONES/Noticias":"Label_141","08 INFORMACIÓN Y SUSCRIPCIONES/Redes sociales":"Label_142","08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones":"Label_143","08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente":"Label_144","08 INFORMACIÓN Y SUSCRIPCIONES/Webinars":"Label_145","09 TRÁMITES Y DOCUMENTOS/Entidades públicas":"Label_146","09 TRÁMITES Y DOCUMENTOS/Solicitudes y radicados":"Label_147","09 TRÁMITES Y DOCUMENTOS/Documentos legales":"Label_148","10 ARCHIVO Y CONTROL/Notificaciones automáticas":"Label_149","10 ARCHIVO Y CONTROL/Completados":"Label_150","10 ARCHIVO Y CONTROL/Referencia futura":"Label_151","10 ARCHIVO Y CONTROL/Sin clasificar":"Label_152","10 ARCHIVO Y CONTROL/Candidato a papelera":"Label_153","01 ACCIÓN":"Label_100","01 ACCIÓN/Urgente":"Label_110","01 ACCIÓN/Hoy":"Label_111","01 ACCIÓN/Esta semana":"Label_112","01 ACCIÓN/Pendiente de respuesta":"Label_113","01 ACCIÓN/Esperando respuesta":"Label_114","01 ACCIÓN/Requiere revisión":"Label_115","02 TRABAJO":"Label_101","03 EDUCACIÓN":"Label_102","04 PERSONAL":"Label_103","05 FINANZAS":"Label_104","06 COMPRAS Y SERVICIOS":"Label_105","07 CUENTAS Y SEGURIDAD":"Label_106","08 INFORMACIÓN Y SUSCRIPCIONES":"Label_107","09 TRÁMITES Y DOCUMENTOS":"Label_108","10 ARCHIVO Y CONTROL":"Label_109"}
+FALLO y el correo se reencola y queda etiquetado
+## create_label con 409 y sync_labels que olvida
+FALLO sync_labels recupera el id de una etiqueta que ya existía en Gmail
+      {"02 TRABAJO/Empleo actual":"Label_116","02 TRABAJO/Proyectos":"Label_117","02 TRABAJO/Recursos humanos":"Label_118","02 TRABAJO/Clientes y proveedores":"Label_119","02 TRABAJO/Carrera profesional":"Label_120","03 EDUCACIÓN/Universidad":"Label_121","03 EDUCACIÓN/Colegio":"Label_122","03 EDUCACIÓN/Cursos":"Label_123","03 EDUCACIÓN/Cursos gratis":"Label_124","03 EDUCACIÓN/Certificaciones":"Label_125","04 PERSONAL/Familia":"Label_126","04 PERSONAL/Amigos":"Label_127","04 PERSONAL/Eventos y viajes":"Label_128","05 FINANZAS/Bancos":"Label_129","05 FINANZAS/Pagos":"Label_130","05 FINANZAS/Impuestos":"Label_131","05 FINANZAS/Seguros":"Label_132","06 COMPRAS Y SERVICIOS/Pedidos y envíos":"Label_133","06 COMPRAS Y SERVICIOS/Facturas":"Label_134","06 COMPRAS Y SERVICIOS/Reservas":"Label_135","06 COMPRAS Y SERVICIOS/Garantías":"Label_136","07 CUENTAS Y SEGURIDAD/Alertas de seguridad":"Label_137","07 CUENTAS Y SEGURIDAD/Recuperación de cuentas":"Label_138","07 CUENTAS Y SEGURIDAD/Suscripciones digitales":"Label_139","08 INFORMACIÓN Y SUSCRIPCIONES/Boletines":"Label_140","08 INFORMACIÓN Y SUSCRIPCIONES/Noticias":"Label_141","08 INFORMACIÓN Y SUSCRIPCIONES/Redes sociales":"Label_142","08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones":"Label_143","08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente":"Label_144","08 INFORMACIÓN Y SUSCRIPCIONES/Webinars":"Label_145","09 TRÁMITES Y DOCUMENTOS/Entidades públicas":"Label_146","09 TRÁMITES Y DOCUMENTOS/Solicitudes y radicados":"Label_147","09 TRÁMITES Y DOCUMENTOS/Documentos legales":"Label_148","10 ARCHIVO Y CONTROL/Notificaciones automáticas":"Label_149","10 ARCHIVO Y CONTROL/Completados":"Label_150","10 ARCHIVO Y CONTROL/Referencia futura":"Label_151","10 ARCHIVO Y CONTROL/Sin clasificar":"Label_152","10 ARCHIVO Y CONTROL/Candidato a papelera":"Label_153","01 ACCIÓN":"Label_100","01 ACCIÓN/Urgente":"Label_110","01 ACCIÓN/Hoy":"Label_111","01 ACCIÓN/Esta semana":"Label_112","01 ACCIÓN/Pendiente de respuesta":"Label_113","01 ACCIÓN/Esperando respuesta":"Label_114","01 ACCIÓN/Requiere revisión":"Label_115","02 TRABAJO":"Label_101","03 EDUCACIÓN":"Label_102","04 PERSONAL":"Label_103","05 FINANZAS":"Label_104","06 COMPRAS Y SERVICIOS":"Label_105","07 CUENTAS Y SEGURIDAD":"Label_106","08 INFORMACIÓN Y SUSCRIPCIONES":"Label_107","09 TRÁMITES Y DOCUMENTOS":"Label_108","10 ARCHIVO Y CONTROL":"Label_109"}
+FALLO sync_labels olvida las que ya no están en Gmail
+      {}
+ok    el resultado guardado no tiene las etiquetas del usuario
+FALLO finish_action ignora las etiquetas que no son mailhub
+      {"01 ACCIÓN/Hoy":"Label_111","01 ACCIÓN/Pendiente de respuesta":"Label_113","01 ACCIÓN/Requiere revisión":"Label_115","01 ACCIÓN/Urgente":"Label_110","02 TRABAJO":"Label_101","02 TRABAJO/Carrera profesional":"Label_120","02 TRABAJO/Clientes y proveedores":"Label_119","02 TRABAJO/Empleo actual":"Label_116","02 TRABAJO/Proyectos":"Label_117","02 TRABAJO/Recursos humanos":"Label_118","03 EDUCACIÓN":"Label_102","03 EDUCACIÓN/Certificaciones":"Label_125","03 EDUCACIÓN/Colegio":"Label_122","03 EDUCACIÓN/Cursos":"Label_123","03 EDUCACIÓN/Cursos gratis":"Label_124","03 EDUCACIÓN/Universidad":"Label_121","01 ACCIÓN":"Label_100","01 ACCIÓN/Esperando respuesta":"Label_114","01 ACCIÓN/Esta semana":"Label_112","04 PERSONAL":"Label_103","04 PERSONAL/Amigos":"Label_127","04 PERSONAL/Eventos y viajes":"Label_128","04 PERSONAL/Familia":"Label_126","05 FINANZAS":"Label_104","05 FINANZAS/Bancos":"Label_129","05 FINANZAS/Impuestos":"Label_131","05 FINANZAS/Pagos":"Label_130","05 FINANZAS/Seguros":"Label_132","06 COMPRAS Y SERVICIOS":"Label_105","06 COMPRAS Y SERVICIOS/Facturas":"Label_134","06 COMPRAS Y SERVICIOS/Garantías":"Label_136","06 COMPRAS Y SERVICIOS/Pedidos y envíos":"Label_133","06 COMPRAS Y SERVICIOS/Reservas":"Label_135","07 CUENTAS Y SEGURIDAD":"Label_106","07 CUENTAS Y SEGURIDAD/Alertas de seguridad":"Label_137","07 CUENTAS Y SEGURIDAD/Recuperación de cuentas":"Label_138","07 CUENTAS Y SEGURIDAD/Suscripciones digitales":"Label_139","08 INFORMACIÓN Y SUSCRIPCIONES":"Label_107","08 INFORMACIÓN Y SUSCRIPCIONES/Boletines":"Label_140","08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente":"Label_144","08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones":"Label_143","08 INFORMACIÓN Y SUSCRIPCIONES/Noticias":"Label_141","08 INFORMACIÓN Y SUSCRIPCIONES/Redes sociales":"Label_142","08 INFORMACIÓN Y SUSCRIPCIONES/Webinars":"Label_145","09 TRÁMITES Y DOCUMENTOS":"Label_108","09 TRÁMITES Y DOCUMENTOS/Documentos legales":"Label_148","09 TRÁMITES Y DOCUMENTOS/Entidades públicas":"Label_146","09 TRÁMITES Y DOCUMENTOS/Solicitudes y radicados":"Label_147","10 ARCHIVO Y CONTROL":"Label_109","10 ARCHIVO Y CONTROL/Candidato a papelera":"Label_153","10 ARCHIVO Y CONTROL/Completados":"Label_150","10 ARCHIVO Y CONTROL/Notificaciones automáticas":"Label_149","10 ARCHIVO Y CONTROL/Referencia futura":"Label_151","10 ARCHIVO Y CONTROL/Sin clasificar":"Label_152"}
+## Outlook y m365
+ok    las cuentas de Outlook y m365 no reciben nada
+## Permisos
+ok    mail_reader no ejecuta enqueue_gmail_labels
+ok    mail_reader no lee mail.gmail_labels
+FALLO mail.gmail_labels solo admite nombres mailhub
+      psql:<stdin>:2: ERROR:  insert or update on table "gmail_labels" violates foreign key constraint "gmail_labels_managed_fk"
+      DETAIL:  Key (name)=(Personal) is not present in table "gmail_managed_labels".
+ok    archive sigue necesitando un correo
+## sql/deshacer/028 y volver a aplicar
+FALLO el deshacer quita tabla, funciones, acciones nuevas y la fila de schema_migrations
+      psql:<stdin>:10: ERROR:  check constraint "actions_action_check" of relation "actions" is violated by some row
+FALLO la 028 se vuelve a aplicar
+      psql:<stdin>:2: ERROR:  duplicate key value violates unique constraint "schema_migrations_pkey"
+      DETAIL:  Key (version)=(028-etiquetas-gmail) already exists.
+FALLO aplicarla otra vez no falla (idempotente)
+      psql:<stdin>:25: ERROR:  check constraint "actions_action_check" of relation "actions" is violated by some row
+ok    sin restos (contenedor cliente, base y roles)
+24 FALLO(S)
+turno: slot-1.txt liberado (126.1 s)

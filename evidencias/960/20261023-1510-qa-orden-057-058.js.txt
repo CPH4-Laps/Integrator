@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// QA del PR #962 (#960) con la rama de #958: la 057 (tax-v3) y la 058 (regla remitente -> tema) en los dos órdenes.
+// A: 057 y luego 058 (base nueva). B: todas menos la 057, después la 057 (como migrate.ps1 en el stack real, donde la
+// 058 ya está aplicada) y la 058 otra vez. Compara las definiciones y permisos de las funciones de taxonomía.
+// Solo bases efímeras del entorno compartido; sin datos de correo.
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const E = require(path.join(__dirname, '..', 'lib', 'entorno-compartido'));
+
+let fallos = 0;
+const ok = (c, t, d) => { if (!c) fallos++; console.log(`${c ? 'ok   ' : 'FALLO'} ${t}${!c && d ? ` -> ${d}` : ''}`); };
+const DIR = path.join(__dirname, '..', '..', 'sql', 'migrations');
+const leer = (f) => fs.readFileSync(path.join(DIR, f), 'utf8').replace(/^\uFEFF/, '');
+const todas = fs.readdirSync(DIR).filter((f) => /^\d{3}-[a-z0-9-]+\.sql$/.test(f)).sort();
+const F057 = todas.find((f) => f.startsWith('057-'));
+const F058 = todas.find((f) => f.startsWith('058-'));
+
+const HUELLA = `SELECT coalesce(json_object_agg(k, v ORDER BY k), '{}') FROM (
+  SELECT p.oid::regprocedure::text AS k, md5(pg_get_functiondef(p.oid) || coalesce(p.proacl::text, '')) AS v
+    FROM pg_proc p WHERE p.pronamespace = 'mail'::regnamespace
+     AND (p.proname LIKE 'taxonomy%' OR p.proname LIKE 'sender_topic%' OR p.proname IN ('claim_taxonomy', 'emails_sender_topic'))
+  UNION ALL
+  SELECT 'tabla sender_topic_rules', md5(string_agg(a.attname || ':' || format_type(a.atttypid, a.atttypmod), ',' ORDER BY a.attnum)
+         || coalesce((SELECT relacl::text FROM pg_class WHERE oid = 'mail.sender_topic_rules'::regclass), ''))
+    FROM pg_attribute a WHERE a.attrelid = 'mail.sender_topic_rules'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+  UNION ALL
+  SELECT 'disparadores', md5(string_agg(tgname || ':' || pg_get_triggerdef(t.oid), ',' ORDER BY tgname))
+    FROM pg_trigger t WHERE tgrelid IN ('mail.emails'::regclass, 'mail.sender_topic_rules'::regclass) AND NOT tgisinternal
+) x;`;
+
+async function aplicar(db, f) {
+  const r = await db.sql(`BEGIN;\nINSERT INTO mail.schema_migrations (version) VALUES ('${f.replace(/\.sql$/, '')}') ON CONFLICT DO NOTHING;\n${leer(f)}\n;COMMIT;\n`);
+  return r;
+}
+
+(async () => {
+  ok(F057 && F058, `057 y 058 presentes (${F057}, ${F058})`);
+  const bases = [];
+  try {
+    const a = await E.crearBase('qa962-orden-a', { migraciones: 'todas', plantillaN8n: false });
+    bases.push(a);
+    const b = await E.crearBase('qa962-orden-b', { migraciones: todas.filter((f) => f !== F057), plantillaN8n: false });
+    bases.push(b);
+    const hb0 = JSON.parse(await b.valor(HUELLA));
+    const r057 = await aplicar(b, F057);
+    ok(r057.ok, 'B: la 057 se aplica después de la 058 sin error', r057.err);
+    const hb1 = JSON.parse(await b.valor(HUELLA));
+    const r058 = await aplicar(b, F058);
+    ok(r058.ok, 'B: volver a aplicar la 058 después de la 057 no falla', r058.err);
+    const hb2 = JSON.parse(await b.valor(HUELLA));
+    const ha = JSON.parse(await a.valor(HUELLA));
+
+    const cambiosPor057 = Object.keys(hb1).filter((k) => hb0[k] !== hb1[k]);
+    ok(!cambiosPor057.includes('mail.taxonomy_labels(mail.emails)') && !cambiosPor057.includes('mail.taxonomy_labels_base(mail.emails)'),
+      `B: la 057 no toca taxonomy_labels ni taxonomy_labels_base (cambia: ${cambiosPor057.join(', ') || 'nada'})`);
+    ok(JSON.stringify(hb1) === JSON.stringify(hb2), 'B: la 058 repetida tras la 057 no cambia definiciones, permisos, tabla ni disparadores');
+    const dif = Object.keys({ ...ha, ...hb2 }).filter((k) => ha[k] !== hb2[k]);
+    ok(!dif.length, 'A (057->058) y B (058->057->058) quedan idénticos', dif.join(', '));
+
+    for (const [n, db] of [['A', a], ['B', b]]) {
+      const w = await db.valor("SELECT (pg_get_functiondef('mail.taxonomy_labels(mail.emails)'::regprocedure) LIKE '%sender_topic_rule%')::text || '|' || (to_regprocedure('mail.taxonomy_labels_base(mail.emails)') IS NOT NULL)::text || '|' || mail.taxonomy_version();");
+      const [env, base, ver] = w.split('|');
+      ok(env === 'true' && base === 'true', `${n}: taxonomy_labels sigue siendo el envoltorio de la regla y existe taxonomy_labels_base`, w);
+      ok(ver === 'tax-v3', `${n}: taxonomy_version() = tax-v3 (la 057 surte efecto)`, ver);
+      const per = await db.valor(`SELECT has_function_privilege('${db.roles.mail_app.usuario}', 'mail.taxonomy_labels(mail.emails)', 'EXECUTE')::text || '|' ||
+        has_function_privilege('${db.roles.mail_reader.usuario}', 'mail.taxonomy_labels(mail.emails)', 'EXECUTE')::text || '|' ||
+        has_table_privilege('${db.roles.mail_reader.usuario}', 'mail.sender_topic_rules', 'SELECT')::text;`);
+      ok(per === 'true|false|false', `${n}: mail_app ejecuta taxonomy_labels; mail_reader ni la ejecuta ni lee las reglas`, per);
+    }
+  } finally {
+    for (const db of bases) await db.borrar().catch((e) => { fallos++; console.log(`FALLO borrar ${db.base}: ${e.message}`); });
+    console.log(`bases borradas: ${bases.length}`);
+  }
+  console.log(fallos ? `${fallos} FALLOS` : 'todo ok');
+  process.exit(fallos ? 1 : 0);
+})().catch((e) => { console.log(`FALLO ${e.message}`); process.exit(1); });

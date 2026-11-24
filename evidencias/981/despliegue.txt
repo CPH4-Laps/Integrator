@@ -1,0 +1,47 @@
+Despliegue de #981 en el stack real (24-oct, 14:54-15:10). Sin contenido de correo: solo pasos, codigos y numeros.
+
+1. Copia previa: scripts\backup.ps1 -> backups\mailhub-20261024-145436-antes-de-065-visor-correo-local.dump
+   (563186421 bytes, sha256 0929e0b33866bcfb470598370524595909bd674362138a33a051c6519b9daa67). Borrada la de antes de
+   la 064 (#980): quedan esta y la diaria completa 20261024-023007 (dump + tar de adjuntos con sus .sha256).
+2. Migracion: scripts\migrate.ps1 -MigrationsDir <carpeta temporal con solo 065-visor-correo-local.sql> -NoBackup
+   -> "Aplicada 065-visor-correo-local". Despues se reaplicaron sus CREATE OR REPLACE (mismo archivo, sin tocar
+   schema_migrations) con dos mejoras de la rama: hash join en panel.ids_por_mensaje (1500 ids: 1,1 s -> 5000 ids en
+   0,08 s) y el 404 de Outlook anotado en gmail_deleted mostrado como de Outlook.
+3. Panel: la 064 (#980, PR #982) ya estaba aplicada y su panel desplegado desde su rama. Para no quitarlo, imagen
+   mailhub-panel:0.1.0 construida desde una fusion local (sin subir) de feat/981-enlaces-copia-local con
+   feat/980-panel-pestanas (Dockerfile: typecheck, build y npm test, cifrado y enlaces). Imagen anterior guardada como
+   mailhub-panel:antes-de-981. Recreado solo el panel desde el checkout principal, con un override temporal que monta
+   mail_files en /adjuntos en solo lectura (lo que anade el docker-compose.yml de la rama):
+   docker compose -f docker-compose.yml -f <override> --profile panel up -d --no-deps --no-build --force-recreate panel
+   Sin reiniciar n8n ni Postgres (Up 21 hours).
+4. Humo del visor dentro del contenedor (clave de siempre, sin imprimirla):
+ok    /correo/<id>: 200 con el index del panel (HTTP 200)
+ok    correo borrado en Gmail: se abre desde la copia local (motivo gmail_barrido, cuerpo completo)
+ok    correo 404 de Outlook: se abre desde la copia local (motivo outlook_404)
+ok    adjunto limpio: se descarga del volumen en solo lectura (HTTP 200, 405473 bytes)
+ok    informes HTML y Markdown servidos: ningun enlace al correo en Gmail u Outlook (80 archivos, 14311 al visor, 0 sin copia)
+tiempo de servir: 80 archivos, media 37 ms, maximo 116 ms
+5. Humo del modo remoto cifrado (panel/test/humo-remoto.mjs dentro del contenedor):
+ok    local /api/estado con X-Panel-Token: 200 en JSON sin cifrar (HTTP 200)
+ok    remoto sin firma: 401 (HTTP 401)
+ok    remoto con X-Panel-Token (clave en claro): 401 (HTTP 401)
+ok    remoto firmado /api/estado: 200 y cuerpo cifrado sin JSON en claro (HTTP 200)
+ok    se descifra con la clave derivada y la AAD de la peticion (correos=false informes=true)
+ok    con la AAD de otra peticion no se descifra
+ok    la misma peticion repetida (nonce usado): 401 (HTTP 401)
+ok    timestamp de hace 2 min: 401 motivo reloj (HTTP 401)
+ok    HMAC con otra clave: 401 (HTTP 401)
+ok    remoto firmado /api/informes: 200 cifrado (archivos por tipo {"html":40,"md":23,"csv":16,"xlsx":20})
+ok    la lista remota solo trae html, md, xlsx y csv
+ok    archivo reglas-remitente-*.csv: 403 (cifrado) (HTTP 403)
+ok    archivo filtros-gmail-*.xml: 403 (HTTP 403)
+ok    remoto firmado /api/correos: 403 (cifrado) (HTTP 403)
+ok    POST con el cuerpo cifrado alterado (firma valida): 400 (HTTP 400)
+ok    remoto /informes/... sin cifrar: 403 (HTTP 403)
+ok    visor: 200, CSP sandbox sin allow-same-origin y sin red (HTTP 200)
+ok    CSP del panel: frame-src 'self' y connect-src 'self'
+Todo correcto
+6. Informes en disco: copia previa C:\Code\Davi\informes-mailhub-copia-20261024-1508-antes-de-981 (368 archivos,
+   19,7 MB) y dist/server/reescribir-informes.js --escribir:
+   escrito: {"archivos":83,"cambiados":70,"enlaces":25298,"resueltos":25298,"sinCopia":0}
+   Quedan 0 enlaces de Gmail en HTML, Markdown y Excel; fechas de los archivos conservadas.

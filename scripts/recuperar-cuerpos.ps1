@@ -1,10 +1,12 @@
 <#
 .SYNOPSIS
   Recupera de Gmail el cuerpo completo de los correos de una cuenta que se guardaron recortados al tope antiguo de
-  20000 caracteres de Normalizar (#904). Necesita la migracion 050.
+  20000 caracteres de Normalizar (#904) o sin texto visible porque el text/plain venia vacio y el contenido estaba
+  solo en el HTML (#974). Necesita la migracion 050 (y la 062 para los sin texto).
 
 .DESCRIPTION
-  1. Anota los correos de Gmail en el tope (mail.body_recovery_mark, idempotente).
+  1. Anota los correos de Gmail en el tope (mail.body_recovery_mark) y, con la 062, los que no tienen texto visible
+     (mail.body_recovery_mark_sin_texto). Es idempotente.
   2. Exporta de n8n el 00 de la cuenta (-Id) y prepara con scripts/recuperar-cuerpos.js un workflow de una sola vez
      con su direccion y su credencial de Gmail y el mismo nodo Normalizar de workflows/02 (no imprime ninguna de las
      dos). Lo importa sin publicar con el id mhRC + el final del -Id.
@@ -63,7 +65,14 @@ if ((Invoke-Sql "SELECT to_regclass('mail.body_recovery') IS NOT NULL;")[0] -ne 
     throw 'Falta la migracion 050 (mail.body_recovery): aplicala con scripts\migrate.ps1.'
 }
 $anotados = (Invoke-Sql 'SELECT mail.body_recovery_mark();')[0]
-Write-Host "Anotados ahora: $anotados (los ya anotados no cambian)."
+Write-Host "Anotados ahora en el tope: $anotados (los ya anotados no cambian)."
+$conMotivo = (Invoke-Sql "SELECT to_regprocedure('mail.body_recovery_mark_sin_texto()') IS NOT NULL;")[0] -eq 't'
+if ($conMotivo) {
+    $anotados = (Invoke-Sql 'SELECT mail.body_recovery_mark_sin_texto();')[0]
+    Write-Host "Anotados ahora sin texto visible: $anotados."
+} else {
+    Write-Warning 'Sin la migracion 062 solo se recuperan los correos del tope (no los guardados sin texto, #974).'
+}
 
 $tag = [guid]::NewGuid().ToString('N').Substring(0, 10)
 $exportado = Join-Path ([IO.Path]::GetTempPath()) "mailhub-rc-exp-$tag.json"
@@ -130,4 +139,9 @@ while ((Get-Date) -lt $limite) {
 $f = Get-Conteo
 Write-Host ("Cuenta #{0}: recuperados {1}, sin cambio {2}, no encontrados (404/410) {3}, error pasajero {4}, fallidos {5}, sin terminar {6}" -f `
     $cuentaId, $f.recuperado, $f.sin_cambio, $f.no_encontrado, $f.error, $f.fallido, $f.pendiente)
+if ($conMotivo) {
+    foreach ($fila in (Invoke-Sql "SELECT r.motivo || ': ' || string_agg(r.status || ' ' || r.n, ', ' ORDER BY r.status) FROM (SELECT r.motivo, r.status, count(*) AS n $filtro GROUP BY 1, 2) r GROUP BY r.motivo ORDER BY r.motivo;")) {
+        Write-Host "  $fila"
+    }
+}
 if ($f.pendiente -gt 0 -or $f.reintentables -gt 0) { Write-Warning 'Quedan correos sin terminar: vuelve a ejecutar el script mas tarde (es idempotente).' }

@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { aadPeticion, aadRespuesta, cifrar, derivarClaves, descifrar, Nonces, VENTANA_MS, VERSION, verificarPeticion } from './cifrado.js';
@@ -68,8 +68,93 @@ class Cache<T> {
   }
 }
 
+// Migracion 061: el plan de etiquetas (por encolar y por quitar) cuesta segundos por cuenta. Se calcula aparte, cuenta
+// a cuenta y en segundo plano, y el estado usa el ultimo calculado sin esperarlo; sin plan, la tarjeta muestra una raya.
+type Plan = { por_encolar: number; por_quitar: number };
+class PlanEtiquetas {
+  private readonly valores = new Map<number, Plan>();
+  private hasta = 0;
+  private enVuelo = false;
+  constructor(private readonly ms: number) {}
+  pedir(ids: number[]): Map<number, Plan> {
+    if (!this.enVuelo && Date.now() >= this.hasta && ids.length > 0) {
+      this.enVuelo = true;
+      void this.cargar(ids).finally(() => {
+        this.enVuelo = false;
+        this.hasta = Date.now() + this.ms;
+      });
+    }
+    return this.valores;
+  }
+  private async cargar(ids: number[]): Promise<void> {
+    for (const id of ids) {
+      try {
+        const j = await llamar<Plan | null>('SELECT panel.etiquetas_plan($1::int) AS j', [id]);
+        if (j) this.valores.set(id, { por_encolar: j.por_encolar, por_quitar: j.por_quitar });
+        else this.valores.delete(id);
+      } catch {
+        this.valores.delete(id);
+      }
+    }
+  }
+}
+const planEtiquetas = new PlanEtiquetas(10 * 60_000);
+
+function conPlan(cuentas: unknown): unknown {
+  if (!Array.isArray(cuentas)) return cuentas;
+  const lista = cuentas as { id: number; etiquetas?: Record<string, unknown> | null }[];
+  const plan = planEtiquetas.pedir(lista.filter((c) => c.etiquetas).map((c) => c.id));
+  return lista.map((c) => {
+    if (!c.etiquetas) return c;
+    const p = plan.get(c.id);
+    // Con la panel.estado() de antes de 061 los numeros ya vienen dentro.
+    return {
+      ...c,
+      etiquetas: {
+        ...c.etiquetas,
+        por_encolar: p?.por_encolar ?? c.etiquetas.por_encolar ?? null,
+        por_quitar: p?.por_quitar ?? c.etiquetas.por_quitar ?? null,
+      },
+    };
+  });
+}
+
+// Migracion 064: panel.totales() recorre las tablas grandes enteras (todos los tiempos). Como el plan de etiquetas, se
+// calcula en segundo plano, como mucho una vez cada 5 min, y el estado lleva el ultimo resultado sin esperarlo.
+class EnSegundoPlano<T> {
+  private valor: T | null = null;
+  private hasta = 0;
+  private enVuelo = false;
+  constructor(
+    private readonly ms: number,
+    private readonly cargar: () => Promise<T>,
+  ) {}
+  ultimo(): T | null {
+    if (!this.enVuelo && Date.now() >= this.hasta) {
+      this.enVuelo = true;
+      void this.cargar()
+        .then(
+          (v) => {
+            this.valor = v;
+          },
+          () => {},
+        )
+        .finally(() => {
+          this.enVuelo = false;
+          this.hasta = Date.now() + this.ms;
+        });
+    }
+    return this.valor;
+  }
+}
+const totales = new EnSegundoPlano(5 * 60_000, () =>
+  llamar<Record<string, unknown>>('SELECT panel.totales() AS j').catch((e: unknown) => ({
+    error: e instanceof ErrorBd ? e.message : 'No disponible',
+  })),
+);
+
 const cacheEstado = new Cache(60_000, async () => {
-  const [bd, servicios, concurrencia, contador] = await Promise.all([
+  const [bd, servicios, concurrencia, contador, antivirus] = await Promise.all([
     llamar<Record<string, unknown>>('SELECT panel.estado() AS j').then(
       (j) => ({ ok: true as const, j }),
       (e: unknown) => ({ ok: false as const, error: e instanceof ErrorBd ? e.message : 'Base de datos no disponible' }),
@@ -83,10 +168,14 @@ const cacheEstado = new Cache(60_000, async () => {
     llamar<Record<string, unknown>>('SELECT panel.contador() AS j').catch((e: unknown) => ({
       error: e instanceof ErrorBd ? e.message : 'No disponible',
     })),
+    // Migracion 064: solo numeros del antivirus de adjuntos; sin ella, el resto del estado se sigue viendo.
+    llamar<Record<string, unknown>>('SELECT panel.antivirus() AS j').catch((e: unknown) => ({
+      error: e instanceof ErrorBd ? e.message : 'No disponible',
+    })),
   ]);
   const postgres = { nombre: 'Postgres', ok: bd.ok, ms: null, detalle: bd.ok ? null : bd.error };
   if (!bd.ok) return { generado: new Date().toISOString(), error: bd.error, servicios: [postgres, ...servicios] };
-  return { ...bd.j, concurrencia, contador, servicios: [postgres, ...servicios] };
+  return { ...bd.j, cuentas: conPlan(bd.j.cuentas), concurrencia, contador, antivirus, totales: totales.ultimo(), servicios: [postgres, ...servicios] };
 });
 const cacheEtiquetas = new Cache(60_000, () => llamar<unknown>('SELECT panel.etiquetas() AS j'));
 
@@ -223,7 +312,7 @@ async function archivoRemoto(res: ServerResponse, a: Acceso, cuerpo: Record<stri
     auditarInformeRemoto(relativa, 'bloqueado', descarga);
     throw new ErrorHttp(403, 'Este tipo de archivo solo se abre en local');
   }
-  const datos = await leerInforme(relativa);
+  const datos = await leerInforme(relativa, descarga);
   auditarInformeRemoto(relativa, datos ? 'servido' : 'no-existe', descarga);
   if (!datos) throw new ErrorHttp(404, 'No existe');
   enviarCifrado(res, 200, datos, respuestasCifradas.get(res)!);
@@ -233,6 +322,7 @@ async function archivoRemoto(res: ServerResponse, a: Acceso, cuerpo: Record<stri
 // 403 (ni lista ni escritura), tambien con PANEL_REMOTO_INFORMES=true.
 async function clasificacion(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso, metodo: string): Promise<void> {
   if (a.remoto) throw new ErrorHttp(403, 'La clasificacion de temas solo se revisa en local');
+  if (u.pathname === '/api/clasificacion/ml' || u.pathname === '/api/clasificacion/ml/corregir') return clasificacionMl(req, res, u, a, metodo);
   if (u.pathname === '/api/clasificacion') {
     if (metodo !== 'GET' && metodo !== 'HEAD') {
       res.setHeader('Allow', 'GET');
@@ -266,6 +356,44 @@ async function clasificacion(req: IncomingMessage, res: ServerResponse, u: URL, 
   enviarJson(res, 200, r);
 }
 
+// Categoria (01-10) y educativo del clasificador clasico en sombra (#976): ver los dudosos del modelo activo y
+// corregirlos para que el siguiente entrenamiento aprenda de ellos. Solo en local (lo comprueba clasificacion()).
+async function clasificacionMl(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso, metodo: string): Promise<void> {
+  if (u.pathname === '/api/clasificacion/ml') {
+    if (metodo !== 'GET' && metodo !== 'HEAD') {
+      res.setHeader('Allow', 'GET');
+      throw new ErrorHttp(405, 'Solo GET');
+    }
+    const pagina = Number(u.searchParams.get('pagina') ?? '0');
+    if (!Number.isInteger(pagina) || pagina < 0 || pagina > 400) throw new ErrorHttp(400, 'Pagina no valida');
+    const tarea = u.searchParams.get('tarea') ?? 'tax17';
+    if (!['tax17', 'educativo'].includes(tarea)) throw new ErrorHttp(400, 'Tarea no valida');
+    const vista = u.searchParams.get('vista') ?? 'dudosos';
+    if (!['dudosos', 'corregidos', 'todos'].includes(vista)) throw new ErrorHttp(400, 'Vista no valida');
+    const cuenta = u.searchParams.get('cuenta');
+    const filtros = { tarea, vista, cuenta: cuenta ? String(idCuenta(cuenta)) : undefined, desde_fila: pagina * 25 };
+    return enviarJson(res, 200, await llamar('SELECT panel.ml_clasificacion($1::jsonb) AS j', [JSON.stringify(filtros)]));
+  }
+  if (metodo !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    throw new ErrorHttp(405, 'Solo POST');
+  }
+  if (escrituras.superado()) throw new ErrorHttp(429, 'Demasiados cambios en un minuto');
+  escrituras.sumar();
+  const cuerpo = await leerJson(req);
+  if (cuerpo.confirmacion !== 'CORREGIR') throw new ErrorHttp(400, 'Falta la confirmacion');
+  const correo = typeof cuerpo.correo === 'number' ? String(cuerpo.correo) : cuerpo.correo;
+  if (typeof correo !== 'string' || !/^[0-9]{1,18}$/.test(correo)) throw new ErrorHttp(400, 'Correo no valido');
+  const tarea = cuerpo.tarea;
+  if (tarea !== 'tax17' && tarea !== 'educativo') throw new ErrorHttp(400, 'Tarea no valida');
+  const etiqueta = cuerpo.etiqueta;
+  const valida = tarea === 'tax17' ? /^(0[1-9]|10)$/ : /^(si|no)$/;
+  if (etiqueta !== null && (typeof etiqueta !== 'string' || !valida.test(etiqueta))) throw new ErrorHttp(400, 'Etiqueta no valida');
+  const r = await llamar('SELECT panel.ml_corregir($1::bigint, $2, $3, $4, $5) AS j', [correo, tarea, etiqueta, ipCliente(req, a), navegador(req, a)]);
+  console.log(JSON.stringify({ nivel: 'info', evento: 'control', ruta: '/api/clasificacion/ml/corregir', remoto: false }));
+  enviarJson(res, 200, r);
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso): Promise<void> {
   const ruta = u.pathname;
   const metodo = req.method ?? 'GET';
@@ -280,7 +408,7 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
   }
 
   if (ruta === '/api/informes/archivo' && a.remoto && metodo === 'POST') return archivoRemoto(res, a, cuerpoRemoto ?? {});
-  if (ruta === '/api/clasificacion' || ruta === '/api/clasificacion/corregir') return clasificacion(req, res, u, a, metodo);
+  if (/^\/api\/clasificacion(\/corregir|\/ml|\/ml\/corregir)?$/.test(ruta)) return clasificacion(req, res, u, a, metodo);
 
   const control = /^\/api\/(reglas|cuentas\/[0-9]{1,9}\/(papelera|historico\/reintentar))$/.test(ruta);
   if (control) {
@@ -349,7 +477,55 @@ async function api(req: IncomingMessage, res: ServerResponse, u: URL, a: Acceso)
     if (correo === null || correo === undefined) throw new ErrorHttp(404, 'Ese correo no existe');
     return enviarJson(res, 200, correo);
   }
+  const adjunto = /^\/api\/correos\/([0-9]{1,18})\/adjuntos\/([0-9]{1,18})$/.exec(ruta);
+  if (adjunto) {
+    if (a.remoto) throw new ErrorHttp(403, 'Los adjuntos solo se descargan en local');
+    return descargarAdjunto(res, adjunto[1]!, adjunto[2]!, metodo === 'HEAD');
+  }
   throw new ErrorHttp(404, 'No existe');
+}
+
+// Binario de un adjunto limpio (panel.adjunto, migracion 065) del volumen en solo lectura: siempre como descarga y
+// como octet-stream, para que el navegador nunca lo interprete; nombre con solo caracteres seguros.
+async function descargarAdjunto(res: ServerResponse, correo: string, id: string, soloCabeceras: boolean): Promise<void> {
+  const x = await llamar<{ nombre: string | null; ruta: string; bytes: number } | null>('SELECT panel.adjunto($1::bigint, $2::bigint) AS j', [correo, id]);
+  if (!x) throw new ErrorHttp(404, 'Ese adjunto no se puede descargar (sin veredicto limpio del antivirus o sin binario guardado)');
+  const partes = x.ruta.split('/');
+  if (partes.length > 4 || partes.some((p) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(p))) throw new ErrorHttp(404, 'No existe');
+  const base = config.adjuntos;
+  let archivo: string;
+  let bytes: number;
+  try {
+    archivo = await realpath(path.resolve(base, ...partes));
+    const baseReal = await realpath(base);
+    const st = await stat(archivo);
+    if (!archivo.startsWith(baseReal + path.sep) || !st.isFile() || st.size === 0) throw new Error('fuera');
+    bytes = st.size;
+  } catch {
+    throw new ErrorHttp(404, 'El binario de ese adjunto ya no esta en el disco');
+  }
+  const nombre = (x.nombre ?? `adjunto-${id}`).replace(/[\r\n"\\/]/g, '_').slice(0, 200);
+  const ascii = nombre.replace(/[^A-Za-z0-9._-]/g, '_');
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Length', String(bytes));
+  res.setHeader('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(nombre)}`);
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+  res.setHeader('Cache-Control', 'no-store');
+  console.log(JSON.stringify({ nivel: 'info', evento: 'adjunto-descargado', remoto: false }));
+  if (soloCabeceras) {
+    res.end();
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    const flujo = createReadStream(archivo);
+    flujo.on('error', () => {
+      res.destroy();
+      resolve();
+    });
+    flujo.on('end', () => resolve());
+    flujo.pipe(res);
+  });
 }
 
 const ESTATICOS: Record<string, string> = {
@@ -365,7 +541,8 @@ async function estatico(res: ServerResponse, ruta: string, soloCabeceras: boolea
   let archivo: string;
   let mime: string;
   let inmutable = false;
-  if (ruta === '/' || ruta === '/index.html') {
+  // /correo/<id> es una vista del propio panel (#981): el mismo index.html, sin datos; el correo llega por la API.
+  if (ruta === '/' || ruta === '/index.html' || /^\/correo\/(?:[0-9]{1,18}|sin-copia)$/.test(ruta)) {
     archivo = path.join(config.web, 'index.html');
     mime = 'text/html; charset=utf-8';
   } else if (/^\/assets\/[A-Za-z0-9._-]{1,200}$/.test(ruta)) {

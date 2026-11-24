@@ -13,5 +13,5 @@
     "rootDir": ".",
     "outDir": "dist-test"
   },
-  "include": ["test", "server/cifrado.ts", "src/cifrado.ts"]
+  "include": ["test", "server/cifrado.ts", "server/enlaces.ts", "server/zip.ts", "src/cifrado.ts"]
 }

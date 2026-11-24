@@ -1,0 +1,24 @@
+Diagnostico #970 (23-oct-2026, 18:38-19:05 hora local), stack real en solo lectura salvo la mitigacion indicada.
+
+Contenedores: postgres, n8n, panel, ollama, clamd, tika arrancados todos a las 18:07:36 (reinicio de Docker; restarts=0, OOMKilled=false).
+Postgres al arrancar: "database system was not properly shut down; automatic recovery in progress" -> ready a las 18:07:42.
+
+Log de Postgres desde las 18:07 (solo errores, sin datos):
+  18:13:12 18:19:32 18:21:04 18:23:25 18:25:04 18:34:48 18:36:35
+  mail_panel@n8n app=mailhub-panel ERROR: canceling statement due to statement timeout
+
+Conexiones: 4 sesiones cliente de max_connections=100 (superuser_reserved=3); 0 idle in transaction; 0 locks en espera.
+Roles: mail_panel {statement_timeout=30s, lock_timeout=5s, idle_in_transaction_session_timeout=60s}; resto sin limite de conexiones.
+
+GET /api/estado (desde el contenedor del panel, clave por variable de entorno, sin imprimirla):
+  antes:   HTTP 200, error "La base de datos tardo demasiado", Postgres=FALLO, n8n/Ollama/Tika/ClamAV ok
+Tiempos con SET ROLE mail_panel (solo longitud del JSON):
+  panel.contador() 69 ms | panel.concurrencia() 290 ms | panel.estado() 40 940 ms (> 30 s)
+Desglose (superusuario, transaccion de solo lectura):
+  mail.label_plan por cuenta: #9 2030 ms, #1485 10002 ms, #5634 7208 ms, #12298 538 ms, #12959 (outlook) 11386 ms  => ~31 s
+  taxonomia pendientes 920 ms, embedding_pending 1371 ms, resto < 20 ms
+  18 345 correos: mail.taxonomy_labels_base(e) todos 35,8 s; mail.sender_topic_rule(e) todos 10,2 s (envoltorio de 058)
+Host: RAM libre 1,4 GB de 32 GB; commit 41 GB de 60 GB; vmmemWSL 10,6 GB.
+
+Mitigacion (19:00): ALTER ROLE mail_panel SET statement_timeout = '120s'  (deshacer: '30s')
+  despues: HTTP 200, Postgres=ok, 5 cuentas, contador ok, concurrencia ok

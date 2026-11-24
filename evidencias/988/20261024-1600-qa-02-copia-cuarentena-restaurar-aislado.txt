@@ -1,0 +1,57 @@
+# QA #988 / PR #990, commit af5bd29. 24-oct-2026 15:59-16:00 (Bogota). Copia diaria con cuarentena y restauracion
+# en un proyecto compose aislado (mailhub-qa988, fuera del repo): scripts copia-diaria.ps1, restaurar.ps1, backup.ps1 y
+# restore.ps1 de la rama, sin cambios. El servicio "postgres" del proyecto es solo un cliente psql/pg_dump contra el
+# Postgres compartido de mailhub-pruebas (base t_* propia, borrada al final); "n8n" es la imagen n8n 2.42.6 dormida con
+# /home/node/.n8n-files en tmpfs. Sin puertos ni volumenes. Datos fake example.test; binarios de 4096 B aleatorios (sin
+# EICAR). Nunca se toco el stack real. Guion: 20261024-1600-qa-02b-guion-copia-cuarentena.js.txt
+# Primera pasada: 3 FALLO, dos del propio guion (psql sin -U, comparacion JSON sensible al orden) y uno real (abajo).
+# Segunda pasada (la de abajo): solo queda el FALLO real de los temporales de restaurar.ps1 en /tmp de n8n (bug aparte).
+      base t_qa988_copia_aa392ff2 creada de la plantilla plantilla_n8n_2_42_6_ca8d1ee8260b y 63 migraciones en 10.6 s
+ok    proyecto aislado mailhub-qa988 arriba (cliente psql y n8n dormido, sin puertos ni volumenes)
+ok    el servicio postgres del proyecto apunta a la base t_* propia del Postgres compartido
+## Datos fake
+ok    5 archivos fake en el tmpfs de n8n; adjuntos: [{"status":"blocked","n":1},{"status":"extracted","n":1},{"status":"infected","n":1},{"status":"unscannable","n":3}]
+## copia-diaria.ps1
+      2026-10-24 15:59:41 OK mailhub-20261024-155934-diaria.dump (1.244.519 bytes, sha256 5754532a31562a3eabc815cb1c56c08d6e664fc27b2fa1fffb82ef6876aeb6a9); adjuntos 5.632 bytes; cuarentena 10.240 bytes; quedan: mailhub-20261024-155934-diaria.dump
+ok    copia-diaria.ps1 termina con 0
+ok    en backups: copia-diaria.log, mailhub-20261024-155934-diaria-adjuntos.tar, mailhub-20261024-155934-diaria-adjuntos.tar.sha256, mailhub-20261024-155934-diaria-cuarentena.tar, mailhub-20261024-155934-diaria-cuarentena.tar.sha256, mailhub-20261024-155934-diaria.dump, mailhub-20261024-155934-diaria.dump.sha256
+ok    sha256 de mailhub-20261024-155934-diaria.dump igual a su .sha256
+ok    sha256 de mailhub-20261024-155934-diaria-adjuntos.tar igual a su .sha256
+ok    sha256 de mailhub-20261024-155934-diaria-cuarentena.tar igual a su .sha256
+ok    tar de adjuntos (listado dentro de n8n): qa/limpio1.bin
+ok    tar de cuarentena: qa/cifrado1.bin, qa/grande1.bin (ni infected, ni blocked, ni el unscannable que comparte archivo con un infected)
+ok    sin temporales mailhub-* en /tmp de n8n tras la copia (rm -f como root): ninguno
+ok    obs.copias anota la copia buena: [{"ok":true,"archivo":true}]
+ok    ningun archivo de adjunto extraido en el disco de Windows (solo los .tar)
+## Estado posterior a la copia (lo que la restauracion debe deshacer)
+ok    tras reiniciar n8n, el tmpfs de adjuntos esta vacio (simula perder los binarios)
+## restaurar.ps1 exige escribir RESTAURAR
+ok    respuesta "restaurar": cancela sin tocar la base ni los adjuntos
+ok    respuesta "SI": cancela sin tocar la base ni los adjuntos
+ok    respuesta "": cancela sin tocar la base ni los adjuntos
+## restaurar.ps1 -ConAdjuntos con RESTAURAR
+      Verificando mailhub-20261024-155934-diaria.dump ...
+      sha256 correcto: 5754532a31562a3eabc815cb1c56c08d6e664fc27b2fa1fffb82ef6876aeb6a9
+      Verificando mailhub-20261024-155934-diaria-adjuntos.tar ...
+      sha256 correcto: 90b1df075ff1f55efddcd725ab7ac5cee059d8382d807e04200d87f70ead4d9f
+      Verificando mailhub-20261024-155934-diaria-cuarentena.tar ...
+      sha256 correcto: 44b9b95448543d8f10884fbcb9e12f412a099da25a7d063badd419b283069d1b
+      Copia de seguridad: C:\Code\Davi\qa988-sandbox\backups\mailhub-20261024-155948-antes-de-restaurar.dump (1244689 bytes, sha256 304a579e59ceb7317fbd3a88ca8af44a9790710fd3ff059db3052b33fef300ee)
+      Restaurada C:\Code\Davi\qa988-sandbox\backups\mailhub-20261024-155934-diaria.dump
+      Binarios de adjuntos devueltos, tambien los de cuarentena (unscannable).
+ok    restaurar.ps1 termina bien y devuelve tambien la cuarentena
+ok    verifica el sha256 del tar de cuarentena antes de restaurar
+ok    base restaurada: sin el correo posterior y adjuntos [{"status":"blocked","n":1},{"status":"extracted","n":1},{"status":"infected","n":1},{"status":"unscannable","n":3}]
+ok    binarios devueltos al contenedor con el mismo sha256: qa/cifrado1.bin, qa/grande1.bin, qa/limpio1.bin; infected y blocked siguen fuera
+ok    extraidos como el usuario node, no root: node 644
+FALLO sin temporales mailhub-* en /tmp de n8n tras restaurar: mailhub-restaurar-5cd3e08e536e.tar root 10240, mailhub-restaurar-77af9fd9350a.tar root 5632
+      rm -f como node (lo que hace restaurar.ps1): rm: can't remove 'mailhub-restaurar-5cd3e08e536e.tar': Operation not permitted
+rm: can't remove 'mailhub-restaurar-77af9fd9350a.tar': Operation not permitted
+ok    copia previa del estado actual: mailhub-20261024-155948-antes-de-restaurar.dump
+## Visor (065): los unscannable, infected y blocked no se descargan
+ok    panel.adjunto: extracted=true, unscannable=false, unscannable=false, infected=false, blocked=false, unscannable=false
+ok    tras restaurar, expired_attachment_files sigue sin devolver nada
+ok    proyecto mailhub-qa988 bajado (sin -v: no tiene volumenes)
+      base t_qa988_copia_aa392ff2 borrada con sus roles
+Resultado: 1 fallos (40.5 s)
+turno: slot-1.txt liberado (40.6 s)

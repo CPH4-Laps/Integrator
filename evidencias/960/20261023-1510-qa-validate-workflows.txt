@@ -1,0 +1,34 @@
+QA del PR #962 (#960) sobre ae1bd62 (origin/feat/960-regla-remitente-tema; develop 90c5769). Entorno compartido mailhub-pruebas, datos fake example.test.
+> node scripts/validate-workflows.js
+
+ok    00-mailhub-gmail-completo.json (mhGmailCompleto0, 257 nodos)
+ok    00-mailhub-gmail-cuenta.json (mhGmailCuenta002, 73 nodos)
+ok    00-mailhub-outlook-cuenta.json (mhOutlookCta0001, 100 nodos)
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 25 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 11 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 22 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 15 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 16 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 72 nodos)
+ok    12-embeddings.json (mhEmbeddings0012, 15 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 10 nodos)
+ok    16-correos-interesantes.json (mhInteresantes16, 13 nodos)
+ok    17-taxonomia-ia.json (mhTaxonomiaIa017, 13 nodos)
+ok    18-registro-errores.json (mhRegistroErr018, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    pendientes/11-extraccion-llm.json (mhExtraccLlm0011, 18 nodos)
+ok    sin la firma EICAR en 2424 archivos del repo
+ok    1350 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok    solo dominios .test en las direcciones de 46 workflows y fixtures
+ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03
+ok    16 Correos interesantes coincide con su prompt
+ok    17 Taxonomía de correo coincide con su prompt
+ok    00 Mailhub Gmail completo y las plantillas por cuenta (Gmail y Outlook) coinciden con los workflows separados
+ok    00 de Outlook: solo GET, PATCH de categories y masterCategories (39 peticiones prohibidas bloqueadas)

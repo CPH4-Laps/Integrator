@@ -1,0 +1,107 @@
+# QA #967 (fusion 51f4903 = 276555e + develop 8509d77), 24-oct-2026
+$ node scripts/validate-workflows.js
+ok    00-mailhub-gmail-completo.json (mhGmailCompleto0, 257 nodos)
+ok    00-mailhub-gmail-cuenta.json (mhGmailCuenta002, 73 nodos)
+ok    00-mailhub-outlook-cuenta.json (mhOutlookCta0001, 104 nodos)
+ok    01-ingesta-correo.json (mhIngestaCorreo1, 25 nodos)
+ok    02-normalizar-y-guardar.json (mhNormalizarGua2, 11 nodos)
+ok    03-reglas.json (mhReglasCorreo03, 22 nodos)
+ok    04-ejecutor-acciones.json (mhEjecutorAcc004, 15 nodos)
+ok    05-servidor-mcp.json (mhServidorMcp005, 11 nodos)
+ok    06-asistente-local-ollama.json (mhResumenOllama6, 16 nodos)
+ok    07-asistente-gemini.json (mhAsistGemini007, 15 nodos)
+ok    08-guardar-adjuntos.json (mhAdjGuardar0008, 10 nodos)
+ok    09-antivirus-adjuntos.json (mhAntivirusAdj09, 32 nodos)
+ok    10-extraer-contenido.json (mhExtraerConte10, 72 nodos)
+ok    12-embeddings.json (mhEmbeddings0012, 15 nodos)
+ok    13-orquestador-lotes.json (mhOrquestaLote13, 13 nodos)
+ok    14-retencion-adjuntos.json (mhRetencionAdj14, 10 nodos)
+ok    16-correos-interesantes.json (mhInteresantes16, 13 nodos)
+ok    17-taxonomia-ia.json (mhTaxonomiaIa017, 13 nodos)
+ok    18-registro-errores.json (mhRegistroErr018, 4 nodos)
+ok    90-prueba-sin-cuentas.json (mhPruebaSinCta90, 4 nodos)
+ok    91-prueba-adjuntos.json (mhPruebaAdjunt91, 12 nodos)
+ok    92-cargar-correos-fake.json (mhCargaFake00092, 7 nodos)
+ok    pendientes/11-extraccion-llm.json (mhExtraccLlm0011, 18 nodos)
+ok    sin la firma EICAR en 2479 archivos del repo
+ok    1393 evidencias .txt en UTF-8 sin BOM ni mojibake
+ok    solo dominios .test en las direcciones de 46 workflows y fixtures
+ok    config/reglas-correo.json válido y copiado en «Preparar datos» de 03
+ok    16 Correos interesantes coincide con su prompt
+ok    17 Taxonomía de correo coincide con su prompt
+ok    00 Mailhub Gmail completo y las plantillas por cuenta (Gmail y Outlook) coinciden con los workflows separados
+ok    00 de Outlook: solo GET, PATCH de categories y masterCategories (39 peticiones prohibidas bloqueadas)
+exit=0
+$ node scripts/generar-workflow-00.js --comprobar
+workflows/00-mailhub-gmail-completo.json, 00-mailhub-gmail-cuenta.json y 00-mailhub-outlook-cuenta.json coinciden con lo que genera este script
+exit=0
+$ node scripts/auditar-graph-outlook.js
+ok    00 de Outlook: solo GET de lectura, PATCH de categories y POST/PATCH de masterCategories (y PATCH isRead solo con outlook_marcar_leido)
+exit=0
+$ node tests/n8n/probar-cuerpo-solo-html.js
+# Prueba de #974: text/plain vacío y cuerpo en HTML (Normalizar de workflows/02-normalizar-y-guardar.json y de los 00)
+ok    Gmail: text = "\n" (text/plain vacío) y el contenido en text/html: body_text 71 car. en 02 y los 3 00
+ok    Gmail: text = "" y el contenido en text/html: body_text 71 car. en 02 y los 3 00
+ok    Gmail: text solo con espacios, NBSP y relleno invisible (U+034F, U+200C): body_text 71 car. en 02 y los 3 00
+ok    Gmail: sin text y con text/html (como antes): body_text 71 car. en 02 y los 3 00
+ok    Gmail: text/plain con texto -> se queda el texto, no el HTML: body_text 17 car. en 02 y los 3 00
+ok    Gmail: text "\n" y HTML sin texto visible (solo imagen) -> sin texto, sin error: body_text 0 car. en 02 y los 3 00
+ok    Gmail: ni text ni html -> body_text null (como antes): body_text null car. en 02 y los 3 00
+ok    Outlook: HTML sin texto visible y bodyPreview con texto -> se guarda el bodyPreview: body_text 22 car. en 02 y los 3 00
+ok    Outlook: HTML con texto -> el texto del HTML (como antes): body_text 71 car. en 02 y los 3 00
+
+Resultado: ok (9 casos)
+exit=0
+$ node <comparacion del 00 de Outlook fusionado frente a 276555e + Normalizar de develop>
+nodos 104 distintos de (#967 + Normalizar de develop): ninguno
+conexiones iguales a #967: true
+resto del workflow igual a #967: true
+$ powershell scripts\turno-prueba.ps1 -- node tests/qa/probar-invariantes.js
+turno: slot-1.txt tras 0.0 s
+## Solo lectura
+ok    el SQL y el script son solo ASCII (van por stdin y PowerShell 5.1)
+ok    la sesion se pone en solo lectura antes de la transaccion
+ok    la transaccion es READ ONLY
+ok    termina con ROLLBACK
+ok    solo consulta si la sesion es de solo lectura
+ok    ninguna escritura, DDL, bloqueo, COMMIT ni funcion con efectos
+ok    ningun SELECT ... FOR UPDATE/SHARE
+ok    solo metacomandos de psql inofensivos (set, pset, gset, if, else, endif)
+
+## Funciones
+ok    solo llama a funciones de mail de la lista de lectura
+ok    mail.attachments_incomplete es STABLE en su ultima migracion
+ok    mail.attachment_forwardable es IMMUTABLE en su ultima migracion
+ok    mail.accion_reintentable es IMMUTABLE en su ultima migracion
+ok    mail.error_transitorio es IMMUTABLE en su ultima migracion
+ok    mail.gmail_labels_daily_cap es STABLE en su ultima migracion
+ok    mail.is_label_action es IMMUTABLE en su ultima migracion
+ok    mail.action_gone es IMMUTABLE en su ultima migracion
+ok    mail.rule_actions_24h es STABLE en su ultima migracion
+ok    mail.adjunto_error_reintentable es IMMUTABLE en su ultima migracion
+ok    mail.embedding_pending es STABLE en su ultima migracion
+ok    mail.rules_mode es STABLE en su ultima migracion
+ok    mail.gmail_labels_missing es STABLE en su ultima migracion
+
+## Sin contenido
+ok    ninguna columna de contenido de correos, adjuntos, IA ni ejecuciones
+ok    last_error solo como filtro de mail.action_gone, mail.error_transitorio o del prefijo bloqueado
+ok    las direcciones solo en el CTE de cuentas, en uniones, como argumento y para agrupar por cuenta
+ok    message_id solo para agrupar duplicados
+ok    las dos salidas devuelven solo area, nombre, severidad, valor, umbral, estado y tendencia
+
+## Nombres y edades
+ok    hay 56 invariantes con nombre fijo
+ok    nombres en minusculas con, como mucho, el sufijo de cuenta o de workflow
+ok    sin nombres repetidos
+ok    las 13 edades en minutos nunca son negativas
+
+## Script
+ok    el script abre la sesion en solo lectura (PGOPTIONS)
+ok    SQL por stdin y ninguna credencial en la linea de comandos
+ok    rechaza cualquier fila cuyo valor no sea un numero
+ok    codigo de salida 0/1/2 y 3 si no se pudo ejecutar
+
+Todo ok
+turno: slot-1.txt liberado (0.1 s)
+exit=0

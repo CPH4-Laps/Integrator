@@ -1,0 +1,44 @@
+QA del PR #962 (#960) sobre ae1bd62 (origin/feat/960-regla-remitente-tema; develop 90c5769). Entorno compartido mailhub-pruebas, datos fake example.test.
+> node tests/sql/probar-reglas-tema-058.js
+
+turno: slot-1.txt tras 0.0 s
+ok    058 aplicada
+ok    volver a aplicar la 058 no falla
+ok    tras repetirla: una taxonomy_labels (envoltorio) y una taxonomy_labels_base
+ok    la transacción de prueba se ejecuta entera
+ok    sin reglas, el envoltorio da lo mismo que la base (también NULL del recién llegado)
+ok    antes de la regla, el 1 es Marketing y Candidato a papelera
+ok    la dirección se guarda en minúsculas y sin espacios
+ok    promo con regla: Lectura pendiente, sin Marketing, papelera ni Boletines
+ok    boletín con regla (remitente en mayúsculas): Lectura pendiente sin Boletines
+ok    factura con regla: conserva Facturas y añade Lectura pendiente
+ok    destacado con regla: sin etiquetas
+ok    otra dirección del mismo dominio: sin regla y como antes
+ok    recién llegado con regla: no espera a 17 (no NULL)
+ok    dominio con regla en la cuenta B (subdominio): psicologia y Cursos
+ok    el mismo dominio en la cuenta A: sin regla y como antes
+ok    la dirección manda sobre el dominio
+ok    sin regla: como antes
+ok    sender_topic_correos coincide con sender_topic_rule
+ok    plan de Gmail: el 1 añade Lectura pendiente y no Marketing
+ok    aplicar: 7 correos con regla, 6 asignados, 1 con corrección
+ok    aplicar: la asignación anterior del 1 pasa a magia por regla y la corregida no cambia
+ok    aplicar no devuelve direcciones
+ok    regla pausada: sus correos vuelven a la base y pierden el tema por regla
+ok    mail_app: estudio pasa 1 a pendientes
+ok    mail_app: el 1 queda pendiente regla_remitente; excluido y sin regla, descartados
+ok    mail_app: versión no válida rechazada
+ok    mail_app: no puede crear reglas
+ok    mail_app: un correo nuevo del remitente entra en magia por regla
+ok    mail_app: taxonomy_labels del correo nuevo, Lectura pendiente
+ok    regla con Marketing: rechazada
+ok    regla con tema otros: rechazada
+ok    regla de dominio webmail: rechazada
+ok    regla con la dirección de una cuenta propia: rechazada
+ok    regla sin dirección ni dominio: rechazada
+ok    regla repetida: rechazada (índice único)
+ok    mail_reader no lee las reglas; PUBLIC sin permisos
+ok    ROLLBACK: no quedan las cuentas sintéticas
+ok    ROLLBACK: no quedan reglas
+todo ok
+turno: slot-1.txt liberado (11.9 s)

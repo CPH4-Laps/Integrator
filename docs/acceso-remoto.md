@@ -17,7 +17,7 @@ Una petición es remota si llega por un proxy (Dev Tunnels y Tailscale `serve` f
 
 | Variable (`.env`) | Por defecto | `true` en remoto |
 | --- | --- | --- |
-| `PANEL_REMOTO_CORREOS` | `false`: pestaña Correos oculta, `/api/correos` y `/api/correos/<id>` 403 | Buscador y detalle de correos (no recomendado con Dev Tunnels) |
+| `PANEL_REMOTO_CORREOS` | `false`: pestaña Correos oculta, `/api/correos` y `/api/correos/<id>` 403 y el visor `/correo/<id>` (enlaces de informes y guías, #981) muestra «Disponible solo en local» sin pedir datos; los adjuntos nunca se descargan en remoto | Buscador y detalle de correos (no recomendado con Dev Tunnels) |
 | `PANEL_REMOTO_INFORMES` (#906) | `false`: pestaña Informes oculta, `/api/informes` y `/informes/...` 403 | Pestaña Informes con la lista blanca de abajo |
 
 - **Se ve siempre:** Estado (reglas, servicios, concurrencia, cuentas con la dirección enmascarada `ab…@dominio`, histórico, etiquetas pendientes, IA, errores técnicos redactados, auditoría) y Etiquetas (recuentos; sin enlace a los correos si Correos está oculto). La cabecera muestra «Acceso remoto · sin correos» mientras Correos esté oculto.

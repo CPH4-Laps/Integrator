@@ -420,7 +420,7 @@ function render(d) {
   H.push('</section>');
 
   // Correos clasificados
-  H.push('<section class="panel" id="correos" hidden><h2>Correos clasificados</h2><p class="desc">Ordenados por utilidad para el objetivo (y, a igualdad, por porcentaje de contenido). El asunto abre el correo en Gmail (cuenta 0 del navegador; cambia /u/0/ si usas varias cuentas).</p>',
+  H.push('<section class="panel" id="correos" hidden><h2>Correos clasificados</h2><p class="desc">Ordenados por utilidad para el objetivo (y, a igualdad, por porcentaje de contenido). El asunto abre la copia guardada en mailhub (panel local, /correo/&lt;id&gt;), también si el correo ya no está en el buzón.</p>',
     '<div class="controles"><input id="f-texto" type="search" placeholder="Buscar (asunto, tema, conceptos, justificación…)" aria-label="Buscar">',
     `<select id="f-tipo" aria-label="Tipo"><option value="">Todos los tipos</option>${V.TIPOS.map((t) => `<option value="${t}">${html(TIPO_TXT[t])}</option>`).join('')}</select>`,
     '<select id="f-util" aria-label="Utilidad mínima"><option value="0">Cualquier utilidad</option><option value="2">Utilidad 2 o más</option><option value="3">Utilidad 3 o más</option><option value="4">Utilidad 4 o más</option></select>',

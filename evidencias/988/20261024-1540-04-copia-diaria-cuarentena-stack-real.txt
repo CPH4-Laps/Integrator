@@ -1,0 +1,19 @@
+# #988 CA3: copia diaria con tar de cuarentena, ejecutada contra el stack real (proyecto compose mailhub) desde la rama
+# 24-oct-2026 15:37-15:40 (hora de Bogota). Solo conteos, tamanos y sha256; ningun nombre de adjunto ni contenido.
+
+Comando: COMPOSE_PROJECT_NAME=mailhub, COMPOSE_FILE=<checkout principal>\docker-compose.yml; powershell -File scripts\copia-diaria.ps1
+Resultado (copia-diaria.log):
+  OK mailhub-20261024-153709-diaria.dump (570.828.349 bytes, sha256 3a669a9645fc8a9c58f65df43c8a1104ea5e7cea4cfef27b3fd66cadb9bd44d6); adjuntos 232.478.208 bytes; cuarentena 44.837.888 bytes
+
+Conteos (tar -tf, sin extraer nada en Windows):
+  mailhub-20261024-153709-diaria-adjuntos.tar     689 archivos (igual que la diaria de las 02:30: 689)
+  mailhub-20261024-153709-diaria-cuarentena.tar   131 archivos
+  Base: unscannable con binario = 132 filas en 131 archivos distintos -> los 131 estan en el tar de cuarentena
+  sha256 de los tres archivos comprobado de nuevo frente a su .sha256 tras moverlos a backups\: True, True, True
+  (Windows no ha tocado el tar de cuarentena)
+
+Contenedores sin reinicio: mailhub-n8n-1 y mailhub-postgres-1 StartedAt 2026-10-23T23:07:36Z, restarts=0 (antes y despues)
+
+Hallazgo corregido en la rama: los temporales que docker compose cp deja en /tmp del contenedor n8n son de root y el rm
+como node fallaba ("Operation not permitted"); quedaban 13 de copias anteriores (listas de rutas por sha256 y scripts).
+Ahora la limpieza usa -u root; los 13 restos se borraron como root (quedan 0).

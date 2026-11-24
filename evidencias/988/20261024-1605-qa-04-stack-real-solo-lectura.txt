@@ -1,0 +1,67 @@
+# QA #988 / PR #990, commit af5bd29. Stack real (proyecto compose mailhub), 24-oct-2026 16:01-16:05 (Bogota).
+# Solo lectura: docker inspect; psql con PGOPTIONS=-c default_transaction_read_only=on y BEGIN TRANSACTION READ ONLY ...
+# ROLLBACK; scripts\verificar-invariantes.ps1 -SinInstantanea (no escribe nada); stat dentro del contenedor n8n.
+# Solo agregados e #id de cuenta: ninguna direccion, asunto, cuerpo, nombre de adjunto ni ruta de archivo.
+
+## Contenedores (docker inspect)
+/mailhub-n8n-1      StartedAt=2026-10-23T23:07:36.786264888Z restarts=0 status=running
+/mailhub-postgres-1 StartedAt=2026-10-23T23:07:36.781758202Z restarts=0 status=running health=healthy
+-> los mismos StartedAt que antes del despliegue (evidencia 05): ni n8n ni Postgres se han reiniciado.
+
+## 066 y ajuste
+solo_lectura|on|2026-10-24 16:01:53
+migracion_066|1|2026-10-24 15:42:11 (Bogota)
+ajuste|indefinida|1   (valor de attachments_binary_retention | restriccion CHECK presente)
+
+## Binarios
+conteos_ahora adjuntos|con_binario|archivos|bytes_archivos_distintos|purgados|unscannable_con_binario|unscannable_archivos
+  1027|837|726|276710689|0|132|131
+conteos_alta_hasta_15:47  1027|837|726|276710689
+adjuntos_nuevos_desde_15:47|0|0
+binarios_vaciados_ultimo|ninguno
+suma_filas_con_binario|286119161        <- la cifra de 286.119.161 bytes del despliegue (size_bytes de las 837 filas)
+suma_distinct_ruta_tamano|276710689     (726 archivos distintos; 0 rutas con tamanos distintos)
+disco de n8n (/home/node/.n8n-files): archivos_en_disco=820 bytes_en_disco=276710689 vacios=95
+  -> igual al byte que la suma por archivo distinto; los 95 de 0 bytes son de 09 (inline filtradas y bloqueados, #989).
+vencidos_30_7|vencidos_1_1|0|0         (expired_attachment_files con los plazos de 14 y con plazos de 1 dia: nada)
+=> Iguales que antes y despues del despliegue (1027 / 837 / 726 / 286.119.161 / 0) y 0 vaciados por retencion.
+
+## Copias en backups\ del checkout principal (solo nombres de copia)
+mailhub-20261024-023007-diaria.dump (+ .sha256, -diaria-adjuntos.tar + .sha256)
+mailhub-20261024-153709-diaria.dump (+ .sha256, -diaria-adjuntos.tar + .sha256, -diaria-cuarentena.tar 44.837.888 B + .sha256)
+Get-FileHash frente a su .sha256 (solo lectura para el hash, sin abrir los tar):
+  mailhub-20261024-153709-diaria-cuarentena.tar sha256_ok=True
+  mailhub-20261024-153709-diaria-adjuntos.tar   sha256_ok=True
+  mailhub-20261024-153709-diaria.dump           sha256_ok=True
+-> 2 copias (CA5).
+
+## Invariantes con el sql/invariantes.sql de la rama (verificar-invariantes.ps1 -SinInstantanea)
+Resumen: 101 OK, 4 AVISO, 1 FALLO (igual que en la evidencia 05 tras el despliegue)
+ adjuntos_binarios_vaciados_retencion             0   [fallo>=1]                  OK (nuevo)
+ etiquetas_24h #12959                          4159   [aviso>=3000;fallo>=3001]   FALLO (preexistente, abajo)
+ AVISO: adjuntos_en_error 13, correos_adjuntos_sin_registrar_30min 2, adjuntos_error_reintentos_agotados 12,
+        correos_sin_trozos_6h 3017 (3274 a las 15:47: bajando). Todos anteriores a la #988.
+ copia_ultima_buena_h 0, copia_ultima_fallida 0.
+
+## Por que falla etiquetas_24h #12959 (Outlook), ajeno a la #988
+mail.gmail_labels_daily_cap(cuenta) (055) usa el ajuste de mail.gmail_labels_cap_temp solo mientras hasta > now(); si no,
+el tope global. El umbral FALLO del invariante es tope + 1.
+tope_global|3000
+tope_temporal cuenta|proveedor|tope|hasta (Bogota)|vigente
+  12959|outlook|6000|2026-10-24 12:00:00|f      <- el ajuste temporal de 6000 vencio a las 12:00 del 24-oct
+  1485|gmail|12000|2026-10-23 12:00:00|f ; 5634|gmail|8000|...|f ; 12298|gmail|8000|...|f
+tope_efectivo ahora: 3000 para todas las cuentas, tambien la 12959.
+etiquetas_24h cuenta|total|antes_12h|desde_12h|ultima (Bogota)
+  12959|4159|4159|0|2026-10-24 11:58:08
+por hora (Bogota): 23-oct 16h 346, 17h 129, 18h 483, 19h 813, 20h 396, 21h 296, 22h 245, 23h 138;
+  24-oct 07h 411, 08h 301, 09h 208, 10h 205, 11h 188; de 12h en adelante 0.
+=> Las 4159 acciones de etiqueta de las ultimas 24 h se encolaron todas antes de las 12:00, con el tope temporal de 6000
+   vigente (por debajo de el). Desde que vencio no se ha encolado ninguna: el tope de 3000 se respeta. El FALLO es la ventana
+   de 24 h comparada con el tope ya vuelto a 3000; baja sola al salir de la ventana las acciones del 23-oct (por debajo de
+   3001 hacia las 19-20 h del 24-oct). Preexistente: sale igual con el invariantes.sql de develop (evidencia 05).
+
+## Tarea programada
+Get-ScheduledTask "mailhub copia diaria": powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass
+  -File "C:\Code\Davi\Integrator\scripts\copia-diaria.ps1"; WorkingDirectory C:\Code\Davi\Integrator; Ready;
+  ultima 24/10/2026 02:30:01 resultado 0; proxima 25/10/2026 02:30:00.
+-> Ejecuta el copia-diaria.ps1 del checkout principal: tras el merge, git pull --ff-only en el checkout principal.

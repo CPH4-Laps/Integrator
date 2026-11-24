@@ -1,0 +1,50 @@
+﻿ok    063 aplicada
+ok    volver a aplicar la 063 no falla
+ok    tras reaplicarla, la auditoría sigue aceptando las acciones anteriores
+ok    y rechaza acciones desconocidas
+ok    mail_ml nace sin LOGIN
+ok    datos fake sembrados
+ok    mail_ml lee asunto, cuerpo, remitente y etiquetas
+ok    mail_ml no lee el JSON crudo
+ok    mail_ml no lee los destinatarios
+ok    mail_ml no lee el texto de los trozos
+ok    mail_ml no lee las direcciones de las reglas
+ok    mail_ml no escribe en taxonomy_results
+ok    mail_ml no escribe en mail.emails
+ok    mail_ml no escribe en tema_correcciones
+ok    mail_ml no ve mail.actions
+ok    ml_reglas_correos: solo id, tema y categoría 03 de la regla
+ok    ml_senales: cabecera List-Unsubscribe sin leer el JSON
+ok    entrenar tax17: versión nueva y activa
+ok    acuerdo en validación >= 90 %
+ok    usa reglas por remitente y etiquetas del LLM
+ok    artefacto en la carpeta de modelos
+ok    sha256 del artefacto en mail.ml_modelos
+ok    la salida no lleva direcciones ni contenido
+ok    predecir --sombra guarda 150 predicciones
+ok    con la etiqueta vigente
+ok    no cambia taxonomy_results
+ok    exportar-dudosos: 5 filas con solo ids, propuesta y confianza
+ok    el CSV de dudosos no lleva contenido
+ok    importar-etiquetas valida y guarda
+ok    en mail.ml_correcciones con origen csv
+ok    actualizar: versión hija con los ejemplos nuevos
+ok    actualizar sin nada nuevo no crea versión
+ok    evaluar: por clase, por fuente y matriz de confusión agregada
+ok    activar vuelve a la versión anterior
+ok    modelos lista las dos versiones
+ok    un artefacto alterado no se carga
+ok    entrenar educativo (est-v4 + la corrección del usuario del CSV)
+ok    mail.ml_activar cambia la versión activa
+ok    panel.ml_clasificacion: dudosos sin corrección, de 25 en 25
+ok    dudosos ordenados de menor a mayor confianza
+ok    panel.ml_corregir guarda la categoría
+ok    panel.ml_corregir rechaza una categoría no válida
+ok    mail_panel no lee las tablas directamente
+ok    auditoría ml_corregir
+ok    panel.ml_corregir quita la corrección
+ok    el deshacer se aplica
+ok    sin tablas ml_* ni fila en schema_migrations
+ok    tras deshacer, la auditoría sigue aceptando las acciones anteriores
+ok    y ya no acepta ml_corregir
+todo ok

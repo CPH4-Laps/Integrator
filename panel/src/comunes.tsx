@@ -57,6 +57,15 @@ export function Chip({ tono, children }: { tono: 'ok' | 'aviso' | 'error' | 'inf
   return <span className={`chip chip-${tono}`}>{children}</span>;
 }
 
+// La copia local del correo en el visor del panel (#981), en otra pestaña: nunca el correo en Gmail u Outlook.
+export function EnlaceCorreo({ id, children }: { id: number; children: ReactNode }) {
+  return (
+    <a href={`/correo/${id}`} target="_blank" rel="noopener noreferrer" title="Abrir la copia guardada en mailhub">
+      {children}
+    </a>
+  );
+}
+
 type Carga<T> = { datos: T | null; error: unknown; cargando: boolean; recargar: () => void; actualizado: Date | null };
 
 // Carga una ruta y, si se pide, la repite cada `cadaMs` mientras la pestana esta visible.

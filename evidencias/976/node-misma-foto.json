@@ -1,0 +1,123 @@
+{
+  "version": "clasificador-clasico-v1",
+  "fecha": "2026-10-24T15:17",
+  "tareas": [
+    {
+      "tarea": "tema",
+      "n_total": 400,
+      "n_entrenamiento": 242,
+      "n_calibracion": 78,
+      "n_validacion": 80,
+      "clases": 16,
+      "con_embedding_validacion": 80,
+      "linea_base_mayoritaria_pct": 16.3,
+      "acuerdo_lr_pct": 60,
+      "acuerdo_knn_pct": 60,
+      "acuerdo_mezcla_pct": 62.5,
+      "macro_f1_mezcla": 0.514,
+      "peso_knn_calibrado": 0.25,
+      "umbral_confianza_alta": 0.5,
+      "objetivo_acuerdo": 0.95,
+      "sin_llm_confianza_alta_pct": 26.3,
+      "acuerdo_confianza_alta_pct": 95.2,
+      "acuerdo_resto_pct": 50.8,
+      "umbrales_fijos": [
+        {
+          "umbral": 0.8,
+          "cobertura_pct": 1.3,
+          "acuerdo_pct": 100
+        },
+        {
+          "umbral": 0.9,
+          "cobertura_pct": 0,
+          "acuerdo_pct": null
+        }
+      ],
+      "segundos": 4,
+      "validacion_decidida_por_llm": {
+        "n": 32,
+        "acuerdo_pct": 53.1,
+        "sin_llm_confianza_alta_pct": 15.6
+      },
+      "correcciones_usuario": {
+        "n": 0,
+        "acuerdo_pct": null,
+        "nota": "mail.tema_correcciones está vacía: no se puede medir"
+      }
+    },
+    {
+      "tarea": "educativo",
+      "n_total": 1523,
+      "n_entrenamiento": 918,
+      "n_calibracion": 296,
+      "n_validacion": 309,
+      "clases": 2,
+      "con_embedding_validacion": 212,
+      "linea_base_mayoritaria_pct": 73.5,
+      "acuerdo_lr_pct": 88.3,
+      "acuerdo_knn_pct": 80.7,
+      "acuerdo_mezcla_pct": 87.4,
+      "macro_f1_mezcla": 0.836,
+      "peso_knn_calibrado": 0.5,
+      "umbral_confianza_alta": 0.7,
+      "objetivo_acuerdo": 0.95,
+      "sin_llm_confianza_alta_pct": 82.2,
+      "acuerdo_confianza_alta_pct": 96.5,
+      "acuerdo_resto_pct": 45.5,
+      "umbrales_fijos": [
+        {
+          "umbral": 0.8,
+          "cobertura_pct": 73.8,
+          "acuerdo_pct": 97.4
+        },
+        {
+          "umbral": 0.9,
+          "cobertura_pct": 61.2,
+          "acuerdo_pct": 98.4
+        }
+      ],
+      "segundos": 18,
+      "escenario_guia": {
+        "cuenta": 5634,
+        "tema": "magia",
+        "n_validacion": 121,
+        "sin_llm_confianza_alta_pct": 100,
+        "acuerdo_confianza_alta_pct": 100,
+        "acuerdo_total_pct": 100
+      }
+    },
+    {
+      "tarea": "tax17",
+      "n_total": 1494,
+      "n_entrenamiento": 889,
+      "n_calibracion": 304,
+      "n_validacion": 301,
+      "clases": 9,
+      "con_embedding_validacion": 226,
+      "linea_base_mayoritaria_pct": 77.1,
+      "acuerdo_lr_pct": 84.7,
+      "acuerdo_knn_pct": 88.9,
+      "acuerdo_mezcla_pct": 86.4,
+      "macro_f1_mezcla": 0.417,
+      "peso_knn_calibrado": 0.75,
+      "umbral_confianza_alta": 0.7,
+      "objetivo_acuerdo": 0.95,
+      "sin_llm_confianza_alta_pct": 82.1,
+      "acuerdo_confianza_alta_pct": 95.5,
+      "acuerdo_resto_pct": 44.4,
+      "umbrales_fijos": [
+        {
+          "umbral": 0.8,
+          "cobertura_pct": 73.4,
+          "acuerdo_pct": 95.9
+        },
+        {
+          "umbral": 0.9,
+          "cobertura_pct": 59.1,
+          "acuerdo_pct": 96.6
+        }
+      ],
+      "segundos": 28
+    }
+  ]
+}

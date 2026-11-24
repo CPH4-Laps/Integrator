@@ -358,11 +358,14 @@ services:
       PANEL_REMOTO_CORREOS: ${PANEL_REMOTO_CORREOS:-false}
       PANEL_REMOTO_INFORMES: ${PANEL_REMOTO_INFORMES:-false}
       PANEL_INFORMES_DIR: /informes
+      PANEL_ADJUNTOS_DIR: /adjuntos
       TZ: ${TIMEZONE:-America/Bogota}
     ports:
       - "127.0.0.1:${PANEL_HOST_PORT:-5680}:8080"
     volumes:
       - ${PANEL_INFORMES_DIR:-../informes-mailhub}:/informes:ro
+      # Binarios de los adjuntos (#981): el visor /correo/<id> descarga solo los limpios (panel.adjunto), solo en local.
+      - mail_files:/adjuntos:ro
     networks: [default, ollama_net, ai_net, av_net]
     read_only: true
     tmpfs: ["/tmp:size=16m"]
@@ -371,6 +374,46 @@ services:
     mem_limit: 256m
     memswap_limit: 256m
     cpus: 1
+    pids_limit: 64
+
+  # Clasificador clasico entrenable y guia por parrafos en Python (#976). Perfil "ml": scripts\ml.ps1 <orden>, que usa
+  # docker compose run --rm --no-deps (no queda corriendo). Rol mail_ml (migracion 063): lee solo lo necesario y escribe
+  # solo en sus tablas; la clave es ML_DB_PASSWORD de .env (scripts\ml.ps1 -Preparar), como el panel: un secret de
+  # compose no se puede montar en un servicio read_only y el contenedor solo existe mientras dura la orden. Llega a postgres
+  # por default y a ollama por ollama_net (solo la redaccion de la guia). Modelos y archivos de intercambio en ML_DIR
+  # (fuera de git: son datos derivados del correo); escribe la guia en la carpeta de informes. Sin puertos.
+  ml:
+    image: mailhub-ml:0.1.0
+    logging: *logging
+    build:
+      context: ./ml
+      target: uso
+    restart: "no"
+    profiles: ["ml"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ML_DB_HOST: postgres
+      ML_DB_NAME: ${POSTGRES_DB}
+      ML_DB_USER: mail_ml
+      ML_DB_PASSWORD: ${ML_DB_PASSWORD:-}
+      ML_MODELOS_DIR: /datos/modelos
+      ML_INTERCAMBIO_DIR: /datos/intercambio
+      ML_PROMPTS_DIR: /app/prompts
+      TZ: ${TIMEZONE:-America/Bogota}
+    volumes:
+      - ${ML_DIR:-../ml-mailhub}:/datos
+      - ${PANEL_INFORMES_DIR:-../informes-mailhub}:/informes
+      - ./prompts:/app/prompts:ro
+    networks: [default, ollama_net]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2
     pids_limit: 64
 
   # Observabilidad local (perfil "obs"): scripts\observabilidad.ps1 -Arrancar, que levanta solo estos cuatro servicios

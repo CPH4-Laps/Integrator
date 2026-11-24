@@ -31,8 +31,9 @@ export type Cuenta = {
   borrados_en_gmail: number;
   historico: Historico | null;
   etiquetas: {
-    por_encolar: number;
-    por_quitar: number;
+    /** Calculados aparte por el servidor (migración 061): null hasta que termina el primer plan de la cuenta. */
+    por_encolar: number | null;
+    por_quitar: number | null;
     pendientes: number;
     hechas: number;
     con_error: number;
@@ -147,12 +148,68 @@ export type Contador = {
   por_cuenta?: { id: number; proveedor: string; correos: number; borrados_en_gmail: number | null; historico_pendiente: number }[];
 };
 
+export type ConteoAntivirus = {
+  adjuntos: number;
+  limpio: number;
+  infectado: number;
+  bloqueado: number;
+  no_analizable: number;
+  pendiente: number;
+  en_error: number;
+  agotado: number;
+  omitido: number;
+};
+
+/** Migración 064: solo números y códigos de motivo; nunca nombres de archivo, firmas ni direcciones. */
+export type Antivirus = {
+  error?: string;
+  generado?: string;
+  total?: ConteoAntivirus;
+  ultimas_24h?: ConteoAntivirus;
+  analizados_24h?: number;
+  ultimo_analisis?: string | null;
+  fuera_de_copia?: { adjuntos: number; archivos: number };
+  motivos?: Record<string, number>;
+  por_cuenta?: (ConteoAntivirus & { id: number; proveedor: string })[];
+  servicio?: { disponible: boolean; caido_desde: string | null; fallos_seguidos: number } | null;
+};
+
+export type Par = { total: number; ultimas_24h: number };
+export type MetricasCuenta = {
+  correos: Par;
+  borrados_en_buzon: Par;
+  etiquetas_puestas: Par;
+  correos_etiquetados: Par;
+  acciones_reglas: Par;
+  acciones_hechas: Par;
+  acciones_error: Par;
+};
+
+/** Migración 064: totales de todos los tiempos y de 24 h; el servidor los calcula en segundo plano (null mientras tanto). */
+export type Totales = {
+  error?: string;
+  generado?: string;
+  metricas?: MetricasCuenta & {
+    ia_intereses: Par;
+    ia_intereses_error: Par;
+    ia_taxonomia: Par;
+    ia_taxonomia_error: Par;
+    embeddings: Par;
+    adjuntos_extraidos: Par;
+    adjuntos_analizados: Par;
+    adjuntos_con_virus: Par;
+  };
+  por_cuenta?: (MetricasCuenta & { id: number; proveedor: string })[];
+};
+
 export type Estado = {
   generado: string;
   error?: string;
   servicios: Servicio[];
   concurrencia?: Concurrencia;
   contador?: Contador;
+  antivirus?: Antivirus;
+  totales?: Totales | null;
   reglas?: { modo: 'activo' | 'simulacro' | 'pausado'; ajuste: string | null; simulacro_hasta: string | null };
   cuentas?: Cuenta[];
   ia?: { intereses: ColaIa; taxonomia: ColaIa };
@@ -222,7 +279,14 @@ export type Correo = {
   etiquetas_locales: string[];
   borrado_en_gmail: boolean;
   etiquetas: string[];
-  archivos: { nombre: string | null; tipo: string | null; bytes: number; estado: string; en_linea: boolean }[];
+  archivos: { id?: number; nombre: string | null; tipo: string | null; bytes: number; estado: string; en_linea: boolean; descargable?: boolean }[];
+  /** Migración 065 (#981); sin ella no llegan. */
+  cuerpo_estado?: 'completo' | 'cortado' | 'sin_texto';
+  borrado_en_buzon?: boolean;
+  borrado_motivo?: 'gmail_barrido' | 'gmail_404' | 'outlook_404' | 'no_encontrado' | null;
+  borrado_desde?: string | null;
+  temas?: { tema: string; nombre: string }[];
+  tema_corregido?: string | null;
 };
 
 export type Informe = { ruta: string; nombre: string; carpeta: string; bytes: number; modificado: string; tipo: string };
@@ -236,6 +300,24 @@ export type RecursoClasificado = {
   tema_est: string | null;
   asignados: { tema: string; metodo: string; confianza: string | null }[];
   correccion: { tema: string; antes: string; fecha: string } | null;
+};
+export type CorreoMl = {
+  id: number;
+  cuenta_id: number;
+  recibido: string;
+  asunto: string | null;
+  prediccion: { clase: string; p: number } | null;
+  vigente: { etiqueta: string; fuente: 'usuario' | 'regla' | 'llm' } | null;
+  correccion: { etiqueta: string; fecha: string } | null;
+};
+export type ClasificacionMl = {
+  tarea: 'tax17' | 'educativo';
+  vista: 'dudosos' | 'corregidos' | 'todos';
+  modelo: { version: string; creado: string; umbral: number | null; acuerdo_pct: number | null; cobertura_pct: number | null } | null;
+  correcciones: number;
+  total: number;
+  desde_fila: number;
+  correos: CorreoMl[];
 };
 export type Clasificacion = {
   temas: { id: string; nombre: string }[];

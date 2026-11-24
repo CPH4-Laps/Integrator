@@ -274,6 +274,17 @@ const pasos = {
       r.err + ro.err + JSON.stringify(t));
   },
 
+  async indefinida() {
+    log('\n## 14 con la retención indefinida (066, #988, por defecto): no vacía nada');
+    const antes = await tamanos(E.rutas);
+    const h = await huella();
+    const r = await ejecutar14();
+    ok(!r.error && r.salida('Buscar binarios vencidos').length === 0 && JSON.stringify(await tamanos(E.rutas)) === JSON.stringify(antes)
+      && await huella() === h, 'attachments_binary_retention = indefinida: 14 no encuentra vencidos y no cambia archivos ni filas', r.error || r.nodos);
+    await valor(`UPDATE mail.settings SET value = 'plazos', updated_at = now() WHERE key = 'attachments_binary_retention';`);
+    log('   attachments_binary_retention = plazos para el resto de la prueba (criterios de la 011 y la 022)');
+  },
+
   async primera() {
     log('\n## 14: primera ejecucion');
     E.antes = await tamanos(E.rutas);

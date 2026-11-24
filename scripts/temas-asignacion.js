@@ -228,8 +228,8 @@ function crear({ G, V, O, version, extras = [], slug }) {
     return vale ? asig.slice(0, 2) : asig.slice(0, 1);
   }
 
-  async function asignarV3(recursos, correcciones, conOllama, st, { sinFuga = false } = {}) {
-    st.v3 = { auto_terminos: 0, auto_similitud: 0, usuario: 0, al_modelo: 0, modelo_cache: 0, modelo_llamadas: 0, modelo_errores: 0,
+  async function asignarV3(recursos, correcciones, conOllama, st, { sinFuga = false, reglas = new Map() } = {}) {
+    st.v3 = { auto_terminos: 0, auto_similitud: 0, usuario: 0, regla_remitente: 0, al_modelo: 0, modelo_cache: 0, modelo_llamadas: 0, modelo_errores: 0,
       sin_evidencia: 0, otros_sin_candidatos: 0, provisional: 0, con_ejemplos: 0, reintentos: 0, tokens: 0, segundos: 0 };
     const listaCorr = [...correcciones.values()].filter((c) => c.vec);
     const pendientes = [];
@@ -243,6 +243,12 @@ function crear({ G, V, O, version, extras = [], slug }) {
       if (corr && !sinFuga) {
         r.asig = corr.tema_correcto === 'otros' ? [] : [{ id: corr.tema_correcto, metodo: 'usuario', conf: 'alta', sim: p.find((x) => x.t.id === corr.tema_correcto)?.sim ?? null }];
         st.v3.usuario++;
+        continue;
+      }
+      const regla = reglaDe(r, reglas);
+      if (regla) {
+        r.asig = [{ id: regla, metodo: 'regla_remitente', conf: 'alta', sim: p.find((x) => x.t.id === regla)?.sim ?? null }];
+        st.v3.regla_remitente++;
         continue;
       }
       const vecinos = r.vec ? listaCorr.filter((c) => c.email_id !== r.id).map((c) => ({ ...c, s: G.coseno(r.vec, c.vec) }))
@@ -370,11 +376,19 @@ function crear({ G, V, O, version, extras = [], slug }) {
     guardarCache(nuevos);
   }
 
+  // Regla remitente -> tema del usuario (mail.sender_topic_rules, #960): solo si el tema está en la taxonomía.
+  const reglaDe = (r, reglas) => { const t = reglas.get(r.id); return t && temas.some((x) => x.id === t) ? t : null; };
+
+  // opciones.reglas: Map email_id -> tema de una regla del usuario; manda sobre todo salvo una corrección del panel.
   async function asignar(recursos, todos, correcciones, conOllama, st, opciones = {}) {
+    const reglas = opciones.reglas || new Map();
     const n = await prepararVectores(conOllama, st);
     st.prototipos = prototipos(todos, correcciones, opciones.sinFuga ? new Set(correcciones.keys()) : new Set());
-    if (v3) await asignarV3(recursos, correcciones, conOllama, st, opciones);
-    else await asignarV2(recursos, conOllama, st);
+    if (v3) await asignarV3(recursos, correcciones, conOllama, st, { ...opciones, reglas });
+    else {
+      await asignarV2(recursos.filter((r) => !reglaDe(r, reglas)), conOllama, st);
+      for (const r of recursos) { const t = reglaDe(r, reglas); if (t) r.asig = [{ id: t, metodo: 'regla_remitente', conf: 'alta', sim: null }]; }
+    }
     return n;
   }
 

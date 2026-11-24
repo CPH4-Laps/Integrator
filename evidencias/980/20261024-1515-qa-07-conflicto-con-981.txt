@@ -1,0 +1,25 @@
+QA de #980 / PR #982, commit bf48c3265a75db7b61cdbecc9414c6f4ebdd07d8 (rama feat/980-panel-pestanas). Worktree de QA propio.
+Conflicto potencial con la rama de #981 (feat/981-enlaces-copia-local, cf3400a, sin PR; worktree C:\Code\Davi\Integrator-dev-981 sin cambios pendientes).
+Las dos ramas parten de develop e04bd77.
+
+Numeracion de migraciones: 980 usa 064-panel-antivirus-totales; 981 usa 065-visor-correo-local (ya renumerada en b2111ad). Sin choque.
+
+Archivos que tocan las dos: README.md, docs/panel.md, panel/server/index.ts, panel/src/App.tsx, panel/src/tipos.ts.
+
+git merge-tree --write-tree --name-only bf48c32 origin/feat/981-enlaces-copia-local:
+  Auto-merging README.md
+  Auto-merging docs/panel.md
+  Auto-merging panel/server/index.ts
+  Auto-merging panel/src/App.tsx
+  CONFLICT (content): Merge conflict in panel/src/App.tsx
+  Auto-merging panel/src/tipos.ts
+
+Unico bloque en conflicto (App.tsx:11-15): los imports. Hay que conservar los dos:
+  import { VistaSistema } from './vistas/Sistema';
+  import { RUTA_CORREO, VistaCorreoLocal } from './vistas/CorreoLocal';
+
+En el resultado automatico ya quedan bien (comprobado en el arbol de merge-tree):
+  - PESTANAS con { id: 'sistema', nombre: 'Sistema' }.
+  - {actual === 'sistema' && <VistaSistema .../>} dentro del <main> de las pestanas, es decir, en la rama "no visor" del fragmento que anade 981.
+  - tipos.ts con contador?, antivirus?, totales? y acceso?.
+  - index.ts: 981 no toca cacheEstado; Promise.all con panel.antivirus() y totales.ultimo() se conservan.

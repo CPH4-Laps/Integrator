@@ -1,0 +1,33 @@
+QA #981 (PR #985): integracion con develop tras la fusion de #982 (#980) y comparacion con el panel desplegado.
+
+1) Estado al empezar: PR #985 CONFLICTING (develop 9702475 ya incluye #982). Un solo conflicto textual:
+   panel/src/App.tsx, importaciones (develop: VistaSistema; rama: RUTA_CORREO, VistaCorreoLocal).
+   Resolucion: conservar las dos. Commit de merge 8eea918 en feat/981-enlaces-copia-local (sin reescribir historia,
+   push normal, sin --force).
+2) Lo de #980 sigue tras la fusion (comprobado en el arbol fusionado):
+   - App.tsx: PESTANAS con { id: 'sistema' } y <VistaSistema .../> dentro del <main> de las pestanas (rama no visor).
+   - tipos.ts: Antivirus, ConteoAntivirus, Par, MetricasCuenta, Totales; Estado con antivirus?, totales? y acceso?.
+   - server/index.ts: class EnSegundoPlano, const totales (5 min), SELECT panel.antivirus() con .catch, totales.ultimo().
+   - README.md y docs/panel.md: pestanas Estado y Sistema; sin marcadores de conflicto en ningun archivo.
+   - Migraciones: 064-panel-antivirus-totales (de #980) y 065-visor-correo-local (esta), sin choque de numeracion.
+3) Panel desplegado (mailhub-panel-1, imagen mailhub-panel:0.1.0) frente a la rama fusionada, sha256 de /app/dist:
+   desplegado                          89a3df1f741f5a56c69a362465eced1311f327fd9a21516744eae401faa25952
+   rama fusionada (orden A de imports) 8eae4031cfbeb97bb4ce51ea95920761f270e5f05c5fd8bcc38026d82149bf53 (solo cambian web/index.html y el bundle JS)
+   rama fusionada (orden de la fusion local de desarrollo: CorreoLocal y despues Sistema)
+                                       89a3df1f741f5a56c69a362465eced1311f327fd9a21516744eae401faa25952  (identico)
+   Se dejo en 8eea918 ese mismo orden: reconstruir el panel desde develop tras el merge da exactamente la imagen
+   que ya esta desplegada (servidor y web byte a byte).
+4) Montaje del panel desplegado (docker inspect): /informes ro y /adjuntos <- volumen mailhub_mail_files RW=false.
+   Proyecto compose con dos archivos: docker-compose.yml del checkout principal + override temporal
+   C:\Users\hilde\AppData\Local\Temp\panel-981-adjuntos.yml.
+   El PR lo convierte en cambio real de docker-compose.yml (servicio panel): PANEL_ADJUNTOS_DIR: /adjuntos y
+   - mail_files:/adjuntos:ro (volumen ya declarado a nivel superior). Tras el merge, un up del panel desde develop
+   sin override conserva el montaje.
+5) node scripts/validate-workflows.js: ver qa-07; exit 1 solo por el BOM de dos evidencias de #976, ya en develop, bug #986 (no se tocan workflows).6) Funciones de la 065 en la base real frente a una base efimera con todas las migraciones de la rama (solo catalogo
+   pg_proc con mail_reader, ninguna tabla de correo), md5(pg_get_functiondef):
+   funcion               real                               efimera (065 del PR)
+   adjunto               1af6fdd22b8a258ca393e427b25ededb   1af6fdd22b8a258ca393e427b25ededb
+   adjunto_descargable   282a64a9e34ddc7a624dec5e30116fcc   282a64a9e34ddc7a624dec5e30116fcc
+   correo                613e533e967cacb312c4e370313ea823   613e533e967cacb312c4e370313ea823
+   ids_por_mensaje       be30a7fa6b4cbe4840524b35ebd03abc   be30a7fa6b4cbe4840524b35ebd03abc
+   Identicas: la reaplicacion manual de los CREATE OR REPLACE del despliegue dejo la version final del archivo.

@@ -1,0 +1,27 @@
+QA del PR #962 con la rama de #958 fusionada (worktree temporal de QA: ae1bd62 + origin/feat/958-taxonomia-ampliada eccf275; conflicto solo de texto en scripts/guia-estudio.js, module.exports: se conservan reglasTema, reservar y pedirOllama). Entorno compartido, datos fake.
+
+== mix-058 : ok=38 FALLO=0
+== mix-057 : ok=15 FALLO=0
+== mix-temas : ok=13 FALLO=0
+== mix-taxv3 : ok=33 FALLO=0
+== mix-validate : ok=31 FALLO=0
+
+(mix-058 = tests/sql/probar-reglas-tema-058.js, mix-057 = tests/sql/probar-taxonomia-057.js, mix-temas = tests/ia/probar-temas-regla.js, mix-taxv3 = tests/ia/probar-taxonomia-tax-v3.js, mix-validate = scripts/validate-workflows.js)
+
+## Orden de migraciones: tests/qa/qa962-orden-057-058.js (fuente en 20261023-1510-qa-orden-057-058.js.txt)
+turno: slot-1.txt tras 0.0 s
+ok    057 y 058 presentes (057-taxonomia-tax-v3.sql, 058-reglas-remitente-tema.sql)
+ok    B: la 057 se aplica después de la 058 sin error
+ok    B: volver a aplicar la 058 después de la 057 no falla
+ok    B: la 057 no toca taxonomy_labels ni taxonomy_labels_base (cambia: mail.claim_taxonomy(jsonb), mail.taxonomy_reclasificar_estimar(), mail.taxonomy_rerun(mail.taxonomy_results), mail.taxonomy_version())
+ok    B: la 058 repetida tras la 057 no cambia definiciones, permisos, tabla ni disparadores
+ok    A (057->058) y B (058->057->058) quedan idénticos
+ok    A: taxonomy_labels sigue siendo el envoltorio de la regla y existe taxonomy_labels_base
+ok    A: taxonomy_version() = tax-v3 (la 057 surte efecto)
+ok    A: mail_app ejecuta taxonomy_labels; mail_reader ni la ejecuta ni lee las reglas
+ok    B: taxonomy_labels sigue siendo el envoltorio de la regla y existe taxonomy_labels_base
+ok    B: taxonomy_version() = tax-v3 (la 057 surte efecto)
+ok    B: mail_app ejecuta taxonomy_labels; mail_reader ni la ejecuta ni lee las reglas
+bases borradas: 2
+todo ok
+turno: slot-1.txt liberado (25.3 s)

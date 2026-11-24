@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { CajaError, Cargando, Chip, Vacio, useCarga, useConfirmar } from '../comunes';
+import { CajaError, Cargando, Chip, EnlaceCorreo, Vacio, useCarga, useConfirmar } from '../comunes';
 import { fecha, n } from '../formato';
 import type { Clasificacion, Cuenta, RecursoClasificado } from '../tipos';
+import { ClasificacionMlVista } from './ClasificacionMl';
 
 const METODO: Record<string, string> = {
   'terminos+similitud': 'términos y similitud',
@@ -10,6 +11,7 @@ const METODO: Record<string, string> = {
   similitud: 'similitud',
   modelo: 'modelo local con cita',
   usuario: 'corrección tuya',
+  regla_remitente: 'regla tuya por remitente',
   provisional: 'provisional',
   emergente: 'tema detectado',
   sin_tema: 'sin tema',
@@ -24,10 +26,32 @@ function consulta(f: Filtros, pagina: number): string {
   return p.toString();
 }
 
+// Dos partes, solo en local: temas del informe por temas (#925) y categoría / educativo del clasificador clásico (#976).
+export function VistaClasificacion({ cuentas, alNoAutorizado }: { cuentas: Cuenta[]; alNoAutorizado: () => void }) {
+  const [parte, setParte] = useState<'temas' | 'ml'>('temas');
+  return (
+    <>
+      <div className="botones" role="group" aria-label="Qué revisar">
+        <button type="button" className={parte === 'temas' ? 'principal' : undefined} aria-pressed={parte === 'temas'} onClick={() => setParte('temas')}>
+          Temas
+        </button>
+        <button type="button" className={parte === 'ml' ? 'principal' : undefined} aria-pressed={parte === 'ml'} onClick={() => setParte('ml')}>
+          Categoría y educativo
+        </button>
+      </div>
+      {parte === 'temas' ? (
+        <ClasificacionTemas cuentas={cuentas} alNoAutorizado={alNoAutorizado} />
+      ) : (
+        <ClasificacionMlVista cuentas={cuentas} alNoAutorizado={alNoAutorizado} />
+      )}
+    </>
+  );
+}
+
 // Revisión del informe por temas (#925): el usuario marca el tema correcto de un recurso (o confirma el asignado).
 // La corrección manda en el siguiente informe, sirve de ejemplo para los recursos parecidos y es la verdad con la que
 // scripts\informe-temas.ps1 -Metricas mide la precisión por tema. Solo en local.
-export function VistaClasificacion({ cuentas, alNoAutorizado }: { cuentas: Cuenta[]; alNoAutorizado: () => void }) {
+function ClasificacionTemas({ cuentas, alNoAutorizado }: { cuentas: Cuenta[]; alNoAutorizado: () => void }) {
   const [filtros, setFiltros] = useState<Filtros>({ tema: '', cuenta: '', revision: 'sin_revisar' });
   const [pagina, setPagina] = useState(0);
   const [eleccion, setEleccion] = useState<Record<number, string>>({});
@@ -137,7 +161,7 @@ export function VistaClasificacion({ cuentas, alNoAutorizado }: { cuentas: Cuent
                       <td>{fecha(r.recibido)}</td>
                       <td>#{r.cuenta_id}</td>
                       <td>
-                        {r.asunto || '(sin asunto)'}
+                        <EnlaceCorreo id={r.id}>{r.asunto || '(sin asunto)'}</EnlaceCorreo>
                         {r.tema_est && <div className="extracto">{r.tema_est}</div>}
                       </td>
                       <td>
