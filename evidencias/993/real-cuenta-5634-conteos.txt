@@ -1,0 +1,19 @@
+﻿QA #993 / PR #994 — solo conteos cuenta id=5634 (sin address ni contenido)
+fecha_utc=11/24/2026 16:15:24.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+cuenta_existe|1
+active_err_attempts_lt99|0
+list_ids_err_attempts_lt99|0
+list_ids_done|70
+list_ids_error_attempts_ge99|219
+add_labels_error_attempts_ge99|22
+err_total|241
+pending|0
+running|0
+by_status|done|6027
+by_status|error|241
+n8n|running|started=2026-11-23T16:21:45Z|restarts=0
+postgres|running|started=2026-11-23T16:21:45Z|restarts=0
+mig067|NO_LEIBLE_mail_reader (has_table_privilege SELECT=false); segun desarrollo y criterio MVP: NO desplegada
+history_import|NO_LEIBLE_mail_reader (SELECT=false)
+obs.invariantes|NO_EJECUTABLE_mail_reader (EXECUTE=false)
+corroboracion|241 errores = 219 list_ids finales + 22 add_labels; 0 activos attempts<99

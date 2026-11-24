@@ -1,0 +1,13 @@
+﻿QA adicional claim_actions (datos fake example.test) — exit 0
+ok    claim_actions reaplica list_ids DNS attempts=3
+ok    claim_actions NO reaplica add_labels 404 mailhub-etiquetas
+ok    list_ids pasa a running tras claim
+ok    claim_actions reaplica list_ids access-token attempts=5
+ok    claim_actions reaplica list_ids oauth-reconnect attempts=4
+claim ok
+turno liberado
+evidencia_claim: claim_actions usa accion_reintentable+error_transitorio (sql/migrations/045-no-perder-nada.sql:374-375)
+politica: add_labels de mailhub-etiquetas sigue fuera; 404 sigue no transitorio
+diff: solo sql/migrations/067, sql/deshacer/067, tests/sql/probar-error-transitorio-067.js
+validate-workflows: N/A (sin cambios en workflows)
+semgrep PR #994: pass
