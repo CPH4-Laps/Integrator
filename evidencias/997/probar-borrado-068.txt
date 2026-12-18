@@ -1,0 +1,24 @@
+comando: scripts\\turno-prueba.ps1 -Agente desarrollador-mailhub-997 -- node tests/sql/probar-borrado-068.js
+entorno: mailhub-pruebas Postgres compartido, base efimera, datos example.test
+ok 068 aplicada
+ok delete_mode=off
+ok delete_execution_lock=on
+ok delete_enabled=false en las cuentas nuevas
+ok dry-run propone 3 y excluye protegidos
+ok dry-run no inserta
+ok propose sin seco inserta 3 propuestos
+ok stub IA desactivado
+ok flag off aborta
+ok candado on aborta
+ok delete_enabled false aborta
+ok sin aprobacion humana aborta
+ok esta entrega no ejecuta aunque este aprobado
+ok Outlook aborta por carpetas
+ok M365 no se borra ni reenvia
+ok 0 transiciones a ejecutado
+ok 0 acciones trash/delete/forward
+ok trigger impide ejecutado
+ok mail_app no cambia interruptores
+ok workflow 19 inactivo sin HTTP
+ok 04 sigue sin trash
+todo ok

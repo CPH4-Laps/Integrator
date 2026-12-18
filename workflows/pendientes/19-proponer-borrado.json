@@ -1,0 +1,100 @@
+{
+  "id": "mhPropBorrado019",
+  "name": "19 Proponer borrado (desactivado)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "19100000-0000-4000-8000-000000000001",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [0, -280],
+      "parameters": {
+        "width": 720,
+        "height": 240,
+        "content": "## 19 Proponer borrado (#997)\n**No se importa ni se publica en el stack real.** `active: false`. Solo disparo manual.\n\nPropone candidatos locales (`candidato-papelera`, más de 30 días, protecciones) en **modo seco obligatorio**: `mail.delete_propose(50, true)` no inserta. El stub de IA no llama a ningún modelo. El nodo de ejecución aborta siempre. No hay nodos HTTP a Gmail ni a Graph. Outlook: solo propuesta local; carpetas intocables (051). M365 nunca reenvía."
+      }
+    },
+    {
+      "id": "19100000-0000-4000-8000-000000000002",
+      "name": "Ejecutar ahora",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "parameters": {}
+    },
+    {
+      "id": "19100000-0000-4000-8000-000000000003",
+      "name": "Leer interruptores",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [240, 0],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT mail.delete_estado() AS estado;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "19100000-0000-4000-8000-000000000004",
+      "name": "Proponer en seco",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [480, 0],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM mail.delete_propose(50, true);",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "mailhubPgApp0001",
+          "name": "Postgres mailhub (escritura)"
+        }
+      }
+    },
+    {
+      "id": "19100000-0000-4000-8000-000000000005",
+      "name": "Stub revision IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 0],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst stub = { ia: 'desactivado', stub: true, modelo: null, motivo: 'revision IA pendiente; esta entrega no llama a Ollama ni a Gemini' };\nif (!items.length) return [{ json: { dry_run: true, candidatos: 0, ...stub } }];\nreturn items.map((item) => ({ json: { ...item.json, dry_run: true, ...stub } }));\n"
+      }
+    },
+    {
+      "id": "19100000-0000-4000-8000-000000000006",
+      "name": "Ejecucion bloqueada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 0],
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => ({\n  json: {\n    ...item.json,\n    ejecutado: false,\n    bloqueado: true,\n    motivo: 'bloqueado: esta entrega no ejecuta el borrado; pendiente revision IA y aprobacion humana (#997)',\n  },\n}));\n"
+      }
+    }
+  ],
+  "connections": {
+    "Ejecutar ahora": {
+      "main": [[{ "node": "Leer interruptores", "type": "main", "index": 0 }]]
+    },
+    "Leer interruptores": {
+      "main": [[{ "node": "Proponer en seco", "type": "main", "index": 0 }]]
+    },
+    "Proponer en seco": {
+      "main": [[{ "node": "Stub revision IA", "type": "main", "index": 0 }]]
+    },
+    "Stub revision IA": {
+      "main": [[{ "node": "Ejecucion bloqueada", "type": "main", "index": 0 }]]
+    }
+  }
+}

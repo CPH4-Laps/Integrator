@@ -1,0 +1,6 @@
+comando: node scripts/validate-workflows.js
+worktree: feat/997-borrado-desactivado
+ok pendientes/19-proponer-borrado.json (mhPropBorrado019, 6 nodos)
+ok 04-ejecutor-acciones.json (mhEjecutorAcc004, 15 nodos) sin cambios
+ERROR evidencias preexistentes en develop (#986 y BOM/UTF-16 de evidencias/976 y evidencias/993); fuera de alcance de #997
+exit del validador: 1 por esas evidencias ajenas

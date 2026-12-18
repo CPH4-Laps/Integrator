@@ -1,0 +1,8 @@
+Fecha: 2026-12-18
+Stack real mailhub: no se aplico migrate, no se importo ni publico ningun workflow, no se ejecuto 04 ni 19.
+healthz n8n: 200
+contenedores mailhub: postgres/n8n/panel healthy o Up 4 days; no se reiniciaron.
+No se consultaron tablas de correo del stack real (MVP congelado).
+workflows/04-ejecutor-acciones.json: sin diff en la rama.
+Prueba fake: 0 filas ejecutado, 0 acciones trash/delete/forward.
+BORRADO NO EJECUTADO.
