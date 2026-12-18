@@ -170,6 +170,10 @@ Además, las reglas de la fase A (#677) **solo etiquetan**: ignoran los correos 
 
 Simulacro, límite y freno (#670, migración 025): con `.\scripts\reglas-modo.ps1 -Simulacro` (7 días por defecto), `03` solo anota en `mail.rule_log` lo que haría, sin etiquetas, alertas ni acciones; al vencer, aplica las reglas. Activas, encolan acciones para como mucho 50 correos por ejecución, y el freno las pausa (alerta `freno_reglas`) con más de 300 acciones en 24 h en una cuenta o una regla con acciones en más del 50 % de un lote de más de 20 correos. Estado e informe: `.\scripts\reglas-modo.ps1` y `-Informe`; reactivar: `-Activar`. Detalle en [docs/guia-prueba-real.md](docs/guia-prueba-real.md) (sección 4.2.2).
 
+### Borrado de correos (#997): desactivado, no ejecutado
+
+La migración 068 deja el borrado **apagado**: `delete_mode = off`, `delete_execution_lock = on` y `delete_enabled = false` en cada cuenta. Hay una cola local `mail.delete_candidates` (propuesto / revisado / aprobado / rechazado / ejecutado) y campos para una revisión IA posterior (`motivo`, `score`, `revisado_por`, `revisado_en`). `mail.delete_propose` trabaja en seco por defecto. `mail.delete_execute` aborta siempre. El workflow `19` vive en `workflows/pendientes/`, inactivo y sin HTTP a Gmail ni Graph. **Ningún correo se borra.** Outlook sigue con carpetas intocables (051); M365 nunca reenvía. Detalle: [docs/borrado-correos.md](docs/borrado-correos.md).
+
 ### Reenvíos automáticos (D35)
 
 mailhub **nunca reenvía correos por su cuenta**: reenviar es una decisión personal tuya. La migración 023 ([#659](https://github.com/CPH4-Laps/Integrator/issues/659)) crea el ajuste `forwards_enabled` de `mail.settings` con el valor `off`:
