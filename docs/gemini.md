@@ -1,4 +1,6 @@
-# Asistente con Google Gemini (`07 Asistente Gemini`)
+# Google Gemini (`07`, y clasificación de `16` y `17`)
+
+Desde #999, la IA que **clasifica** el correo (tramos `16` Correos interesantes y `17` Taxonomía, también copiados en el `00`) usa `gemini-3.8-flash` en la nube. El asistente `07` sigue siendo el chat y el resumen con Gemini. OCR (`glm-ocr`), visión (`qwen3.5:4b`) y embeddings (`qwen3-embedding:0.6b`) siguen en Ollama local.
 
 `07 Asistente Gemini` hace lo mismo que `06 Asistente local (Ollama)`, pero con el modelo `gemini-3.8-flash` de Google en lugar de Ollama:
 
@@ -27,8 +29,8 @@ El script:
 
 1. Pide la key sin mostrarla. Si existe la variable de entorno `GEMINI_API_KEY`, usa esa.
 2. La comprueba contra la API de Google y avisa si el modelo `gemini-3.8-flash` no está disponible. Con `-SkipCheck` se omite esta comprobación.
-3. Crea en n8n la credencial `Google Gemini (API key)` con id fijo `mailhubGemini001`. n8n la guarda cifrada con `N8N_ENCRYPTION_KEY`, y el JSON temporal se borra del equipo y del contenedor.
-4. Importa solo `workflows/07-asistente-gemini.json`, sin publicarlo. Con `-SkipWorkflow` solo se actualiza la credencial, por ejemplo al rotar la key sin pisar cambios hechos en la UI.
+3. Crea en n8n la credencial `Google Gemini (API key)` con id fijo `mailhubGemini001`. n8n la guarda cifrada con `N8N_ENCRYPTION_KEY`, y el JSON temporal se borra del equipo y del contenedor. Esa misma credencial la usan `07`, `16`, `17` y los tramos 16/17 del `00`.
+4. Importa solo `workflows/07-asistente-gemini.json`, sin publicarlo. Con `-SkipWorkflow` solo se actualiza la credencial, por ejemplo al rotar la key sin pisar cambios hechos en la UI. Los workflows 16, 17 y 00 se importan aparte; el script no los pisa.
 
 Para cambiar la key más adelante, vuelve a ejecutar el script o edita la credencial en n8n (*Overview > Credentials*).
 
@@ -51,10 +53,19 @@ Abre <http://localhost:5678> y entra en `07 Asistente Gemini`.
 
 Para usar otro modelo, cambia `Model` en los dos nodos `Gemini`. La lista desplegable muestra los modelos que admite tu key. Para el chat, el modelo tiene que admitir *function calling*. Una opción más barata es `models/gemini-3.5-flash-lite`.
 
+## Clasificación (`16` y `17`)
+
+Los nodos HTTP `Clasificar con Gemini` llaman a `generateContent` con `responseMimeType=application/json` y el esquema del prompt (`int-v4` / `tax-v2`). No hay herramientas. «Validar» sigue exigiendo `evidence_quote` literal y marca `instrucciones_dirigidas_a_la_ia`. El correo va entre `<<<CORREO_INICIO>>>` y `<<<CORREO_FIN>>>`.
+
+Sale hacia Google, por cada candidato: señales de mailhub, remitente, asunto y cuerpo recortado (tax-v2: 3000 caracteres; int-v4: hasta 4000, y menos en reintentos). No salen adjuntos binarios, tokens OAuth ni la API key (va en la credencial cifrada de n8n).
+
+Coste: cada correo candidato es una petición de pago o de cuota gratuita, según el proyecto de Google Cloud. El presupuesto de VRAM local deja de limitar 16 y 17.
+
 ## Privacidad
 
-A diferencia de `06`, este workflow **envía datos a Google**:
+A diferencia de `06`, Gemini **envía datos a Google**:
 
+- **Clasificación 16/17:** señales, remitente, asunto y cuerpo recortado. Ver arriba.
 - **Resumen:** remitente, asunto y un extracto de hasta 200 caracteres de cada correo de las últimas 24 h (máximo 80 correos). Nunca envía los cuerpos completos.
 - **Chat:** tus preguntas y los resultados de las herramientas que use el agente, incluido el **cuerpo completo** de cada correo que abra con `leer_correo`.
 
