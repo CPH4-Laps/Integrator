@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
   Crea en n8n la credencial de Google Gemini (id fijo mailhubGemini001) e importa el workflow 07.
+  La misma credencial la usan los tramos 16 y 17 (#999). Con -SkipWorkflow no pisa 07 ni 16/17.
 
 .DESCRIPTION
   Toma la API key de la variable de entorno GEMINI_API_KEY o la pide de forma oculta.

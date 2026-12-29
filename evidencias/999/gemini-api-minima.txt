@@ -1,0 +1,6 @@
+modelo_http=200 modelo=models/gemini-3.8-flash
+generate_http=200 json_valido=true ms=4156
+finish=STOP tokens_in=1723 tokens_out=55
+etiquetas=edu_universidad validacion=true
+correo=fake registro@universidad.example.test
+sin_clave=si

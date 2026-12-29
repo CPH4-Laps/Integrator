@@ -1,0 +1,2 @@
+validate-workflows.js: workflows 16, 17 y 00 coinciden con sus generadores.
+Fallo preexistente en develop (no de #999): evidencias 976 y 993 con BOM o UTF-16.
