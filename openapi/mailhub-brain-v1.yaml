@@ -1,0 +1,102 @@
+openapi: 3.0.3
+info:
+  title: mailhub-brain
+  version: 1.0.0
+  description: API local de solo lectura para third-brain. Sin token en este archivo. Bind 127.0.0.1:5690.
+servers:
+  - url: http://127.0.0.1:5690
+paths:
+  /healthz:
+    get:
+      summary: Salud (sin token)
+      responses:
+        '200':
+          description: El servicio y Postgres responden
+  /v1/meta:
+    get:
+      security: [{ bearer: [] }]
+      summary: Version, taxonomia, interes, delete off
+      responses:
+        '200': { description: Metadatos }
+        '401': { description: Token ausente o incorrecto }
+  /v1/accounts:
+    get:
+      security: [{ bearer: [] }]
+      summary: Cuentas (#id, direccion enmascarada)
+      responses:
+        '200': { description: Lista de cuentas }
+  /v1/taxonomy:
+    get:
+      security: [{ bearer: [] }]
+      summary: Catalogo 01-10
+      responses:
+        '200': { description: Etiquetas }
+  /v1/messages:
+    get:
+      security: [{ bearer: [] }]
+      summary: Pagina de mensajes sin cuerpo
+      parameters:
+        - { in: query, name: account_id, schema: { type: integer } }
+        - { in: query, name: taxonomy, schema: { type: string } }
+        - { in: query, name: tag, schema: { type: string } }
+        - { in: query, name: interest, schema: { type: string } }
+        - { in: query, name: since, schema: { type: string, format: date-time } }
+        - { in: query, name: until, schema: { type: string, format: date-time } }
+        - { in: query, name: unread, schema: { type: boolean } }
+        - { in: query, name: starred, schema: { type: boolean } }
+        - { in: query, name: in_mailbox, schema: { type: boolean } }
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 25 } }
+        - { in: query, name: cursor, schema: { type: string } }
+      responses:
+        '200': { description: Pagina }
+  /v1/messages/{id}:
+    get:
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Detalle sin cuerpo }
+        '404': { description: No existe }
+  /v1/messages/{id}/body:
+    get:
+      security: [{ bearer: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Texto plano si body_enabled=true }
+        '403': { description: body_enabled=false (valor por defecto) }
+  /v1/interest:
+    get:
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Correos interesantes }
+  /v1/delete-candidates:
+    get:
+      security: [{ bearer: [] }]
+      parameters:
+        - in: query
+          name: decision
+          schema: { type: string, enum: [pool, pendiente, borrable, se_queda, dudoso] }
+      responses:
+        '200': { description: Candidatos; executable siempre false }
+  /v1/pipeline:
+    get:
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Avance de taxonomia e interes }
+  /v1/queues:
+    get:
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Colas y leases }
+  /v1/caps:
+    get:
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: Topes 24 h }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer

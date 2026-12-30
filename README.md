@@ -538,6 +538,17 @@ Un panel en React para vigilar y operar mailhub sin terminal, en **http://127.0.
 
 `-Arrancar` hace `docker compose --profile panel up -d --no-deps --build panel`: no reinicia ni recrea ningún otro servicio. La API exige la cabecera `X-Panel-Token` con `PANEL_TOKEN` de `.env` (`-Abrir` la pasa en el fragmento de la URL, que no llega al servidor), comprueba `Host` y `Origin` y solo acepta `POST` en los controles. La base se lee y se cambia con el rol `mail_panel`, que no puede leer ninguna tabla: solo ejecutar las funciones del esquema `panel`. Diseño, seguridad y API: [docs/panel.md](docs/panel.md). Para vigilarlo desde el móvil fuera de casa, solo por un canal privado (Dev Tunnel privado o Tailscale) y sin correos ni informes: [docs/acceso-remoto.md](docs/acceso-remoto.md).
 
+## API mailhub-brain (solo lectura)
+
+Servicio HTTP en **http://127.0.0.1:5690** para que third-brain lea metadatos de mailhub. Solo `GET`, token Bearer, cuerpos apagados (`body_enabled=false`) y sin borrado. Rol `mail_brain` (migración 069). El token no va al repo: [docs/brain.md](docs/brain.md) y [openapi/mailhub-brain-v1.yaml](openapi/mailhub-brain-v1.yaml).
+
+```powershell
+.\scripts\migrate.ps1              # una vez: migración 069 (rol mail_brain y esquema brain)
+.\scripts\brain.ps1 -Preparar      # token y clave de BD fuera de git
+.\scripts\brain.ps1 -Arrancar
+.\scripts\brain.ps1 -Parar
+```
+
 ## Observabilidad local: Grafana, Loki y Alloy (#843)
 
 Logs de todos los contenedores del proyecto `mailhub` y paneles y alertas de salud en **http://127.0.0.1:3001** (usuario `admin`, clave `GRAFANA_ADMIN_PASSWORD` de `.env`; otro puerto con `GRAFANA_HOST_PORT`). Perfil `obs` con cuatro servicios: `alloy` lee los logs de Docker a través de `docker-socket-proxy` (solo lectura, solo lista, inspect y logs de contenedores) y los **redacta antes de enviarlos** a `loki` (direcciones, tokens y cabeceras `Subject:/From:/To:`, sin las líneas `STATEMENT/DETAIL/CONTEXT` de Postgres, 2 KiB por línea, 14 días); `grafana` muestra los paneles «Logs mailhub» y «Salud mailhub» y las alertas (fuga sin redactar, Ollama 500, errores de n8n, contenedor sin logs, adjuntos en error, invariantes en FALLO), todo aprovisionado desde `observabilidad/`. Postgres se lee con el rol `mail_grafana` (migración 041), que solo ejecuta funciones `obs.*` que devuelven números. Sin telemetría ni llamadas externas.
@@ -557,6 +568,7 @@ Piezas, privacidad, retención, cómo añadir paneles y alertas por PR y consult
 | --- | --- |
 | Arrancar / parar | `docker compose up -d` / `docker compose stop` |
 | Panel local | `.\scripts\panel.ps1 -Arrancar -Abrir` / `-Parar` (ver «Panel local en el navegador») |
+| API mailhub-brain | `.\scripts\brain.ps1 -Arrancar` / `-Parar` (ver «API mailhub-brain») |
 | Observabilidad (Grafana) | `.\scripts\observabilidad.ps1 -Arrancar -Abrir` / `-Parar`; `-Comprobar` cuenta líneas y fugas (ver «Observabilidad local») |
 | Quitar los contenedores | `docker compose down` conserva los datos. **No uses `docker compose down -v`** (ni `docker volume rm mailhub_...`): borra sin aviso los volúmenes `pg_data` (correo unificado), `n8n_data` (workflows, credenciales cifradas y binarios), `mail_files` (adjuntos) y `ollama_data` (modelos descargados). Sin copia de seguridad no se recuperan |
 | Logs | `docker compose logs -f n8n`. Todos los servicios rotan su log de Docker: 3 archivos de 10 MB por contenedor (`x-logging`, #831), y se aplica al recrear el contenedor. Postgres no escribe sentencias, parámetros, `DETAIL`, `CONTEXT` ni `HINT` en el log, ni siquiera al fallar (#829): solo la línea `ERROR`. n8n registra en `info` por la consola y nunca en `debug`, que lleva datos de los ítems (#832). Recrear un contenedor borra su log anterior |

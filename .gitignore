@@ -18,3 +18,6 @@ tests/fixtures/generados/
 # Python (contenedor ml, #976)
 __pycache__/
 .pytest_cache/
+
+# API mailhub-brain: dependencias locales; el token vive fuera del repo
+brain/node_modules/
