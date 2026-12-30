@@ -61,11 +61,27 @@ paths:
   /v1/messages/{id}/body:
     get:
       security: [{ bearer: [] }]
+      summary: Cuerpo en texto plano (solo local; requiere body_enabled=true y alcance brain.body)
       parameters:
         - { in: path, name: id, required: true, schema: { type: integer } }
       responses:
-        '200': { description: Texto plano si body_enabled=true }
-        '403': { description: body_enabled=false (valor por defecto) }
+        '200':
+          description: JSON con body_text (texto plano, tope 20000). truncated y total si se recorta. Sin HTML crudo, sin raw, sin adjuntos.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  account_id: { type: integer }
+                  body_text: { type: string }
+                  truncated: { type: boolean }
+                  total: { type: integer }
+                  untrusted: { type: boolean }
+        '401': { description: Token ausente o incorrecto }
+        '403': { description: body_enabled=false o falta brain.body }
+        '404': { description: No existe }
+        '429': { description: Rate limit 10/min }
   /v1/interest:
     get:
       security: [{ bearer: [] }]

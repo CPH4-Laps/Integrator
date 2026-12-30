@@ -9,6 +9,7 @@ import { hayReenvio, hostLocal, Limite, tieneAlcance, tokenValido } from './segu
 const limiteGeneral = new Limite(60, 60_000);
 const limiteCuerpo = new Limite(10, 60_000);
 const TIMEOUT_MS = 20_000;
+const TOPE_CUERPO = 20_000;
 
 class ErrorHttp extends Error {
   constructor(estado, mensaje, extra = {}) {
@@ -85,6 +86,42 @@ function boolOpcional(u, nombre) {
 
 function exigirAlcance(nombre) {
   if (!tieneAlcance(nombre)) throw new ErrorHttp(403, `Falta el alcance ${nombre}`);
+}
+
+function pareceHtml(texto) {
+  return /<\/?[a-z][\s\S]*>/i.test(texto) && /<\/[a-z][a-z0-9]*>/i.test(texto);
+}
+
+function aTextoPlano(valor) {
+  let t = String(valor ?? '');
+  if (!pareceHtml(t)) return t;
+  return t
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function recortarCuerpo(j) {
+  const plano = aTextoPlano(j.body_text);
+  const totalSql = Number.isFinite(Number(j.total)) ? Number(j.total) : plano.length;
+  const total = j.truncated ? Math.max(totalSql, plano.length) : plano.length;
+  const truncated = Boolean(j.truncated) || plano.length > TOPE_CUERPO;
+  return {
+    id: j.id,
+    account_id: j.account_id,
+    body_text: plano.length > TOPE_CUERPO ? plano.slice(0, TOPE_CUERPO) : plano,
+    truncated,
+    total,
+    untrusted: true,
+  };
 }
 
 async function manejar(req, res) {
@@ -180,7 +217,7 @@ async function manejar(req, res) {
     limiteCuerpo.sumar();
     const j = await llamar('SELECT brain.mensaje_cuerpo($1::bigint) AS j', [cuerpo[1]]);
     if (!j) throw new ErrorHttp(404, 'Ese mensaje no existe');
-    return enviarJson(req, res, 200, j);
+    return enviarJson(req, res, 200, recortarCuerpo(j));
   }
 
   const detalle = /^\/v1\/messages\/([0-9]{1,18})$/.exec(ruta);

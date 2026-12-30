@@ -540,7 +540,7 @@ Un panel en React para vigilar y operar mailhub sin terminal, en **http://127.0.
 
 ## API mailhub-brain (solo lectura)
 
-Servicio HTTP en **http://127.0.0.1:5690** para que third-brain lea metadatos de mailhub. Solo `GET`, token Bearer, cuerpos apagados (`body_enabled=false`) y sin borrado. Rol `mail_brain` (migración 069). El token no va al repo: [docs/brain.md](docs/brain.md) y [openapi/mailhub-brain-v1.yaml](openapi/mailhub-brain-v1.yaml).
+Servicio HTTP en **http://127.0.0.1:5690** para que third-brain lea mailhub. Solo `GET`, token Bearer y sin borrado. Por defecto los cuerpos van apagados (`body_enabled=false`); en local se pueden activar solo en la config fuera de git para clasificar en la maquina (`GET /v1/messages/{id}/body`, texto plano, tope 20 000). Rol `mail_brain` (migración 069). El token no va al repo: [docs/brain.md](docs/brain.md) y [openapi/mailhub-brain-v1.yaml](openapi/mailhub-brain-v1.yaml).
 
 ```powershell
 .\scripts\migrate.ps1              # una vez: migración 069 (rol mail_brain y esquema brain)
