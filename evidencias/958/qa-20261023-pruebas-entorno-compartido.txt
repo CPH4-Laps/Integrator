@@ -1,0 +1,98 @@
+# QA #958 / PR #963 - qa-mailhub, 23-oct-2026. Commit evaluado 42c3aa5 (rama feat/958-taxonomia-ampliada, rebasada sobre develop).
+# Solo agregados; sin asuntos, cuerpos, remitentes ni direcciones.
+
+## Entorno compartido mailhub-pruebas, datos example.test, ROLLBACK
+### qa-958-marketing (script en qa-20261023-qa-958-marketing.js.txt)
+turno: slot-1.txt tras 0.0 s
+ok    la transacción de prueba se ejecuta entera
+ok    Gmail: Marketing de la IA llega a las etiquetas finales sin Candidato a papelera
+ok    Outlook: Marketing de la IA sin Candidato a papelera
+ok    Gmail destacado (STARRED): sin etiquetas de taxonomía
+ok    Outlook marcado (flagged): sin categorías de taxonomía
+ok    Pagos + Marketing de la IA: se conservan las dos (la base no desempata; ver propuesta tax-v4)
+ok    plan Gmail g1: añade Marketing y no Candidato a papelera
+ok    plan Outlook o1: categoría Marketing y no Candidato a papelera
+ok    los planes solo tienen columnas de etiquetas o categorías (sin archivar, leer, mover ni reenviar)
+ok    el destacado y el marcado no añaden nada en el plan
+ok    ROLLBACK: no quedan los correos sintéticos
+todo ok
+turno: slot-1.txt liberado (22.7 s)
+
+### tests/sql/probar-taxonomia-057.js
+turno: slot-1.txt tras 0.0 s
+ok    057 aplicada
+ok    la transacción de prueba se ejecuta entera
+ok    taxonomy_version es tax-v3
+ok    ajuste taxonomia_reclasificar = no por defecto
+ok    taxonomy_rerun es STABLE (lee el ajuste)
+ok    el ajuste solo admite no, vacios o todos
+ok    los cuatro son candidatos sin contexto determinista
+ok    estimar: 1 vacío y 2 en total de tax-v2, solo números
+ok    con no: solo el nuevo y el de tax-v1 sin nada, no los de tax-v2
+ok    cada correo reservado lleva intentos = 1 y las señales
+ok    los tax-v2 siguen con su resultado (ni en_curso ni tax-v3)
+ok    un error se reintenta con intentos = 2
+ok    con vacios: el de tax-v2 sin nada, no el que tiene etiquetas
+ok    con todos: también el de tax-v2 con etiquetas
+ok    ROLLBACK: no quedan los correos sintéticos
+todo ok
+turno: slot-1.txt liberado (21.3 s)
+
+### tests/sql/probar-reglas-tema-058.js
+turno: slot-1.txt tras 0.0 s
+ok    058 aplicada
+ok    volver a aplicar la 058 no falla
+ok    tras repetirla: una taxonomy_labels (envoltorio) y una taxonomy_labels_base
+ok    la transacción de prueba se ejecuta entera
+ok    sin reglas, el envoltorio da lo mismo que la base (también NULL del recién llegado)
+ok    antes de la regla, el 1 es Marketing y Candidato a papelera
+ok    la dirección se guarda en minúsculas y sin espacios
+ok    promo con regla: Lectura pendiente, sin Marketing, papelera ni Boletines
+ok    boletín con regla (remitente en mayúsculas): Lectura pendiente sin Boletines
+ok    factura con regla: conserva Facturas y añade Lectura pendiente
+ok    destacado con regla: sin etiquetas
+ok    otra dirección del mismo dominio: sin regla y como antes
+ok    recién llegado con regla: no espera a 17 (no NULL)
+ok    dominio con regla en la cuenta B (subdominio): psicologia y Cursos
+ok    el mismo dominio en la cuenta A: sin regla y como antes
+ok    la dirección manda sobre el dominio
+ok    sin regla: como antes
+ok    sender_topic_correos coincide con sender_topic_rule
+ok    plan de Gmail: el 1 añade Lectura pendiente y no Marketing
+ok    aplicar: 7 correos con regla, 6 asignados, 1 con corrección
+ok    aplicar: la asignación anterior del 1 pasa a magia por regla y la corregida no cambia
+ok    aplicar no devuelve direcciones
+ok    regla pausada: sus correos vuelven a la base y pierden el tema por regla
+ok    mail_app: estudio pasa 1 a pendientes
+ok    mail_app: el 1 queda pendiente regla_remitente; excluido y sin regla, descartados
+ok    mail_app: versión no válida rechazada
+ok    mail_app: no puede crear reglas
+ok    mail_app: un correo nuevo del remitente entra en magia por regla
+ok    mail_app: taxonomy_labels del correo nuevo, Lectura pendiente
+ok    regla con Marketing: rechazada
+ok    regla con tema otros: rechazada
+ok    regla de dominio webmail: rechazada
+ok    regla con la dirección de una cuenta propia: rechazada
+ok    regla sin dirección ni dominio: rechazada
+ok    regla repetida: rechazada (índice único)
+ok    mail_reader no lee las reglas; PUBLIC sin permisos
+ok    ROLLBACK: no quedan las cuentas sintéticas
+ok    ROLLBACK: no quedan reglas
+todo ok
+turno: slot-1.txt liberado (25.4 s)
+
+### tests/ia/probar-temas-regla.js
+ok    tema-asig-v3: un recurso de otro tema con regla queda en el tema de la regla
+ok    tema-asig-v3: la regla manda sobre los términos de otro tema
+ok    tema-asig-v3: una corrección del panel manda sobre la regla
+ok    tema-asig-v3: st.v3.regla_remitente cuenta 2
+ok    tema-asig-v3: una regla hacia un tema fuera de la taxonomía no cuenta
+ok    tema-asig-v3: sin regla, asignación normal
+ok    tema-asig-v3: ninguna llamada al modelo
+ok    tema-asig-v2: un recurso de otro tema con regla queda en el tema de la regla
+ok    tema-asig-v2: la regla manda sobre los términos de otro tema
+ok    tema-asig-v2: regla sin corrección
+ok    tema-asig-v2: una regla hacia un tema fuera de la taxonomía no cuenta
+ok    tema-asig-v2: sin regla, asignación normal
+ok    tema-asig-v2: ninguna llamada al modelo
+todo ok

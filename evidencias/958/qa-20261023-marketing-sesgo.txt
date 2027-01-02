@@ -1,0 +1,53 @@
+# QA #958 / PR #963 - riesgo «Marketing y promociones» en tax-v3. qa-mailhub, 23-oct-2026. Solo conteos.
+# Fuentes: evidencias/958/metricas-tax-v3-senales.json (evaluacion de 120, del PR) y el stack real en solo lectura desde el
+# despliegue (20:00:55Z), detalle en qa-20261023-stack-real-agregados.txt.
+
+## Evaluacion de 120 correos (tax-v3)
+- Marketing de la IA: 42 (final 38,3-40 %). Outlook 27, Gmail 15.
+- Con senal de promocion de mailhub (mail.promo_patterns, la que decide en la base): 8/42 (19 %). Sin ninguna: 34/42.
+- Gmail (15): categoria Promociones 0, Notificaciones 12, Principal 3. Con List-Unsubscribe o List-Id: 1/42 en total.
+  En Gmail la cabecera si se guarda (9096 de 12968 correos la tienen), asi que 14 de 15 sin ella es informativo:
+  la mayoria son avisos de servicio o correo directo, no envios masivos de publicidad.
+
+## Stack real desde el despliegue (16 clasificados por tax-v3, todos de la cuenta Outlook #12959)
+- Marketing de la IA 11/16 (68,8 %). Con promo fuerte 3, solo debil 1, sin senal 7.
+- Combinaciones: solo Marketing 4 (3 con promo fuerte); Marketing + Boletines 2; Marketing + Webinars 2;
+  Marketing + Pagos 1; Marketing + Empleo actual 1; Marketing + Carrera profesional 1. 7/11 llevan Marketing como segunda etiqueta.
+- Asuntos con patron transaccional (pago, factura, pedido, seguridad, cuenta, terminos): 0/11; con patron de venta explicita: 0/11.
+- 10 dominios distintos (maximo 2 correos por dominio); ninguno con correos de factura, banco o seguridad en el historico.
+- Outlook no guarda cabeceras (0 de 5365 correos con List-Unsubscribe/List-Id, 0 con headers): el modelo recibe siempre
+  «Lista de correo: no» y «Categoria de Gmail: ninguna», una senal «fiable» que en Outlook es desconocida, no «no».
+- Referencia tax-v2 en Outlook: 1255 clasificados, 864 (69 %) sin etiqueta; tax-v3 en Outlook: 1/16 sin etiqueta.
+
+## Conclusion
+- Es un sesgo: «Marketing y promociones» actua de comodin para el correo masivo o de marca sin otro contexto claro.
+  Estimacion de falsos positivos: entre 1/3 (los que van con Pagos, Empleo actual o Carrera y los que no tienen ni lista
+  ni promocion en Gmail) y ~80 % (los que no tienen ninguna senal de venta: 34/42 en la evaluacion, 7/11 en el real).
+- Causa en el prompt: info_marketing es una de las 11 etiquetas sin «NO:» (CA1), su definicion incluye «planes» y
+  «lanzamientos» (que solapan con Suscripciones digitales y Boletines) y ningun desempate prohibe combinarla con un
+  contexto transaccional. En Outlook ademas falta la senal de lista.
+- No es destructivo: el Marketing de la IA no anade Candidato a papelera, ni archiva, borra, marca leido o reenvia (0 acciones
+  de ese tipo de 531). Pero se ve en Gmail y en las categorias de Outlook y la reclasificacion del historico (688-991 correos)
+  lo extenderia.
+
+## Ajuste propuesto (tax-v4, en prompts/tax-v3 -> tax-v4/taxonomia.json; nueva medicion sobre la misma muestra de 120)
+1. info_marketing:
+   "definicion": "publicidad y ventas: el fin principal del correo es que compres o contrates algo (ofertas, descuentos,
+     precios, cupones, plazos de oferta); tambien cursos, becas, webinars o recursos «gratis» que sirven para vender algo",
+   "no": "un aviso de tu cuenta o de un servicio que ya usas aunque lleve logos, enlaces o un pie publicitario (pago ->
+     finanzas_pagos; factura -> compras_facturas; pedido -> compras_pedidos; plan, renovacion o fin de prueba ->
+     cuentas_suscripciones; actividad, informe o cambio de terminos -> archivo_notificaciones); comunicados de tu empresa ->
+     trabajo_empleo_actual; vacantes -> trabajo_carrera; un boletin que informa o ensena -> info_boletines",
+   "senales": las actuales + "lista de correo si o categoria Promociones".
+2. Desempate nuevo (9): "Marketing solo si vende: info_marketing solo cuando el fin principal es vender y hay una senal de
+   venta (precio, descuento, cupon, oferta con plazo, «compra», «contrata»). Nunca junto a finanzas_pagos, compras_facturas,
+   compras_pedidos, compras_reservas, cuentas_suscripciones, trabajo_empleo_actual, trabajo_recursos_humanos o
+   trabajo_carrera: gana el contexto concreto. Nombrar una marca o un producto no es vender. Si dudas entre info_marketing e
+   info_boletines, info_boletines; entre info_marketing y un aviso, archivo_notificaciones; si no, contexto vacio."
+3. Determinista en validacion.js (como ya se hace con Notificaciones): si info_marketing llega junto a una de esas etiquetas
+   concretas, se quita info_marketing (error 'marketing_con_otro_contexto').
+4. Senal de lista por proveedor: en Outlook «Lista de correo: desconocida» en vez de «no» (claim_taxonomy no da el
+   proveedor; hace falta anadirlo a 'senales' en una migracion).
+Criterio de aceptacion de la medicion: en la muestra de 120, Marketing de la IA sin ninguna senal de venta <= 25 % de los
+Marketing, 0 Marketing combinados con Pagos/Facturas/Pedidos/Suscripciones/Trabajo, y sin empeorar «Sin clasificar» (<= 5 %)
+ni los errores length/JSON (0).

@@ -1,0 +1,29 @@
+# #965 / #958 tax-v4: despliegue en el stack real - solo agregados, sin contenido de correos
+# 23-oct-2026, desarrollador-ia. Desde la rama feat/958-taxonomia-ampliada, con los scripts del checkout principal (develop).
+
+Evaluacion previa (mismos 120 correos de la primera evaluacion, --hasta 2026-10-23T19:08:57Z: 47 Outlook / 73 Gmail, 56 tax-v2 / 64 tax-v1)
+- metricas-tax-v4-solo-prompt.json: solo con el prompt, Marketing IA 32,5 % y 71,8 % sin senal de venta -> no cumplia #965
+- metricas-tax-v4.json (con la regla de venta en la validacion): Marketing IA 8,3 %, 0 % sin senal de venta, 0 junto a contexto concreto,
+  Sin clasificar 1,7 %, 0 errores HTTP/JSON/length, tokens de entrada max 5197, 3,7 s por correo (p95 8,2), 3 recargas
+- Medicion de tokens del prompt de sistema: tax-v3 3838, tax-v4 4268 (antes de quitar 3 ejemplos; ~4170 despues). Sin recargas: mismo modelo y num_ctx 8192 que produccion.
+
+Antes
+- n8n y Postgres StartedAt 2026-10-23T23:07:36Z (reinicio de las 18:07, ajeno a este trabajo)
+- tax-v3 en produccion: 328 clasificados, 195 con Marketing de la IA; 225 con la etiqueta/categoria Marketing aplicada
+- Copia: backups\mailhub-20261023-204508-antes-de-060-taxonomia-tax-v4.dump (424987745 bytes, sha256 67023f88...4f9a, lectura completa ok)
+- Copias que quedan: la diaria completa mailhub-20261023-143014-diaria (dump + adjuntos) y esta.
+
+Despliegue (20:47)
+- migrate.ps1 -NoBackup con una carpeta temporal solo con 060 -> "Aplicada 060-taxonomia-tax-v4" (la 059 y la 061 son de otros agentes)
+- actualizar-00.ps1 -Id mhGmailCompleto0 -ViaApi -> PUT 200, activate 200, sin reiniciar n8n (20:47:57)
+- mhOutlookCta0001 y las plantillas Gmail por cuenta: sin cambios (la senal de proveedor llega por mail.claim_taxonomy, que usa 17 del 00 principal)
+
+Verificacion (20:47 -> 21:14)
+- tax-v4: 88 clasificados (los de tax-v3 se repiten solos: 328 -> 240 por repetir), 11 con Marketing de la IA (12,5 %), 0 en error,
+  tokens de entrada max 5106, 16,8 s por correo en produccion (tax-v3: ~33 s en la ultima hora antes del cambio)
+- Errores length/JSON en 17 y 16: 0; ejecuciones de mhGmailCompleto0: 65 correctas, 1 en curso, 0 error; mail.n8n_errors del 00: 0
+- Marketing quitado por 04 (flujo normal, solo categorias administradas de Outlook): 40 correos (acciones done); 2 HTTP 429 de Graph (MailboxConcurrency) que 04 reintenta
+- verificar-invariantes.ps1 -Json: OK 101, AVISO 4, FALLO 0 (adjuntos en error, sin registrar, reintentos agotados, correos_sin_trozos_6h)
+- Regla de #960: 603 correos en magia (regla_remitente), intacta
+- taxonomia_reclasificar sigue en 'no'
+- Despues: n8n y Postgres StartedAt 2026-10-23T23:07:36Z (sin reinicios)

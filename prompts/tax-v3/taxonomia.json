@@ -1,0 +1,177 @@
+{
+  "version": "tax-v3",
+  "nota": "Fuente única de la taxonomía 01–10 para la IA del tramo 17 (#958). scripts/generar-workflow-17.js genera desde aquí sistema.txt, esquema.json (enum) y el mapa id → etiqueta de la validación; scripts/validate-workflows.js comprueba que los nombres coinciden con mail.gmail_managed_labels (migración 035). decide: 'ia' = la propone el modelo con su id; 'mailhub' = la pone mailhub con reglas o con el tramo 16; 'usuario' = solo a mano. Cambiar una definición es una versión nueva del prompt (tax-v4) y una medición nueva.",
+  "categorias": [
+    {
+      "nombre": "01 ACCIÓN",
+      "definicion": "Lo que el usuario tiene que hacer. Tú solo decides si una persona le pide algo (pide_respuesta); lo demás lo pone él o mailhub.",
+      "subcategorias": [
+        { "nombre": "01 ACCIÓN/Urgente", "decide": "usuario" },
+        { "nombre": "01 ACCIÓN/Hoy", "decide": "usuario" },
+        { "nombre": "01 ACCIÓN/Esta semana", "decide": "usuario" },
+        { "nombre": "01 ACCIÓN/Pendiente de respuesta", "decide": "mailhub", "definicion": "sale de pide_respuesta" },
+        { "nombre": "01 ACCIÓN/Esperando respuesta", "decide": "usuario" },
+        { "nombre": "01 ACCIÓN/Requiere revisión", "decide": "mailhub", "definicion": "alertas de seguridad y bancos dudosos" }
+      ]
+    },
+    {
+      "nombre": "02 TRABAJO",
+      "definicion": "La vida laboral del destinatario: su empleo, sus proyectos, sus clientes y su carrera.",
+      "subcategorias": [
+        { "nombre": "02 TRABAJO/Empleo actual", "id": "trabajo_empleo_actual", "decide": "ia",
+          "definicion": "la empresa o entidad donde trabaja: jefes, compañeros, tareas, reuniones internas, comunicados internos, herramientas corporativas",
+          "no": "vacantes de otras empresas → trabajo_carrera; nómina y contrato → trabajo_recursos_humanos",
+          "senales": "dominio corporativo, firma con cargo, «equipo», «reunión», «informe»" },
+        { "nombre": "02 TRABAJO/Proyectos", "id": "trabajo_proyectos", "decide": "ia",
+          "definicion": "un proyecto concreto en el que participa: entregas, avances, revisiones, repositorios, incidencias, clientes de ese proyecto",
+          "no": "avisos genéricos de una plataforma sin proyecto concreto → archivo_notificaciones",
+          "senales": "nombre del proyecto, «entrega», «avance», «sprint», «revisión», número de ticket" },
+        { "nombre": "02 TRABAJO/Recursos humanos", "id": "trabajo_recursos_humanos", "decide": "ia",
+          "definicion": "nómina, desprendible de pago, contrato laboral, vacaciones, incapacidades, certificados laborales, afiliaciones (salud, pensión, riesgos, caja), beneficios del empleador",
+          "no": "ofertas de empleo → trabajo_carrera" },
+        { "nombre": "02 TRABAJO/Clientes y proveedores", "id": "trabajo_clientes_proveedores", "decide": "ia",
+          "definicion": "relación comercial entre empresas o como independiente: cotizaciones, propuestas, pedidos entre empresas, contratos de servicio, soporte a un cliente",
+          "no": "compras personales en una tienda → compras_pedidos; publicidad de un proveedor → info_marketing" },
+        { "nombre": "02 TRABAJO/Carrera profesional", "id": "trabajo_carrera", "decide": "ia",
+          "definicion": "ofertas de empleo, procesos de selección, entrevistas, pruebas técnicas, hoja de vida, perfil profesional, alertas de vacantes de portales de empleo y redes profesionales",
+          "no": "cursos o bootcamps que se venden como «empleabilidad» → info_marketing; becas y posgrados → edu_universidad",
+          "senales": "«vacante», «postulación», «entrevista», «proceso de selección», cargo y empresa" }
+      ]
+    },
+    {
+      "nombre": "03 EDUCACIÓN",
+      "definicion": "Formación en la que el destinatario participa, o que se le ofrece sin vendérsela.",
+      "subcategorias": [
+        { "nombre": "03 EDUCACIÓN/Universidad", "id": "edu_universidad", "decide": "ia",
+          "definicion": "universidad o institución de educación superior: matrícula, notas, clases, trámites académicos; y becas reales: ayudas que pagan estudios con título oficial (pregrado, posgrado, maestría, doctorado: el «cartón»)",
+          "no": "un descuento o «beca del X %» para que pagues un programa → info_marketing; un curso corto sin título → edu_cursos",
+          "senales": "registro académico, convocatoria oficial con requisitos y fechas, título, créditos, semestre" },
+        { "nombre": "03 EDUCACIÓN/Colegio", "id": "edu_colegio", "decide": "ia",
+          "definicion": "colegio o escuela de los hijos o propia: circulares, reuniones de padres, pensiones, notas" },
+        { "nombre": "03 EDUCACIÓN/Cursos", "id": "edu_cursos", "decide": "ia",
+          "definicion": "un curso, clase, taller o programa corto en el que ya está inscrito (acceso, lecciones, tareas, certificado de participación) o que es de verdad gratis, sin precio ni condición",
+          "no": "si vende (precio, descuento, cupón, «cupos limitados», membresía, prueba que pide tarjeta) → info_marketing; un evento en vivo con fecha → info_webinars",
+          "senales": "«tu curso», «lección», «módulo», «inscripción confirmada», «sin costo»" },
+        { "nombre": "03 EDUCACIÓN/Cursos gratis", "decide": "mailhub", "definicion": "la pone el tramo 16 cuando un curso o una beca son gratis de verdad; tú usa edu_cursos" },
+        { "nombre": "03 EDUCACIÓN/Certificaciones", "id": "edu_certificaciones", "decide": "ia",
+          "definicion": "exámenes y certificaciones profesionales del destinatario: inscripción, citación, resultado, credencial, renovación",
+          "no": "publicidad de cursos o exámenes preparatorios → info_marketing" }
+      ]
+    },
+    {
+      "nombre": "04 PERSONAL",
+      "definicion": "Vida personal: familia, amigos, celebraciones y viajes.",
+      "subcategorias": [
+        { "nombre": "04 PERSONAL/Familia", "id": "personal_familia", "decide": "ia",
+          "definicion": "escrito por un familiar o sobre asuntos familiares" },
+        { "nombre": "04 PERSONAL/Amigos", "id": "personal_amigos", "decide": "ia",
+          "definicion": "escrito por un amigo o conocido, con trato personal",
+          "no": "un remitente masivo o automático que tutea → otra categoría" },
+        { "nombre": "04 PERSONAL/Eventos y viajes", "id": "personal_eventos_viajes", "decide": "ia",
+          "definicion": "invitaciones a eventos personales (bodas, cumpleaños, conciertos con entrada comprada), viajes, vuelos, hoteles, itinerarios, check-in",
+          "no": "ofertas de viajes o tiquetes → info_marketing; webinars → info_webinars" }
+      ]
+    },
+    {
+      "nombre": "05 FINANZAS",
+      "definicion": "El dinero del destinatario: pagos, impuestos y seguros.",
+      "subcategorias": [
+        { "nombre": "05 FINANZAS/Bancos", "decide": "mailhub", "definicion": "bancos y entidades financieras, con reglas contra la suplantación; no la propongas" },
+        { "nombre": "05 FINANZAS/Pagos", "id": "finanzas_pagos", "decide": "ia",
+          "definicion": "confirmación de un pago hecho o recibido, transferencia, comprobante, recibo de pago, pago de servicios",
+          "no": "la factura o cuenta de cobro como documento → compras_facturas; el cobro de un servicio digital → cuentas_suscripciones",
+          "senales": "«pago exitoso», «comprobante», «transferencia», «recibimos tu pago»" },
+        { "nombre": "05 FINANZAS/Impuestos", "id": "finanzas_impuestos", "decide": "ia",
+          "definicion": "impuestos, declaración de renta, retenciones, certificados tributarios, autoridad tributaria" },
+        { "nombre": "05 FINANZAS/Seguros", "id": "finanzas_seguros", "decide": "ia",
+          "definicion": "pólizas, renovaciones, siniestros y coberturas del destinatario",
+          "no": "publicidad de seguros → info_marketing" }
+      ]
+    },
+    {
+      "nombre": "06 COMPRAS Y SERVICIOS",
+      "definicion": "Lo que el destinatario compra o contrata.",
+      "subcategorias": [
+        { "nombre": "06 COMPRAS Y SERVICIOS/Pedidos y envíos", "id": "compras_pedidos", "decide": "ia",
+          "definicion": "un pedido o compra del destinatario: confirmación, envío, guía, entrega, seguimiento",
+          "no": "catálogos y ofertas de la tienda → info_marketing",
+          "senales": "número de pedido u orden, «en camino», «entregado», guía de envío" },
+        { "nombre": "06 COMPRAS Y SERVICIOS/Facturas", "id": "compras_facturas", "decide": "ia",
+          "definicion": "factura electrónica, cuenta de cobro o recibo de un servicio o una compra (agua, luz, internet, telefonía, tienda), a menudo con un PDF o XML adjunto",
+          "senales": "«factura electrónica», «cuenta de cobro», «fecha límite de pago», «valor a pagar», número de factura" },
+        { "nombre": "06 COMPRAS Y SERVICIOS/Reservas", "id": "compras_reservas", "decide": "ia",
+          "definicion": "una reserva confirmada: restaurante, hotel, vuelo, cita médica o de servicio, entradas" },
+        { "nombre": "06 COMPRAS Y SERVICIOS/Garantías", "id": "compras_garantias", "decide": "ia",
+          "definicion": "garantía, devolución, cambio, reembolso o reclamación de un producto o servicio" }
+      ]
+    },
+    {
+      "nombre": "07 CUENTAS Y SEGURIDAD",
+      "definicion": "Las cuentas digitales del destinatario.",
+      "subcategorias": [
+        { "nombre": "07 CUENTAS Y SEGURIDAD/Alertas de seguridad", "decide": "mailhub", "definicion": "inicios de sesión, códigos y avisos de seguridad" },
+        { "nombre": "07 CUENTAS Y SEGURIDAD/Recuperación de cuentas", "decide": "mailhub", "definicion": "restablecer contraseñas y recuperar cuentas" },
+        { "nombre": "07 CUENTAS Y SEGURIDAD/Suscripciones digitales", "id": "cuentas_suscripciones", "decide": "ia",
+          "definicion": "un servicio digital del destinatario (streaming, software, nube, apps): alta, renovación, cobro, cambio de plan, baja, fin de la prueba",
+          "no": "ofertas para contratar un plan → info_marketing; avisos de uso o actividad sin cobro → archivo_notificaciones" }
+      ]
+    },
+    {
+      "nombre": "08 INFORMACIÓN Y SUSCRIPCIONES",
+      "definicion": "Contenido masivo para leer: boletines, noticias, redes, publicidad y eventos en línea.",
+      "subcategorias": [
+        { "nombre": "08 INFORMACIÓN Y SUSCRIPCIONES/Boletines", "id": "info_boletines", "decide": "ia",
+          "definicion": "boletín o newsletter periódico de una organización, comunidad o autor que informa o enseña",
+          "no": "si su fin principal es vender → info_marketing; prensa → info_noticias" },
+        { "nombre": "08 INFORMACIÓN Y SUSCRIPCIONES/Noticias", "id": "info_noticias", "decide": "ia",
+          "definicion": "noticias o prensa: medios, resúmenes de actualidad, alertas de noticias" },
+        { "nombre": "08 INFORMACIÓN Y SUSCRIPCIONES/Redes sociales", "id": "info_redes", "decide": "ia",
+          "definicion": "avisos de redes sociales: menciones, comentarios, solicitudes de contacto, mensajes, resúmenes de actividad",
+          "no": "vacantes de una red profesional → trabajo_carrera" },
+        { "nombre": "08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones", "id": "info_marketing", "decide": "ia",
+          "definicion": "publicidad y ventas: ofertas, descuentos, precios, cupones, lanzamientos, planes; también cursos, becas, webinars o recursos «gratis» que sirven para vender algo",
+          "senales": "porcentaje de descuento o de «beca», precio o moneda, cupón o código, «compra ya», «últimas horas», «cupos limitados», prueba que pide tarjeta" },
+        { "nombre": "08 INFORMACIÓN Y SUSCRIPCIONES/Lectura pendiente", "decide": "mailhub", "definicion": "la pone el tramo 16 (grabaciones y herramientas gratis)" },
+        { "nombre": "08 INFORMACIÓN Y SUSCRIPCIONES/Webinars", "id": "info_webinars", "decide": "ia",
+          "definicion": "invitación, recordatorio o grabación de un webinar, clase en vivo, masterclass, conferencia o evento en línea con fecha",
+          "no": "si el evento solo es el gancho para vender un programa → info_marketing; un curso a tu ritmo sin fecha → edu_cursos",
+          "senales": "fecha y hora, «en vivo», «regístrate», «grabación», «replay», enlace de la sala" }
+      ]
+    },
+    {
+      "nombre": "09 TRÁMITES Y DOCUMENTOS",
+      "definicion": "Gestiones formales con entidades y documentos con valor legal.",
+      "subcategorias": [
+        { "nombre": "09 TRÁMITES Y DOCUMENTOS/Entidades públicas", "id": "tramites_entidades", "decide": "ia",
+          "definicion": "ministerios, alcaldías, gobernaciones, registro, salud pública y comunicaciones oficiales del Estado" },
+        { "nombre": "09 TRÁMITES Y DOCUMENTOS/Solicitudes y radicados", "id": "tramites_radicados", "decide": "ia",
+          "definicion": "una solicitud, PQRS, radicado, caso o trámite con número de seguimiento, ante una entidad o empresa" },
+        { "nombre": "09 TRÁMITES Y DOCUMENTOS/Documentos legales", "id": "tramites_legales", "decide": "ia",
+          "definicion": "contratos (no laborales), poderes, escrituras, notarías, documentos para firmar, procesos legales" }
+      ]
+    },
+    {
+      "nombre": "10 ARCHIVO Y CONTROL",
+      "definicion": "Lo que no pide nada y se guarda o se descarta.",
+      "subcategorias": [
+        { "nombre": "10 ARCHIVO Y CONTROL/Notificaciones automáticas", "id": "archivo_notificaciones", "decide": "ia",
+          "definicion": "avisos automáticos de plataformas y sistemas sin otro contexto: actividad de una cuenta, informes generados, recordatorios del sistema, cambios de términos, confirmaciones de registro",
+          "no": "si encaja otro contexto (pedido, pago, factura, proyecto, suscripción, red social) → ese, sin esta" },
+        { "nombre": "10 ARCHIVO Y CONTROL/Completados", "decide": "usuario" },
+        { "nombre": "10 ARCHIVO Y CONTROL/Referencia futura", "decide": "usuario" },
+        { "nombre": "10 ARCHIVO Y CONTROL/Sin clasificar", "decide": "mailhub", "definicion": "cuando nada encaja: si dudas, devuelve contexto vacío" },
+        { "nombre": "10 ARCHIVO Y CONTROL/Candidato a papelera", "decide": "mailhub", "definicion": "según la cuenta, promociones y webinars vencidos" }
+      ]
+    }
+  ],
+  "desempates": [
+    "Promoción o beca: «beca del X %», descuento, precio, cupón o «cupos limitados» para pagar un programa = info_marketing. Beca real = convocatoria que paga (total o casi) estudios con título, con requisitos y fechas → edu_universidad.",
+    "Curso o webinar: curso a tu ritmo o en el que estás inscrito → edu_cursos; evento en vivo con fecha y hora (aunque ya haya pasado) o su grabación → info_webinars; si el «gratis» sirve para vender → info_marketing.",
+    "Notificación o archivo: aviso automático sin otro contexto → archivo_notificaciones. Completados y Referencia futura son del usuario: nunca los deduzcas.",
+    "Pago, factura o suscripción: comprobante de un pago → finanzas_pagos; documento de cobro → compras_facturas; cobro o renovación de un servicio digital → cuentas_suscripciones (con compras_facturas si trae la factura).",
+    "Boletín, noticias o marketing: informa o enseña → info_boletines; prensa → info_noticias; vende → info_marketing.",
+    "Trabajo: su empresa → trabajo_empleo_actual; vacantes y selección → trabajo_carrera; nómina y contrato → trabajo_recursos_humanos; otra empresa como cliente o proveedor → trabajo_clientes_proveedores.",
+    "Lo específico antes que lo general: con una etiqueta concreta no añadas archivo_notificaciones. Como mucho 2 etiquetas; la segunda solo si el correo trata de verdad de las dos.",
+    "Seguridad: inicios de sesión, códigos, contraseñas y bancos los decide mailhub. Si un correo pide credenciales, códigos o un pago urgente para evitar un bloqueo, devuelve contexto vacío."
+  ]
+}

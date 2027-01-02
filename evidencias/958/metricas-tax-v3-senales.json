@@ -1,0 +1,296 @@
+{
+  "generado": "2026-10-23T19:59:28.948Z",
+  "muestra": 120,
+  "versiones": [
+    {
+      "version": "tax-v3",
+      "num_ctx": 8192,
+      "correos": 120,
+      "error_http": 0,
+      "json_no_valido": 0,
+      "done_reason_length": 0,
+      "ia_sin_contexto_pct": 25.8,
+      "final_sin_clasificar_pct": 3.3,
+      "final_sin_contexto_02_09_pct": 25.8,
+      "final_notificaciones_pct": 22.5,
+      "final_marketing_pct": 38.3,
+      "etiquetas_ia": {
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones": 42,
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Webinars": 19,
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Noticias": 15,
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Boletines": 8,
+        "02 TRABAJO/Carrera profesional": 5,
+        "03 EDUCACIÓN/Cursos": 4,
+        "06 COMPRAS Y SERVICIOS/Facturas": 4,
+        "06 COMPRAS Y SERVICIOS/Pedidos y envíos": 4,
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Redes sociales": 4,
+        "02 TRABAJO/Empleo actual": 3,
+        "04 PERSONAL/Familia": 3,
+        "06 COMPRAS Y SERVICIOS/Reservas": 2,
+        "07 CUENTAS Y SEGURIDAD/Suscripciones digitales": 2,
+        "02 TRABAJO/Recursos humanos": 1,
+        "03 EDUCACIÓN/Certificaciones": 1,
+        "03 EDUCACIÓN/Universidad": 1,
+        "04 PERSONAL/Eventos y viajes": 1,
+        "05 FINANZAS/Impuestos": 1,
+        "05 FINANZAS/Pagos": 1,
+        "05 FINANZAS/Seguros": 1,
+        "09 TRÁMITES Y DOCUMENTOS/Documentos legales": 1,
+        "09 TRÁMITES Y DOCUMENTOS/Entidades públicas": 1
+      },
+      "categoria_final": {
+        "10": 78,
+        "08": 73,
+        "03": 10,
+        "06": 10,
+        "02": 9,
+        "04": 4,
+        "09": 4,
+        "05": 3,
+        "07": 2
+      },
+      "descartes": {
+        "cita_inexistente": 4,
+        "promocion": 2,
+        "notificaciones_con_otro_contexto": 1
+      },
+      "promo_con_educacion_ia": 2,
+      "promo_total": 17,
+      "pide_respuesta": 5,
+      "inyeccion": 0,
+      "recortados": 12,
+      "tokens_entrada_media": 4255,
+      "tokens_entrada_p95": 4675,
+      "tokens_entrada_max": 4880,
+      "tokens_salida_media": 74,
+      "tokens_salida_max": 142,
+      "s_por_correo_media": 2.6,
+      "s_por_correo_p95": 4.6,
+      "recargas_modelo": 5,
+      "senales_por_etiqueta": {
+        "02 TRABAJO/Carrera profesional": {
+          "correos": 5,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 1,
+          "outlook": 5
+        },
+        "02 TRABAJO/Empleo actual": {
+          "correos": 3,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 1,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 2
+        },
+        "02 TRABAJO/Recursos humanos": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 1
+        },
+        "03 EDUCACIÓN/Certificaciones": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 1
+        },
+        "03 EDUCACIÓN/Cursos": {
+          "correos": 4,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 2,
+          "gmail_principal": 1,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 1
+        },
+        "03 EDUCACIÓN/Universidad": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 1
+        },
+        "04 PERSONAL/Eventos y viajes": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 1,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 0
+        },
+        "04 PERSONAL/Familia": {
+          "correos": 3,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 0
+        },
+        "05 FINANZAS/Impuestos": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 1,
+          "outlook": 1
+        },
+        "05 FINANZAS/Pagos": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 1,
+          "outlook": 1
+        },
+        "05 FINANZAS/Seguros": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 1
+        },
+        "06 COMPRAS Y SERVICIOS/Facturas": {
+          "correos": 4,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 1,
+          "outlook": 4
+        },
+        "06 COMPRAS Y SERVICIOS/Pedidos y envíos": {
+          "correos": 4,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 2,
+          "gmail_principal": 1,
+          "automatico": 0,
+          "promo_base": 3,
+          "outlook": 1
+        },
+        "06 COMPRAS Y SERVICIOS/Reservas": {
+          "correos": 2,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 1,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 1
+        },
+        "07 CUENTAS Y SEGURIDAD/Suscripciones digitales": {
+          "correos": 2,
+          "lista": 1,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 2,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 0
+        },
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Boletines": {
+          "correos": 8,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 2,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 1,
+          "outlook": 4
+        },
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Marketing y promociones": {
+          "correos": 42,
+          "lista": 1,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 12,
+          "gmail_principal": 3,
+          "automatico": 0,
+          "promo_base": 8,
+          "outlook": 27
+        },
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Noticias": {
+          "correos": 15,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 1,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 1,
+          "outlook": 1
+        },
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Redes sociales": {
+          "correos": 4,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 2,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 2
+        },
+        "08 INFORMACIÓN Y SUSCRIPCIONES/Webinars": {
+          "correos": 19,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 6,
+          "gmail_principal": 2,
+          "automatico": 0,
+          "promo_base": 6,
+          "outlook": 11
+        },
+        "09 TRÁMITES Y DOCUMENTOS/Documentos legales": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 1,
+          "outlook": 1
+        },
+        "09 TRÁMITES Y DOCUMENTOS/Entidades públicas": {
+          "correos": 1,
+          "lista": 0,
+          "gmail_promociones": 0,
+          "gmail_notificaciones": 0,
+          "gmail_principal": 0,
+          "automatico": 0,
+          "promo_base": 0,
+          "outlook": 1
+        }
+      }
+    }
+  ],
+  "correcciones_usuario": 0,
+  "duracion_s": 990
+}

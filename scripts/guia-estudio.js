@@ -986,11 +986,13 @@ function configurar({ contenedor, etiquetaCandado } = {}) {
   if (etiquetaCandado) ETIQUETA_CANDADO = etiquetaCandado;
 }
 function cerrarRele() { if (rele) rele.cerrar(); rele = null; }
+// Petición cruda a Ollama por el relé (scripts/evaluar-taxonomia.js, #958): la respuesta entera, con done_reason y tokens.
+const pedirOllama = (ruta, cuerpo, timeout) => releVivo().pedir(ruta, cuerpo, timeout);
 
 module.exports = {
   VERSIONES,
   cuentasDe, sufijoCuentas, textoCuentas, comprobarCuentas,
   deduplicar, agrupar, planificar, urlNormal, configurar, psql, json, chat, embed, sintetizar, claveSintesis, sha256, reglasTema, reservar,
-  vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, html, csv,
+  vector, coseno, urlSegura, enlaceCorreo, minutosDe, tomarCandado, refrescarCandado, soltarCandado, cerrarRele, pedirOllama, html, csv,
   O, VERSION_TEMA, NIVEL, NIVEL_TXT, TIPO_TXT, COSTO_TXT,
 };
